@@ -51,7 +51,7 @@ func resolveRetain(flagVal string) (time.Duration, error) {
 
 // retainFloorMsg is weftbase.Retain's refusal under an hour, word for
 // word (TestRetainFloorMatchesServer pins it to the error New returns).
-const retainFloorMsg = "retention must be at least 1h: a run silent for 30 s counts as interrupted, so a short retention would sweep a run paused at a breakpoint"
+const retainFloorMsg = "retention must be at least 1h: a run silent for 30 s counts as interrupted, so a short retention would delete runs that are only slow"
 
 // retainOptions turns --retain / WEFT_RETAIN into server options and the
 // line the banner prints ("" when off).

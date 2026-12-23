@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,6 +23,7 @@ import (
 	"github.com/weftbase/weft/otel"
 	"github.com/weftbase/weftbase/client/discovery"
 	"github.com/weftbase/weftbase/client/exporter"
+	"github.com/weftbase/weftbase/obsdb"
 )
 
 // opened records what the command handed the browser opener: no test
@@ -429,6 +431,39 @@ func TestRunsCommand(t *testing.T) {
 	}
 }
 
+// TestOpenSession: a session is opened by its public id or by its own,
+// in the namespace it is in; an id in two namespaces names both pages.
+func TestOpenSession(t *testing.T) {
+	srv := newServer(t, tok)
+	at := time.Now().Add(-time.Minute)
+	var spans []obsdb.Span
+	for i, s := range [][3]string{{"s_1", "", "pub_1"}, {"s_2", "shop eu", "pub_2"}, {"s_3", "a", "pub_3"}, {"s_3", "b", "pub_4"}} {
+		n := strconv.Itoa(i + 1)
+		attrs := map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.record.v": int64(2), "weft.run.id": "run_" + n, "weft.turn": int64(1),
+			"weft.session.id": s[0], "weft.session.public_id": s[2], "gen_ai.agent.name": "support"}
+		if s[1] != "" {
+			attrs["weft.session.namespace"] = s[1]
+		}
+		spans = append(spans, obsdb.Span{TraceID: strings.Repeat(n, 32), SpanID: strings.Repeat(n, 16), Name: "invoke_agent support",
+			Start: at, End: at.Add(time.Second), Attrs: attrs, Resource: map[string]any{}})
+	}
+	if err := srv.app.Traces().Write(context.Background(), obsdb.Batch{Spans: spans}); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	for id, page := range map[string]string{"pub_1": "/sessions/s_1", "s_1": "/sessions/s_1",
+		"pub_2": "/sessions/s_2?namespace=shop+eu", "s_2": "/sessions/s_2?namespace=shop+eu", "pub_4": "/sessions/s_3?namespace=b"} {
+		if out, errb, code := cli("open", id, "--url", ts.URL, "--token", tok); code != 0 || out != ts.URL+page+"\n" {
+			t.Errorf("open %s = exit %d %q %q, want %s", id, code, out, errb, page)
+		}
+	}
+	_, errb, code := cli("open", "s_3", "--url", ts.URL, "--token", tok)
+	if code != 1 || !strings.Contains(errb, "2 namespaces") || !strings.Contains(errb, "namespace=a") || !strings.Contains(errb, "namespace=b") {
+		t.Errorf("open s_3 = exit %d %q, want both its pages", code, errb)
+	}
+}
+
 // TestOpenCommand pins `weftbase open <id>`: the run is checked against
 // GET /v1/runs/<id>, its page <url>/runs/<id> printed (never a
 // credential) and handed to the browser only with --open; an unknown
@@ -459,7 +494,7 @@ func TestOpenCommand(t *testing.T) {
 		t.Errorf("child id = exit %d %q %q, want %q", code, out, errb, want)
 	}
 	// An id no kind knows names what was tried (UX-S5a-06).
-	if _, errb, code := cli("open", "p/9/nope", "--token", tok); code != 1 || !strings.Contains(errb, "p/9/nope is no run, public id, session, trace this server knows") {
+	if _, errb, code := cli("open", "p/9/nope", "--token", tok); code != 1 || !strings.Contains(errb, "p/9/nope is no run, public id, session or trace this server knows") {
 		t.Errorf("unknown child = exit %d %q, want the kinds tried", code, errb)
 	}
 	// A trace id opens the trace's page.

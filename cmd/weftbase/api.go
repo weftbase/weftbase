@@ -350,8 +350,8 @@ func parseSince(v string, now time.Time) (time.Time, error) {
 
 // ── weftbase open ──────────────────────────────────────────────────────
 
-// runOpen is `weftbase open [id]`: the page of a run, a conversation (a
-// public id), a session or a trace — the id is tried as each kind in
+// runOpen is `weftbase open [id]`: the page of a run, a session (by its
+// public id too) or a trace — the id is tried as each kind in
 // turn against the API (UX-S5a-06) — or, with no id, the server root
 // (checked to answer with the key). The link is printed and with --open
 // opened.
@@ -389,33 +389,61 @@ func runOpen(args []string, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// idKinds are the ids `weftbase open` takes, in the order it tries them:
-// the API route that knows the id and the UI page that shows it.
-var idKinds = []struct{ noun, route, page string }{
-	{"run", "/v1/runs/", "/runs/"},
-	{"public id", "/v1/public/", "/conversations/"},
-	{"session", "/v1/sessions/", "/sessions/"},
-	{"trace", "/v1/traces/", "/traces/"},
-}
-
-// pageOf is the UI page of id: the first kind whose route knows it. A
-// 404 tries the next kind; any other failure is the error. An id no
-// kind knows is an error naming what was tried.
+// pageOf is the Console page of id: a run's, a public id's session, a
+// session's (in whatever namespace it is) or a trace's, the first that
+// knows it. An id that none knows is an error naming what was tried.
 func pageOf(ctx context.Context, c *rest.Client, id string) (string, error) {
-	var tried []string
-	for _, k := range idKinds {
-		_, err := c.Get(ctx, k.route+url.PathEscape(id), nil)
-		var se *rest.StatusError
-		switch {
-		case err == nil:
-			return k.page + url.PathEscape(id), nil
-		case errors.As(err, &se) && se.Status == http.StatusNotFound:
-			tried = append(tried, k.noun)
-			continue
+	type session struct {
+		ID        string `json:"session_id"`
+		Namespace string `json:"namespace"`
+	}
+	link := func(s session) string {
+		page := "/sessions/" + url.PathEscape(s.ID)
+		if s.Namespace != "" {
+			page += "?" + url.Values{"namespace": {s.Namespace}}.Encode()
 		}
+		return page
+	}
+	// get reports whether path is there; a 404 is no error.
+	get := func(path string, q url.Values, into any) (bool, error) {
+		b, err := c.Get(ctx, path, q)
+		var se *rest.StatusError
+		if errors.As(err, &se) && se.Status == http.StatusNotFound {
+			return false, nil
+		}
+		if err == nil && into != nil {
+			err = json.Unmarshal(b, into)
+		}
+		return err == nil, err
+	}
+	name := url.PathEscape(id)
+	if ok, err := get("/v1/runs/"+name, nil, nil); ok || err != nil {
+		return "/runs/" + name, err
+	}
+	var public session
+	if ok, err := get("/v1/public/"+name, nil, &public); ok || err != nil {
+		return link(public), err
+	}
+	var found struct{ Sessions []session }
+	if _, err := get("/v1/sessions", url.Values{"q": {id}, "limit": {"200"}}, &found); err != nil {
 		return "", err
 	}
-	return "", fmt.Errorf("%s is no %s this server knows (%s)", termsafe.Text(id), strings.Join(tried, ", "), c.Redacted())
+	var links []string
+	for _, s := range found.Sessions {
+		if s.ID == id {
+			links = append(links, link(s))
+		}
+	}
+	if len(links) > 1 {
+		return "", fmt.Errorf("%s is a session in %d namespaces: %s", termsafe.Text(id), len(links), strings.Join(links, " "))
+	}
+	if len(links) == 1 {
+		return links[0], nil
+	}
+	if ok, err := get("/v1/traces/"+name, nil, nil); ok || err != nil {
+		return "/traces/" + name, err
+	}
+	return "", fmt.Errorf("%s is no run, public id, session or trace this server knows (%s)", termsafe.Text(id), c.Redacted())
 }
 
 // ── weftbase export ────────────────────────────────────────────────────

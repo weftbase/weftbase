@@ -133,11 +133,18 @@ func allRows(t *testing.T, conn ch.Conn) (out []string) {
 			if err := rs.Scan(&row); err != nil {
 				t.Fatal(err)
 			}
-			// The driver writes a map's keys in no order.
+			// The driver writes a map's keys in no order, and Meta is a map
+			// in a string.
 			table, doc, _ := strings.Cut(row, " ")
-			var v any
+			var v []any
 			if err := json.Unmarshal([]byte(doc), &v); err != nil {
 				t.Fatal(err)
+			}
+			for i, x := range v {
+				var in map[string]any
+				if s, _ := x.(string); strings.HasPrefix(s, "{") && json.Unmarshal([]byte(s), &in) == nil {
+					v[i] = in
+				}
 			}
 			b, _ := json.Marshal(v)
 			out = append(out, table+" "+string(b))

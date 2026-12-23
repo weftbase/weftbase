@@ -117,7 +117,7 @@ func New(opts ...Option) (_ *App, err error) {
 		c.roles = AllRoles
 	}
 	if c.retain < 0 || (c.retain > 0 && c.retain < minRetention) {
-		return nil, errors.New("weftbase: retention must be at least 1h: a run silent for 30 s counts as interrupted, so a short retention would sweep a run paused at a breakpoint")
+		return nil, errors.New("weftbase: retention must be at least 1h: a run silent for 30 s counts as interrupted, so a short retention would delete runs that are only slow")
 	}
 	if c.dataDir == "" {
 		c.dataDir = DefaultDataDir
