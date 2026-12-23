@@ -55,13 +55,6 @@ func (h *asWeft) serve(def *thread.Definition, opts ...thread.StorageOption) {
 	h.Threads = obsdbtest.NewThreads(h.t, []*thread.Definition{def}, opts...)
 }
 
-// with is h reporting to t: what a Pending body compares.
-func (h *asWeft) with(t testing.TB) *asWeft {
-	c := *h
-	c.t = t
-	return &c
-}
-
 // store hands the stores what was exported so far.
 func (h *asWeft) store() {
 	h.t.Helper()
@@ -357,9 +350,7 @@ func TestEndedApprovals(t *testing.T) {
 	h.Must(err)
 	h.Must(s.Turn(open[0].Turn).Cancel(h.ctx, thread.Actor("ann")))
 	h.Idle()
-	// 0.28.0 exports no record of the cancel: until the next turn the
-	// approval reads as waiting.
-	obsdbtest.Pending(t, "weft 0.28.1", func(t testing.TB) { h.with(t).agree(s, "canceled") })
+	h.agree(s, "canceled")
 	h.Ask(s, "four")
 	h.agree(s, "canceled, and a later turn")
 	h.turns(s, func(store string, ts []obsdb.Turn) {
@@ -430,7 +421,7 @@ func TestApprovalsClosedByWeft(t *testing.T) {
 				}
 				wake()
 				h.Run()
-				obsdbtest.Pending(t, "weft 0.28.1", func(t testing.TB) { last(t, h.with(t), s, "ended ended canceled/cancel/") })
+				last(t, h, s, "ended ended canceled/cancel/")
 			})
 		}
 	}
@@ -451,7 +442,7 @@ func TestApprovalsClosedByWeft(t *testing.T) {
 		_, err = w.Wake(h.ctx, s.Key())
 		h.Must(err)
 		h.Run()
-		obsdbtest.Pending(t, "weft 0.28.1", func(t testing.TB) { last(t, h.with(t), s, "succeeded denied deny/tool_changed/") })
+		last(t, h, s, "succeeded denied deny/tool_changed/")
 	})
 	t.Run("an edit with decimals", func(t *testing.T) {
 		h := newAsWeft(t)
@@ -459,14 +450,9 @@ func TestApprovalsClosedByWeft(t *testing.T) {
 		h.serve(def)
 		s := h.Start("", "s_decimals", def)
 		h.Ask(s, "refund it")
-		err := h.Decide(s, "c1").Edit(h.ctx, json.RawMessage(`{"order_id":"A-1","amount":7.50}`), thread.Actor("ann"))
+		h.Must(h.Decide(s, "c1").Edit(h.ctx, json.RawMessage(`{"order_id":"A-1","amount":7.50}`), thread.Actor("ann")))
 		h.Idle()
-		obsdbtest.Pending(t, "weft 0.28.1", func(t testing.TB) {
-			if err != nil {
-				t.Fatal(err)
-			}
-			h.with(t).agree(s, "edited")
-			last(t, h.with(t), s, "succeeded edited edit/user/ann")
-		})
+		h.agree(s, "edited")
+		last(t, h, s, "succeeded edited edit/user/ann")
 	})
 }

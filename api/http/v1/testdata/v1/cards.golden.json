@@ -10321,7 +10321,7 @@
             "seq": 10,
             "call_id": "m5",
             "name": "svc_archive_statement",
-            "content": "mcp: connection closed: calling \"tools/call\": client is closing",
+            "content": "mcp: connection closed: calling \"tools/call\"",
             "is_error": true
           }
         },
@@ -10494,7 +10494,7 @@
                   "type": "tool_result",
                   "call_id": "m5",
                   "name": "svc_archive_statement",
-                  "content": "mcp: connection closed: calling \"tools/call\": client is closing",
+                  "content": "mcp: connection closed: calling \"tools/call\"",
                   "is_error": true
                 }
               ]
@@ -11554,7 +11554,7 @@
               "seq": 10,
               "call_id": "m5",
               "name": "svc_archive_statement",
-              "content": "mcp: connection closed: calling \"tools/call\": client is closing",
+              "content": "mcp: connection closed: calling \"tools/call\"",
               "is_error": true
             }
           },
@@ -11659,9 +11659,9 @@
               "id": "42"
             },
             "result": {
-              "content": "mcp: connection closed: calling \"tools/call\": client is closing",
+              "content": "mcp: connection closed: calling \"tools/call\"",
               "is_error": true,
-              "bytes": 63
+              "bytes": 44
             },
             "span": {
               "id": "5ba000000000004c",
