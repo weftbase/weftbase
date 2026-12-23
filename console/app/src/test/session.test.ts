@@ -525,6 +525,10 @@ describe("a session's records (the server's golden)", () => {
 })
 
 // A session weft keeps itself: one run per model step.
+/** How long the demo waited differs by take. */
+const untimed = (lines: string[]) =>
+  lines.map((l) => l.replace(/^Waited \d+\.\ds/, "Waited"))
+
 describe("the desk conversation (a capture from the demo)", () => {
   const items = buildItems(view(desk), NOW)
   const turns = turnsOf(items)
@@ -565,8 +569,8 @@ describe("the desk conversation (a capture from the demo)", () => {
   })
 
   it("a wait and the decision that ended it are one line", () => {
-    expect(lines(2)).toEqual([
-      "Waited 3.0s · add_gift_wrap approved by op_maria",
+    expect(untimed(lines(2))).toEqual([
+      "Waited · add_gift_wrap approved by op_maria",
       "Grant given: add_gift_wrap may run without asking, for this session · gift wrap is free this month",
     ])
   })
@@ -604,9 +608,9 @@ describe("the desk conversation (a capture from the demo)", () => {
     expect(callStories(desk.turns[9].waits).map((s) => s.length)).toEqual([
       2, 1,
     ])
-    expect(lines(10)).toEqual([
-      "Waited 3.0s · refund_shipping approved with edited arguments by op_maria",
-      "Waited 3.0s · cancel_order denied by op_maria · the order is already packed",
+    expect(untimed(lines(10))).toEqual([
+      "Waited · refund_shipping approved with edited arguments by op_maria",
+      "Waited · cancel_order denied by op_maria · the order is already packed",
     ])
     // The arguments shown are the ones asked for; that the edited ones
     // are not recorded is said.
