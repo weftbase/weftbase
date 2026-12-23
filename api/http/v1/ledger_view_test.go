@@ -268,6 +268,22 @@ func TestChainPageReadsAreBounded(t *testing.T) {
 	}
 }
 
+// The statistics count the window's runs by status without a page of
+// whole rows: those cost seconds at 10,000 sessions.
+func TestStatsReadNoRunPages(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.chain(t)
+	f.traces.runs.Store(0)
+	for _, by := range []string{"total", "agent"} {
+		if code, page := f.get(t, "/v1/stats?by="+by); code != http.StatusOK {
+			t.Fatalf("by=%s: %d %v", by, code, page)
+		}
+		if n := f.traces.runs.Load(); n != 0 {
+			t.Errorf("by=%s read %d pages of runs, want none", by, n)
+		}
+	}
+}
+
 // B5: a control store that cannot be read is never guessed around: the
 // run views answer 503 unavailable rather than the trace store's word.
 func TestControlStoreDownIsUnavailable(t *testing.T) {

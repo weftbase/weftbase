@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -625,13 +626,9 @@ func (s *Server) spend(o *outcomeSeries, g obsdb.StatsGroup, q obsdb.StatsQuery)
 	}
 }
 
-// statsTotalRows bounds the rows one by=total answer reads, and
-// statsBudget its time: past either the answer says capped (its oldest
-// buckets short) rather than reading on.
-const (
-	statsTotalRows = 20000
-	statsBudget    = 5 * time.Second
-)
+// statsTotalRows bounds the runs one by=total answer counts: past it the
+// answer says capped (its oldest buckets short).
+const statsTotalRows = 200_000
 
 func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets int) {
 	q := r.URL.Query()
@@ -752,57 +749,40 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 		return o
 	}
 	pass := outcomePass{total: *fresh(), byAgent: map[string]*outcomeSeries{}}
-	query.Before, query.Limit = until, 500
-	read := 0
-	deadline := s.now().Add(statsBudget)
-pages:
-	for {
-		page, err := s.db.Runs(ctx, query)
-		if err != nil {
-			return pass, err
-		}
-		// The rows as the list shows them: the ledger's word where the
-		// run has a ledger row, so the counts and the list agree.
-		rows := make([]runRow, 0, len(page.Runs))
-		for _, rec := range page.Runs {
-			rows = append(rows, row(rec))
-		}
-		if ctl != nil {
-			ctl.decorate(rows)
-			if ctl.err != nil {
+	recs, err := s.db.Outcomes(ctx, query, since, until, statsTotalRows+1)
+	if err != nil {
+		return pass, err
+	}
+	if pass.capped = len(recs) > statsTotalRows; pass.capped {
+		recs = recs[:statsTotalRows]
+	}
+	read := len(recs)
+	// The rows as the list shows them: the ledger's word where the run
+	// has a ledger row, so the counts and the list agree.
+	rows := make([]runRow, len(recs))
+	for i, rec := range recs {
+		rows[i] = row(rec)
+	}
+	if ctl != nil {
+		for page := range slices.Chunk(rows, 500) {
+			if ctl.decorate(page); ctl.err != nil {
 				return pass, ctl.err
 			}
 		}
-		for k, rec := range page.Runs {
-			if rec.Started.Before(since) {
-				break pages
+	}
+	for _, shown := range rows {
+		i := min(int(shown.Started.Sub(since)/width), buckets-1)
+		pass.total.series[i].add(shown)
+		pass.total.total.add(shown)
+		if byAgent {
+			o := pass.byAgent[shown.Agent]
+			if o == nil {
+				o = fresh()
+				pass.byAgent[shown.Agent] = o
 			}
-			if !rec.Started.Before(until) {
-				continue
-			}
-			shown := rows[k]
-			i := min(int(rec.Started.Sub(since)/width), buckets-1)
-			pass.total.series[i].add(shown)
-			pass.total.total.add(shown)
-			if byAgent {
-				o := pass.byAgent[rec.Agent]
-				if o == nil {
-					o = fresh()
-					pass.byAgent[rec.Agent] = o
-				}
-				o.series[i].add(shown)
-				o.total.add(shown)
-			}
-			read++
+			o.series[i].add(shown)
+			o.total.add(shown)
 		}
-		if page.NextBefore == nil {
-			break
-		}
-		if read >= statsTotalRows || !s.now().Before(deadline) {
-			pass.capped = true
-			break
-		}
-		query.Before, query.BeforeID = *page.NextBefore, page.NextBeforeID
 	}
 	// The queued runs no trace names yet, from the ledger, where the
 	// query can hold one (no filter a queued run cannot match).

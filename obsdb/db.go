@@ -24,6 +24,12 @@ type DB interface {
 	Write(ctx context.Context, b Batch) error
 
 	Runs(ctx context.Context, q RunQuery) (RunPage, error)
+	// Outcomes are the runs q keeps (its Before, BeforeID, Limit and
+	// Oldest not read) that started from since on and before until,
+	// newest first, at most limit, each with what counting them asks for
+	// and no more: ID, ParentRunID (as recorded), Agent, Status,
+	// ErrorType, Pending, ResumedBy, Started, Finished and LastSeen.
+	Outcomes(ctx context.Context, q RunQuery, since, until time.Time, limit int) ([]RunRow, error)
 	Run(ctx context.Context, id string) (RunDetail, error) // ErrNotFound
 	// Events pages a run's durable events in position order. after is
 	// exclusive — pass -1 to read from the start (0 would skip position

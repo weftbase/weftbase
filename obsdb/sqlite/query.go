@@ -121,6 +121,43 @@ func (d *DB) Runs(ctx context.Context, q obsdb.RunQuery) (_ obsdb.RunPage, err e
 	return page, nil
 }
 
+func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.Time, limit int) (_ []obsdb.RunRow, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	now := time.Now()
+	where, args, err := d.runFilter(ctx, q, now)
+	if err != nil {
+		return nil, err
+	}
+	rs, err := d.reads.QueryContext(ctx, `SELECT run_id, parent_run_id, agent, finished_ok OR root_ended, failed, error_type, pending, `+resumedByColumn+`,
+		started_ns, finished_ns, last_seen_ns FROM runs WHERE `+where+` AND started_ns >= ? AND started_ns < ? ORDER BY started_ns DESC, run_id DESC LIMIT ?`,
+		append(args, since.UnixNano(), until.UnixNano(), limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	var out []obsdb.RunRow
+	for rs.Next() {
+		var r obsdb.RunRow
+		var ended, failed bool
+		var started, seen int64
+		var finished sql.NullInt64
+		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.Agent, &ended, &failed, &r.ErrorType, &r.Pending, &r.ResumedBy, &started, &finished, &seen); err != nil {
+			return nil, err
+		}
+		r.Started, r.LastSeen = time.Unix(0, started).UTC(), time.Unix(0, seen).UTC()
+		if finished.Valid {
+			t := time.Unix(0, finished.Int64).UTC()
+			r.Finished = &t
+		}
+		r.Status = obsdb.DeriveStatus(failed, ended, r.LastSeen, now)
+		out = append(out, r)
+	}
+	return out, rs.Err()
+}
+
 // runOrder is the Runs page's ORDER BY. The order is always newest
 // first, run id breaking ties; only its spelling changes. On the
 // all-runs list (ParentRunID "*") narrowed by last_seen_ns — the

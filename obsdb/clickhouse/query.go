@@ -213,6 +213,61 @@ func (d *DB) Runs(ctx context.Context, q obsdb.RunQuery) (_ obsdb.RunPage, err e
 	return page, nil
 }
 
+func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.Time, limit int) (_ []obsdb.RunRow, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	now, cut := time.Now(), d.runsCut(ctx)
+	names, err := d.linkNames(ctx, q, cut)
+	if err != nil {
+		return nil, err
+	}
+	inner, args := runsInner(q, names, cut)
+	conds, condArgs := statusConds(q.Status, now, cut)
+	conds = append(conds, "toUnixTimestamp64Nano(Started) >= ?", "toUnixTimestamp64Nano(Started) < ?")
+	rs, err := d.conn.Query(ctx, `SELECT RunId, ParentRunID, Agent, FinishedOK = 1 OR RootEnded = 1, Failed, ErrorType, Pending, Started, Finished, LastSeen
+		FROM (`+inner+`) WHERE `+strings.Join(conds, " AND ")+` ORDER BY Started DESC, RunId DESC LIMIT ?`,
+		slices.Concat(args, condArgs, []any{since.UnixNano(), until.UnixNano(), limit})...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	var out []obsdb.RunRow
+	for rs.Next() {
+		var r obsdb.RunRow
+		var ended, failed bool
+		var pending int32
+		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.Agent, &ended, &failed, &r.ErrorType, &pending, &r.Started, &r.Finished, &r.LastSeen); err != nil {
+			return nil, err
+		}
+		r.Pending, r.Started, r.LastSeen = int(pending), r.Started.UTC(), r.LastSeen.UTC()
+		if r.Finished != nil {
+			*r.Finished = r.Finished.UTC()
+		}
+		r.Status = obsdb.DeriveStatus(failed, ended, r.LastSeen, now)
+		out = append(out, r)
+	}
+	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	waits := map[string]*obsdb.RunRow{} // only a run with calls pending is resumed
+	var ids []string
+	for i := range out {
+		if out[i].Pending > 0 {
+			waits[out[i].ID], ids = &out[i], append(ids, out[i].ID)
+		}
+	}
+	for len(ids) > 0 {
+		n := idChunk(ids)
+		if err := d.fillResumedByOf(ctx, ids[:n], waits, cut); err != nil {
+			return nil, err
+		}
+		ids = ids[n:]
+	}
+	return out, nil
+}
+
 // runsInner builds the filtered run list — one row per run, the whole
 // run's aggregates — with its bind arguments. The filters apply to the
 // grouped rows, never to weft_runs' stored ones: until a background

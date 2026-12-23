@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -308,6 +309,7 @@ func TestStatsOfFixtures(t *testing.T) {
 					t.Errorf("%s: by %s adds up to %+v, by total to %+v", name, by, usage[by], usage[obsdb.StatsByTotal])
 				}
 			}
+			outcomes(t, db, since, until)
 			var turns, began int64
 			for _, g := range pages[obsdb.StatsByAgent].Groups {
 				turns += g.Turns.Turns
@@ -332,6 +334,37 @@ func TestStatsOfFixtures(t *testing.T) {
 			}
 		}
 	})
+}
+
+// outcomes checks DB.Outcomes against the whole rows of the same runs.
+func outcomes(t *testing.T, db obsdb.DB, since, until time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	for _, q := range []obsdb.RunQuery{{}, {ParentRunID: "*"}, {ParentRunID: "*", Agent: "support"}, {ParentRunID: "*", Status: obsdb.StatusSucceeded}} {
+		got, err := db.Outcomes(ctx, q, since, until, 500)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q.Limit = 500
+		page, err := db.Runs(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want []obsdb.RunRow
+		for i, r := range page.Runs {
+			if i < len(got) && (got[i].ParentRunID == "") == (r.ParentRunID == "") {
+				got[i].ParentRunID = "" // as recorded: it may name the call
+			}
+			want = append(want, obsdb.RunRow{ID: r.ID, Agent: r.Agent, Status: r.Status, ErrorType: r.ErrorType, Pending: r.Pending,
+				ResumedBy: r.ResumedBy, Started: r.Started, Finished: r.Finished, LastSeen: r.LastSeen})
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("Outcomes of %+v = %+v\nthe rows say %+v", q, got, want)
+		}
+		if first, err := db.Outcomes(ctx, q, since, until, 1); err != nil || len(first) != min(1, len(want)) || len(first) == 1 && first[0].ID != want[0].ID {
+			t.Errorf("the newest of %+v = %+v, %v", q, first, err)
+		}
+	}
 }
 
 // bill is tokens and their price as a route says them.

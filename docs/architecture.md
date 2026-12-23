@@ -78,7 +78,7 @@ it spent waiting.
 reads the window's sessions for at most 5 seconds. `turns_capped` means
 that the time ended: turns, summaries and denied approvals are then of the newest sessions of
 the window only. `capped` (`outcomes_capped` by agent) means the same for
-runs: only the newest, at most 20,000, were read.
+runs: only the newest, at most 200,000, were read.
 
 ### What the reads do not tell
 
