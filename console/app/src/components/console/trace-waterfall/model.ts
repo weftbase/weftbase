@@ -20,12 +20,12 @@ import type { Lane } from "@/lib/lanes"
 import {
   SPAN_KINDS,
   baseKind,
-  spanDenied,
+  spanDenial,
   spanFailed,
   spanLabel,
   spanSecondary,
 } from "@/lib/span-kind"
-import type { SpanKind } from "@/lib/span-kind"
+import type { Denial, SpanKind } from "@/lib/span-kind"
 
 /** A wait on a person, in real milliseconds. */
 export interface TraceWait {
@@ -133,8 +133,8 @@ export interface TraceNode {
   /** Still going: `end` is "now". */
   running: boolean
   failed: boolean
-  /** The call was refused: a person, a rule or a grant said no. */
-  denied: boolean
+  /** The call was refused, and whether it had started. */
+  denied?: Denial
   step?: number
   callId?: string
   tokensIn?: number
@@ -233,13 +233,13 @@ function glyphOf(s: Span): TraceNode["glyph"] {
   return undefined
 }
 
+/** A refused call, in words, after its name. */
+const DENIAL: Record<Denial, string> = {
+  not_run: "denied, not run",
+  refused: "denied",
+}
+
 function noteOf(s: Span): string | undefined {
-  if (s.attrs["weft.tool.denied"]) {
-    const by = str(s.attrs["weft.tool.denied_by"])
-    return by
-      ? `Denied (${by}): the tool did not run`
-      : "Denied: the tool did not run"
-  }
   if (s.attrs["weft.tool.approved"]) {
     const by = str(s.attrs["weft.tool.approved_by"])
     return by ? `Approved by ${by}` : "Approved by a person"
@@ -264,6 +264,7 @@ function nodeOf(s: Span, lane: Lane): TraceNode {
       : undefined
   const origin = str(s.attrs["weft.tool.origin"])
   const failed = spanFailed(s)
+  const denied = spanDenial(s)
   const attempt = num(s.attrs["weft.attempt.index"])
   return {
     id: s.span_id,
@@ -282,11 +283,13 @@ function nodeOf(s: Span, lane: Lane): TraceNode {
     secondary:
       base === "model" || base === "agent"
         ? shortModel(model)
-        : base === "tool" || base === "handoff"
-          ? origin && origin !== "local" && origin !== "subagent"
-            ? origin
-            : undefined
-          : spanSecondary(s),
+        : denied
+          ? DENIAL[denied]
+          : base === "tool" || base === "handoff"
+            ? origin && origin !== "local" && origin !== "subagent"
+              ? origin
+              : undefined
+            : spanSecondary(s),
     tool: base === "tool" || base === "handoff" ? spanLabel(s) : undefined,
     model,
     runId: s.run_id,
@@ -296,7 +299,7 @@ function nodeOf(s: Span, lane: Lane): TraceNode {
     end: Math.max(ms(s.end) || ms(s.start), ms(s.start)),
     running: false,
     failed,
-    denied: spanDenied(s),
+    denied,
     step: num(s.attrs["weft.step.index"]),
     callId: str(s.attrs["gen_ai.tool.call.id"]),
     tokensIn: num(s.attrs["gen_ai.usage.input_tokens"]),
@@ -332,7 +335,6 @@ function synthetic(
     end,
     running: false,
     failed: false,
-    denied: false,
     retry: false,
   }
 }
@@ -821,7 +823,7 @@ export function buildStructure(input: TraceInput): TraceStructure {
   for (const n of nodes) {
     if (n.children.length > 0 || n.running) continue
     if (n.base !== "model" && n.base !== "tool" && n.base !== "other") continue
-    if (n.kind === "waiting") continue
+    if (n.kind === "waiting" || n.denied === "not_run") continue
     leaves++
     if (!slowest || n.end - n.start > slowest.end - slowest.start) slowest = n
   }
@@ -999,11 +1001,11 @@ export interface TraceStats {
   denied: number
 }
 
-/** inFailedCall: the row is part of a call that failed (a middleware
- * layer, the request it made): the call's own failure says it. */
-function inFailedCall(n: TraceNode): boolean {
+/** inCountedCall: the row is part of a call that failed or was denied (a
+ * middleware layer, the request it made): the call itself counts. */
+function inCountedCall(n: TraceNode): boolean {
   for (let p = n.parent; p && p.base !== "agent"; p = p.parent)
-    if (p.failed && p.base !== "other") return true
+    if ((p.failed || p.denied) && p.base !== "other") return true
   return false
 }
 
@@ -1034,12 +1036,16 @@ export function statsAt(model: TraceModel, at: number): TraceStats {
         s.tokensIn += n.tokensIn ?? 0
         s.tokensOut += n.tokensOut ?? 0
       }
-    } else if (n.kind !== "waiting" && (n.base === "tool" || n.handed))
+    } else if (
+      n.kind !== "waiting" &&
+      n.denied !== "not_run" &&
+      (n.base === "tool" || n.handed)
+    )
       s.toolCalls++
     else if (n.base === "handoff") s.toolCalls++
     if (!ended) continue
     if (n.denied) s.denied++
-    else if (n.failed && n.base !== "agent" && !inFailedCall(n)) s.failed++
+    else if (n.failed && n.base !== "agent" && !inCountedCall(n)) s.failed++
   }
   return s
 }
@@ -1086,9 +1092,11 @@ export function gist(n: TraceNode): string {
             : "Span"
   const tail = n.failed
     ? ` · failed${n.spans[0]?.attrs["error.type"] ? ` (${String(n.spans[0].attrs["error.type"])})` : ""}`
-    : n.running && n.kind !== "waiting"
-      ? " · running"
-      : ""
+    : n.denied
+      ? ` · ${DENIAL[n.denied]}`
+      : n.running && n.kind !== "waiting"
+        ? " · running"
+        : ""
   if (n.kind === "waiting") return `${n.label}: ${n.tool ?? "a call"}${tail}`
   if (n.base === "model")
     return `${n.label}${n.model ? ` · ${n.model}` : ""}${tail}`

@@ -83,6 +83,12 @@ describe("the issues of a run", () => {
       span("layer", "f", "", 101, { status: "error" }),
     ])
     expect(got.count).toBe(1)
+    const refused = issues({ status: "succeeded", denied: 1 }, [
+      root,
+      deniedTool("d", 100),
+      span("layer", "d", "", 101, { status: "error" }),
+    ])
+    expect(refused.lines).toEqual(["1 denied call"])
   })
   it("adds what is not about a failed or denied call", () => {
     const got = issues({ status: "succeeded", attempts_retried: 2 }, [

@@ -95,18 +95,27 @@ export function baseKind(span: Span): Exclude<SpanKind, "waiting" | "failed"> {
   return "other"
 }
 
-/** spanDenied: a tool call that was refused. weft ends every such span
- * with the error DENIED, whoever refused it. */
-export function spanDenied(span: Span): boolean {
-  return (
-    attr(span, "gen_ai.operation.name") === "execute_tool" &&
-    attr(span, "error.type") === "DENIED"
+/** How a tool call was refused: "not_run" when it was denied before it
+ * started (a person, a rule or a grant), "refused" when a layer around
+ * the tool turned it down on its way. */
+export type Denial = "not_run" | "refused"
+
+/** spanDenial: how the span's tool call was refused, undefined for any
+ * other span. weft ends every refused call with the error DENIED and
+ * marks one that never started with weft.tool.denied. */
+export function spanDenial(span: Span): Denial | undefined {
+  if (
+    attr(span, "gen_ai.operation.name") !== "execute_tool" ||
+    attr(span, "error.type") !== "DENIED"
   )
+    return undefined
+  return span.attrs["weft.tool.denied"] ? "not_run" : "refused"
 }
 
-/** spanFailed: the span ended with an error. */
+/** spanFailed: the span ended with an error. A refused call did not
+ * fail: it was not let through. */
 export function spanFailed(span: Span): boolean {
-  return span.status === "error"
+  return span.status === "error" && spanDenial(span) === undefined
 }
 
 /** spanKind is the kind to draw: failed wins over the base kind. Pass

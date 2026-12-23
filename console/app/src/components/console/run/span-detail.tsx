@@ -91,6 +91,12 @@ function StateBadge({
 }) {
   if (run) return <Badge variant={RUN_STATE[run][0]}>{RUN_STATE[run][1]}</Badge>
   if (node.failed) return <Badge variant="failed">Failed</Badge>
+  if (node.denied)
+    return (
+      <Badge variant="neutral">
+        {node.denied === "not_run" ? "Denied, not run" : "Denied"}
+      </Badge>
+    )
   if (node.kind === "waiting")
     return node.wait?.to === null ? (
       <Badge variant="waiting">Waiting</Badge>
@@ -605,21 +611,14 @@ function approvalFacts(
     (x) => x.call_id === node.callId && x.tool === (node.tool ?? node.label)
   )
   const approved = a["weft.tool.approved"] === true
-  const denied = a["weft.tool.denied"] === true
-  if (!approved && !denied && !entry?.approval && !decided) return []
+  if (!approved && !entry?.approval && !decided) return []
   const who =
     actorText(decided?.actor, me) ??
     actorText(
-      str(a["weft.tool.approved_by"]) ??
-        str(a["weft.tool.denied_by"]) ??
-        str(a["weft.approval.actor"]),
+      str(a["weft.tool.approved_by"]) ?? str(a["weft.approval.actor"]),
       me
     )
-  const outcome = approved
-    ? "approved"
-    : denied
-      ? "denied"
-      : (decided?.status ?? "required")
+  const outcome = approved ? "approved" : (decided?.status ?? "required")
   return [
     ["Approval", who ? `${outcome} by ${who}` : outcome],
     ["Reason given", decided ? approvalReason(decided) : undefined],
@@ -704,6 +703,97 @@ function ToolCall({ node, chain }: { node: TraceNode; chain: ChainView }) {
           ["Note", node.glyph?.title],
         ]}
       />
+      <Raw node={node} />
+    </>
+  )
+}
+
+/** callOf: a call's arguments and result as the run's transcript has
+ * them. The run that resumed a parked one has the call among its input. */
+function callOf(t: Transcript | undefined, callId: string | undefined) {
+  let args: unknown
+  let result: string | undefined
+  for (const b of t?.batches ?? [])
+    for (const m of b.messages ?? [])
+      for (const p of m.content) {
+        if (p.type === "tool_call" && p.id === callId) args = p.args
+        if (p.type === "tool_result" && p.call_id === callId)
+          result = str(p.content)
+      }
+  return { args, result }
+}
+
+/** Who refused a call when no approval names them (weft.tool.denied_by).
+ * "approval" names nobody: a decision, whose is not known. */
+const DENIED_BY: Record<string, string | undefined> = {
+  rule: "a rule",
+  grant: "a grant",
+  approval: undefined,
+}
+
+/** Denied: a call that was refused. Its step may not list it (a resumed
+ * run's first step does not), so what it asked for is read from the
+ * approval, else from the transcript. */
+function Denied({ node, chain }: { node: TraceNode; chain: ChainView }) {
+  const me = useMe()
+  const runId = node.runId ?? ""
+  const transcriptQ = useQuery({
+    ...q.transcript(runId),
+    enabled: node.runId !== undefined,
+  })
+  // The approval this run was resumed with (or the run it is a child of).
+  const approval = approvalsOf(chain).find(
+    (a) =>
+      a.call_id === node.callId &&
+      a.resumed_by !== undefined &&
+      (runId === a.resumed_by || runId.startsWith(`${a.resumed_by}/`))
+  )
+  const recorded = callOf(transcriptQ.data, node.callId)
+  const args = approval?.args ?? recorded.args
+  const word = str(node.span?.attrs["weft.tool.denied_by"])
+  const expired = approval?.status === "expired"
+  return (
+    <>
+      <Fold id="detail.input" title="Input">
+        {args !== undefined ? (
+          <Value value={args} depth={3} />
+        ) : transcriptQ.isLoading ? (
+          <Loading what="the arguments" />
+        ) : transcriptQ.error ? (
+          <Unavailable error={transcriptQ.error} what="The transcript" />
+        ) : (
+          <Muted>The arguments were not recorded.</Muted>
+        )}
+      </Fold>
+      <Fold id="detail.output" title="Output">
+        <Facts
+          rows={[
+            [
+              "Decision",
+              node.denied === "not_run" ? "denied, not run" : "denied",
+            ],
+            [
+              "Denied by",
+              expired
+                ? "nobody: the approval expired"
+                : (actorText(approval?.actor, me) ??
+                  (word && word in DENIED_BY ? DENIED_BY[word] : word)),
+            ],
+            [
+              "Decided",
+              approval?.decided_at ? dateTime(approval.decided_at) : undefined,
+            ],
+            [
+              "Reason given",
+              expired
+                ? undefined
+                : ((approval && approvalReason(approval)) ??
+                  // The model reads "DENIED: <reason>", or "DENIED" alone.
+                  recorded.result?.replace(/^DENIED(: )?/, "")),
+            ],
+          ]}
+        />
+      </Fold>
       <Raw node={node} />
     </>
   )
@@ -1005,9 +1095,11 @@ function SpanDetailBody({
           ["Tokens out", tokens(o ?? 0)],
         ]
   const took: Cell =
-    node.running && node.kind !== "waiting"
-      ? ["Running for", duration(d)]
-      : ["Duration", duration(d)]
+    node.denied === "not_run"
+      ? ["Duration", "did not run"]
+      : node.running && node.kind !== "waiting"
+        ? ["Running for", duration(d)]
+        : ["Duration", duration(d)]
   const attempts = stepQ.data?.attempts?.length ?? 0
   const unused =
     node.failed && !node.tokensIn && !node.tokensOut && !stepQ.data?.cost_usd
@@ -1164,6 +1256,8 @@ function SpanDetailBody({
           <Handoff node={node} chain={chain} />
         ) : node.base === "model" ? (
           <ModelCall node={node} onPickCall={pickCall} />
+        ) : node.denied ? (
+          <Denied node={node} chain={chain} />
         ) : node.base === "tool" || node.base === "handoff" ? (
           <ToolCall node={node} chain={chain} />
         ) : (

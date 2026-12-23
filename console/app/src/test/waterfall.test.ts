@@ -17,6 +17,7 @@ import {
   buildTrace,
   defaultCollapsed,
   failingNode,
+  gist,
   landingSelection,
   statsAt,
   summarySegments,
@@ -599,6 +600,58 @@ describe("statsAt", () => {
       failed: 0,
       elapsed: 5000 + WAIT,
     })
+  })
+})
+
+describe("a denied call", () => {
+  const { spans } = chainSpans()
+  const model = (attrs: Record<string, unknown>) =>
+    buildTrace({
+      spans: [
+        ...spans,
+        {
+          ...spans.find((s) => s.name.startsWith("execute_tool"))!,
+          span_id: "denied",
+          status: "error",
+          attrs: {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "issue_refund",
+            "error.type": "DENIED",
+            ...attrs,
+          },
+        },
+      ],
+      rootRunId: "r1",
+      chain: ["r1", "r2"],
+    })
+  const without = statsAt(
+    buildTrace({ spans, rootRunId: "r1", chain: ["r1", "r2"] }),
+    Infinity
+  ).toolCalls
+  it("is no tool call and no failure when it never ran", () => {
+    const m = model({ "weft.tool.denied": true, "weft.tool.denied_by": "rule" })
+    expect(statsAt(m, Infinity)).toMatchObject({
+      toolCalls: without,
+      failed: 0,
+      denied: 1,
+    })
+    const n = m.byId.get("denied")!
+    expect(n).toMatchObject({
+      kind: "tool",
+      failed: false,
+      secondary: "denied, not run",
+    })
+    expect(gist(n)).toBe("Tool call issue_refund · denied, not run")
+    expect(failingNode(m)).toBeUndefined()
+  })
+  it("is a tool call that was denied when a layer refused it on the way", () => {
+    const m = model({})
+    expect(statsAt(m, Infinity)).toMatchObject({
+      toolCalls: without + 1,
+      failed: 0,
+      denied: 1,
+    })
+    expect(m.byId.get("denied")).toMatchObject({ secondary: "denied" })
   })
 })
 

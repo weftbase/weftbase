@@ -219,7 +219,9 @@ Row names (`trace-waterfall/model.ts`): a model call is named by what it
 did ("Call lookup_order, track_shipment +2", "Hand off to billing",
 "Reply"; "Model call" when unknown) with the short model name as the one
 muted word; a tool call by the tool, with its source only when that is
-not the app; a wait reads "Waiting for approval" with the tool muted.
+not the app; a wait reads "Waiting for approval" with the tool muted; a refused call
+(`spanDenial`) has "denied, not run" as its muted word, and is neither a
+failure nor, when it never started, a tool call that is counted.
 
 Kind is carried by icon and bar style (`src/lib/span-kind.ts`,
 `SPAN_KINDS[kind]` → `{label, icon, bar, legend}`):
@@ -231,7 +233,7 @@ Kind is carried by icon and bar style (`src/lib/span-kind.ts`,
 | tool | `Wrench` | `dim`: the lane hue dimmed, shorter | `execute_tool` |
 | handoff | `CornerDownRight` | `dim`, plus a connector in the child's hue | `execute_tool` with `weft.tool.origin = subagent` |
 | waiting | `Hourglass` | `hatch` | a tool call the run is parked on (`spanKind(span, true)`) |
-| failed | `OctagonX` | `failed`: danger pill with ✕, name in red | span `status = error` |
+| failed | `OctagonX` | `failed`: danger pill with ✕, name in red | span `status = error`, a denied call excepted |
 | other | `Circle` | `thin` neutral bar | no `gen_ai.operation.name` (a stock OTel span) |
 
 `spanKind(span, waiting?)`, `spanLabel(span)` (the name) and
