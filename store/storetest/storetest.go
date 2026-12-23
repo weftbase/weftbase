@@ -504,7 +504,7 @@ func testCrossTenant(t *testing.T, db store.Runner) {
 			t.Errorf("%s sees %d of %s's events (%v)", o, len(evs), a, err)
 		}
 		// A delete names nothing of a's (its audit event is o's own).
-		if n, _, err := l.Delete(ctx, o, events.System, []string{run.ID}); err != nil || n != 0 {
+		if _, n, _, err := l.Delete(ctx, o, events.System, []string{run.ID}); err != nil || n != 0 {
 			t.Errorf("%s deletes %d of %s's runs: %v", o, n, a, err)
 		}
 		if _, err := l.Get(ctx, a, run.ID); err != nil {

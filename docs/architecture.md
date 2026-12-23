@@ -387,8 +387,10 @@ sets.
 Ingest checks what a build's key writes (`observe/ingest.Guard`, the
 kernel's `buildGate`): every run a batch names must be one the ledger
 dispatched to that build, or a subagent child of one
-(`sessions.Ledger.DispatchedToBuild`); a batch naming any other run is
-refused whole with 403, and an admitted batch's rows carry the key's id
+(`sessions.Ledger.DispatchedToBuild`). A row naming any other run, a
+deleted one included, is left out and counted in the answer (OTLP's
+partial success); a batch with nothing else is refused with 403. What is
+written carries the key's id
 (`weftbase.ingest.key` on the resource). Spans and records that name no
 run pass. A worker key minted for no build writes no run's records;
 secret keys are not checked. A build's key is revoked when the build is

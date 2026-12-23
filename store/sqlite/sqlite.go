@@ -71,10 +71,10 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		err = refuseOld(ctx, d.w)
 	}
 	if err == nil {
-		err = store.Migrate(ctx, d.w, store.SQLite, ms)
+		err = refuseInProcessBuilds(ctx, d.w)
 	}
 	if err == nil {
-		err = refuseInProcessBuilds(ctx, d.w)
+		err = store.Migrate(ctx, d.w, store.SQLite, ms)
 	}
 	if err != nil {
 		_ = d.Close()
@@ -106,8 +106,16 @@ func refuseOld(ctx context.Context, db *sql.DB) error {
 // refuseInProcessBuilds refuses a file whose registry holds agents that
 // ran inside the server's process ("embedded"), which no Weftbase does
 // any more: nothing could serve their versions, and their queued and
-// waiting runs would stay for ever.
+// waiting runs would stay for ever. It reads the file before it is
+// migrated, so the server that wrote it can still open it.
 func refuseInProcessBuilds(ctx context.Context, db *sql.DB) error {
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM pragma_table_info('builds') WHERE name = 'placement'`).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 { // a new file, or one from before builds had a placement
+		return nil
+	}
 	var agents sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT group_concat(agent, ', ') FROM (SELECT DISTINCT v.agent FROM agent_versions v
 		JOIN builds b ON b.id = v.build_id WHERE b.placement = 'embedded' OR b.kind = 'embedded' ORDER BY v.agent)`).Scan(&agents); err != nil {

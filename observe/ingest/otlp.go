@@ -56,7 +56,9 @@ func Traces(db obsdb.DB, hub obsdb.Hub, health *Health, authorized func(*http.Re
 			return
 		}
 		batch := health.readable(obsdb.Batch{Spans: obsdb.FromOTLPTraces(req)})
-		writeBatch(w, r, db, hub, batch, new(coltracepb.ExportTraceServiceResponse))
+		writeBatch(w, r, db, hub, batch, func(p partial) proto.Message {
+			return &coltracepb.ExportTraceServiceResponse{PartialSuccess: &coltracepb.ExportTracePartialSuccess{RejectedSpans: p.rows, ErrorMessage: p.why}}
+		})
 	}
 }
 
@@ -74,7 +76,9 @@ func Logs(db obsdb.DB, hub obsdb.Hub, health *Health, authorized func(*http.Requ
 			return
 		}
 		batch := health.readable(obsdb.Batch{Records: obsdb.FromOTLPLogs(req)})
-		writeBatch(w, r, db, hub, batch, new(collogspb.ExportLogsServiceResponse))
+		writeBatch(w, r, db, hub, batch, func(p partial) proto.Message {
+			return &collogspb.ExportLogsServiceResponse{PartialSuccess: &collogspb.ExportLogsPartialSuccess{RejectedLogRecords: p.rows, ErrorMessage: p.why}}
+		})
 	}
 }
 
@@ -157,12 +161,13 @@ func decode(w http.ResponseWriter, r *http.Request, msg proto.Message) bool {
 // written first, then every record is published to the hub (deltas
 // included — the live lane carries what the database will not keep).
 // A write failure answers 503 unavailable so the exporter retries, and
-// publishes nothing. The 200 response is an empty Export…ServiceResponse in the
-// request's own format, the rows Health.readable left out included: a
+// publishes nothing. The 200 response is an Export…ServiceResponse in the
+// request's own format: empty, or answer's partial success with the rows
+// Guard left out. The rows Health.readable left out are not in it: a
 // retry would change nothing, and GET /api/meta names them.
 func writeBatch(
 	w http.ResponseWriter, r *http.Request,
-	db obsdb.DB, hub obsdb.Hub, batch obsdb.Batch, empty proto.Message,
+	db obsdb.DB, hub obsdb.Hub, batch obsdb.Batch, answer func(partial) proto.Message,
 ) {
 	// Write before publishing: a frame on the live lane is a record
 	// the database holds (a reader that follows a frame with a fetch
@@ -199,7 +204,7 @@ func writeBatch(
 			publishRuns(r.Context(), db, hub, batch)
 		}
 	}
-	respond(w, r, empty)
+	respond(w, r, answer)
 }
 
 // publishRuns re-reads each run the batch touched and publishes its
@@ -241,9 +246,13 @@ func publishRuns(ctx context.Context, db obsdb.DB, hub obsdb.Hub, batch obsdb.Ba
 	}
 }
 
-// respond writes the 200 with the (empty) service response in the
-// request's format: protobuf bytes, or protojson for JSON.
-func respond(w http.ResponseWriter, r *http.Request, msg proto.Message) {
+// respond writes the 200 with the service response in the request's
+// format, protobuf or protojson: empty unless Guard left rows out.
+func respond(w http.ResponseWriter, r *http.Request, answer func(partial) proto.Message) {
+	var msg proto.Message = new(coltracepb.ExportTraceServiceResponse) // empty, either signal's bytes
+	if p, ok := r.Context().Value(partialKey{}).(partial); ok {
+		msg = answer(p)
+	}
 	ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
 		ct = "application/x-protobuf"
@@ -259,9 +268,14 @@ func respond(w http.ResponseWriter, r *http.Request, msg proto.Message) {
 		_, _ = w.Write(b)
 		return
 	}
+	b, err := proto.Marshal(msg)
+	if err != nil {
+		writeIngestError(w, r, http.StatusInternalServerError, "internal", err.Error())
+		return
+	}
 	w.Header().Set("Content-Type", "application/x-protobuf")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte{})
+	_, _ = w.Write(b)
 }
 
 // writeIngestError answers with the API's error shape (S4.2): the

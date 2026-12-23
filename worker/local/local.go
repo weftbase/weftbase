@@ -344,10 +344,13 @@ func (e *Executor) ensure(ctx context.Context) (*link, error) {
 // node's own values of them are never inherited: a node that itself
 // runs with WEFTBASE_TOKEN (a key of another node, or an operator's)
 // must not hand that credential to its builds; with no Telemetry the
-// child gets no WEFTBASE_URL/WEFTBASE_TOKEN at all.
+// child gets no WEFTBASE_URL/WEFTBASE_TOKEN at all. The secret key a node
+// imports (WEFTBASE_BOOTSTRAP_KEY) is among them, though no child gets
+// one: with it an agent could approve its own calls.
 var supervisorEnv = []string{
 	buildworker.EnvURL, buildworker.EnvToken, buildworker.EnvSocket,
 	buildworker.EnvWorkerToken, buildworker.EnvBuildDigest, buildworker.EnvPlacement,
+	"WEFTBASE_BOOTSTRAP_KEY",
 }
 
 // nodeEnv is the node's environment without supervisorEnv.

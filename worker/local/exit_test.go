@@ -27,7 +27,7 @@ const fakeChildEnv = "WB_LOCAL_FAKE_CHILD"
 // command, and exits. Modes:
 //   - "finish-exit": accepted, many heartbeats, finished, then exit at
 //     once (frames still in the socket when the process is gone);
-//   - "env": finished with Error = the WEFTBASE_TOKEN|WEFTBASE_URL it
+//   - "env": finished with Error = the WEFTBASE_TOKEN|WEFTBASE_URL|WEFTBASE_BOOTSTRAP_KEY it
 //     was started with, then waits for the next command;
 //   - "old-weft": registers as a build made with weft 0.24.2, and stops
 //     with the server's words when it is refused (client/worker.Serve).
@@ -106,7 +106,7 @@ func fakeChild(mode string) {
 			os.Exit(0)
 		case "env":
 			ack(wire.Ack{CommandID: cmd.CommandID, State: wire.AckFinished, RunID: cmd.RunID, Status: wire.StatusSucceeded,
-				Error: os.Getenv(buildworker.EnvToken) + "|" + os.Getenv(buildworker.EnvURL)})
+				Error: os.Getenv(buildworker.EnvToken) + "|" + os.Getenv(buildworker.EnvURL) + "|" + os.Getenv("WEFTBASE_BOOTSTRAP_KEY")})
 		}
 	}
 }
@@ -157,19 +157,21 @@ func TestExitDrainsTheLink(t *testing.T) {
 	}
 }
 
-// TestChildDoesNotInheritTheNodesCredential: WEFTBASE_TOKEN and
-// WEFTBASE_URL in the node's own environment never reach a build; with
+// TestChildDoesNotInheritTheNodesCredential: WEFTBASE_TOKEN, WEFTBASE_URL
+// and WEFTBASE_BOOTSTRAP_KEY in the node's own environment never reach a
+// build; with
 // Telemetry the child gets the node's pair, without it none.
 func TestChildDoesNotInheritTheNodesCredential(t *testing.T) {
 	t.Setenv(buildworker.EnvToken, "wb_sk_test_operators")
 	t.Setenv(buildworker.EnvURL, "https://elsewhere.example")
+	t.Setenv("WEFTBASE_BOOTSTRAP_KEY", "wb_sk_test_bootstrap")
 	for _, c := range []struct {
 		name string
 		tel  func() (string, string)
 		want string
 	}{
-		{"no telemetry", nil, "|"},
-		{"telemetry", func() (string, string) { return "http://127.0.0.1:7331", "wb_wk_test_node" }, "wb_wk_test_node|http://127.0.0.1:7331"},
+		{"no telemetry", nil, "||"},
+		{"telemetry", func() (string, string) { return "http://127.0.0.1:7331", "wb_wk_test_node" }, "wb_wk_test_node|http://127.0.0.1:7331|"},
 	} {
 		e, reg := fakeExec(t, "env", Config{Telemetry: c.tel})
 		cmd := command(reg, "hello")
@@ -177,7 +179,7 @@ func TestChildDoesNotInheritTheNodesCredential(t *testing.T) {
 			t.Fatalf("%s: dispatch = %+v, %v", c.name, ack, err)
 		}
 		a := finished(t, e, cmd.CommandID)
-		if a.Error != c.want || strings.Contains(a.Error, "operators") {
+		if a.Error != c.want {
 			t.Errorf("%s: the child saw %q, want %q", c.name, a.Error, c.want)
 		}
 	}

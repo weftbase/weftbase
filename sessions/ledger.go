@@ -301,6 +301,9 @@ func (l *Ledger) Admit(ctx context.Context, s tenant.Scope, actor events.Actor, 
 		return Run{}, fmt.Errorf("%w: the metadata key %s is reserved: a run started here is a turn of the server's own sessions, which have no namespace; leave the key out",
 			ErrInvalid, metaSessionNamespace)
 	}
+	if id := cmp.Or(req.SessionID, req.Metadata[MetaSessionID]); len(id) > maxSessionIDBytes {
+		return Run{}, fmt.Errorf("%w: a session id of %d bytes: the trace store keeps none over %d, and the session could not go on", ErrInvalid, len(id), maxSessionIDBytes)
+	}
 	var run Run
 	err := l.db.InTx(ctx, func(tx store.Tx) error {
 		v, via, err := l.reg.Resolve(tx, s, req.Agent, req.Version)
@@ -340,6 +343,10 @@ func (l *Ledger) Admit(ctx context.Context, s tenant.Scope, actor events.Actor, 
 	})
 	return run, err
 }
+
+// maxSessionIDBytes is the longest session id weft and the trace store
+// (obsdb.MaxSessionIDBytes) keep.
+const maxSessionIDBytes = 128
 
 func (l *Ledger) insert(tx store.Tx, s tenant.Scope, actor events.Actor, run *Run, kind string, priority int) error {
 	now := l.ts()
@@ -1133,32 +1140,48 @@ func (l *Ledger) Owners(ctx context.Context, s tenant.Scope, ids []string) (map[
 }
 
 // Delete is the authoritative half of deleting a logical run: in one
-// transaction it refuses (ErrActive, nothing deleted) when one of ids is
-// a run the ledger still has in hand — queued, running, or parked and
-// not resumed — else removes the ones it holds with their approval
-// records and writes one audited run.deleted naming every id (the
-// trace store's own runs included: a delete of a run only the trace
-// store knows is audited too). The caller deletes the trace store's
-// rows after it; a retry of a half-done delete finds nothing here and
-// is harmless. It returns how many ledger runs and approvals went.
-func (l *Ledger) Delete(ctx context.Context, s tenant.Scope, actor events.Actor, ids []string) (runs, approvals int, err error) {
+// transaction it refuses (ErrActive, nothing deleted) when a run of the
+// chains traced belongs to is one the ledger still has in hand — queued,
+// running, or parked and not resumed — else removes the ones it holds
+// with their approval records and writes one audited run.deleted naming
+// every id (the trace store's own runs included: a delete of a run only
+// the trace store knows is audited too). The chains are read here, so a
+// resume that a decision queued meanwhile is seen. The caller deletes
+// the trace store's rows of ids after it; a retry of a half-done delete
+// finds nothing here and is harmless. ids are traced and the chains'
+// other runs; runs and approvals count what went from the ledger.
+func (l *Ledger) Delete(ctx context.Context, s tenant.Scope, actor events.Actor, traced []string) (ids []string, runs, approvals int, err error) {
 	if s.IsZero() {
-		return 0, 0, tenant.ErrZeroScope
+		return nil, 0, 0, tenant.ErrZeroScope
 	}
-	if len(ids) == 0 {
-		return 0, 0, nil
+	if len(traced) == 0 {
+		return nil, 0, 0, nil
 	}
 	err = l.db.InTx(ctx, func(tx store.Tx) error {
-		runs, approvals = 0, 0
+		ids, runs, approvals = append([]string{}, traced...), 0, 0
 		var held []Run
-		for _, id := range ids {
-			run, _, err := l.locate(tx, s, id)
-			switch {
-			case errors.Is(err, store.ErrNotFound):
-			case err != nil:
+		seen := map[string]bool{}
+		for _, id := range traced {
+			run, rs, err := l.locate(tx, s, id)
+			if errors.Is(err, store.ErrNotFound) || err == nil && seen[run.ID] {
+				continue
+			}
+			if err != nil {
 				return err
-			default:
-				held = append(held, run)
+			}
+			where, args := exact(rs)
+			rows, err := store.Query(tx, selectRun+` WHERE (id = ? OR chain_id = ?) AND `+where+` ORDER BY created_at, id`, append([]any{run.chain(), run.chain()}, args...)...)
+			if err != nil {
+				return err
+			}
+			if err := scanRuns(rows, func(r Run) {
+				seen[r.ID] = true
+				held = append(held, r)
+				if !slices.Contains(ids, r.ID) {
+					ids = append(ids, r.ID)
+				}
+			}); err != nil {
+				return err
 			}
 		}
 		var err error
@@ -1182,7 +1205,7 @@ func (l *Ledger) Delete(ctx context.Context, s tenant.Scope, actor events.Actor,
 		_, err = l.log.Emit(tx, es, events.Event{Type: events.RunDeleted, ResourceKind: "run", ResourceID: ids[0], Actor: actor, Audited: true}, data)
 		return err
 	})
-	return runs, approvals, err
+	return ids, runs, approvals, err
 }
 
 // deleteRuns refuses when one of runs is active, else deletes them with

@@ -78,11 +78,12 @@ func (s *Server) serveDeleteRun(w http.ResponseWriter, r *http.Request, id strin
 	}
 	doc := deleteDoc{Deleted: "run", RunID: id, RunIDs: ids, Note: deleteRunNote}
 	if ctl.controlled() {
-		runs, approvals, err := s.ledger.Delete(r.Context(), ctl.sc, actor(r), ids)
+		all, runs, approvals, err := s.ledger.Delete(r.Context(), ctl.sc, actor(r), ids)
 		if !deleteRefused(w, r, err) {
 			return
 		}
-		doc.LedgerRuns, doc.Approvals = runs, approvals
+		ids = all
+		doc.RunIDs, doc.LedgerRuns, doc.Approvals = ids, runs, approvals
 	}
 	for _, run := range ids {
 		if err := s.db.DeleteRun(r.Context(), run); err != nil && !errors.Is(err, obsdb.ErrNotFound) {

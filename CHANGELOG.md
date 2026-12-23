@@ -181,7 +181,7 @@ agents; weftbase stores, places and governs them.**
   its own (a worker key named `build:<digest>`, revoked when the build
   is retired and when the node stops). That key ingests only the
   records and spans of the runs dispatched to its build and their
-  subagent children: a batch naming any other run is refused (403), and
+  subagent children: a row naming any other run is left out, and
   the rows it writes carry the key's id (`weftbase.ingest.key` on the
   resource). The child never inherits the node's own `WEFTBASE_URL` or
   `WEFTBASE_TOKEN`.

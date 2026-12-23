@@ -205,7 +205,7 @@ func TestQueuedRunIsATurn(t *testing.T) {
 			if turn := f.ok(t, "/v1/sessions/"+session+"/turns/"+id)["turn"].(map[string]any); turn["key"] != key {
 				t.Errorf("the turn by the id it had = %v, want %s", turn["key"], key)
 			}
-			if _, _, err := f.ledger.Delete(ctx, f.s, events.System, []string{id}); err != nil {
+			if _, _, _, err := f.ledger.Delete(ctx, f.s, events.System, []string{id}); err != nil {
 				t.Fatal(err)
 			}
 		})

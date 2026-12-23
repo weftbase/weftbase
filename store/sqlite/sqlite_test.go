@@ -97,6 +97,22 @@ func TestOpenRefusesInProcessAgents(t *testing.T) {
 	}
 	add("host", "embedded", "embedded")
 	_ = db.Close()
+	// As the server before it left the file: refused without a change, so
+	// that server can still open it.
+	raw, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = raw.Close() }()
+	if _, err := raw.Exec(`DELETE FROM schema_migrations WHERE version > 5; ALTER TABLE runs DROP COLUMN approvals_expire_at`); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		var v int
+		if err := raw.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&v); err != nil || v != 5 {
+			t.Errorf("a refused file is at version %d, %v; want 5 as before", v, err)
+		}
+	}()
 	for range 2 {
 		_, err = Open(ctx, path)
 		if err == nil || !strings.Contains(err.Error(), path+": it holds agents that ran inside the server's process (agent-host)") || !strings.Contains(err.Error(), "--build") {
