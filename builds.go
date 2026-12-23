@@ -55,7 +55,8 @@ func LocalArgs(args ...string) LocalOption {
 }
 
 // LocalOutput takes the child's stdout and stderr (default the node's
-// stderr).
+// stderr). A child that was up before Local was called keeps the output
+// it has.
 func LocalOutput(w io.Writer) LocalOption { return func(c *localConfig) { c.output = w } }
 
 // localBuild is one attached local build.
@@ -63,6 +64,17 @@ type localBuild struct {
 	ex       *local.Executor
 	agents   []string
 	versions []registry.Version
+	// restored: attached at boot from the build store; no Local asked for
+	// it yet.
+	restored bool
+}
+
+func newLocalBuild(ex *local.Executor, versions []registry.Version) *localBuild {
+	b := &localBuild{ex: ex, versions: versions}
+	for _, v := range versions {
+		b.agents = append(b.agents, v.Agent)
+	}
+	return b
 }
 
 func (a *App) buildsDir() string { return filepath.Join(a.cfg.dataDir, "builds") }
@@ -74,6 +86,11 @@ func (a *App) socketDir() string { return filepath.Join(a.cfg.dataDir, "run") }
 // labelled). Older local builds serving any of the same agents are
 // retired. Calling it again with the same bytes returns the versions
 // it already serves.
+//
+// A build the node restored at its start may hold runs by then, and they
+// go on. Its child is kept when it is up and Local gives no environment
+// and no arguments; otherwise a new child starts, and the old one takes
+// no more runs and is drained like an older build.
 func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error) {
 	if !a.roles.has(RoleSupervisor) {
 		return nil, errors.New("weftbase: local builds run under the supervisor role")
@@ -87,46 +104,40 @@ func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error
 		return nil, fmt.Errorf("weftbase: build %s: %w", path, err)
 	}
 	a.mu.Lock()
-	if b, ok := a.locals[digest]; ok && b.versions != nil {
-		a.mu.Unlock()
-		return b.versions, nil
-	}
+	old := a.locals[digest]
 	a.mu.Unlock()
+	if old != nil && !old.restored {
+		return old.versions, nil
+	}
 	stored, err := a.storeBuild(path, digest)
 	if err != nil {
 		return nil, err
 	}
-	a.mu.Lock()
-	if old, ok := a.locals[digest]; ok {
-		// Attached at boot from the registry, lazily: this deploy makes
-		// it current again.
-		delete(a.locals, digest)
-		a.mu.Unlock()
-		a.hub.Detach(old.ex)
-		_ = old.ex.Close()
+	var b *localBuild
+	if old != nil && len(c.env) == 0 && len(c.args) == 0 && old.ex.Adopt(c.output) {
+		b, old = newLocalBuild(old.ex, old.versions), nil
 	} else {
-		a.mu.Unlock()
-	}
-	ex, err := local.New(local.Config{Path: stored, Digest: digest, Args: c.args, Env: c.env, SocketDir: a.socketDir(),
-		Output: c.output, Logger: a.log, Telemetry: a.telemetryFor(digest)})
-	if err != nil {
-		return nil, fmt.Errorf("weftbase: %w", err)
-	}
-	versions, err := a.attach(ex)
-	if err != nil {
-		_ = ex.Close()
-		return nil, err
-	}
-	b := &localBuild{ex: ex, versions: versions}
-	for _, v := range versions {
-		b.agents = append(b.agents, v.Agent)
+		ex, err := local.New(local.Config{Path: stored, Digest: digest, Args: c.args, Env: c.env, SocketDir: a.socketDir(),
+			Output: c.output, Logger: a.log, Telemetry: a.telemetryFor(digest)})
+		if err != nil {
+			return nil, fmt.Errorf("weftbase: %w", err)
+		}
+		versions, err := a.attach(ex)
+		if err != nil {
+			_ = ex.Close()
+			return nil, err
+		}
+		b = newLocalBuild(ex, versions)
 	}
 	a.mu.Lock()
-	if a.stopping { // the stop did not see this build: end it here
+	if a.stopping { // the stop may not have seen this build: end it here
 		a.mu.Unlock()
-		a.hub.Detach(ex)
-		_ = ex.Close()
+		a.hub.Detach(b.ex)
+		_ = b.ex.Close()
 		return nil, errors.New("weftbase: Local after Shutdown")
+	}
+	if old != nil {
+		a.replaced = append(a.replaced, old.ex)
 	}
 	var retire []*localBuild
 	for d, other := range a.locals {
@@ -136,6 +147,17 @@ func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error
 	}
 	a.locals[digest] = b
 	a.mu.Unlock()
+	if old != nil {
+		a.hub.Detach(old.ex)
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), a.cfg.drainTimeout()+10*time.Second)
+			defer cancel()
+			if err := old.ex.Drain(ctx, time.Now().Add(a.cfg.drainTimeout())); err != nil {
+				a.log.Warn("weftbase: replacing a restored build", "digest", digest, "err", err)
+			}
+			_ = old.ex.Close()
+		}()
+	}
 	for _, old := range retire {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), a.cfg.drainTimeout()+10*time.Second)
@@ -148,7 +170,7 @@ func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error
 			a.revokeBuildKey(old.ex.Digest())
 		}()
 	}
-	return versions, nil
+	return b.versions, nil
 }
 
 // attach attaches an executor: its registration records its build and
@@ -396,10 +418,8 @@ func (a *App) restoreBuilds() error {
 			continue
 		}
 		reg := wire.Registration{Placement: wire.PlacementLocal, Build: wire.Build{Digest: digest, Kind: kind}}
-		names := make([]string, 0, len(agents))
 		for _, ag := range agents {
 			reg.Agents = append(reg.Agents, wire.AgentRegistration{Name: ag.Name, Manifest: ag.Manifest, ManifestHash: ag.ManifestHash})
-			names = append(names, ag.Name)
 		}
 		ex, err := local.New(local.Config{Path: filepath.Join(a.buildsDir(), e.Name()), Digest: digest, Known: &reg,
 			SocketDir: a.socketDir(), Logger: a.log, Telemetry: a.telemetryFor(digest)})
@@ -408,13 +428,16 @@ func (a *App) restoreBuilds() error {
 			continue
 		}
 		_ = ex.Retire(ctx, time.Now())
-		if _, _, err := a.hub.Attach(ctx, tenant.Default(), ex); err != nil {
+		versions, err := a.attach(ex)
+		if err != nil {
 			_ = ex.Close()
 			a.log.Warn("weftbase: restoring a stored build", "digest", digest, "err", err)
 			continue
 		}
 		a.mu.Lock()
-		a.locals[digest] = &localBuild{ex: ex, agents: names}
+		b := newLocalBuild(ex, versions)
+		b.restored = true
+		a.locals[digest] = b
 		a.mu.Unlock()
 	}
 	return nil
@@ -424,13 +447,13 @@ func (a *App) restoreBuilds() error {
 // them).
 func (a *App) closeLocals() {
 	a.mu.Lock()
-	bs := make([]*localBuild, 0, len(a.locals))
+	exs := a.replaced
 	for _, b := range a.locals {
-		bs = append(bs, b)
+		exs = append(exs, b.ex)
 	}
-	a.locals = map[string]*localBuild{}
+	a.locals, a.replaced = map[string]*localBuild{}, nil
 	a.mu.Unlock()
-	for _, b := range bs {
-		_ = b.ex.Close()
+	for _, ex := range exs {
+		_ = ex.Close()
 	}
 }

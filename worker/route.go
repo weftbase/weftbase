@@ -24,6 +24,7 @@ type Worker struct {
 	Capacity map[string]int
 
 	handing  bool // a command is on its way: the worker has not answered yet
+	leaving  bool // it takes no more runs
 	inflight int
 	held     map[string]int       // runs in hand per version
 	paused   map[string]time.Time // a version the worker said busy for, until
@@ -32,7 +33,7 @@ type Worker struct {
 // room reports whether w may take one more run of agv at now. r.mu is
 // held.
 func (w *Worker) room(agv string, now time.Time) bool {
-	if w.handing || now.Before(w.paused[agv]) {
+	if w.handing || w.leaving || now.Before(w.paused[agv]) {
 		return false
 	}
 	c := w.Capacity[agv]
@@ -73,7 +74,7 @@ func (r *Router) Workers() []*Worker {
 
 // Ready is every AgentVersion some attached worker serves and has room
 // for at now (under its capacity, not paused, not being handed another
-// run): the routes a claim may take. A route whose workers
+// run, not leaving): the routes a claim may take. A route whose workers
 // are all full is not claimed, so its items keep their place in the
 // queue until a slot frees.
 func (r *Router) Ready(now time.Time) []string {
@@ -161,6 +162,13 @@ func (r *Router) Handing(w *Worker, on bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	w.handing = on
+}
+
+// Leave ends w's new starts. It stays attached for the runs it holds.
+func (r *Router) Leave(w *Worker) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	w.leaving = true
 }
 
 // Pause takes agv off w's routes until until, or until a run of agv

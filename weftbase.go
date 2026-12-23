@@ -50,6 +50,7 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/tenant/keys"
 	"github.com/weftbase/weftbase/worker/hub"
+	"github.com/weftbase/weftbase/worker/local"
 )
 
 // DefaultDataDir is the data directory when DataDir is not given.
@@ -98,8 +99,9 @@ type App struct {
 	buildKeys map[string]buildKey // each local build's ingest key, by digest, minted on first use
 	cancel    context.CancelFunc
 	done      chan struct{}
-	stopping  bool // Shutdown began: no new work
-	closed    bool // Shutdown ended the runs: nothing is served
+	replaced  []*local.Executor // restored builds Local started anew: each ends once its runs did
+	stopping  bool              // Shutdown began: no new work
+	closed    bool              // Shutdown ended the runs: nothing is served
 }
 
 // New opens the stores and wires the node. It fails on a store it

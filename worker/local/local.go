@@ -137,6 +137,7 @@ type Executor struct {
 	refused    error // the build can never serve here: never start it again
 	waiters    map[string]chan wire.Ack
 	expectExit bool
+	registered bool // proc registered: it may have been sent runs
 	killed     bool // the node killed proc: it did not end in time
 	wg         sync.WaitGroup
 }
@@ -286,6 +287,10 @@ func (e *Executor) ensure(ctx context.Context) (*link, error) {
 		e.mu.Unlock()
 		return nil, e.refused
 	}
+	if e.proc != nil && e.expectExit {
+		e.mu.Unlock()
+		return nil, errors.New("local: the build is ending")
+	}
 	if e.link != nil {
 		l := e.link
 		e.mu.Unlock()
@@ -328,8 +333,8 @@ func (e *Executor) ensure(ctx context.Context) (*link, error) {
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.link == nil {
-		return nil, errors.New("local: the build's link dropped")
+	if e.link == nil || e.expectExit {
+		return nil, errors.New("local: the build's link dropped, or the build is ending")
 	}
 	return e.link, nil
 }
@@ -395,7 +400,7 @@ func (e *Executor) startLocked() error {
 	if err := <-started; err != nil {
 		return fmt.Errorf("local: start %s: %w", e.c.Path, err)
 	}
-	e.proc, e.procDone, e.exitErr, e.expectExit, e.killed = cmd, done, nil, false, false
+	e.proc, e.procDone, e.exitErr, e.expectExit, e.registered, e.killed = cmd, done, nil, false, false, false
 	e.c.Logger.Debug("local: build started", "digest", e.c.Digest, "pid", cmd.Process.Pid)
 	return nil
 }
@@ -432,7 +437,7 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	}
 	l = e.link
 	e.link = nil
-	refused := e.refused
+	refused, registered := e.refused, e.registered
 	e.failWaitersLocked()
 	e.mu.Unlock()
 	if l != nil {
@@ -451,8 +456,9 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	if refused != nil {
 		reason = "the build was refused: " + refused.Error()
 	}
-	// A refused child was never sent a run, so it takes none with it.
-	e.emit(wire.EventDisconnected, wire.Disconnected{Reason: reason, Lost: refused == nil})
+	// A child that never registered was sent no run, so it takes none
+	// with it.
+	e.emit(wire.EventDisconnected, wire.Disconnected{Reason: reason, Lost: registered})
 	if restart {
 		if err != nil {
 			e.c.Logger.Warn("local: the build exited; restarting", "digest", e.c.Digest, "err", err, "after", time.Until(e.restartAt).Round(time.Millisecond))
@@ -652,7 +658,7 @@ func (e *Executor) serve(conn net.Conn) {
 	}
 	e.mu.Lock()
 	old := e.link
-	e.link = l
+	e.link, e.registered = l, true
 	close(e.linkUp)
 	e.linkUp = make(chan struct{})
 	e.mu.Unlock()
@@ -801,9 +807,6 @@ func (e *Executor) roundTrip(ctx context.Context, l *link, f wire.Frame, id stri
 func (e *Executor) Dispatch(ctx context.Context, cmd wire.Command) (wire.Ack, error) {
 	busy := wire.Ack{CommandID: cmd.CommandID, State: wire.AckBusy}
 	l, err := e.ensure(ctx)
-	if errors.Is(err, ErrClosed) {
-		return wire.Ack{}, err
-	}
 	e.mu.Lock()
 	refused := e.refused
 	e.mu.Unlock()
@@ -858,7 +861,8 @@ func (e *Executor) Steer(ctx context.Context, s wire.Steer) (wire.Ack, error) {
 }
 
 // Events yields the child's acks and the executor's disconnected
-// frames until ctx ends or the executor is closed.
+// frames until ctx ends or the executor is closed, and then those that
+// had come before it was.
 func (e *Executor) Events(ctx context.Context) iter.Seq2[wire.Frame, error] {
 	return func(yield func(wire.Frame, error) bool) {
 		for {
@@ -866,7 +870,16 @@ func (e *Executor) Events(ctx context.Context) iter.Seq2[wire.Frame, error] {
 			case <-ctx.Done():
 				return
 			case <-e.base.Done():
-				return
+				for {
+					select {
+					case f := <-e.events:
+						if !yield(f, nil) {
+							return
+						}
+					default:
+						return
+					}
+				}
 			case f := <-e.events:
 				if !yield(f, nil) {
 					return
@@ -895,6 +908,23 @@ func (e *Executor) Retire(ctx context.Context, deadline time.Time) error {
 	e.retired = true
 	e.mu.Unlock()
 	return e.drainChild(ctx, deadline)
+}
+
+// Adopt makes a retired executor its agents' current one again, with
+// the child it has and the runs that child holds; output (nil: no
+// change) takes the output of the children started from now on. False,
+// and nothing changed, when no child is up and registered.
+func (e *Executor) Adopt(output io.Writer) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.link == nil || e.expectExit || e.draining {
+		return false
+	}
+	e.retired = false
+	if output != nil {
+		e.c.Output = output
+	}
+	return true
 }
 
 // Retired reports whether a newer build took over.

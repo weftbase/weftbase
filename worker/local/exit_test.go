@@ -31,7 +31,11 @@ const fakeChildEnv = "WB_LOCAL_FAKE_CHILD"
 //   - "old-weft": registers as a build made with weft 0.24.2, and stops
 //     with the server's words when it is refused (client/worker.Serve).
 //   - "deaf": starts a process of its own, then hears no drain.
+//   - "stillborn": exits before it registers.
 func fakeChild(mode string) {
+	if mode == "stillborn" {
+		os.Exit(9)
+	}
 	conn, err := net.Dial("unix", os.Getenv(buildworker.EnvSocket))
 	if err != nil {
 		os.Exit(10)
@@ -332,5 +336,30 @@ func TestABuildThatDoesNotEndIsKilled(t *testing.T) {
 	var d wire.Disconnected
 	if f := next(t, e, func(f wire.Frame) bool { return f.Event == wire.EventDisconnected }); f.Decode(&d) != nil || !d.Lost || !strings.Contains(d.Reason, "killed") {
 		t.Errorf("disconnected = %+v", d)
+	}
+}
+
+// TestABuildThatNeverRegisteredTakesNoRun: a child that ends before it
+// registers was sent nothing: the command is handed back, and the link's
+// end does not say that runs were lost with it (the hub would lose the
+// run that is on its way back to the queue).
+func TestABuildThatNeverRegisteredTakesNoRun(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := wire.Registration{Build: wire.Build{Digest: "sha256:0"},
+		Agents: []wire.AgentRegistration{{Name: "fake", Manifest: json.RawMessage(`{"name":"fake"}`), ManifestHash: "h1"}}}
+	e := newExec(t, Config{Path: exe, Digest: "sha256:0", Env: []string{fakeChildEnv + "=stillborn"}, Known: &reg})
+	if ack, err := e.Dispatch(context.Background(), command(reg, "x")); err != nil || ack.State != wire.AckBusy {
+		t.Fatalf("Dispatch = %+v, %v, want busy", ack, err)
+	}
+	var d wire.Disconnected
+	if f := next(t, e, func(f wire.Frame) bool { return f.Event == wire.EventDisconnected }); f.Decode(&d) != nil || d.Lost {
+		t.Errorf("disconnected = %+v, want no run lost", d)
+	}
+	_ = e.Close()
+	if ack, err := e.Dispatch(context.Background(), command(reg, "x")); err != nil || ack.State != wire.AckBusy {
+		t.Errorf("Dispatch after Close = %+v, %v, want busy: nothing was sent", ack, err)
 	}
 }

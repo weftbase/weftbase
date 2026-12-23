@@ -314,3 +314,58 @@ func TestAnUpgradeRefusesStoredOldBuilds(t *testing.T) {
 		t.Errorf("log = %v, want the old build refused once and only the moved run's refund, on B", got)
 	}
 }
+
+// TestLocalKeepsTheRunsOfARestoredBuild: a node starts again and gives
+// runs to the build it restored, then the app calls Local for that same
+// build, as an app does at every start. The runs go on: in the child
+// that has them when it is as Local wants it, else in that child until
+// they end, beside a new one.
+func TestLocalKeepsTheRunsOfARestoredBuild(t *testing.T) {
+	quiet := LocalOutput(io.Discard)
+	for _, tc := range []struct {
+		name    string
+		opts    []LocalOption
+		started bool // Local is called once the run is running, else at once
+		workers int  // attached when Local returns
+	}{
+		{"same", []LocalOption{quiet}, true, 1},
+		{"another environment", []LocalOption{quiet, LocalEnv("X=1")}, true, 2},
+		{"while the build starts", []LocalOption{quiet}, false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			app, _, stop := startApp(t, dir)
+			first, err := app.Local(fixture(t, "A"), quiet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stop()
+
+			app, ts, _ := startApp(t, dir, Drain(5*time.Second))
+			_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "wait"}})
+			id := run["id"].(string)
+			if tc.started {
+				waitRun(t, app, id, sessions.StatusRunning)
+			}
+			vs, err := app.Local(fixture(t, "A"), tc.opts...)
+			if err != nil || len(vs) != 1 || vs[0].ID != first[0].ID {
+				t.Fatalf("Local = %+v, %v, want the version it had, %s", vs, err, first[0].ID)
+			}
+			if n := len(app.hub.Router().Workers()); tc.workers > 0 && n != tc.workers {
+				t.Errorf("%d workers, want %d", n, tc.workers)
+			}
+			if r := waitRun(t, app, id, sessions.StatusSucceeded, sessions.StatusFailed, sessions.StatusCancelled); r.Status != sessions.StatusSucceeded {
+				t.Fatalf("the run it had = %s %q", r.Status, r.Error)
+			}
+			_, next := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "hello"}})
+			if r := waitRun(t, app, next["id"].(string), sessions.StatusSucceeded, sessions.StatusFailed); r.Status != sessions.StatusSucceeded {
+				t.Fatalf("the next run = %+v", r)
+			}
+			for deadline := time.Now().Add(10 * time.Second); len(app.hub.Router().Workers()) != 1; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the replaced child is still attached")
+				}
+			}
+		})
+	}
+}

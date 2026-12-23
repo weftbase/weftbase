@@ -188,18 +188,18 @@ func (h *Hub) Attach(ctx context.Context, s tenant.Scope, ex worker.Executor) (*
 	return w, versions, nil
 }
 
-// Detach removes ex's workers from the router: they take no more runs.
-// The runs they hold report as before.
+// Detach gives ex's workers no more runs. The runs they hold report as
+// before; a worker is gone from the router once its event stream ends.
 func (h *Hub) Detach(ex worker.Executor) {
 	for _, w := range h.router.Workers() {
 		if w.Exec == ex {
-			h.router.Remove(w.ID)
+			h.router.Leave(w)
 		}
 	}
 }
 
-// Run claims and dispatches until ctx ends, and extends the leases of
-// the runs in flight.
+// Run claims and dispatches until ctx ends, and looks after the leases
+// (leaseLoop). It returns once no command is on its way any more.
 func (h *Hub) Run(ctx context.Context) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
