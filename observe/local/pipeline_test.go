@@ -28,7 +28,7 @@ import (
 // Local + Exporters(inMemory) + a stripped destination at
 // once — Local has content, the stripped one has none, both have every
 // durable record (the clone rule: no chain sees another's edits).
-func TestS7LocalPlusMemoryPlusStripped(t *testing.T) {
+func TestLocalPlusMemoryPlusStripped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s7.db")
 	stripped := newMemExporter()
 	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(),
@@ -118,7 +118,7 @@ func TestS7LocalPlusMemoryPlusStripped(t *testing.T) {
 // Heartbeats keep a long quiet tool call reading running and
 // store no rows. The real numbers are a 10 s interval under a 45 s tool
 // call; the test scales them (30 ms under a blocked call).
-func TestS7HeartbeatKeepsLongToolRunning(t *testing.T) {
+func TestHeartbeatKeepsLongToolRunning(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hb.db")
 	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(),
 		Local(path),
@@ -213,7 +213,7 @@ func TestS7HeartbeatKeepsLongToolRunning(t *testing.T) {
 // once it is older than InterruptedAfter (simulated by ageing
 // last_seen_ns — the sole input of the derivation — rather than
 // sleeping 30 s; the boundary itself is pinned by obsdb's tests).
-func TestS7Kill9ShowsInterrupted(t *testing.T) {
+func TestKill9ShowsInterrupted(t *testing.T) {
 	dir := t.TempDir()
 	dbPath := filepath.Join(dir, "crash.db")
 	src := filepath.Join(dir, "child.go")
@@ -316,7 +316,7 @@ func readRuns(path string) ([]obsdb.RunRow, error) {
 
 // A hub subscriber sees a record before Write returns —
 // through the Local destination's shared handle.
-func TestS7HubSeesRecordBeforeWriteReturns(t *testing.T) {
+func TestHubSeesRecordBeforeWriteReturns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
 	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), Local(path))
 	if err != nil {
@@ -360,7 +360,7 @@ func TestS7HubSeesRecordBeforeWriteReturns(t *testing.T) {
 
 // A run recorded through Local
 // rebuilds the transcript byte-for-byte from DB.Transcript.
-func TestS7ReplayRebuildsTranscriptByteForByte(t *testing.T) {
+func TestReplayRebuildsTranscriptByteForByte(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "replay.db")
 	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), Local(path))
 	if err != nil {
