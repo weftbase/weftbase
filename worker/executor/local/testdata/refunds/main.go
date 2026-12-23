@@ -42,8 +42,8 @@ import (
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
 
-	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/client/exporter"
+	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/client/worker"
 )
 
