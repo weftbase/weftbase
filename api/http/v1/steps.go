@@ -1511,7 +1511,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	case chat == nil && modelCalled:
 		attBadge, attReason = obsdb.HoleGap, "the step called the model, but its chat span was not stored: a destination dropped it"
 	case chat != nil && len(attemptSpans) == 0 && chat.Attrs["weft.stream"] == nil:
-		attBadge, attReason = obsdb.HoleNotRecorded, "the step's chat span has no attempt spans and no A4 timing: it was recorded by a weft before attempt reporting"
+		attBadge, attReason = obsdb.HoleNotRecorded, "the step's chat span has no attempt spans and no stream timing: it was recorded by a weft before attempt reporting"
 	case spanWithoutRequest:
 		attBadge, attReason = obsdb.HoleGap, "an attempt span of this step has no request record: a destination dropped it"
 	}
