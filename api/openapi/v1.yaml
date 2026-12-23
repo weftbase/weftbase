@@ -370,14 +370,15 @@ paths:
 
         A row is one logical run by default: a park and its resumes are
         one row, at the chain's first run, carrying `chain` (chains=0
-        lists every run as it is). The list merges the ledger's queued
-        runs no trace names yet (`ledger_only`) by start time, under the
-        same cursor; `total` counts the trace store's match plus those
-        queued runs — an upper bound unless `total_exact`. A page the
+        lists every run as it is). The list merges the runs no worker
+        started (queued, or ended before one had them), which are in the
+        ledger alone (`ledger_only`), by when they were admitted, under
+        the same cursor; `total` counts the trace store's match plus
+        those — an upper bound unless `total_exact`. A page the
         read's budget cut is `partial`.
 
         Reads of the trace store under a tenant's key are not
-        tenant-scoped (the ledger's fields and the queued rows
+        tenant-scoped (the ledger's fields and its own rows
         are): see the CHANGELOG. A control store that cannot be read is
         503 unavailable, never a page that guesses.
       x-weftbase-action: runs.read
@@ -2100,7 +2101,7 @@ components:
       type: object
       required: [total, total_exact, runs, next_before, next_before_id]
       properties:
-        total: { type: integer, description: "The trace store's match plus the ledger's queued runs; an upper bound unless total_exact." }
+        total: { type: integer, description: "The trace store's match plus the runs no worker started; an upper bound unless total_exact." }
         total_exact: { type: boolean }
         partial: { type: boolean, description: "The read's budget (store pages or time) cut the page before it held limit rows: it may be short; next_before reads on." }
         runs: { type: array, items: { $ref: "#/components/schemas/RunRow" } }
@@ -2283,7 +2284,7 @@ components:
     StatsOutcomes:
       type: object
       description: "The runs and the turns that started in the bucket, by status, and what the calls spent. A parked run and its resume are one run. by=agent: the calls of the agent's own runs."
-      required: [t, runs, succeeded, failed, cancelled, waiting, queued, running, interrupted, failure_rate, turns, input_tokens, output_tokens, approvals_expired, approvals_denied, cost_usd, cost_known, cache, duration_ms]
+      required: [t, runs, succeeded, failed, cancelled, waiting, queued, running, interrupted, failure_rate, turns, input_tokens, output_tokens, cost_usd, cost_known, cache, duration_ms]
       properties:
         t: { type: string, format: date-time }
         runs: { type: integer }
@@ -2298,8 +2299,8 @@ components:
         turns: { $ref: "#/components/schemas/StatsTurns" }
         input_tokens: { type: integer }
         output_tokens: { type: integer }
-        approvals_expired: { type: integer, description: "Approvals that lapsed in the bucket, a session's and a parked run's; by=total only, else 0." }
-        approvals_denied: { type: integer, description: "Approvals a person refused in the bucket; by=total only, else 0." }
+        approvals_expired: { type: integer, description: "Approvals that lapsed in the bucket, a session's and a parked run's; by=total only." }
+        approvals_denied: { type: integer, description: "Approvals a person refused in the bucket; by=total only." }
         cost_usd: { type: [number, "null"] }
         cost_known: { type: boolean }
         cost_badge: { type: string }
@@ -2313,10 +2314,10 @@ components:
       required: [key, runs, failed, cancelled, failure_rate, turns, calls, failed_calls, input_tokens, output_tokens, cost_usd, cost_known, cache, duration_ms, ttft_ms, retried, retry_rate, denials, series]
       properties:
         key: { type: string }
-        runs: { type: integer, description: "Its runs; for model, tool and step, the runs that made a call in it." }
+        runs: { type: integer, description: "Its traced runs, a parked run and its resume two (outcomes counts them as one); for model, tool and step, the runs that made a call in it." }
         failed: { type: integer, description: "The runs that failed, cancelled ones not among them." }
         cancelled: { type: integer }
-        failure_rate: { type: [number, "null"], description: "failed / runs for agent and error_type, failed_calls / calls for model, tool and step." }
+        failure_rate: { type: [number, "null"], description: "Of the calls: failed_calls / calls. Null for agent and error_type: an agent's is outcomes.failure_rate." }
         turns: { $ref: "#/components/schemas/StatsTurns", description: "by=agent: the turns it answered; null otherwise." }
         calls: { type: integer, description: "Model calls; by=tool, the tool calls that ran." }
         failed_calls: { type: integer }

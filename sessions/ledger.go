@@ -1006,11 +1006,12 @@ func (l *Ledger) ByID(ctx context.Context, s tenant.Scope, ids []string) (map[st
 	return out, err
 }
 
-// QueuedQuery pages the runs still waiting for a worker (Queued).
-type QueuedQuery struct {
+// UnstartedQuery pages the runs no worker started (Unstarted).
+type UnstartedQuery struct {
+	Status    string // "" every one; StatusQueued, StatusFailed, StatusCancelled
 	Agent     string // "" every agent
 	SessionID string // "" every run
-	// Resumes keeps the queued resumes too; without it only the runs
+	// Resumes keeps the resumes too; without it only the runs
 	// that resume nothing (a resume's chain is listed by its first run).
 	Resumes bool
 	// Before / BeforeID is the cursor (created_at, id): the runs after
@@ -1024,10 +1025,11 @@ type QueuedQuery struct {
 	Limit        int // default 100, at most 500
 }
 
-// Queued pages the runs s can read that wait for a worker (queued),
-// newest first, and counts every one the query matches, the cursor
-// aside.
-func (l *Ledger) Queued(ctx context.Context, s tenant.Scope, q QueuedQuery) (runs []Run, total int, err error) {
+// Unstarted pages the runs s can read that no worker started: those that
+// wait for one (queued) and those that failed or were cancelled before
+// one had them. Newest first; total is every one the query matches, the
+// cursor aside.
+func (l *Ledger) Unstarted(ctx context.Context, s tenant.Scope, q UnstartedQuery) (runs []Run, total int, err error) {
 	if s.IsZero() {
 		return nil, 0, tenant.ErrZeroScope
 	}
@@ -1036,8 +1038,12 @@ func (l *Ledger) Queued(ctx context.Context, s tenant.Scope, q QueuedQuery) (run
 	}
 	q.Limit = min(q.Limit, 500)
 	where, args := within(s, "")
-	where += ` AND status = ?`
-	args = append(args, StatusQueued)
+	where += ` AND started_at IS NULL AND status IN (?, ?, ?)`
+	if q.Status != "" {
+		args = append(args, q.Status, q.Status, q.Status)
+	} else {
+		args = append(args, StatusQueued, StatusFailed, StatusCancelled)
+	}
 	if q.Agent != "" {
 		where += ` AND agent = ?`
 		args = append(args, q.Agent)

@@ -1535,7 +1535,7 @@ export interface ToolsDoc {
 export interface OutcomeBucket extends CostFields {
   t: string
   runs: number
-  /** Runs the ledger holds that have not started (by=total). */
+  /** Admitted, no worker has started them. */
   queued: number
   succeeded: number
   failed: number
@@ -1547,10 +1547,10 @@ export interface OutcomeBucket extends CostFields {
   turns: StatsTurns | null
   input_tokens: number
   output_tokens: number
-  /** Approvals that lapsed with nobody deciding, and that a person
-   * refused, by when that happened (by=total; 0 elsewhere). */
-  approvals_expired: number
-  approvals_denied: number
+  /** by=total: approvals that lapsed with nobody deciding, and that a
+   * person refused, by when that happened. */
+  approvals_expired?: number
+  approvals_denied?: number
   duration_ms: Percentiles | null
 }
 

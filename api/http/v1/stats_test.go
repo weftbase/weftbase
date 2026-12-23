@@ -205,7 +205,7 @@ func TestStatsGoldens(t *testing.T) {
 	// The numbers the Agents page reads, spot-checked.
 	_, _, body := get(t, h, "/weftbase/v1/stats?by=agent&parent=*&"+statsWindow)
 	for _, want := range []string{
-		`"key":"researcher","runs":5,"failed":3,"cancelled":0,"failure_rate":0.6`,
+		`"key":"researcher","runs":5,"failed":3,"cancelled":0,"failure_rate":null`,
 		`"unpriced_models":["zai/glm-5.3-flash"]`,
 		`"key":"director","runs":3,"failed":2`,
 		`"retried":2,"retry_rate":0.666667`,

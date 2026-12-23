@@ -280,8 +280,8 @@ derives a run's state itself (`api/http/v1/runview.go`):
   admitted, `agent_version` (id, number, labels now), `resolved_via`
   and `placement`. The ledger's word wins where it holds the run.
   `GET /v1/runs?status=` filters on the word;
-  a queued run, which no trace names yet, is a row from the ledger
-  alone (`ledger_only`).
+  a run no worker started (queued, or ended before one had it) is a row
+  from the ledger alone (`ledger_only`).
 - `GET /v1/runs` lists one row per chain by default (`chains=0`
   lists every run as it is), run detail
   carries `chain` (the runs, the totals, each wait with its approvals

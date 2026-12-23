@@ -90,7 +90,10 @@ that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
   `tool_approvals`, not `pending`.
 - **Statistics.** A cancelled run is no longer counted as failed. Turns
   are counted beside runs. An unknown cost is `null` with `cost_partial`,
-  never a sum that leaves something out.
+  never a sum that leaves something out. A group's `failure_rate` is of its
+  calls, null for agents and error types: an agent's is
+  `outcomes.failure_rate`. A run that failed before a worker started it, as
+  when no worker is up, is listed and counted.
 - **Unknown costs.** A run that called a subagent and reports more tokens
   than its calls and its stored subagents come to has an unknown cost: a
   subagent's run is missing. Statistics no longer call a cost known when a
@@ -227,8 +230,9 @@ agents; weftbase stores, places and governs them.**
   AgentVersion, how the version was chosen and its placement. A parked
   run and the runs that resumed it are one logical run, the list's and
   the search's default (`chains=0` lists every run as it is): one row,
-  one timeline with the waits in it, one set of logs. Queued runs no
-  trace names yet are merged into the list by start under one cursor,
+  one timeline with the waits in it, one set of logs. Runs no
+  worker started (queued, or failed or cancelled before one had them) left
+  no trace: they are merged into the list by start under one cursor,
   `limit` honoured and counted exactly; a chain whose resume is still
   queued keeps its row. `status` is the ledger's word where it holds the
   run, on runs, turns and sessions alike, and so are the filters and the

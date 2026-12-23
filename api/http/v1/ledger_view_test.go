@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -111,6 +113,7 @@ func (c *runCountingDB) SessionEvents(ctx context.Context, q obsdb.SessionEventQ
 }
 
 type ledgerFixture struct {
+	reg     *registry.Registry
 	control *countingRunner
 	traces  *runCountingDB
 	ledger  *sessions.Ledger
@@ -144,6 +147,7 @@ func ledgerOver(t testing.TB, tdb obsdb.DB, opts ...sessions.Option) *ledgerFixt
 	log := events.New(f.control)
 	reg := registry.New(f.control, log)
 	f.q = queue.New(f.control)
+	f.reg = reg
 	f.ledger = sessions.New(f.control, log, reg, f.q, opts...)
 	body := []byte(`{"weft":1,"agents":[{"name":"support"}]}`)
 	if _, err := reg.RegisterIn(ctx, f.s, "sha256:aaa", "binary", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}}); err != nil {
@@ -792,7 +796,7 @@ func TestUnknownBodyFieldsAreRefused(t *testing.T) {
 			t.Errorf("POST /v1/runs %s = %d %s, want 400", body, code, out)
 		}
 	}
-	if _, total, err := f.ledger.Queued(context.Background(), f.s, sessions.QueuedQuery{}); err != nil || total != 0 {
+	if _, total, err := f.ledger.Unstarted(context.Background(), f.s, sessions.UnstartedQuery{}); err != nil || total != 0 {
 		t.Errorf("%d runs were started, %v", total, err)
 	}
 	if code, out := post("/v1/runs", `{"agent":"support","session_id":"s1","input":{"prompt":"hi"}}`); code != http.StatusAccepted {
@@ -809,5 +813,105 @@ func TestUnknownBodyFieldsAreRefused(t *testing.T) {
 	}
 	if a, err := f.ledger.Approval(context.Background(), f.s, w.ApprovalID); err != nil || a.Status != sessions.ApprovalPending {
 		t.Errorf("the approval = %+v, %v; want it still pending", a, err)
+	}
+}
+
+// A run that ended before a worker started it left no trace: the lists
+// and the statistics show it all the same, a resume at its chain.
+func TestUnstartedRunsAreListed(t *testing.T) {
+	f := newLedgerFixture(t)
+	ctx := context.Background()
+	admit := func(agent string) string {
+		run, err := f.ledger.Admit(ctx, f.s, events.System, sessions.AdmitRequest{Agent: agent, Input: wire.Input{Prompt: "hi"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return run.ID
+	}
+	fail := func(id string) {
+		if err := f.control.InTx(ctx, func(tx store.Tx) error {
+			return f.ledger.Finished(tx, f.s, id, wire.Ack{Status: wire.StatusFailed, Error: "worker_lost: no worker"})
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head := admit("support")
+	f.run(t, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+		Pending: []wire.PendingCall{{CallID: "c1", Tool: "refund", Args: json.RawMessage(`{}`)}}})
+	f.trace(t, head, "")
+	page, _ := f.ledger.Approvals(ctx, f.s, sessions.ApprovalQuery{RunID: head})
+	decided, err := f.ledger.Decide(ctx, f.s, events.System, page.Approvals[0].ID, "approve", "", "", page.Approvals[0].ArgsSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fail(decided.ResumedBy)
+	failed, cancelled, queued := admit("support"), admit("support"), admit("support")
+	fail(failed)
+	if _, err := f.ledger.Cancel(ctx, f.s, events.System, cancelled, "not needed"); err != nil {
+		t.Fatal(err)
+	}
+	// A worker lost before it said it had the run: the trace store has it.
+	traced := admit("support")
+	fail(traced)
+	f.trace(t, traced, "")
+
+	for path, want := range map[string][]string{
+		"/v1/runs":                         {head, failed, cancelled, queued, traced},
+		"/v1/runs?limit=2":                 {head, failed, cancelled, queued, traced},
+		"/v1/runs?status=failed":           {head, failed, traced},
+		"/v1/runs?status=failed&limit=1":   {head, failed, traced},
+		"/v1/runs?status=cancelled":        {cancelled},
+		"/v1/runs?status=queued":           {queued},
+		"/v1/runs?status=succeeded":        {},
+		"/v1/runs?chains=0&status=failed":  {decided.ResumedBy, failed, traced},
+		"/v1/runs?status=failed&agent=foo": {},
+	} {
+		got := []string{}
+		for next := path; next != ""; {
+			code, page := f.get(t, next)
+			if code != 200 || len(got) > 10 {
+				t.Fatalf("GET %s: %d, %v", next, code, got)
+			}
+			for _, r := range page["runs"].([]any) {
+				got = append(got, r.(map[string]any)["id"].(string))
+			}
+			next = ""
+			if at, _ := page["next_before"].(string); at != "" {
+				sep := "?"
+				if strings.Contains(path, "?") {
+					sep = "&"
+				}
+				next = path + sep + "before=" + at
+				if id, _ := page["next_before_id"].(string); id != "" {
+					next += "&before_id=" + id
+				}
+			}
+		}
+		slices.Sort(got)
+		slices.Sort(want)
+		if !slices.Equal(got, want) {
+			t.Errorf("GET %s = %v, want %v", path, got, want)
+		}
+	}
+
+	manifest := []byte(`{"weft":1,"agents":[{"name":"alone"}]}`)
+	if _, err := f.reg.RegisterIn(ctx, f.s, "sha256:bbb", "binary", []registry.AgentSpec{{Name: "alone", Manifest: manifest, ManifestHash: registry.ManifestHash(manifest)}}); err != nil {
+		t.Fatal(err)
+	}
+	alone := admit("alone")
+	fail(alone)
+	_, total := f.get(t, "/v1/stats?by=total&since=48h")
+	if n := total["total"].(map[string]any); n["runs"] != 6.0 || n["failed"] != 4.0 || n["cancelled"] != 1.0 || n["queued"] != 1.0 || n["duration_ms"].(map[string]any)["n"] != 1.0 || n["approvals_denied"] != 0.0 {
+		t.Errorf("by=total = %v, want 6 runs: 4 failed, 1 cancelled, 1 queued, one with a duration", n)
+	}
+	_, agents := f.get(t, "/v1/stats?by=agent&since=48h")
+	got := map[string]any{}
+	for _, g := range agents["groups"].([]any) {
+		g := g.(map[string]any)
+		o := g["outcomes"].(map[string]any)
+		got[g["key"].(string)] = []any{o["runs"], o["failed"], o["failure_rate"], g["failure_rate"], o["approvals_denied"]}
+	}
+	if want := map[string]any{"support": []any{5.0, 3.0, 1.0, nil, nil}, "alone": []any{1.0, 1.0, 1.0, nil, nil}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("by=agent [runs failed rate group_rate denied] = %v, want %v", got, want)
 	}
 }

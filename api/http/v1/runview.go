@@ -106,9 +106,9 @@ type controlFields struct {
 	// own end is the park.
 	endedParked *time.Time
 
-	// resumeQueued: the run was resumed, and its resume is queued with
-	// no trace yet (the statistics count the chain here, as queued).
-	resumeQueued bool
+	// unstarted is the status of the run's resume when no worker started
+	// that one (the statistics count the chain here, under it).
+	unstarted string
 
 	// parkedAt is when the ledger parked the run. The ledger learns of
 	// a park from the worker's ack, before the run's last records reach
@@ -468,8 +468,11 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 	if lr.ResumedBy != "" && r.ResumedBy == "" {
 		r.ResumedBy = lr.ResumedBy // the resume is admitted before any span of it arrives
 	}
-	if next, ok := c.ledger[lr.ResumedBy]; ok && lr.ResumedBy != "" && next.Status == sessions.StatusQueued {
-		r.resumeQueued = true
+	if next, ok := c.ledger[lr.ResumedBy]; ok && lr.ResumedBy != "" && next.StartedAt == nil {
+		switch next.Status {
+		case sessions.StatusQueued, sessions.StatusFailed, sessions.StatusCancelled:
+			r.unstarted = runStatus(&runRow{}, &next)
+		}
 	}
 	if lr.ResumeOf != "" && r.ResumedFrom == "" {
 		r.ResumedFrom = lr.ResumeOf
@@ -927,19 +930,20 @@ const (
 // fillStorePage is the store page a folded read asks for.
 const fillStorePage = 200
 
-// queuedQuery is the ledger's side of a list: the queued runs no trace
-// names yet, under the list's filters; ok false when the list's filters
-// cannot hold one (a queued run has no stop, no error, no trace).
-func (s *Server) queuedQuery(ctl *control, query obsdb.RunQuery, v view) (sessions.QueuedQuery, bool) {
+// unstartedQuery is the ledger's side of a list: the runs no worker
+// started, which no trace names, under the list's filters; ok false when
+// the list's filters cannot hold one (it has no stop and no trace).
+func (s *Server) unstartedQuery(ctl *control, query obsdb.RunQuery, v view) (sessions.UnstartedQuery, bool) {
 	narrowed := query.PublicID != "" || query.StoppedBy != "" || query.ErrorType != "" ||
 		query.IDPrefix != "" || query.Errs != nil || len(query.Meta) > 0 || query.TurnBelow > 0 || query.TurnAbove > 0 ||
 		(query.ParentRunID != "" && query.ParentRunID != "*") || v.approvals != ""
 	// The ledger's sessions are the empty namespace's.
 	narrowed = narrowed || query.Session.Namespace != ""
-	if !ctl.controlled() || narrowed || (v.status != "" && v.status != statusQueued) {
-		return sessions.QueuedQuery{}, false
+	word, ok := map[string]string{"": "", statusQueued: sessions.StatusQueued, statusFailed: sessions.StatusFailed, statusCancelled: sessions.StatusCancelled}[v.status]
+	if !ctl.controlled() || narrowed || !ok {
+		return sessions.UnstartedQuery{}, false
 	}
-	return sessions.QueuedQuery{Agent: query.Agent, SessionID: query.Session.ID, Before: query.Before, BeforeID: query.BeforeID,
+	return sessions.UnstartedQuery{Status: word, Agent: query.Agent, SessionID: query.Session.ID, Before: query.Before, BeforeID: query.BeforeID,
 		Oldest: query.Oldest, Resumes: !v.chains || v.status == statusQueued}, true
 }
 
@@ -960,12 +964,12 @@ func ahead(a, b pageKey, oldest bool) bool {
 	return (a.id > b.id) != oldest
 }
 
-// mergeQueued merges the ledger's queued rows into a list page the trace
+// mergeUnstarted merges the ledger's own rows into a list page the trace
 // store filled: by (started, id), the page cut at want, its cursor
 // where the merged page ends. traceNext is the trace store's own cursor
-// (nil when it is exhausted); qFull says the ledger may hold more
-// queued rows past the ones read.
-func mergeQueued(out *runsPage, queued []runRow, want int, oldest, qFull bool) {
+// (nil when it is exhausted); full says the ledger may hold more rows
+// past the ones read.
+func mergeUnstarted(out *runsPage, unstarted []runRow, want int, oldest, full bool) {
 	var cursor *pageKey
 	if out.NextBefore != nil {
 		k := pageKey{at: *out.NextBefore}
@@ -975,7 +979,7 @@ func mergeQueued(out *runsPage, queued []runRow, want int, oldest, qFull bool) {
 		cursor = &k
 	}
 	merged := append([]runRow{}, out.Runs...)
-	for _, q := range queued {
+	for _, q := range unstarted {
 		if cursor == nil || ahead(keyOf(q), *cursor, oldest) {
 			merged = append(merged, q)
 		}
@@ -994,7 +998,7 @@ func mergeQueued(out *runsPage, queued []runRow, want int, oldest, qFull bool) {
 		merged = merged[:want]
 		k := keyOf(merged[want-1])
 		cursor = &k
-	case cursor == nil && qFull && len(merged) > 0:
+	case cursor == nil && full && len(merged) > 0:
 		k := keyOf(merged[len(merged)-1])
 		cursor = &k
 	}
@@ -1012,10 +1016,10 @@ func mergeQueued(out *runsPage, queued []runRow, want int, oldest, qFull bool) {
 // serveQueuedRuns answers /v1/runs?status=queued: the ledger's
 // queued runs alone (no trace names them), paged by (created_at, id)
 // and counted exactly; a queued resume reads as its chain's row.
-func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *control, qq sessions.QueuedQuery, v view, want int) {
+func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *control, qq sessions.UnstartedQuery, v view, want int) {
 	out := runsPage{Runs: []runRow{}, TotalExact: true}
 	qq.Limit = want
-	runs, total, err := s.ledger.Queued(r.Context(), ctl.sc, qq)
+	runs, total, err := s.ledger.Unstarted(r.Context(), ctl.sc, qq)
 	if err != nil {
 		ctl.fail(err)
 	}

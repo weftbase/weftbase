@@ -1,9 +1,11 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -326,6 +328,13 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 		}
 		out.OutcomesCapped = pass.capped
 	}
+	// An agent none of whose runs a worker started has no trace: it is
+	// a group all the same.
+	for _, name := range slices.Sorted(maps.Keys(pass.byAgent)) {
+		if page.GroupsCut == 0 && !slices.ContainsFunc(page.Groups, func(g obsdb.StatsGroup) bool { return g.Key == name }) {
+			page.Groups = append(page.Groups, obsdb.StatsGroup{Key: name, Series: make([]obsdb.StatsBucket, page.Buckets)})
+		}
+	}
 	for _, g := range page.Groups {
 		sg := s.statsGroupOf(page.By, g)
 		sg.RunsQuery = runsQueryOf(q, query, page.By, g.Key)
@@ -364,9 +373,7 @@ func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
 		costFields: s.statsCost(by, g).fields(),
 		DurationMS: percentilesOf(g.Duration), TTFTMS: percentilesOf(g.TTFT),
 		Retried: g.Retried, Denials: g.Denials, Series: make([]statsBucket, len(g.Series))}
-	if by.RunLevel() {
-		out.FailureRate = ratio(g.Failed, g.Runs)
-	} else {
+	if !by.RunLevel() {
 		out.FailureRate = ratio(g.FailedCalls, g.Calls)
 	}
 	if by != obsdb.StatsByTool {
@@ -527,11 +534,11 @@ func bucketStarts(since time.Time, width time.Duration, n int) []time.Time {
 // statsTotalRows of them: Capped says the window held more and the
 // oldest buckets are short), each in the bucket it started in, under its
 // status — the ledger's word where it holds the run, as the
-// runs list shows it — and a queued run no trace names yet is counted
-// too, from the ledger (at its admission). Top-level runs only unless
-// parent says otherwise, and a parked run with its resume is one run,
-// counted at the resume (at the parked run while its resume is still
-// queued, as queued).
+// runs list shows it — and a run no worker started (queued, or ended
+// before one had it) is counted too, from the ledger (at its admission).
+// Top-level runs only unless parent says otherwise, and a parked run with
+// its resume is one run, counted at the resume (at the parked run where no
+// worker started the resume).
 //
 // The turns, the tokens and the cost are the store's (obsdb.StatsByTotal):
 // each model call of every run, subagents' included, and each summary,
@@ -567,9 +574,9 @@ type statsTotalBucket struct {
 	OutputTokens int64    `json:"output_tokens"`
 	// ApprovalsExpired and ApprovalsDenied count the approvals that
 	// lapsed with nobody deciding, and that a person refused, by when
-	// that happened (by=total only; 0 elsewhere).
-	ApprovalsExpired int64 `json:"approvals_expired"`
-	ApprovalsDenied  int64 `json:"approvals_denied"`
+	// that happened: by=total's alone, absent elsewhere.
+	ApprovalsExpired *int64 `json:"approvals_expired,omitempty"`
+	ApprovalsDenied  *int64 `json:"approvals_denied,omitempty"`
 	// What the tokens come to.
 	costFields
 	// Turns are the turns that began; null when a filter only a run can
@@ -585,15 +592,10 @@ type statsTotalBucket struct {
 func (b *statsTotalBucket) add(r runRow) {
 	// A parked run that was resumed is not a run of its own here: its
 	// chain is counted once, at the run that ended it (or still goes
-	// on) — at the parked run while its resume is queued with no trace
-	// yet, as queued.
-	if r.ResumedBy == "" || r.resumeQueued {
+	// on) — at the parked run where no worker started the resume.
+	if r.ResumedBy == "" || r.unstarted != "" {
 		b.Runs++
-		status := r.Status
-		if r.resumeQueued {
-			status = statusQueued
-		}
-		switch status {
+		switch cmp.Or(r.unstarted, r.Status) {
 		case statusQueued:
 			b.Queued++
 		case statusSucceeded:
@@ -610,7 +612,7 @@ func (b *statsTotalBucket) add(r runRow) {
 			b.Interrupted++
 		}
 	}
-	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting {
+	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting && !r.LedgerOnly {
 		b.durations = append(b.durations, float64(r.Finished.Sub(r.Started).Microseconds())/1000)
 	}
 }
@@ -709,9 +711,13 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 	// they were decided): the sessions' from their records, a parked run's
 	// from the ledger: a run whose call was never
 	// made can still end succeeded, and this is where that shows.
-	out.Total.ApprovalsDenied, out.Total.ApprovalsExpired = all.ApprovalsDenied, all.ApprovalsExpired
-	for i, b := range all.Series {
-		out.Series[i].ApprovalsDenied, out.Series[i].ApprovalsExpired = b.ApprovalsDenied, b.ApprovalsExpired
+	out.Total.ApprovalsDenied, out.Total.ApprovalsExpired = &all.ApprovalsDenied, &all.ApprovalsExpired
+	for i := range out.Series {
+		var b obsdb.StatsBucket
+		if i < len(all.Series) {
+			b = all.Series[i]
+		}
+		out.Series[i].ApprovalsDenied, out.Series[i].ApprovalsExpired = &b.ApprovalsDenied, &b.ApprovalsExpired
 	}
 	if s.ledger != nil {
 		if _, sc, _ := authz.From(r.Context()); !sc.IsZero() {
@@ -726,9 +732,9 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 					for _, b := range []*statsTotalBucket{&out.Total, &out.Series[i]} {
 						switch d.Status {
 						case sessions.ApprovalExpired:
-							b.ApprovalsExpired++
+							*b.ApprovalsExpired++
 						case sessions.ApprovalDenied:
-							b.ApprovalsDenied++
+							*b.ApprovalsDenied++
 						}
 					}
 				}
@@ -786,52 +792,49 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 			}
 		}
 	}
-	for _, shown := range rows {
-		i := min(int(shown.Started.Sub(since)/width), buckets-1)
-		pass.total.series[i].add(shown)
-		pass.total.total.add(shown)
+	count := func(r runRow) {
+		i := min(int(r.Started.Sub(since)/width), buckets-1)
+		pass.total.series[i].add(r)
+		pass.total.total.add(r)
 		if byAgent {
-			o := pass.byAgent[shown.Agent]
+			o := pass.byAgent[r.Agent]
 			if o == nil {
 				o = fresh()
-				pass.byAgent[shown.Agent] = o
+				pass.byAgent[r.Agent] = o
 			}
-			o.series[i].add(shown)
-			o.total.add(shown)
+			o.series[i].add(r)
+			o.total.add(r)
 		}
 	}
-	// The queued runs no trace names yet, from the ledger, where the
-	// query can hold one (no filter a queued run cannot match).
+	for _, r := range rows {
+		count(r)
+	}
+	// The runs no worker started, from the ledger, where the query can hold
+	// one (no filter such a run cannot match).
 	if ctl != nil && ctl.controlled() && len(query.Meta) == 0 && query.PublicID == "" && query.Status == "" &&
 		(query.ParentRunID == "" || query.ParentRunID == "*") {
-		qq := sessions.QueuedQuery{Agent: query.Agent, Since: since, Until: until, Limit: 500}
+		traced := make(map[string]bool, len(recs))
+		for _, rec := range recs {
+			traced[rec.ID] = true
+		}
+		uq := sessions.UnstartedQuery{Agent: query.Agent, Since: since, Until: until, Limit: 500}
 		for read < statsTotalRows {
-			queued, _, err := s.ledger.Queued(ctx, ctl.sc, qq)
+			unstarted, _, err := s.ledger.Unstarted(ctx, ctl.sc, uq)
 			if err != nil {
 				ctl.fail(err)
 				return pass, err
 			}
-			for _, lr := range queued {
-				row := ctl.ledgerRow(lr)
-				i := min(int(lr.CreatedAt.Sub(since)/width), buckets-1)
-				pass.total.series[i].add(row)
-				pass.total.total.add(row)
-				if byAgent {
-					o := pass.byAgent[lr.Agent]
-					if o == nil {
-						o = fresh()
-						pass.byAgent[lr.Agent] = o
-					}
-					o.series[i].add(row)
-					o.total.add(row)
+			for _, lr := range unstarted {
+				if !traced[lr.ID] {
+					count(ctl.ledgerRow(lr))
+					read++
 				}
-				read++
 			}
-			if len(queued) < qq.Limit {
+			if len(unstarted) < uq.Limit {
 				break
 			}
-			last := queued[len(queued)-1]
-			qq.Before, qq.BeforeID = last.CreatedAt, last.ID
+			last := unstarted[len(unstarted)-1]
+			uq.Before, uq.BeforeID = last.CreatedAt, last.ID
 		}
 	}
 	for _, o := range append([]*outcomeSeries{&pass.total}, mapValues(pass.byAgent)...) {
