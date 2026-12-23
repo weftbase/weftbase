@@ -138,13 +138,18 @@ export function liveRunOf(row: RunRow): LiveRun {
   }
 }
 
-function versionOf(run: RunDetail | undefined): RunVersion {
+/** versionOf: the version a run (with its resumes, oldest first) is on
+ * now, and how that version was chosen. A resume is admitted with a pin
+ * to the version the parked run ran: the choice was made by the first
+ * run on it. */
+export function versionOf(runs: readonly RunDetail[]): RunVersion {
+  const run = runs.at(-1)
   const v = run?.agent_version
   return {
     id: v?.id,
     number: v?.number,
     labels: v?.labels ?? [],
-    resolvedVia: run?.resolved_via,
+    resolvedVia: runs.find((r) => r.agent_version?.id === v?.id)?.resolved_via,
     drift: !!run?.manifest_drift,
   }
 }
@@ -298,7 +303,7 @@ export function useRun(id: string): RunData {
     stream,
     error: chainQ.error,
     trace,
-    version: versionOf(chain?.last),
+    version: versionOf(chain?.runs ?? []),
   }
 }
 

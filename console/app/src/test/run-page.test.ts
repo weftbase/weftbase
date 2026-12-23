@@ -3,7 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { wholeOf } from "@/components/console/run/transcript-tab"
-import { describeWait, liveRunOf } from "@/components/console/run/use-run"
+import {
+  describeWait,
+  liveRunOf,
+  versionOf,
+} from "@/components/console/run/use-run"
 import { buildTrace } from "@/components/console/trace-waterfall/model"
 import {
   chainStep,
@@ -390,5 +394,44 @@ describe("who decided a wait", () => {
 
   it("says nothing while the wait lasts", () => {
     expect(describeWait({ ...wait, to: null })).toBeUndefined()
+  })
+})
+
+describe("the version of a resumed run", () => {
+  const admitted = (id: string, version: string, via: string) =>
+    ({
+      id,
+      agent_version: { id: version, number: 1, labels: ["staging"] },
+      resolved_via: via,
+    }) as unknown as RunDetail
+  it("was resolved as the server says of the run that chose it", () => {
+    // The resume is pinned to the version the parked run ran.
+    expect(
+      versionOf([
+        admitted("a", "v1", "label:staging"),
+        admitted("b", "v1", "pin"),
+      ]).resolvedVia
+    ).toBe("label:staging")
+  })
+  it("is a pin where the run itself asked for one", () => {
+    expect(versionOf([admitted("a", "v1", "pin")]).resolvedVia).toBe("pin")
+  })
+  it("names the move where a resume went on with another version", () => {
+    expect(
+      versionOf([
+        admitted("a", "v1", "label:prod"),
+        admitted("b", "v2", "migrate"),
+        admitted("c", "v2", "pin"),
+      ])
+    ).toMatchObject({ id: "v2", resolvedVia: "migrate" })
+  })
+  it("is empty for a run the server did not admit", () => {
+    expect(versionOf([{ id: "a" } as RunDetail])).toEqual({
+      id: undefined,
+      number: undefined,
+      labels: [],
+      resolvedVia: undefined,
+      drift: false,
+    })
   })
 })
