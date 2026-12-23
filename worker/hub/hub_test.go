@@ -311,6 +311,79 @@ func TestABuildOnAnOldWeftIsRefused(t *testing.T) {
 	}
 }
 
+// hangingFake is a build that does not come up: a command waits for up,
+// or for the hub to stop, and is then answered as worker/local does.
+type hangingFake struct {
+	*fake
+	up chan struct{}
+}
+
+func newHanging(agent, digest string) *hangingFake {
+	f := newFake(agent)
+	f.reg.Build.Digest = digest
+	return &hangingFake{fake: f, up: make(chan struct{})}
+}
+
+func (h *hangingFake) Dispatch(ctx context.Context, c wire.Command) (wire.Ack, error) {
+	ack, err := h.fake.Dispatch(ctx, c)
+	select {
+	case <-h.up:
+		return ack, err
+	case <-ctx.Done():
+		return wire.Ack{CommandID: c.CommandID, State: wire.AckBusy}, nil
+	}
+}
+
+// TestAHangingBuildHoldsUpNoOtherAgent: while one build does not answer,
+// the runs of another start. The hanging one is handed a single run; the
+// rest stay in the queue and reach it in their order once it answers.
+func TestAHangingBuildHoldsUpNoOtherAgent(t *testing.T) {
+	e := setup(t, time.Second, newFake("a"))
+	slow := newHanging("slow", "sha256:5108")
+	if _, _, err := e.h.Attach(context.Background(), e.s, slow); err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for range 3 {
+		want = append(want, e.admitTo(t, "slow"))
+	}
+	waitCommands(t, slow.fake, 1)
+	for n := range 3 {
+		id := e.admit(t)
+		if got := waitCommands(t, e.f, n+1)[n].RunID; got != id {
+			t.Fatalf("command %d is for %s, want %s", n, got, id)
+		}
+	}
+	if n := len(slow.commands()); n != 1 {
+		t.Errorf("the hanging build was handed %d runs, want 1", n)
+	}
+	close(slow.up)
+	for i, c := range waitCommands(t, slow.fake, 3) {
+		if c.RunID != want[i] {
+			t.Errorf("command %d is for %s, want %s (admit order)", i, c.RunID, want[i])
+		}
+	}
+}
+
+// TestStoppingReturnsARunOnItsWay: the hub stops while a build hangs.
+// Run returns only once the run is back in the queue, never sent.
+func TestStoppingReturnsARunOnItsWay(t *testing.T) {
+	e := setup(t, time.Second, newFake("a"))
+	slow := newHanging("slow", "sha256:5108")
+	if _, _, err := e.h.Attach(context.Background(), e.s, slow); err != nil {
+		t.Fatal(err)
+	}
+	e.admitTo(t, "slow")
+	waitCommands(t, slow.fake, 1)
+	e.stop()
+	var item, command string
+	if err := e.db.Read(context.Background(), func(tx store.Tx) error {
+		return store.QueryRow(tx, `SELECT q.status, r.command_id FROM queue_items q JOIN runs r ON r.queue_item = q.id`).Scan(&item, &command)
+	}); err != nil || item != queue.StatusReady || command != "" {
+		t.Errorf("item %s, command %q (%v), want it ready and never dispatched", item, command, err)
+	}
+}
+
 // TestAResumeThatCannotStartFails: the run a resume continues is gone.
 // The resume ends failed, with the reason, as its queue item does.
 func TestAResumeThatCannotStartFails(t *testing.T) {

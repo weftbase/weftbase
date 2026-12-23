@@ -23,6 +23,7 @@ type Worker struct {
 	// absent (or 0) has no bound of its own.
 	Capacity map[string]int
 
+	handing  bool // a command is on its way: the worker has not answered yet
 	inflight int
 	held     map[string]int       // runs in hand per version
 	paused   map[string]time.Time // a version the worker said busy for, until
@@ -31,7 +32,7 @@ type Worker struct {
 // room reports whether w may take one more run of agv at now. r.mu is
 // held.
 func (w *Worker) room(agv string, now time.Time) bool {
-	if now.Before(w.paused[agv]) {
+	if w.handing || now.Before(w.paused[agv]) {
 		return false
 	}
 	c := w.Capacity[agv]
@@ -71,9 +72,10 @@ func (r *Router) Workers() []*Worker {
 }
 
 // Ready is every AgentVersion some attached worker serves and has room
-// for at now (under its capacity, not paused): the routes a claim may
-// take. A route whose workers are all full is not claimed, so its items
-// keep their place in the queue until a slot frees.
+// for at now (under its capacity, not paused, not being handed another
+// run): the routes a claim may take. A route whose workers
+// are all full is not claimed, so its items keep their place in the
+// queue until a slot frees.
 func (r *Router) Ready(now time.Time) []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -149,6 +151,16 @@ func (r *Router) Hold(w *Worker, agv string, delta int) {
 	if delta < 0 {
 		delete(w.paused, agv)
 	}
+}
+
+// Handing says that a command is on its way to w (on), or answered. A
+// worker is handed one run at a time, so it gets them in the order they
+// were claimed, and one that does not answer holds a single run, not
+// the queue.
+func (r *Router) Handing(w *Worker, on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	w.handing = on
 }
 
 // Pause takes agv off w's routes until until, or until a run of agv

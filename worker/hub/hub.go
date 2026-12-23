@@ -10,8 +10,11 @@
 // and the run's end completes the item in the same transaction as the
 // ledger change. What the hub keeps in memory (the runs in flight on
 // this node) is rebuilt by expiry: after a restart an in-flight item's
-// lease runs out, the next claim finds its run dispatched, and the run
-// is marked lost — never sent twice.
+// lease runs out, and its run is marked lost, whether or not a worker
+// serves it now — never sent twice.
+//
+// The claim loop waits for no worker: a command is sent, and its answer
+// awaited, beside it. A worker is handed one run at a time.
 //
 // A run is also lost, at once, when its worker's link ends with the
 // worker (an executor's disconnected frame with lost set: a local child
@@ -76,6 +79,8 @@ type Hub struct {
 	base context.Context
 	stop context.CancelFunc
 	wg   sync.WaitGroup
+	// sends are the commands on their way to a worker; Run waits for them.
+	sends sync.WaitGroup
 
 	mu     sync.Mutex
 	flight map[string]*flight // by command id
@@ -212,6 +217,7 @@ func (h *Hub) Run(ctx context.Context) error {
 		h.leaseLoop(ctx)
 	}()
 	defer wg.Wait()
+	defer h.sends.Wait()
 	poll := time.NewTicker(h.c.Poll)
 	defer poll.Stop()
 	for {
@@ -247,6 +253,7 @@ func (h *Hub) claimOne(ctx context.Context) bool {
 	return true
 }
 
+// dispatch records that l's run goes to a worker and starts sending it.
 func (h *Hub) dispatch(ctx context.Context, l queue.Lease) {
 	w, ok := h.router.Pick(l.Route, "")
 	if !ok { // the worker left (or filled) between the claim and now
@@ -281,28 +288,43 @@ func (h *Hub) dispatch(ctx context.Context, l queue.Lease) {
 	h.flight[cmdID], h.byRun[cmd.RunID] = f, cmdID
 	h.mu.Unlock()
 	h.router.Hold(w, l.Route, 1)
+	h.router.Handing(w, true)
+	h.sends.Add(1)
+	go func() {
+		defer h.sends.Done()
+		h.send(ctx, f, cmd)
+		h.router.Handing(w, false)
+		h.c.Queue.Poke() // it can be handed the next one
+	}()
+}
 
-	ack, err := w.Exec.Dispatch(ctx, cmd)
+// send hands cmd to f's worker and records its answer.
+func (h *Hub) send(ctx context.Context, f *flight, cmd wire.Command) {
+	ack, err := f.worker.Exec.Dispatch(ctx, cmd)
 	switch {
 	case err != nil:
 		// The worker may or may not have it: at most once, so lost.
-		h.end(f, func(tx store.Tx) error { return h.c.Sink.Lost(tx, l.Scope, cmd.RunID, "dispatch failed: "+err.Error()) })
+		h.end(f, func(tx store.Tx) error { return h.c.Sink.Lost(tx, f.scope, f.runID, "dispatch failed: "+err.Error()) })
 	case ack.State == wire.AckAccepted:
 		// Running: its acks arrive through Events.
 	case ack.State == wire.AckBusy:
 		// Unrun: back in its place, the route paused on this worker
 		// until one of its runs ends (or busyPause), so the claim loop
 		// neither spins on it nor lets later items overtake it.
-		h.forget(f)
-		h.router.Pause(w, l.Route, time.Now().Add(busyPause))
-		runID := cmd.RunID
-		h.handBack(l, func(tx store.Tx) error { return h.c.Sink.Undispatched(tx, l.Scope, runID) })
+		if !h.forget(f) {
+			return // its end was recorded meanwhile
+		}
+		h.router.Pause(f.worker, f.route, time.Now().Add(busyPause))
+		h.mu.Lock()
+		l := f.lease
+		h.mu.Unlock()
+		h.handBack(l, func(tx store.Tx) error { return h.c.Sink.Undispatched(tx, f.scope, f.runID) })
 	default: // rejected, or an answer that is not one
 		why := ack.Error
 		if ack.State != wire.AckRejected {
 			why = "unexpected ack state " + string(ack.State)
 		}
-		h.end(f, func(tx store.Tx) error { return h.c.Sink.Rejected(tx, l.Scope, cmd.RunID, why) })
+		h.end(f, func(tx store.Tx) error { return h.c.Sink.Rejected(tx, f.scope, f.runID, why) })
 	}
 }
 
