@@ -107,7 +107,7 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 	if mix.Total != 1 || len(mix.Sessions) != 1 {
 		t.Fatalf("Sessions{s_mix} = Total %d, %d rows", mix.Total, len(mix.Sessions))
 	}
-	if r := mix.Sessions[0]; r.Turns != 1 || r.FailedTurns != 0 || len(r.Outcomes) != 1 || r.Outcomes[0] != obsdb.OutcomeSucceeded {
+	if r := mix.Sessions[0]; r.Turns != 1 || r.FailedTurns != 0 || len(r.Outcomes) != 1 || r.Outcomes[0] != obsdb.TurnSucceeded {
 		t.Errorf("s_mix row = turns %d, failed_turns %d, outcomes %v; want 1, 0, [succeeded] (t1 past the TTL)", r.Turns, r.FailedTurns, r.Outcomes)
 	}
 	failedPage, err := db.Sessions(ctx, obsdb.SessionQuery{Failed: true})
@@ -121,8 +121,8 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if det.Turns != 1 || len(det.Runs) != 1 {
-		t.Errorf("Session(s_mix) = turns %d over %d runs, want 1 over 1", det.Turns, len(det.Runs))
+	if det.Turns != 1 || det.Runs != 1 {
+		t.Errorf("Session(s_mix) = turns %d over %d runs, want 1 over 1", det.Turns, det.Runs)
 	}
 	runs, err := db.Runs(ctx, obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_mix"}})
 	if err != nil {

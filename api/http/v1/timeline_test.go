@@ -32,6 +32,7 @@ func timelineDB(t *testing.T) obsdb.DB {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	at := func(d time.Duration) time.Time { return fixtureT0.Add(d) }
+	turnID := func(n int) string { return fmt.Sprintf("t:%032x", n) }
 	run := func(sid, pub string, turn int, tagged bool, prompt string) []obsdb.Record {
 		id := fmt.Sprintf("%s-t%d", sid, turn)
 		start := at(time.Duration(turn) * 10 * time.Second)
@@ -49,7 +50,8 @@ func timelineDB(t *testing.T) obsdb.DB {
 			return m
 		}
 		mk := func(kind, ev string, pos int64, d time.Duration, body string) obsdb.Record {
-			return obsdb.Record{Time: start.Add(d), EventName: "weft." + kind, Severity: 9, Body: body, Service: "svc", Attrs: attrs(kind, ev, pos)}
+			return obsdb.Record{Time: start.Add(d), EventName: "weft." + kind, Severity: 9, Body: body, Service: "svc", Attrs: attrs(kind, ev, pos),
+				TraceID: obsdb.TurnTrace(obsdb.SessionKey{ID: sid}, turnID(turn))}
 		}
 		return []obsdb.Record{
 			mk("event", "run_start", 0, 0, `{"type":"run_start","id":"`+id+`","agent":"acme-support"}`),
@@ -57,15 +59,18 @@ func timelineDB(t *testing.T) obsdb.DB {
 			mk("event", "run_finish", 1, 2*time.Second, `{"type":"run_finish","run_id":"`+id+`","usage":{"input_tokens":10,"output_tokens":3},"steps":1}`),
 		}
 	}
-	thread := func(sid, pub, runID string, d time.Duration, kind, content string, fields map[string]any) obsdb.Record {
+	thread := func(sid, pub string, turn int, d time.Duration, kind, content string, fields map[string]any) obsdb.Record {
 		body := map[string]any{"kind": kind, "session": sid, "at": at(d).Format(time.RFC3339Nano)}
 		for k, v := range fields {
 			body[k] = v
 		}
 		b, _ := json.Marshal(body)
-		return obsdb.Record{Time: at(d), EventName: "weft.thread." + kind, Body: string(b), Severity: 9, Service: "svc",
-			Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": runID, "weft.content": content,
-				"weft.session.id": sid, "weft.session.public_id": pub, "gen_ai.agent.name": "acme-support"}}
+		attrs := map[string]any{"weft.record": obsdb.RecordThread, "weft.content": content,
+			"weft.session.id": sid, "weft.session.public_id": pub, "gen_ai.agent.name": "acme-support"}
+		if turn > 0 {
+			attrs["weft.run.id"], attrs["weft.turn"] = turnID(turn), int64(turn)
+		}
+		return obsdb.Record{Time: at(d), EventName: "weft.thread." + kind, Body: string(b), Severity: 9, Service: "svc", Attrs: attrs}
 	}
 	const sid, pub = "s_acme", "pub_acme"
 	var recs []obsdb.Record
@@ -77,24 +82,24 @@ func timelineDB(t *testing.T) obsdb.DB {
 	parked[2].Body = `{"type":"run_finish","run_id":"s_parked-t1","usage":{},"steps":1,"tool_approvals":[{"call":{"type":"tool_call","id":"call_1","name":"issue_refund","args":{}}}]}`
 	recs = append(recs, parked...)
 	recs = append(recs,
-		thread(sid, pub, sid+"-t1", 11*time.Second, "approval.request", "none", map[string]any{"entry": "e5", "call_id": "r1", "tool": "issue_refund", "args_sha256": "6dfb"}),
-		thread(sid, pub, sid+"-t1", 12*time.Second, "approval.decision", "full", map[string]any{"entry": "e7", "call_id": "r1", "outcome": "deny", "via": "user", "request_entry": "e5",
+		thread(sid, pub, 1, 11*time.Second, "approval.request", "none", map[string]any{"entry": "e5", "call_id": "r1", "tool": "issue_refund", "args_sha256": "6dfb"}),
+		thread(sid, pub, 1, 12*time.Second, "approval.decision", "full", map[string]any{"entry": "e7", "call_id": "r1", "outcome": "deny", "via": "user", "request_entry": "e5",
 			"content": map[string]any{"who": "agent-7", "reason": "need a photo of the damage"}}),
-		thread(sid, pub, sid+"-t2", 21*time.Second, "receipt", "stripped", map[string]any{"entry": "e9", "receipt_id": "e9", "state": "delivered", "input": "steer"}),
-		thread(sid, pub, sid+"-t3", 31*time.Second, "approval.request", "none", map[string]any{"entry": "e16", "call_id": "r2", "tool": "issue_refund", "args_sha256": "6dfb"}),
-		thread(sid, pub, sid+"-t3", 32*time.Second, "approval.decision", "full", map[string]any{"entry": "e19", "call_id": "r2", "outcome": "approve", "via": "user", "request_entry": "e16",
+		thread(sid, pub, 2, 21*time.Second, "receipt", "stripped", map[string]any{"entry": "e9", "receipt_id": "e9", "state": "delivered", "input": "steer"}),
+		thread(sid, pub, 3, 31*time.Second, "approval.request", "none", map[string]any{"entry": "e16", "call_id": "r2", "tool": "issue_refund", "args_sha256": "6dfb"}),
+		thread(sid, pub, 3, 32*time.Second, "approval.decision", "full", map[string]any{"entry": "e19", "call_id": "r2", "outcome": "approve", "via": "user", "request_entry": "e16",
 			"content": map[string]any{"who": "agent-7"}}),
-		thread(sid, pub, sid+"-t5", 51*time.Second, "approval.request", "none", map[string]any{"entry": "e29", "call_id": "e1", "tool": "send_email", "args_sha256": "9a1c"}),
-		thread(sid, pub, sid+"-t5", 52*time.Second, "approval.decision", "full", map[string]any{"entry": "e31", "call_id": "e1", "outcome": "approve", "via": "user", "always": true, "request_entry": "e29",
+		thread(sid, pub, 5, 51*time.Second, "approval.request", "none", map[string]any{"entry": "e29", "call_id": "e1", "tool": "send_email", "args_sha256": "9a1c"}),
+		thread(sid, pub, 5, 52*time.Second, "approval.decision", "full", map[string]any{"entry": "e31", "call_id": "e1", "outcome": "approve", "via": "user", "always": true, "request_entry": "e29",
 			"content": map[string]any{"who": "agent-7"}}),
-		thread(sid, pub, sid+"-t5", 53*time.Second, "grant.mint", "none", map[string]any{"entry": "e32", "grant_id": "e32", "tool": "send_email", "scope": "session", "via": "always", "call_id": "e1", "args": 1}),
-		thread(sid, pub, sid+"-t6", 62*time.Second, "label", "none", map[string]any{"entry": "e38", "target": "e37", "name": "case-closed"}),
-		thread(sid, "pub_else", "", 63*time.Second, "pin", "none", map[string]any{"entry": "e39", "target": "e37"}),
-		thread(sid, pub, "", 70*time.Second, "grant.revoke", "none", map[string]any{"entry": "e40", "grant_id": "e32", "tool": "send_email", "uses": 1}),
-		thread("s_held", pub, "", 5*time.Second, "grant.mint", "none", map[string]any{"entry": "h1", "grant_id": "h1", "tool": "lookup_order", "scope": "session"}),
+		thread(sid, pub, 5, 53*time.Second, "grant.mint", "none", map[string]any{"entry": "e32", "grant_id": "e32", "tool": "send_email", "scope": "session", "via": "always", "call_id": "e1", "args": 1}),
+		thread(sid, pub, 6, 62*time.Second, "label", "none", map[string]any{"entry": "e38", "target": "e37", "name": "case-closed"}),
+		thread(sid, "pub_else", 0, 63*time.Second, "pin", "none", map[string]any{"entry": "e39", "target": "e37"}),
+		thread(sid, pub, 0, 70*time.Second, "grant.revoke", "none", map[string]any{"entry": "e40", "grant_id": "e32", "tool": "send_email", "uses": 1}),
+		thread("s_held", pub, 0, 5*time.Second, "grant.mint", "none", map[string]any{"entry": "h1", "grant_id": "h1", "tool": "lookup_order", "scope": "session"}),
 		obsdb.Record{Time: at(41 * time.Second), EventName: "weft.compaction", Severity: 9, Service: "svc",
 			Body: `{"scope":"session","hash":"sha256:acme","entry":"e24","reason":"threshold","replaced":8,"entries":1,"messages_before":9,"messages_after":2,"tokens_before":900,"tokens_after":300,"summarizer_model":{"provider":"openai","name":"gpt-4o-mini"},"summarizer_usage":{"input_tokens":1800,"output_tokens":60}}`,
-			Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": sid + "-t4", "weft.compaction.hash": "sha256:acme",
+			Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": turnID(4), "weft.turn": int64(4), "weft.compaction.hash": "sha256:acme",
 				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.session.public_id": pub, "gen_ai.agent.name": "acme-support"}},
 	)
 	if err := db.Write(context.Background(), obsdb.Batch{Records: recs}); err != nil {

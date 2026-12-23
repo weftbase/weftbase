@@ -25,50 +25,66 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	}
 	where := `Namespace = ? AND SessionId = ? AND (? = '' OR PublicId = ?)`
 	args := []any{q.Session.Namespace, q.Session.ID, q.PublicID, q.PublicID}
-	if len(q.RunIDs) > 0 {
-		// q.RunIDs: the runs' events alone (a runless one is none of them).
-		where += ` AND RunId IN (?)`
-		args = append(args, q.RunIDs)
+	if len(q.TurnKeys) > 0 {
+		where += ` AND TurnKey IN (?) AND TurnKey != ''`
+		args = append(args, q.TurnKeys)
 	}
 	if len(q.Kinds) > 0 {
-		// q.Kinds: obsdb.SessionEventKind's rule over the read-time name
-		// (obsdb.SessionEventName: a stored EventName, else the body's
-		// kind for a thread record).
-		where += ` AND if(Kind = 'compaction', 'compaction',
-			if(EventName != '', if(startsWith(EventName, 'weft.thread.'), substring(EventName, 13), EventName),
-				if(Kind = 'thread', JSONExtractString(Body, 'kind'), ''))) IN (?)`
+		where += ` AND ` + eventKindIn
 		args = append(args, q.Kinds)
 	}
-	// One row per (run, kind, BodyHash) — SQLite's key, whose position
-	// is the same identity (obsdb.DeriveRecord) — the earliest kept: a
-	// compaction marker re-sent at another time collapses as it does
-	// there (FINAL collapses only an identical key, time included).
-	one := `SELECT RunId, Kind, EventName, PublicId, Content, Time, Body FROM weft_session_events FINAL
-		WHERE ` + where + `
-		ORDER BY Time, Body LIMIT 1 BY RunId, Kind, BodyHash`
+	one := eventsSQL(where)
 	var total uint64
 	if err := d.conn.QueryRow(ctx, `SELECT count() FROM (`+one+`)`, args...).Scan(&total); err != nil {
 		return obsdb.SessionEventPage{}, err
 	}
 	page.Total = int(total)
-	rs, err := d.conn.Query(ctx,
-		`SELECT RunId, Kind, EventName, PublicId, Content, Time, Body FROM (`+one+`)
-		ORDER BY Time, RunId, Kind, Body LIMIT ? OFFSET ?`,
+	page.Events, err = d.scanEvents(ctx, `SELECT * FROM (`+one+`) ORDER BY Time, RunId, Kind, Body LIMIT ? OFFSET ?`,
 		append(args, q.PageLimit(), max(q.Offset, 0))...)
+	return page, err
+}
+
+// eventKindIn is an event being of one of the kinds:
+// obsdb.SessionEventKind's rule over the read-time name
+// (obsdb.SessionEventName: a stored EventName, else the body's kind for
+// a thread record). One bind, the kinds.
+const eventKindIn = `if(Kind = 'compaction', 'compaction',
+	if(EventName != '', if(startsWith(EventName, 'weft.thread.'), substring(EventName, 13), EventName),
+		if(Kind = 'thread', JSONExtractString(Body, 'kind'), ''))) IN (?)`
+
+// eventsSQL is the events where keeps, one row per (run, kind, BodyHash)
+// of a session — SQLite's key, whose position is the same identity
+// (obsdb.DeriveRecord) — the earliest kept: a compaction marker re-sent
+// at another time collapses as it does there (FINAL collapses only an
+// identical key, time included).
+func eventsSQL(where string) string {
+	return `SELECT Namespace, SessionId, RunId, TurnKey, Turn, Kind, EventName, PublicId, Content, Time, Body FROM weft_session_events FINAL
+		WHERE ` + where + `
+		ORDER BY Time, Body LIMIT 1 BY Namespace, SessionId, RunId, Kind, BodyHash`
+}
+
+func (d *DB) queryEvents(ctx context.Context, where string, args ...any) ([]obsdb.SessionEvent, error) {
+	return d.scanEvents(ctx, eventsSQL(where), args...)
+}
+
+func (d *DB) scanEvents(ctx context.Context, q string, args ...any) ([]obsdb.SessionEvent, error) {
+	rs, err := d.conn.Query(ctx, q, args...)
 	if err != nil {
-		return obsdb.SessionEventPage{}, err
+		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
+	out := []obsdb.SessionEvent{}
 	for rs.Next() {
-		e := obsdb.SessionEvent{Session: q.Session}
+		var e obsdb.SessionEvent
+		var turn int32
 		var body string
-		if err := rs.Scan(&e.RunID, &e.Kind, &e.Name, &e.PublicID, &e.Content, &e.Time, &body); err != nil {
-			return obsdb.SessionEventPage{}, err
+		if err := rs.Scan(&e.Session.Namespace, &e.Session.ID, &e.RunID, &e.TurnKey, &turn, &e.Kind, &e.Name, &e.PublicID, &e.Content, &e.Time, &body); err != nil {
+			return nil, err
 		}
-		e.Time = e.Time.UTC()
+		e.Turn, e.Time = int(turn), e.Time.UTC()
 		e.Body = json.RawMessage(body)
 		e.Name = obsdb.SessionEventName(e.Kind, e.Name, e.Body)
-		page.Events = append(page.Events, e)
+		out = append(out, e)
 	}
-	return page, rs.Err()
+	return out, rs.Err()
 }

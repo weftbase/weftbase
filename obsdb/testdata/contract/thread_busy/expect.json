@@ -3,9 +3,6 @@
   "description": "messages sent into a busy session: steered in, queued, dropped from the queue, interrupting, rolling back",
   "comment": "Turn 3 is the message dropped from the queue: a turn with no run.",
   "pending": {
-    "runs": "S2a",
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [

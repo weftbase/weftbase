@@ -168,7 +168,7 @@ func (d *DB) insertDerived(ctx context.Context, rows []obsdb.RunRow) error {
 	}
 	batch, err := d.conn.PrepareBatch(ctx, `INSERT INTO weft_runs (
 		RunId, ParentRunID, ParentCallID, TraceID, Agent, Provider, Model, Service, SessionID,
-		Started, Finished, LastSeen, FinishedOK, Failed, Err, Steps,
+		Started, Finished, LastSeen, FinishedOK, Failed, Err, Steps, FirstStep,
 		InputTokens, OutputTokens, CachedInputTokens, CacheWriteTokens, ReasoningTokens, Derived, RootEnded,
 		DerivedMessages)`)
 	if err != nil {
@@ -178,7 +178,7 @@ func (d *DB) insertDerived(ctx context.Context, rows []obsdb.RunRow) error {
 		if err := batch.Append(
 			r.ID, r.ParentRunID, r.ParentCallID, r.TraceID, r.Agent, r.Provider, r.Model, r.Service, r.SessionID,
 			r.Started, r.Finished, r.LastSeen,
-			boolUInt8(r.Status == obsdb.StatusSucceeded), boolUInt8(r.Status == obsdb.StatusFailed), r.Err, int32(r.Steps),
+			boolUInt8(r.Status == obsdb.StatusSucceeded), boolUInt8(r.Status == obsdb.StatusFailed), r.Err, int32(r.Steps), int32(0),
 			r.Usage.InputTokens, r.Usage.OutputTokens, r.Usage.CachedInputTokens,
 			r.Usage.CacheWriteTokens, r.Usage.ReasoningTokens, uint8(1), uint8(1), r.MessageCount,
 		); err != nil {

@@ -38,12 +38,10 @@ func TestRunsTurnMarks(t *testing.T) {
 	run := func(n int) string { return fmt.Sprintf("a11%029x", n) }
 	// thread_compaction: the marker is filed under turn 2, whose newest
 	// run is the fourth.
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		got := read(t, "thread_compaction", "/v1/runs?session=s_compact")
-		if got[run(4)].SessionCompactions != 1 || got[run(3)].SessionCompactions != 0 || got[run(2)].SessionCompactions != 0 {
-			t.Errorf("thread_compaction marks = %+v; want one compaction after turn 2", got)
-		}
-	})
+	got := read(t, "thread_compaction", "/v1/runs?session=s_compact")
+	if got[run(4)].SessionCompactions != 1 || got[run(3)].SessionCompactions != 0 || got[run(2)].SessionCompactions != 0 {
+		t.Errorf("thread_compaction marks = %+v; want one compaction after turn 2", got)
+	}
 	if un := read(t, "thread_compaction", "/v1/runs"); len(un) == 0 || un[run(4)].SessionCompactions != 0 {
 		t.Errorf("an unnarrowed page carries marks, or nothing: %+v", un)
 	}

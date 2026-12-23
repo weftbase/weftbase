@@ -166,16 +166,14 @@ func TestCompactionBackendsAgree(t *testing.T) {
 
 		// The marker is filed under the turn; a reader finds it on the
 		// turn's newest run.
-		var ss []obsdb.Compaction
-		obsdbtest.Pending(t, "S2a", func(t testing.TB) {
-			if ss, err = db.Compactions(ctx, last); err != nil || len(ss) != 1 {
-				t.Fatalf("session Compactions = %+v, %v; want the marker", ss, err)
-			}
-			if m := ss[0]; m.Scope != obsdb.CompactionSession || m.Hash != sent.Hash || len(m.Hash) != 64 || m.Reason != "manual" || m.Messages != nil ||
-				m.Replaced == 0 || m.Entries != 1 || m.TokensBefore != sent.TokensBefore || m.TokensAfter == 0 {
-				t.Errorf("marker = %+v, sent %+v", m, sent)
-			}
-		})
+		ss, err := db.Compactions(ctx, last)
+		if err != nil || len(ss) != 1 {
+			t.Fatalf("session Compactions = %+v, %v; want the marker", ss, err)
+		}
+		if m := ss[0]; m.Scope != obsdb.CompactionSession || m.Hash != sent.Hash || len(m.Hash) != 64 || m.Reason != "manual" || m.Messages != nil ||
+			m.Replaced == 0 || m.Entries != 1 || m.TokensBefore != sent.TokensBefore || m.TokensAfter == 0 {
+			t.Errorf("marker = %+v, sent %+v", m, sent)
+		}
 		return view{Run: cs, Session: ss}
 	}
 

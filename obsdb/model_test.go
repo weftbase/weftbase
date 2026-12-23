@@ -39,6 +39,10 @@ func TestDeriveSpanAttributes(t *testing.T) {
 	if w != want {
 		t.Fatalf("DeriveSpan = %+v, want %+v", w, want)
 	}
+	// What a run's row says of itself is none of its metadata.
+	if meta := MetaOf(s.Attrs); len(meta) != 0 {
+		t.Errorf("MetaOf = %v, want none", meta)
+	}
 }
 
 // A span without weft.run.id is non-weft: no run identity, no session,

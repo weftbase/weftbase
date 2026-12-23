@@ -216,8 +216,8 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		// run summarized nothing, so its sessions carry no summarizer_usage
 		// (TestSessionSummarizerUsage pins it from obsdb, scoped and not).
 		// The fixture's s_orders failed a turn; this run failed none, so its
-		// sessions carry no failed_turns (U16; the SessionTurnFacts
-		// conformance case pins the counts on every backend).
+		// sessions carry no failed_turns (U16; obsdbtest's
+		// SessionTurnFacts pins the counts on every backend).
 		// cost_partial (U33.2): only on an unknown set figure with a priced part; the real run is priced.
 		{"sessions.golden.json", "/v1/sessions", []string{".sessions[].cost_usd=<nil>", ".sessions[].summarizer_usage", ".sessions[].failed_turns", ".sessions[].cost_partial"}},
 		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".runs[].finished=<nil>", ".runs[].meta.cwd", ".cost_usd=<nil>", ".runs[].cost_usd=<nil>", ".summarizer_usage", ".failed_turns", ".cost_partial"}},

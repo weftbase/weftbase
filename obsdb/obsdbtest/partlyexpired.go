@@ -14,7 +14,7 @@ import (
 // retention (ClickHouse's weft_runs TTL), on disk or merged away — and
 // whose second turn is fresh. Every read sees the same turns: the
 // Sessions row's Turns, FailedTurns and Outcomes, the Failed filter,
-// Session's Turns and len(Runs), and Runs{SessionID}'s Total. A backend
+// Session's Turns and its turns' runs, and Runs{SessionID}'s Total. A backend
 // with retention keeps the fresh turn alone (Turns 1, no failure, the
 // session out of the Failed filter); one without (SQLite) keeps both
 // (Turns 2, the failure counted and filtered). A row counting the
@@ -67,20 +67,21 @@ func sessionsPartlyExpired(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n := len(det.Runs)
+		own := SessionRuns(t, db, det.Key())
+		n := len(own)
 		switch {
 		case n == 2:
 			// No retention: both turns, the failure counted.
-			if row.FailedTurns != 1 || !slices.Equal(row.Outcomes, []obsdb.TurnOutcome{obsdb.OutcomeFailed, obsdb.OutcomeSucceeded}) {
+			if row.FailedTurns != 1 || !slices.Equal(row.Outcomes, []obsdb.TurnStatus{obsdb.TurnFailed, obsdb.TurnSucceeded}) {
 				t.Errorf("both turns kept: row failed_turns %d, outcomes %v; want 1, [failed succeeded]", row.FailedTurns, row.Outcomes)
 			}
-		case n == 1 && det.Runs[0].ID == sid+"-t2":
+		case n == 1 && own[0].ID == sid+"-t2":
 			// The expired turn cut: the fresh one alone, no failure.
-			if row.FailedTurns != 0 || !slices.Equal(row.Outcomes, []obsdb.TurnOutcome{obsdb.OutcomeSucceeded}) {
+			if row.FailedTurns != 0 || !slices.Equal(row.Outcomes, []obsdb.TurnStatus{obsdb.TurnSucceeded}) {
 				t.Errorf("the expired turn cut: row failed_turns %d, outcomes %v; want 0, [succeeded]", row.FailedTurns, row.Outcomes)
 			}
 		default:
-			t.Fatalf("Session(%s) runs = %+v; want both turns or t2 alone", sid, det.Runs)
+			t.Fatalf("Session(%s) runs = %+v; want both turns or t2 alone", sid, own)
 		}
 		if row.Turns != n || det.Turns != n || runs.Total != n || len(runs.Runs) != n {
 			t.Errorf("turns: the row's %d, Session's %d over %d runs, Runs{SessionID} Total %d (%d rows); want one count on every read",

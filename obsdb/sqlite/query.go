@@ -2,10 +2,10 @@ package sqlite
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,6 +15,7 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // The read side. Status is derived on read through obsdb.DeriveStatus —
@@ -26,7 +27,7 @@ const runColumns = `run_id, parent_run_id, parent_call_id, trace_id, agent, prov
 	manifest_hash, weft_version, service, namespace, session_id, public_id, turn,
 	forked_from, resumed_from, caller_run_id, caller_call_id, meta,
 	started_ns, finished_ns, last_seen_ns, finished_ok, failed, err,
-	steps, pending, stop_reason,
+	first_step, steps, pending, stop_reason,
 	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 	event_count, delta_count, message_count,
 	instructions_hash, catalog_hash, request_count, derived, root_ended,
@@ -60,28 +61,16 @@ const statusExpr = `CASE WHEN failed = 1 THEN 'failed'
 	WHEN last_seen_ns >= ? THEN 'running'
 	ELSE 'interrupted' END`
 
-// sessionStatusExpr is SessionQuery.Status's word for a session's newest
-// turn: statusExpr with obsdb.OutcomeOf's read-time outcomes set apart
-// first — failed with the busy cancel cause or the cancelled error type,
-// and succeeded with pending calls (an open or a decided park), each a
-// word no Status is, so no filter keeps them — and failed and succeeded
-// mean what the session page says.
-// Parameters: obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled, then
-// statusExpr's cutoff.
-const sessionStatusExpr = `CASE WHEN failed = 1 AND (cancel_cause = ? OR error_type = ?) THEN 'ended'
-	WHEN failed = 1 THEN 'failed'
-	WHEN (finished_ok = 1 OR root_ended = 1) AND pending > 0 THEN 'pending'
-	WHEN finished_ok = 1 OR root_ended = 1 THEN 'succeeded'
-	WHEN last_seen_ns >= ? THEN 'running'
-	ELSE 'interrupted' END`
-
 func (d *DB) Runs(ctx context.Context, q obsdb.RunQuery) (_ obsdb.RunPage, err error) {
 	if err := d.checkOpen(); err != nil {
 		return obsdb.RunPage{}, err
 	}
 	defer d.closedErr(&err)
 	now := time.Now()
-	where, args := runWhere(q, now)
+	where, args, err := d.runFilter(ctx, q, now)
+	if err != nil {
+		return obsdb.RunPage{}, err
+	}
 	var total int
 	if err := d.reads.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM runs WHERE `+where, args...).Scan(&total); err != nil {
@@ -156,12 +145,28 @@ func runOrder(q obsdb.RunQuery) string {
 	return ` ORDER BY started_ns DESC, run_id DESC`
 }
 
+// runFilter is runWhere with the query's links followed.
+func (d *DB) runFilter(ctx context.Context, q obsdb.RunQuery, now time.Time) (string, []any, error) {
+	parent, err := d.namesOf(ctx, q.ParentRunID)
+	if err != nil {
+		return "", nil, err
+	}
+	caller, err := d.namesOf(ctx, q.CallerRunID)
+	if err != nil {
+		return "", nil, err
+	}
+	where, args := runWhere(q, now, parent, caller)
+	return where, args, nil
+}
+
 // runWhere builds the Runs WHERE fragment with its bind arguments, in
 // text order. The status filter's condition carries statusExpr, whose
 // own cutoff parameter binds first, so it is added before everything
 // else. now is the read's clock — the same one queryRunRows derives
 // the rows' statuses with, so filtering and rows cannot disagree.
-func runWhere(q obsdb.RunQuery, now time.Time) (string, []any) {
+// parent and caller are what a link to q.ParentRunID and q.CallerRunID
+// may name.
+func runWhere(q obsdb.RunQuery, now time.Time, parent, caller turns.Names) (string, []any) {
 	var conds []string
 	var args []any
 	if q.Status != "" {
@@ -255,8 +260,9 @@ func runWhere(q obsdb.RunQuery, now time.Time) (string, []any) {
 		args = append(args, cargs...)
 	}
 	if q.CallerRunID != "" {
-		conds = append(conds, "caller_run_id = ? AND caller_run_id <> ''") // runs_caller (0021)
-		args = append(args, q.CallerRunID)
+		cond, a := caller.Linked("caller_run_id", "trace_id")
+		conds = append(conds, cond+" AND caller_run_id <> ''") // runs_caller
+		args = append(args, a...)
 	}
 	if q.TurnBelow > 0 {
 		conds = append(conds, "turn < ?")
@@ -274,8 +280,9 @@ func runWhere(q obsdb.RunQuery, now time.Time) (string, []any) {
 		conds = append(conds, "parent_run_id = '' AND caller_run_id = ''")
 	case "*":
 	default:
-		conds = append(conds, "parent_run_id = ?")
-		args = append(args, q.ParentRunID)
+		cond, a := parent.Linked("parent_run_id", "trace_id")
+		conds = append(conds, cond)
+		args = append(args, a...)
 	}
 	if !q.LastSeenAfter.IsZero() {
 		conds = append(conds, "last_seen_ns >= ?")
@@ -314,8 +321,12 @@ func (d *DB) Run(ctx context.Context, id string) (_ obsdb.RunDetail, err error) 
 	if len(rows) == 0 {
 		return obsdb.RunDetail{}, fmt.Errorf("%w: run %s", obsdb.ErrNotFound, id)
 	}
-	children, err := d.queryRunRows(ctx,
-		"parent_run_id = ? ORDER BY started_ns, run_id", []any{id}, now)
+	names, err := d.namesOf(ctx, id)
+	if err != nil {
+		return obsdb.RunDetail{}, err
+	}
+	cond, args := names.Linked("parent_run_id", "trace_id")
+	children, err := d.queryRunRows(ctx, cond+" ORDER BY started_ns, run_id", args, now)
 	if err != nil {
 		return obsdb.RunDetail{}, err
 	}
@@ -327,37 +338,38 @@ func (d *DB) Run(ctx context.Context, id string) (_ obsdb.RunDetail, err error) 
 // is already among the caller's args (runWhere puts status filtering in
 // its own prelude — see Runs). limit is always last. now is the clock
 // the rows' statuses derive from — the caller's, so a read that also
-// filters or groups by status uses one clock for both.
+// filters or groups by status uses one clock for both. A link that names
+// a session's call is pointed at the run that asked for it (turns.Link).
 func (d *DB) queryRunRows(ctx context.Context, where string, args []any, now time.Time) ([]obsdb.RunRow, error) {
-	rows, err := d.runRowsQuery(ctx, where, args)
+	out, err := d.runRowsQuery(ctx, where, args, now)
 	if err != nil {
 		return nil, err
 	}
-	var out []obsdb.RunRow
-	for _, r := range rows {
-		row, err := scanRunRow(r, now)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, row)
+	ptrs := make([]*obsdb.RunRow, len(out))
+	for i := range out {
+		ptrs[i] = &out[i]
 	}
-	return out, nil
+	src := links{d.reads, now}
+	if err := turns.CallProblems(ctx, src, ptrs); err != nil {
+		return nil, err
+	}
+	return out, turns.Link(ctx, src, ptrs)
 }
 
-func (d *DB) runRowsQuery(ctx context.Context, where string, args []any) ([]runRowScan, error) {
+func (d *DB) runRowsQuery(ctx context.Context, where string, args []any, now time.Time) ([]obsdb.RunRow, error) {
 	rs, err := d.reads.QueryContext(ctx, `SELECT `+runColumns+`, `+promptPreviewColumn+`, `+resumedByColumn+` FROM runs WHERE `+where, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
-	var out []runRowScan
+	var out []obsdb.RunRow
 	for rs.Next() {
 		var r runRowScan
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.ParentCallID, &r.TraceID, &r.Agent, &r.Provider,
 			&r.Model, &r.ManifestHash, &r.WeftVersion, &r.Service, &r.Namespace, &r.SessionID, &r.PublicID, &r.Turn,
 			&r.ForkedFrom, &r.ResumedFrom, &r.CallerRunID, &r.CallerCallID, &r.Meta,
 			&r.Started, &r.Finished, &r.LastSeen, &r.FinishedOK, &r.Failed, &r.Err,
-			&r.Steps, &r.Pending, &r.StopReason,
+			&r.FirstStep, &r.Steps, &r.Pending, &r.StopReason,
 			&r.InTok, &r.OutTok, &r.CachedTok, &r.CacheWrite, &r.ReasonTok,
 			&r.EventCount, &r.DeltaCount, &r.MessageCount,
 			&r.InstructionsHash, &r.CatalogHash, &r.RequestCount, &r.Derived, &r.RootEnded,
@@ -365,7 +377,11 @@ func (d *DB) runRowsQuery(ctx context.Context, where string, args []any) ([]runR
 			&r.ErrorType, &r.Problems, &r.PromptPreview, &r.ResumedBy); err != nil {
 			return nil, err
 		}
-		out = append(out, r)
+		row, err := scanRunRow(r, now)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
 	}
 	return out, rs.Err()
 }
@@ -382,7 +398,7 @@ type runRowScan struct {
 	Finished                                          sql.NullInt64
 	FinishedOK, Failed                                bool
 	Err, StopReason                                   string
-	Steps, Pending                                    int
+	FirstStep, Steps, Pending                         int
 	InTok, OutTok, CachedTok, CacheWrite, ReasonTok   int64
 	EventCount, DeltaCount, MessageCount              int64
 	InstructionsHash, CatalogHash                     string
@@ -405,7 +421,7 @@ func scanRunRow(r runRowScan, now time.Time) (obsdb.RunRow, error) {
 		CallerRunID: r.CallerRunID, CallerCallID: r.CallerCallID,
 		Started:  time.Unix(0, r.Started).UTC(),
 		LastSeen: time.Unix(0, r.LastSeen).UTC(),
-		Err:      r.Err, Steps: r.Steps, Pending: r.Pending, StopReason: r.StopReason,
+		Err:      r.Err, FirstStep: r.FirstStep, Steps: r.Steps, Pending: r.Pending, StopReason: r.StopReason,
 		Usage: core.Usage{
 			InputTokens: r.InTok, OutputTokens: r.OutTok,
 			CachedInputTokens: r.CachedTok, CacheWriteTokens: r.CacheWrite,
@@ -639,16 +655,18 @@ func (d *DB) Compactions(ctx context.Context, runID string) (_ []obsdb.Compactio
 		return nil, err
 	}
 	defer d.closedErr(&err)
-	if err := d.runExists(ctx, runID); err != nil {
+	run, err := narrowRuns(ctx, d.reads, time.Now(), `run_id = ?`, runID)
+	if err != nil {
 		return nil, err
 	}
-	// The views are messages records whose attributes name a reason
-	// (the instr narrows the scan; CompactionOf decides), the marker a
-	// record of thread's compaction kind.
+	if len(run) == 0 {
+		return nil, fmt.Errorf("%w: run %s", obsdb.ErrNotFound, runID)
+	}
+	// The views are messages records whose attributes name a reason (the
+	// instr narrows the scan; CompactionOf decides).
 	rs, err := d.reads.QueryContext(ctx,
-		`SELECT kind, pos, step, body, attrs FROM records WHERE run_id = ?
-		AND (kind = 'compaction' OR (kind = 'messages' AND instr(attrs, '"weft.messages.reason"') > 0))
-		ORDER BY time_ns, pos`, runID)
+		`SELECT pos, step, body, attrs FROM records WHERE run_id = ?
+		AND kind = 'messages' AND instr(attrs, '"weft.messages.reason"') > 0`, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -656,12 +674,11 @@ func (d *DB) Compactions(ctx context.Context, runID string) (_ []obsdb.Compactio
 	out := []obsdb.Compaction{}
 	for rs.Next() {
 		var (
-			kind        string
 			pos         int64
 			step        int
 			body, attrs []byte
 		)
-		if err := rs.Scan(&kind, &pos, &step, &body, &attrs); err != nil {
+		if err := rs.Scan(&pos, &step, &body, &attrs); err != nil {
 			return nil, err
 		}
 		var m map[string]any
@@ -670,10 +687,7 @@ func (d *DB) Compactions(ctx context.Context, runID string) (_ []obsdb.Compactio
 				return nil, fmt.Errorf("sqlite: run %s record %d attrs: %w", runID, pos, err)
 			}
 		}
-		if kind == obsdb.RecordCompaction {
-			pos = -1 // a marker's stored position is derived from its hash, not an index
-		}
-		c, ok, err := obsdb.CompactionOf(kind, pos, step, m, body)
+		c, ok, err := obsdb.CompactionOf("messages", pos, step, m, body)
 		if err != nil {
 			return nil, fmt.Errorf("sqlite: run %s: %w", runID, err)
 		}
@@ -682,6 +696,28 @@ func (d *DB) Compactions(ctx context.Context, runID string) (_ []obsdb.Compactio
 		}
 	}
 	if err := rs.Err(); err != nil {
+		return nil, err
+	}
+	// The markers are the turn's: thread knows no run of it.
+	markers, err := d.reads.QueryContext(ctx, `SELECT body FROM session_events
+		WHERE namespace = ? AND session_id = ? AND turn_key = ? AND turn_key <> '' AND kind = 'compaction'
+		ORDER BY time_ns, run_id, body`, run[0].Namespace, run[0].SessionID, run[0].TurnKey())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = markers.Close() }()
+	for markers.Next() {
+		var body []byte
+		if err := markers.Scan(&body); err != nil {
+			return nil, err
+		}
+		c, err := turns.Marker(body)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	if err := markers.Err(); err != nil {
 		return nil, err
 	}
 	obsdb.SortCompactions(out)
@@ -706,7 +742,17 @@ func (d *DB) RunSpans(ctx context.Context, runID string) (_ []obsdb.Span, err er
 		}
 		return obsdb.StockRunSpans(spans, runID), nil
 	}
-	return d.querySpans(ctx, runSpansWhere, runID)
+	spans, err := d.querySpans(ctx, runSpansWhere, runID)
+	if err != nil {
+		return nil, err
+	}
+	calls, err := d.callSpans(ctx, runID)
+	if err != nil || len(calls) == 0 {
+		return spans, err
+	}
+	spans = append(spans, calls...)
+	slices.SortFunc(spans, obsdb.CompareSpans)
+	return spans, nil
 }
 
 // runSpansWhere is RunSpans' read: the run_id equality with the
@@ -720,7 +766,7 @@ const runSpansWhere = `run_id = ? AND run_id <> '' ORDER BY start_ns, span_id`
 //
 //   - treeRowsSQL: the run and its descendants' rows — a recursive walk
 //     down runs.parent_run_id (runs_started, 0014: parent_run_id leads
-//     it) from the run, with the ids core's id rule names its
+//     it) from the run and what the calls it asked for started, with the ids core's id rule names its
 //     descendants (?2 < run_id < ?3: the run's id + "/" and + "0", the
 //     byte after "/"; runs' primary key — a superset, narrowed in the
 //     statement itself, before the LIMIT: a row of it that names no
@@ -731,8 +777,9 @@ const runSpansWhere = `run_id = ? AND run_id <> '' ORDER BY start_ns, span_id`
 //     looked up by key (CROSS JOIN keeps the walk outermost: without
 //     it sqlite scans runs in started order to skip the sort);
 //   - treeSpansSQL: the members' spans by run id (spans_run, its
-//     partial condition stated), in start order, at most
-//     obsdb.TreeSpanCap + 1.
+//     partial condition stated), with those of the run's calls in its
+//     own trace (a fork repeats its origin's step ids), in start order,
+//     at most obsdb.TreeSpanCap + 1.
 //
 // A span with a weft.run.id always has its run's row (Write upserts it
 // from the span, the span's weft.parent.run.id its parent), so the
@@ -740,6 +787,7 @@ const runSpansWhere = `run_id = ? AND run_id <> '' ORDER BY start_ns, span_id`
 const (
 	treeRowsSQL = `WITH RECURSIVE tree(id) AS (
 		SELECT ?1
+		UNION SELECT run_id FROM runs WHERE parent_run_id IN (SELECT value FROM json_each(?5)) AND trace_id = ?6
 		UNION SELECT run_id FROM (SELECT run_id, parent_run_id, substr(run_id, length(?2) + 1) AS rest
 			FROM runs WHERE run_id > ?2 AND run_id < ?3)
 			WHERE parent_run_id <> '' OR (instr(rest, '/') > 1 AND length(rest) > instr(rest, '/')
@@ -750,7 +798,10 @@ const (
 	FROM tree AS t CROSS JOIN runs AS r ON r.run_id = t.id
 	ORDER BY r.started_ns, r.run_id LIMIT ?4`
 	treeSpansSQL = `SELECT ` + spanColumns + ` FROM spans
-	WHERE run_id IN (SELECT value FROM json_each(?)) AND run_id <> '' ORDER BY start_ns, span_id LIMIT ?`
+	WHERE run_id IN (SELECT value FROM json_each(?1)) AND run_id <> ''
+	UNION ALL SELECT ` + spanColumns + ` FROM spans INDEXED BY spans_run
+	WHERE run_id IN (SELECT value FROM json_each(?2)) AND run_id <> '' AND trace_id = ?3
+	ORDER BY start_ns, span_id LIMIT ?4`
 )
 
 // RunTreeSpans is obsdb.TreeReader's. A weft run's subtree is found
@@ -777,11 +828,15 @@ func (d *DB) RunTreeSpans(ctx context.Context, q obsdb.TreeQuery) (_ obsdb.RunTr
 			return obsdb.RunTree{}, err
 		}
 		cut := len(spans) > caps.TreeTrace
-		tree := obsdb.CapTree(spans[:min(len(spans), caps.TreeTrace)], false, q, nil, nil)
+		tree := obsdb.CapTree(spans[:min(len(spans), caps.TreeTrace)], false, q, nil, nil, nil)
 		tree.TraceTruncated = cut
 		return tree, nil
 	}
-	rows, err := d.treeRows(ctx, runID)
+	names, err := d.namesOf(ctx, runID)
+	if err != nil {
+		return obsdb.RunTree{}, err
+	}
+	rows, err := d.treeRows(ctx, names)
 	if err != nil {
 		return obsdb.RunTree{}, err
 	}
@@ -791,11 +846,8 @@ func (d *DB) RunTreeSpans(ctx context.Context, q obsdb.TreeQuery) (_ obsdb.RunTr
 	for _, r := range rows {
 		parents[r.ID] = r.ParentRunID
 	}
-	list, err := json.Marshal(obsdb.TreeReadIDs(q, parents, rows))
-	if err != nil {
-		return obsdb.RunTree{}, err
-	}
-	rs, err := d.reads.QueryContext(ctx, treeSpansSQL, string(list), caps.TreeSpan+1)
+	ids := obsdb.TreeReadIDs(q, parents, rows) // the runs'; the calls' spans are read in the run's trace alone
+	rs, err := d.reads.QueryContext(ctx, treeSpansSQL, jsonList(ids), jsonList(names.Calls), names.Trace, caps.TreeSpan+1)
 	if err != nil {
 		return obsdb.RunTree{}, err
 	}
@@ -804,7 +856,10 @@ func (d *DB) RunTreeSpans(ctx context.Context, q obsdb.TreeQuery) (_ obsdb.RunTr
 	if err := scanSpans(rs, nil, func(s obsdb.Span) { spans = append(spans, s) }); err != nil {
 		return obsdb.RunTree{}, err
 	}
-	return obsdb.CapTree(spans, rowsCut || len(spans) > caps.TreeSpan, q, parents, rows), nil
+	for _, c := range names.Calls {
+		parents[c] = runID
+	}
+	return obsdb.CapTree(spans, rowsCut || len(spans) > caps.TreeSpan, q, parents, rows, names.Calls), nil
 }
 
 // stockTreeWhere is a derived run's tree read: its trace in start
@@ -814,10 +869,11 @@ func stockTreeWhere() string {
 	return fmt.Sprintf(`trace_id = ? ORDER BY start_ns, span_id LIMIT %d`, caps.TreeTrace+1)
 }
 
-// treeRows is treeRowsSQL for runID: at most obsdb.TreeRowCap rows and
+// treeRows is treeRowsSQL for the run: at most obsdb.TreeRowCap rows and
 // one more (the caller cuts the tree there, Truncated).
-func (d *DB) treeRows(ctx context.Context, runID string) ([]obsdb.TreeRun, error) {
-	rs, err := d.reads.QueryContext(ctx, treeRowsSQL, runID, runID+"/", runID+"0", caps.TreeRow+1)
+func (d *DB) treeRows(ctx context.Context, names turns.Names) ([]obsdb.TreeRun, error) {
+	runID := names.Run
+	rs, err := d.reads.QueryContext(ctx, treeRowsSQL, runID, runID+"/", runID+"0", caps.TreeRow+1, jsonList(names.Calls), names.Trace)
 	if err != nil {
 		return nil, err
 	}
@@ -846,6 +902,9 @@ func (d *DB) treeRows(ctx context.Context, runID string) ([]obsdb.TreeRun, error
 		if r.ID != runID && r.ParentRunID == "" && !obsdb.TreeChildID(runID, r.ID) {
 			continue
 		}
+		if slices.Contains(names.Calls, r.ParentRunID) {
+			r.ParentRunID = runID // its call's run
+		}
 		r.Started = timeOf(started)
 		r.Status = obsdb.DeriveStatus(failed, finished || rootEnded, timeOf(seen), now)
 		out = append(out, r)
@@ -870,8 +929,16 @@ func (d *DB) ChildRuns(ctx context.Context, parentIDs []string) (_ map[string][]
 	out := map[string][]obsdb.RunRow{}
 	now := time.Now()
 	left := caps.ChildRuns
-	for start := 0; start < len(parentIDs); start += childChunk {
-		ids := parentIDs[start:min(start+childChunk, len(parentIDs))]
+	calls, err := turns.Asked(ctx, links{d.reads, now}, parentIDs)
+	if err != nil {
+		return nil, err
+	}
+	names := slices.Clone(parentIDs)
+	for _, c := range calls {
+		names = append(names, c.ID)
+	}
+	for start := 0; start < len(names); start += childChunk {
+		ids := names[start:min(start+childChunk, len(names))]
 		args := make([]any, len(ids), len(ids)+1)
 		for i, id := range ids {
 			args[i] = id
@@ -886,7 +953,16 @@ func (d *DB) ChildRuns(ctx context.Context, parentIDs []string) (_ map[string][]
 		}
 		left -= len(rows)
 		for _, r := range rows {
-			out[r.ParentRunID] = append(out[r.ParentRunID], r)
+			if slices.Contains(parentIDs, r.ParentRunID) { // else a call of that id in another trace started it
+				out[r.ParentRunID] = append(out[r.ParentRunID], r)
+			}
+		}
+	}
+	if len(calls) > 0 && len(names) > childChunk {
+		for _, rows := range out { // one parent's ids may be in two chunks
+			slices.SortFunc(rows, func(a, b obsdb.RunRow) int {
+				return cmp.Or(a.Started.Compare(b.Started), strings.Compare(a.ID, b.ID))
+			})
 		}
 	}
 	return out, nil
@@ -1242,54 +1318,6 @@ func (d *DB) runExists(ctx context.Context, runID string) error {
 	return err
 }
 
-// sessionScope is what a session is grouped over (D3, U14): its own
-// turns (ownTurn), on the partial index runs_session.
-var sessionScope = `session_id <> '' AND ` + ownTurn("runs")
-
-// turnScope is the turns a session row is grouped over beyond
-// sessionScope: SessionQuery.PublicID's and Meta's, a WHERE before the
-// GROUP BY — every aggregate, every per-session subquery (the newest
-// turn's status, the title, the first turn) and the turn facts read
-// those turns alone (0.15.1's rule for the public id, I4's for the
-// tags).
-type turnScope struct {
-	pub  string
-	meta map[string]string
-}
-
-// sql is the scope's condition on the runs aliased alias, led by
-// " AND " ("" when unset), and its bind arguments in text order: the
-// public id, then each pair in key order (key and value bound, as
-// RunQuery.Meta's json_each rule).
-func (t turnScope) sql(alias string) (string, []any) {
-	var b strings.Builder
-	var args []any
-	if t.pub != "" {
-		b.WriteString(` AND ` + alias + `.public_id = ? AND ` + alias + `.public_id <> ''`)
-		args = append(args, t.pub)
-	}
-	for _, k := range slices.Sorted(maps.Keys(t.meta)) {
-		b.WriteString(` AND EXISTS (SELECT 1 FROM json_each(` + alias + `.meta) AS tsj WHERE tsj.key = ? AND tsj.value = ?)`)
-		args = append(args, k, t.meta[k])
-	}
-	return b.String(), args
-}
-
-// ownTurn is a run that is of its own session's turns (obsdb's
-// SessionRow): one linked to no run (no parent, no caller). A Subagent
-// child or a Generate inside a handler inherits the session through ctx
-// metadata and is neither. alias names the runs table.
-func ownTurn(alias string) string {
-	return `(` + alias + `.parent_run_id = '' AND ` + alias + `.caller_run_id = '')`
-}
-
-// sameSession is alias's row being of the grouped session (the outer
-// runs row). The literal <> ” lets sqlite use the partial index
-// runs_session, which only a WHERE implying its condition may.
-func sameSession(alias string) string {
-	return alias + `.namespace = runs.namespace AND ` + alias + `.session_id = runs.session_id AND ` + alias + `.session_id <> ''`
-}
-
 // keysIn is cols — a namespace column, then a session id one — being one
 // of keys, with its binds: a row value, so an index leading with the two
 // serves it.
@@ -1299,511 +1327,6 @@ func keysIn(cols string, keys []obsdb.SessionKey) (string, []any) {
 		args = append(args, k.Namespace, k.ID)
 	}
 	return "(" + cols + ") IN (VALUES (?, ?)" + strings.Repeat(", (?, ?)", len(keys)-1) + ")", args
-}
-
-// sessionParentExpr is a run's weft.session.parent (a helper's child
-// session's lineage), the expression runs_session_parent indexes.
-func sessionParentExpr(alias string) string {
-	return `json_extract(` + alias + `.meta, '$."weft.session.parent"')`
-}
-
-// Sessions is a GROUP BY the session's key over top-level
-// runs (S3.4): turns, first/last seen, summed usage, and the newest
-// turn's derived status. A PublicID and Meta scope the runs before the
-// GROUP BY (RunQuery.PublicID's and Meta's WHERE; turnScope): every
-// aggregate, the order, Total and the cursor are those runs alone.
-func (d *DB) Sessions(ctx context.Context, q obsdb.SessionQuery) (_ obsdb.SessionPage, err error) {
-	if err := d.checkOpen(); err != nil {
-		return obsdb.SessionPage{}, err
-	}
-	defer d.closedErr(&err)
-	cutoff := time.Now().Add(-obsdb.InterruptedAfter).UnixNano()
-	ts := turnScope{pub: q.PublicID, meta: q.Meta}
-	var having []string
-	var hargs []any
-	if q.Agent != "" {
-		having = append(having, "MAX(agent) = ?")
-		hargs = append(hargs, q.Agent)
-	}
-	if q.IDPrefix != "" {
-		// RunQuery.IDPrefix's byte range on the session id.
-		if hi, ok := prefixEnd(q.IDPrefix); ok {
-			having = append(having, "session_id >= ? AND session_id < ?")
-			hargs = append(hargs, q.IDPrefix, hi)
-		} else {
-			having = append(having, "session_id >= ? AND substr(CAST(session_id AS BLOB), 1, ?) = CAST(? AS BLOB)")
-			hargs = append(hargs, q.IDPrefix, len(q.IDPrefix), q.IDPrefix)
-		}
-	}
-	if q.Q != "" {
-		title, targs := sessionTitleExpr(ts)
-		prompt, pargs := sessionPromptExpr(ts)
-		for _, t := range strings.Fields(q.Q) {
-			having = append(having, `(instr(lower(`+title+`), lower(?)) > 0
-				OR instr(lower(`+prompt+`), lower(?)) > 0
-				OR instr(lower(session_id), lower(?)) > 0
-				OR instr(lower(MAX(public_id)), lower(?)) > 0
-				OR instr(lower(MAX(agent)), lower(?)) > 0)`)
-			hargs = append(append(append(append(hargs, targs...), t), pargs...), t, t, t, t)
-		}
-	}
-	// The turn-state filters (U16): obsdb.SessionTurnFacts' rule over
-	// the scoped turns, in SQL.
-	if q.Failed {
-		having = append(having, `SUM(`+failedTurnSQL+`) > 0`)
-		hargs = append(hargs, obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled)
-	}
-	if q.Status != "" {
-		// The newest turn's derived status as the session page reads it
-		// (obsdb.OutcomeOf over sessionRowsSQL's read, r2): a cancelled or
-		// busy-ended turn is not failed, an open or decided park not
-		// succeeded.
-		hargs = append(hargs, obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled, cutoff)
-		pubScope, pa := ts.sql("r8")
-		hargs = append(hargs, pa...)
-		having = append(having, `(SELECT `+sessionStatusExpr+` FROM runs r8 WHERE `+sameSession("r8")+`
-			AND `+ownTurn("r8")+pubScope+`
-			ORDER BY r8.turn DESC, r8.started_ns DESC, r8.run_id DESC LIMIT 1) = ?`)
-		hargs = append(hargs, string(q.Status))
-	}
-	if q.Compacted {
-		// A compaction marker in the session_events index (0022), the
-		// public id's under the scope.
-		c := `(namespace, session_id) IN (SELECT se.namespace, se.session_id FROM session_events se WHERE se.kind = 'compaction'`
-		if q.PublicID != "" {
-			c += ` AND se.public_id = ?`
-			hargs = append(hargs, q.PublicID)
-		}
-		having = append(having, c+`)`)
-	}
-	if q.Awaiting {
-		// The newest turn (sessionRowsSQL's status read) an open park:
-		// succeeded, pending calls, no resumer (resumedByColumn's rule).
-		pubScope, pa := ts.sql("r7")
-		having = append(having, `COALESCE((SELECT r7.failed = 0 AND (r7.finished_ok = 1 OR r7.root_ended = 1) AND r7.pending > 0
-			AND NOT EXISTS (SELECT 1 FROM runs AS rb WHERE rb.resumed_from = r7.run_id AND rb.resumed_from <> '')
-			FROM runs r7 WHERE `+sameSession("r7")+` AND `+ownTurn("r7")+pubScope+`
-			ORDER BY r7.turn DESC, r7.started_ns DESC, r7.run_id DESC LIMIT 1), 0) = 1`)
-		hargs = append(hargs, pa...)
-	}
-	switch q.Lineage {
-	case "":
-	case obsdb.LineageChild:
-		having = append(having, `COALESCE(MAX(`+sessionParentExpr("runs")+`), '') <> ''`)
-	case obsdb.LineageFork:
-		having = append(having, `COALESCE(MAX(json_extract(runs.meta, '$."`+obsdb.SessionForkedFromKey+`"')), '') <> ''`)
-	default:
-		having = append(having, `0`)
-	}
-	if !q.Since.IsZero() {
-		having = append(having, "MAX(last_seen_ns) >= ?")
-		hargs = append(hargs, q.Since.UnixNano())
-	}
-	// The scope's turns alone are grouped: a session some of whose
-	// turns carry the public id or the tags lists those turns (I4: the
-	// tags scope turns as the public id does since 0.15.1).
-	scope, sargs := ts.sql("runs")
-	scope = sessionScope + scope
-	if len(q.Parents) > 0 {
-		// Every turn of a delegated session carries its lineage
-		// (thread's identityMetadata), so the scope is the turns'; one
-		// IN over runs_session_parent lists a whole tree level.
-		in, iargs := keysIn("runs.namespace, "+sessionParentExpr("runs"), q.Parents)
-		scope, sargs = scope+` AND `+in, append(sargs, iargs...)
-	}
-	if len(q.Keys) > 0 {
-		// A known set of sessions (U15.2-fix): the grouping's own key,
-		// read by runs_session.
-		in, iargs := keysIn("namespace, session_id", q.Keys)
-		scope, sargs = scope+` AND `+in, append(sargs, iargs...)
-	}
-	if q.Namespace != nil {
-		scope, sargs = scope+` AND namespace = ?`, append(sargs, *q.Namespace)
-	}
-	// Total is the whole match, as Runs' is: the cursor pages through
-	// it and never narrows it.
-	var total int
-	if err := d.reads.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM (SELECT 1 FROM runs WHERE `+scope+
-			` GROUP BY namespace, session_id`+havingSQL(having)+`)`, append(append([]any{}, sargs...), hargs...)...).Scan(&total); err != nil {
-		return obsdb.SessionPage{}, err
-	}
-	limit := obsdb.LimitOf(q.Limit)
-	paged, pargs := having, hargs
-	if !q.Before.IsZero() {
-		ns := q.Before.UnixNano()
-		if !q.BeforeKey.IsZero() {
-			paged = append(append([]string{}, having...), "(MAX(last_seen_ns) < ? OR (MAX(last_seen_ns) = ? AND (session_id, namespace) < (?, ?)))")
-			pargs = append(append([]any{}, hargs...), ns, ns, q.BeforeKey.ID, q.BeforeKey.Namespace)
-		} else {
-			paged = append(append([]string{}, having...), "MAX(last_seen_ns) < ?")
-			pargs = append(append([]any{}, hargs...), ns)
-		}
-	}
-	rows, err := d.sessionRows(ctx, cutoff, ts, scope, sargs, paged,
-		append(append([]any{}, pargs...), limit), ` ORDER BY MAX(last_seen_ns) DESC, session_id DESC, namespace DESC LIMIT ?`)
-	if err != nil {
-		return obsdb.SessionPage{}, err
-	}
-	page := obsdb.SessionPage{Sessions: rows, Total: total}
-	if len(rows) == limit {
-		// Runs' rule: the sessions sharing the last row's LastSeen ride
-		// along (at most MaxTies) instead of being skipped by a next
-		// page that reads strictly older.
-		last := rows[len(rows)-1]
-		ties, err := d.sessionRows(ctx, cutoff, ts, scope, sargs,
-			append(append([]string{}, having...), "MAX(last_seen_ns) = ?", "(session_id, namespace) < (?, ?)"),
-			append(append([]any{}, hargs...), last.LastSeen.UnixNano(), last.ID, last.Namespace, obsdb.MaxTies),
-			` ORDER BY session_id DESC, namespace DESC LIMIT ?`)
-		if err != nil {
-			return obsdb.SessionPage{}, err
-		}
-		page.Sessions = append(page.Sessions, ties...)
-		end := page.Sessions[len(page.Sessions)-1]
-		page.NextBefore, page.NextBeforeKey = &end.LastSeen, end.Key()
-	}
-	if err := d.fillTurnFacts(ctx, page.Sessions, ts, time.Unix(0, cutoff).Add(obsdb.InterruptedAfter)); err != nil {
-		return obsdb.SessionPage{}, err
-	}
-	return page, nil
-}
-
-// failedTurnSQL is 1 for a failed turn obsdb.SessionTurnFacts counts
-// as FailedTurns — neither a busy-policy end nor cancelled — else 0;
-// its parameters BusyCancelCause, ErrorTypeCancelled.
-const failedTurnSQL = `CASE WHEN failed = 1 AND cancel_cause <> ? AND error_type <> ? THEN 1 ELSE 0 END`
-
-// fillTurnFacts sets each session row's turn facts
-// (obsdb.SessionTurnFacts) from its own turns — the grouping's scope,
-// ts's turns when set — in two narrow reads for the page: the counts
-// in SQL (one GROUP BY over runs_session), and the newest
-// obsdb.MaxOutcomes turns of each session (one LIMIT per session over
-// runs_session) with only the columns an outcome reads — status inputs on the
-// page's clock (now), pending, cancel cause, error type and a resumer —
-// for the strip and the newest turn's open park. No run row, prompt
-// preview or count is read: a page of 500 sessions of 1,000 turns
-// reads 500 × 40 narrow rows (BenchmarkSessionsTurnFacts: a page of
-// 50 sessions of 1,000 turns reads its facts in ~45 ms).
-func (d *DB) fillTurnFacts(ctx context.Context, rows []obsdb.SessionRow, ts turnScope, now time.Time) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	in, args := keysIn("namespace, session_id", keysOf(rows))
-	scope, sargs := ts.sql("runs")
-	where := in + ` AND ` + sessionScope + scope
-	args = append(args, sargs...)
-	type counts struct{ failed, ended, cancelled, resumes int }
-	by := map[obsdb.SessionKey]counts{}
-	forked := map[obsdb.SessionKey]string{}
-	rs, err := d.reads.QueryContext(ctx, `SELECT namespace, session_id, SUM(`+failedTurnSQL+`),
-		SUM(CASE WHEN failed = 1 AND cancel_cause = ? THEN 1 ELSE 0 END),
-		SUM(CASE WHEN failed = 1 AND cancel_cause <> ? AND error_type = ? THEN 1 ELSE 0 END),
-		SUM(CASE WHEN resumed_from <> '' THEN 1 ELSE 0 END),
-		COALESCE(MAX(json_extract(meta, '$."`+obsdb.SessionForkedFromKey+`"')), '')
-		FROM runs WHERE `+where+` GROUP BY namespace, session_id`,
-		append([]any{obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled, obsdb.BusyCancelCause,
-			obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled}, args...)...)
-	if err != nil {
-		return err
-	}
-	for rs.Next() {
-		var k obsdb.SessionKey
-		var fork string
-		var c counts
-		if err := rs.Scan(&k.Namespace, &k.ID, &c.failed, &c.ended, &c.cancelled, &c.resumes, &fork); err != nil {
-			_ = rs.Close()
-			return err
-		}
-		by[k], forked[k] = c, fork
-	}
-	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
-		return err
-	}
-	// The newest turns: one LIMIT per session over runs_session
-	// (session_id, turn), a compound select per chunk of sessions
-	// (SQLite's compound limit is 500).
-	cutoff := now.Add(-obsdb.InterruptedAfter).UnixNano()
-	one := `SELECT * FROM (SELECT namespace, session_id, run_id, turn, started_ns, ` + statusExpr + `,
-		pending, cancel_cause, error_type,
-		EXISTS (SELECT 1 FROM runs AS rb WHERE rb.resumed_from = runs.run_id AND rb.resumed_from <> '')
-		FROM runs WHERE namespace = ? AND session_id = ? AND ` + sessionScope + scope + `
-		ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT ?)`
-	newest := map[obsdb.SessionKey][]obsdb.RunRow{}
-	for chunk := range slices.Chunk(rows, 100) {
-		parts := make([]string, 0, len(chunk))
-		var cargs []any
-		for _, r := range chunk {
-			parts = append(parts, one)
-			cargs = append(append(cargs, cutoff, r.Namespace, r.ID), sargs...)
-			cargs = append(cargs, obsdb.MaxOutcomes)
-		}
-		rs, err = d.reads.QueryContext(ctx, strings.Join(parts, " UNION ALL "), cargs...)
-		if err != nil {
-			return err
-		}
-		for rs.Next() {
-			var t obsdb.RunRow
-			var started int64
-			var status string
-			var resumed bool
-			if err := rs.Scan(&t.Namespace, &t.SessionID, &t.ID, &t.Turn, &started, &status, &t.Pending, &t.CancelCause, &t.ErrorType, &resumed); err != nil {
-				_ = rs.Close()
-				return err
-			}
-			t.Started, t.Status = time.Unix(0, started).UTC(), obsdb.Status(status)
-			if resumed {
-				t.ResumedBy = "?" // a resumer exists: OutcomeOf reads no more
-			}
-			newest[t.Session()] = append(newest[t.Session()], t)
-		}
-		if err := errors.Join(rs.Err(), rs.Close()); err != nil {
-			return err
-		}
-	}
-	for i := range rows {
-		r := &rows[i]
-		obsdb.SessionTurnFacts(r, newest[r.Key()])
-		c := by[r.Key()]
-		r.FailedTurns, r.EndedTurns, r.CancelledTurns, r.Resumes, r.ForkedFrom = c.failed, c.ended, c.cancelled, c.resumes, forked[r.Key()]
-	}
-	return nil
-}
-
-// keysOf is the rows' identities, in order.
-func keysOf(rows []obsdb.SessionRow) []obsdb.SessionKey {
-	out := make([]obsdb.SessionKey, len(rows))
-	for i, r := range rows {
-		out[i] = r.Key()
-	}
-	return out
-}
-
-// sessionTitleExpr is a grouped session's title (SessionRow.Title):
-// the newest turn's (by turn, then start) non-empty
-// weft.session.title, from the run's meta. ts, when set, scopes the
-// turns read as the grouping's WHERE does; the args are its parameters.
-func sessionTitleExpr(ts turnScope) (string, []any) {
-	scope, args := ts.sql("r3")
-	const title = `json_extract(r3.meta, '$."` + obsdb.SessionTitleKey + `"')`
-	return `COALESCE((SELECT ` + title + ` FROM runs r3
-		WHERE ` + sameSession("r3") + ` AND ` + ownTurn("r3") + scope + `
-		AND COALESCE(` + title + `, '') <> ''
-		ORDER BY r3.turn DESC, r3.started_ns DESC LIMIT 1), '')`, args
-}
-
-// sessionPromptExpr is a grouped session's first turn's prompt, whole
-// (SessionRow.FirstPrompt is its first PromptPreviewRunes): the
-// lowest turn's (then the earliest), "" when that turn has none —
-// never a later turn's. ts scopes as in sessionTitleExpr.
-func sessionPromptExpr(ts turnScope) (string, []any) {
-	scope, args := ts.sql("r4")
-	return `COALESCE((SELECT rs.prompt FROM run_search rs WHERE rs.run_id = (SELECT r4.run_id FROM runs r4
-		WHERE ` + sameSession("r4") + ` AND ` + ownTurn("r4") + scope + `
-		ORDER BY r4.turn, r4.started_ns, r4.run_id LIMIT 1)), '')`, args
-}
-
-// sessionFirstTurnExpr is a grouped session's first turn (the one
-// sessionPromptExpr reads) as a JSON object of what
-// SessionRow.ContentOff reads: its counts, Derived and the status
-// inputs firstTurn derives Status and Settling from, as the run
-// scanner does; ” when the session has none. ts scopes as in
-// sessionTitleExpr.
-func sessionFirstTurnExpr(ts turnScope) (string, []any) {
-	scope, args := ts.sql("r5")
-	return `COALESCE((SELECT json_object('derived', r5.derived, 'messages', r5.message_count, 'events', r5.event_count,
-			'failed', r5.failed, 'finished_ok', r5.finished_ok, 'root_ended', r5.root_ended, 'last_seen', r5.last_seen_ns)
-		FROM runs r5
-		WHERE ` + sameSession("r5") + ` AND ` + ownTurn("r5") + scope + `
-		ORDER BY r5.turn, r5.started_ns, r5.run_id LIMIT 1), '')`, args
-}
-
-// firstTurn is sessionFirstTurnExpr's object (sqlite's booleans are
-// integers).
-type firstTurn struct {
-	Derived    int   `json:"derived"`
-	Messages   int64 `json:"messages"`
-	Events     int64 `json:"events"`
-	Failed     int   `json:"failed"`
-	FinishedOK int   `json:"finished_ok"`
-	RootEnded  int   `json:"root_ended"`
-	LastSeen   int64 `json:"last_seen"`
-}
-
-// contentOff decodes a firstTurn and applies obsdb.SessionContentOff
-// to it, its Status and Settling derived as the run scanner derives
-// them (DeriveStatus, DeriveSettling); false for none.
-func (f *firstTurn) contentOff(stored string, now time.Time) (bool, error) {
-	if stored == "" {
-		return false, nil
-	}
-	if err := json.Unmarshal([]byte(stored), f); err != nil {
-		return false, fmt.Errorf("sqlite: session first turn: %w", err)
-	}
-	derived, failed, finishedOK, rootEnded := f.Derived != 0, f.Failed != 0, f.FinishedOK != 0, f.RootEnded != 0
-	seen := time.Unix(0, f.LastSeen)
-	return obsdb.SessionContentOff(obsdb.RunRow{
-		Derived: derived, MessageCount: f.Messages, EventCount: f.Events,
-		Status:   obsdb.DeriveStatus(failed, finishedOK || rootEnded, seen, now),
-		Settling: obsdb.DeriveSettling(rootEnded && !derived && !failed, finishedOK, seen, now),
-	}), nil
-}
-
-func havingSQL(having []string) string {
-	if len(having) == 0 {
-		return ""
-	}
-	return " HAVING " + strings.Join(having, " AND ")
-}
-
-// sessionRows selects grouped session rows: where (with wargs) scopes
-// the runs, having (with hargs, which also carry tail's parameters)
-// filters the groups, tail orders and limits. cutoff is statusExpr's
-// parameter, the first in text order; ts, when set, scopes the newest
-// turn the status is read from as where scopes the rest.
-func (d *DB) sessionRows(ctx context.Context, cutoff int64, ts turnScope, where string, wargs []any,
-	having []string, hargs []any, tail string) ([]obsdb.SessionRow, error) {
-	query, args := sessionRowsSQL(cutoff, ts, where, wargs, having, hargs, tail)
-	rs, err := d.reads.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rs.Close() }()
-	now := time.Unix(0, cutoff).Add(obsdb.InterruptedAfter) // statusExpr's clock
-	var out []obsdb.SessionRow
-	for rs.Next() {
-		var row obsdb.SessionRow
-		var first, last int64
-		var inTok, outTok, cached, cacheW, reason sql.NullInt64
-		var status, firstStored string
-		if err := rs.Scan(&row.Namespace, &row.ID, &row.PublicID, &row.Agent, &row.Turns,
-			&first, &last, &inTok, &outTok, &cached, &cacheW, &reason, &status,
-			&row.Title, &row.FirstPrompt, &firstStored,
-			&row.ParentSession, &row.ParentCall); err != nil {
-			return nil, err
-		}
-		if row.ParentSession == "" { // lineage is a delegated session's alone
-			row.ParentCall = ""
-		}
-		var ft firstTurn
-		if row.ContentOff, err = ft.contentOff(firstStored, now); err != nil {
-			return nil, err
-		}
-		row.FirstSeen = time.Unix(0, first).UTC()
-		row.LastSeen = time.Unix(0, last).UTC()
-		row.Status = obsdb.Status(status)
-		row.Usage = core.Usage{
-			InputTokens: inTok.Int64, OutputTokens: outTok.Int64,
-			CachedInputTokens: cached.Int64, CacheWriteTokens: cacheW.Int64,
-			ReasoningTokens: reason.Int64,
-		}
-		out = append(out, row)
-	}
-	if err := rs.Err(); err != nil {
-		return nil, err
-	}
-	_ = rs.Close() // one read handle for :memory:: free it for the next query
-	if err := d.fillSummarizerUsage(ctx, out, ts); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-// fillSummarizerUsage sets each session row's SummarizerUsage from the
-// session's compaction markers (obsdb.MarkerUsage) — under ts, those of
-// the turns it keeps, by their trace. One read for the page.
-func (d *DB) fillSummarizerUsage(ctx context.Context, rows []obsdb.SessionRow, ts turnScope) error {
-	if len(rows) == 0 {
-		return nil
-	}
-	in, args := keysIn("e.namespace, e.session_id", keysOf(rows))
-	scope, sargs := ts.sql("r")
-	if scope != "" {
-		scope = ` AND EXISTS (SELECT 1 FROM runs r WHERE r.namespace = e.namespace AND r.session_id = e.session_id
-			AND r.session_id <> '' AND r.trace_id = e.turn_key` + scope + `)`
-	}
-	rs, err := d.reads.QueryContext(ctx, `SELECT e.namespace, e.session_id, e.body FROM session_events e
-		WHERE `+in+` AND e.kind = 'compaction'`+scope, append(args, sargs...)...)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = rs.Close() }()
-	by := map[obsdb.SessionKey][]obsdb.ModelUsage{}
-	for rs.Next() {
-		var k obsdb.SessionKey
-		var body []byte
-		if err := rs.Scan(&k.Namespace, &k.ID, &body); err != nil {
-			return err
-		}
-		if u, ok := obsdb.MarkerUsage(body); ok {
-			by[k] = append(by[k], u)
-		}
-	}
-	if err := rs.Err(); err != nil {
-		return err
-	}
-	for i := range rows {
-		rows[i].SummarizerUsage, rows[i].SummarizerModels = obsdb.SumModelUsage(by[rows[i].Key()])
-	}
-	return nil
-}
-
-// sessionRowsSQL is sessionRows' statement with its arguments in text
-// order (a function of its own so a test can EXPLAIN it). Every
-// correlated subquery states r.session_id <> ” beside its equality,
-// which lets sqlite use the partial index runs_session (0001): without
-// it each session's newest turn was looked up by walking every
-// top-level run.
-func sessionRowsSQL(cutoff int64, ts turnScope, where string, wargs []any,
-	having []string, hargs []any, tail string) (string, []any) {
-	args := []any{cutoff}
-	statusScope, sargs := ts.sql("r2")
-	args = append(args, sargs...)
-	title, targs := sessionTitleExpr(ts)
-	prompt, pargs := sessionPromptExpr(ts)
-	off, oargs := sessionFirstTurnExpr(ts)
-	args = append(append(append(args, targs...), pargs...), oargs...)
-	args = append(append(args, wargs...), hargs...)
-	return `SELECT namespace, session_id, MAX(public_id), MAX(agent), COUNT(*),
-		MIN(started_ns), MAX(last_seen_ns),
-		SUM(input_tokens), SUM(output_tokens), SUM(cached_input_tokens), SUM(cache_write_tokens), SUM(reasoning_tokens),
-		(SELECT ` + statusExpr + ` FROM runs r2 WHERE ` + sameSession("r2") + `
-		 AND ` + ownTurn("r2") + statusScope + `
-		 ORDER BY r2.turn DESC, r2.started_ns DESC LIMIT 1),
-		` + title + `, substr(` + prompt + `, 1, ` + fmt.Sprint(obsdb.PromptPreviewRunes) + `), ` + off + `,
-		COALESCE(MAX(` + sessionParentExpr("runs") + `), ''),
-		COALESCE(MAX(json_extract(runs.meta, '$."weft.session.parent_call"')), '')
-		FROM runs WHERE ` + where + ` GROUP BY namespace, session_id` + havingSQL(having) + tail, args
-}
-
-func (d *DB) Session(ctx context.Context, key obsdb.SessionKey) (_ obsdb.SessionDetail, err error) {
-	if err := d.checkOpen(); err != nil {
-		return obsdb.SessionDetail{}, err
-	}
-	defer d.closedErr(&err)
-	// The session's own grouped row, queried directly: the old read
-	// scanned the newest 500 sessions, so an older session 404'd here
-	// while the list still showed it (the audit's P2-1). Same shape as
-	// Sessions' select, scoped to the one session.
-	now := time.Now()
-	rows, err := d.sessionRows(ctx, now.Add(-obsdb.InterruptedAfter).UnixNano(), turnScope{},
-		sessionScope+` AND namespace = ? AND session_id = ?`, []any{key.Namespace, key.ID}, nil, nil, ``)
-	if err != nil {
-		return obsdb.SessionDetail{}, err
-	}
-	if len(rows) == 0 {
-		return obsdb.SessionDetail{}, fmt.Errorf("%w: session %s", obsdb.ErrNotFound, key)
-	}
-	// Every turn: a cap here kept the oldest 500 and silently dropped
-	// the newest — the ones a session view is opened for. A caller that
-	// wants pages reads Runs with RunQuery.Session.
-	runs, err := d.queryRunRows(ctx,
-		`namespace = ? AND session_id = ? AND session_id <> '' AND `+ownTurn("runs")+` ORDER BY turn, started_ns, run_id`,
-		[]any{key.Namespace, key.ID}, now)
-	if err != nil {
-		return obsdb.SessionDetail{}, err
-	}
-	obsdb.SessionTurnFacts(&rows[0], runs)
-	return obsdb.SessionDetail{SessionRow: rows[0], Runs: runs}, nil
 }
 
 func (d *DB) ResolvePublicID(ctx context.Context, publicID string) (key obsdb.SessionKey, err error) {

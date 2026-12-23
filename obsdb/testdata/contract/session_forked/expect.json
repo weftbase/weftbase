@@ -2,8 +2,6 @@
   "case": "session_forked",
   "description": "a session forked after its first turn, both carried on: the fork's own turns only, numbered on from the point",
   "pending": {
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [
@@ -19,9 +17,6 @@
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_trip"
-      },
       "started": "2026-10-01T09:35:00Z",
       "finished": "2026-10-01T09:35:00.008Z",
       "last_seen": "2026-10-01T09:35:00.008Z",
@@ -69,9 +64,6 @@
       "turn": 2,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_trip"
-      },
       "started": "2026-10-01T09:35:00.004Z",
       "finished": "2026-10-01T09:35:00.017Z",
       "last_seen": "2026-10-01T09:35:00.017Z",

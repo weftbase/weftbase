@@ -33,7 +33,7 @@ func (c *sessionCountDB) Sessions(ctx context.Context, q obsdb.SessionQuery) (ob
 	return c.DB.Sessions(ctx, q)
 }
 
-func (c *sessionCountDB) Session(ctx context.Context, key obsdb.SessionKey) (obsdb.SessionDetail, error) {
+func (c *sessionCountDB) Session(ctx context.Context, key obsdb.SessionKey) (obsdb.SessionRow, error) {
 	c.session.Add(1)
 	return c.DB.Session(ctx, key)
 }

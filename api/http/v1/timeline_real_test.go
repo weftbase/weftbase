@@ -141,11 +141,9 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 		"t3 approval.request approvals", "t3 approval.decision approvals", "t3 grant.mint grants",
 		"t3 label branch_fork",
 	}
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if !slices.Equal(marks, want) {
-			t.Errorf("acme-support's marks = %q\nwant %q", marks, want)
-		}
-	})
+	if !slices.Equal(marks, want) {
+		t.Errorf("acme-support's marks = %q\nwant %q", marks, want)
+	}
 	if len(tl.Marks) > 1 && (tl.Marks[1].Content["who"] != "agent-7" || tl.Marks[1].Content["reason"] != "need a photo of the damage") {
 		t.Errorf("the deny's content = %v, want who and reason (Local is content on)", tl.Marks[1].Content)
 	}
@@ -188,11 +186,9 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 			missing = append(missing, k)
 		}
 		sort.Strings(missing)
-		obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-			if len(missing) > 0 {
-				t.Errorf("%s pins fields a real thread session's answer does not carry: %v", c.golden, missing)
-			}
-		})
+		if len(missing) > 0 {
+			t.Errorf("%s pins fields a real thread session's answer does not carry: %v", c.golden, missing)
+		}
 	}
 	// The tag filter (D6) finds the session by its WithRunMetadata tag.
 	_, list := fetch("/v1/sessions?tag.arena.batch=b_u122")

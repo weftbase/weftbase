@@ -154,11 +154,11 @@ func TestTimelineDecisionActorChained(t *testing.T) {
 	}
 	t3, t4, t5, t6 := run(3, "carol", ""), run(4, "alice", sess+"-t3"), run(5, "bob", sess+"-t4"), run(6, "bob,k_dave", sess+"-t5")
 	lone := run(8, "erin", "")
-	det := obsdb.SessionDetail{SessionRow: obsdb.SessionRow{ID: sess}, Runs: []obsdb.RunRow{t3, t4, t5, t6, lone}}
+	det := storedSession{SessionRow: obsdb.SessionRow{ID: sess}, runs: []obsdb.RunRow{t3, t4, t5, t6, lone}}
 	srv := &Server{}
 	mark := func(runID, body string) sessionEntry {
 		mb := srv.newMarkBuilder(det)
-		m, ok := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: runID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
+		m, ok := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: runID, TurnKey: runID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
 		if !ok {
 			t.Fatalf("mark %s left out", runID)
 		}
@@ -185,7 +185,7 @@ func TestTimelineDecisionActorChained(t *testing.T) {
 	}
 	// Any other kind carries no actor.
 	mb := srv.newMarkBuilder(det)
-	if m, _ := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: t3.ID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.request", Body: json.RawMessage(plain)}); m.Actor != "" {
+	if m, _ := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: t3.ID, TurnKey: t3.ID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.request", Body: json.RawMessage(plain)}); m.Actor != "" {
 		t.Errorf("a request mark carries actor %q", m.Actor)
 	}
 }
@@ -201,13 +201,13 @@ func TestTimelineDecisionActorBeforeResume(t *testing.T) {
 	t3 := obsdb.RunRow{ID: sess + "-t3", Turn: 3, Pending: 1, StoppedBy: "parked", Meta: map[string]string{}}
 	t4 := obsdb.RunRow{ID: sess + "-t4", Turn: 4, Pending: 1, StoppedBy: "parked", ResumedFrom: t3.ID,
 		Meta: map[string]string{approvalActorKey: "alice"}}
-	det := obsdb.SessionDetail{SessionRow: obsdb.SessionRow{ID: sess}, Runs: []obsdb.RunRow{t3, t4}}
+	det := storedSession{SessionRow: obsdb.SessionRow{ID: sess}, runs: []obsdb.RunRow{t3, t4}}
 	srv := &Server{}
 	body := `{"kind":"approval.decision","call_id":"c1","outcome":"approve","content":{"who":"bob"}}`
 	{
 		mb := srv.newMarkBuilder(det)
 		for run, want := range map[string]string{t3.ID: "alice", t4.ID: ""} {
-			m, ok := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: run, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
+			m, ok := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: run, TurnKey: run, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
 			if !ok {
 				t.Fatalf("mark %s left out", run)
 			}

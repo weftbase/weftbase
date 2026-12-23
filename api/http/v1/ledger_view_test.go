@@ -63,9 +63,9 @@ type runCountingDB struct {
 	failSession atomic.Bool
 }
 
-func (c *runCountingDB) Session(ctx context.Context, key obsdb.SessionKey) (obsdb.SessionDetail, error) {
+func (c *runCountingDB) Session(ctx context.Context, key obsdb.SessionKey) (obsdb.SessionRow, error) {
 	if c.failSession.Load() {
-		return obsdb.SessionDetail{}, errors.New("trace store down (test)")
+		return obsdb.SessionRow{}, errors.New("trace store down (test)")
 	}
 	return c.DB.Session(ctx, key)
 }

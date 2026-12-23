@@ -2,8 +2,6 @@
   "case": "session_title",
   "description": "a session titled with SetInfo after its first turn, through a destination with content off: the newest title, no first prompt",
   "pending": {
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [
@@ -19,9 +17,6 @@
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_title"
-      },
       "started": "2026-10-01T09:26:00Z",
       "finished": "2026-10-01T09:26:00.005Z",
       "last_seen": "2026-10-01T09:26:00.005Z",
@@ -72,7 +67,6 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "meta": {
-        "weft.session.public_id": "pub_title",
         "weft.session.title": "Order desk"
       },
       "started": "2026-10-01T09:26:00.004Z",

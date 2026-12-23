@@ -148,15 +148,15 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		tail = b
 	}
 	key := sessionOf(r, id)
-	det, err := s.db.Session(r.Context(), key)
+	det, err := s.storedSession(r.Context(), key)
 	if err != nil {
 		dbError(w, r, "session", id, err)
 		return
 	}
 	cost := s.coster(r.Context())
-	cost.primeChildren(det.Runs)
-	rows := make([]runRow, 0, len(det.Runs))
-	for _, rr := range det.Runs {
+	cost.primeChildren(det.runs)
+	rows := make([]runRow, 0, len(det.runs))
+	for _, rr := range det.runs {
 		rows = append(rows, cost.row(rr))
 	}
 	ctl := s.control(r)
@@ -164,17 +164,15 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 	numberDerivedTurns(rows)
 	_ = s.turnMarks(r.Context(), rows)
 
-	// Fold each resume into the turn it continues.
-	byID := map[string]int{}
 	var turns [][]runRow
-	for _, row := range rows {
-		if i, ok := byID[row.ResumedFrom]; ok && row.ResumedFrom != "" {
-			turns[i] = append(turns[i], row)
-			byID[row.ID] = i
+	var dropped []int // the numbers of the turns that have no run
+	for _, t := range det.turns {
+		n := len(t.Runs)
+		if n == 0 {
+			dropped = append(dropped, t.Number)
 			continue
 		}
-		byID[row.ID] = len(turns)
-		turns = append(turns, []runRow{row})
+		turns, rows = append(turns, rows[:n:n]), rows[n:]
 	}
 
 	// tail=1: the newest page, whatever offset says.
@@ -231,7 +229,7 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		t.Index = i + 1
 		doc.Turns = append(doc.Turns, t)
 	}
-	doc.SkippedTurns = skippedTurns(turns, marks)
+	doc.SkippedTurns = skippedTurns(turns, dropped, marks)
 	if next := offset + len(doc.Turns); next < len(turns) {
 		doc.NextOffset = &next
 	}
@@ -316,7 +314,7 @@ func (s *Server) conversationTurn(r *http.Request, ctl *control, cost *coster, r
 }
 
 // skippedTurns explains the turn numbers no conversation entry carries.
-func skippedTurns(turns [][]runRow, marks map[string][]sessionEntry) []skippedTurn {
+func skippedTurns(turns [][]runRow, dropped []int, marks map[string][]sessionEntry) []skippedTurn {
 	out := []skippedTurn{}
 	have := map[int]bool{}
 	newest := 0
@@ -331,6 +329,11 @@ func skippedTurns(turns [][]runRow, marks map[string][]sessionEntry) []skippedTu
 					Note: "this run continued turn " + strconv.Itoa(runs[0].Turn) + " after it waited on a person"})
 			}
 		}
+	}
+	for _, n := range dropped {
+		have[n] = true
+		newest = max(newest, n)
+		out = append(out, skippedTurn{Turn: n, Reason: "dropped", Note: "its message was dropped before the turn began: it has no run"})
 	}
 	// A steer is numbered when it is accepted, then delivered into the
 	// running turn (or deferred, or dropped): its receipts say which.

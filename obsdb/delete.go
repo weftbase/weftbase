@@ -7,9 +7,10 @@ import "sort"
 // non-weft span).
 type SpanLink struct {
 	TraceID, SpanID, ParentSpanID, RunID string
-	// Own marks a span of the session being deleted, whose run id may
-	// name no run (a call answered by a later wake names its step) and
-	// may repeat in a fork: DeleteSession's seed beside the run ids.
+	// Own marks a span that goes whatever its run id says: one of the
+	// session being deleted, or of a call the deleted run asked for. A
+	// call's span names the call's step as its run, which no run row
+	// holds and a fork may repeat.
 	Own bool
 }
 

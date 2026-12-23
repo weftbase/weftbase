@@ -42,15 +42,15 @@ func TestMigrationDeclaresTheMetaUnion(t *testing.T) {
 func TestReadsUseTheMetaUnion(t *testing.T) {
 	oneRow := regexp.MustCompile(`max\(Meta\)|JSONExtractString\(Meta, '|[a-z]\.Meta\b|\bMeta LIKE`)
 	cut := runsCut{}
-	inner, _ := runsInner(obsdb.RunQuery{Meta: map[string]string{"tenant": "t1"}}, cut)
+	inner, _ := runsInner(obsdb.RunQuery{Meta: map[string]string{"tenant": "t1"}}, linkNames{}, cut)
 	stats := statsBelow("SELECT 1 AS rid", "pub", map[string]string{"tenant": "t1"})
-	ts := turnScope{meta: map[string]string{"tenant": "t1"}}
-	narrow, _ := ts.narrow()
+	keys, _ := sessionKeysSQL(obsdb.SessionQuery{Meta: map[string]string{"tenant": "t1"}}, cut)
 	reads := map[string]string{
 		"runsInner":   inner,
 		"runFinal":    runFinalColumns,
 		"treeRows":    treeRowColumns,
-		"sessionRuns": sessionRuns(" WHERE "+strings.Join(narrow, " AND "), "", cut, true),
+		"sessionKeys": keys,
+		"narrowRuns":  narrowSQL(cut, "RunId = ?", "1 = 1"),
 		"statsBelow":  stats,
 		"rowMetaCond": rowMetaCond("r."),
 	}

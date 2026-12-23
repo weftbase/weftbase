@@ -287,17 +287,29 @@ func TestCutConsistency(t *testing.T) {
 	if !slices.Equal(sids, []string{"s_cc", "s_pk"}) || sp.Total != 2 {
 		t.Errorf("Sessions = %v (Total %d), want [s_cc s_pk]: s_gone and the derived run's conversation cut", sids, sp.Total)
 	}
-	if sd, err := db.Session(ctx, obsdb.SessionKey{ID: "s_cc"}); err != nil || !slices.Equal(rowIDs(sd.Runs), []string{"s_cc-t2"}) {
-		t.Errorf("Session(s_cc) = %v, %v; want the kept turn alone", rowIDs(sd.Runs), err)
+	runsOf := func(id string) []obsdb.RunRow {
+		t.Helper()
+		page, err := db.Turns(ctx, obsdb.TurnQuery{Session: obsdb.SessionKey{ID: id}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []obsdb.RunRow
+		for _, tn := range page.Turns {
+			out = append(out, tn.Runs...)
+		}
+		return out
+	}
+	if got := rowIDs(runsOf("s_cc")); !slices.Equal(got, []string{"s_cc-t2"}) {
+		t.Errorf("s_cc's turns' runs = %v; want the kept turn's alone", got)
 	}
 	// s_pk's newest kept turn is the open park: it awaits a decision.
-	if sd, err := db.Session(ctx, obsdb.SessionKey{ID: "s_pk"}); err != nil || !slices.Equal(rowIDs(sd.Runs), []string{"s_pk-t1"}) {
-		t.Errorf("Session(s_pk) = %v, %v; want the parked turn alone", rowIDs(sd.Runs), err)
+	if sd, err := db.Session(ctx, obsdb.SessionKey{ID: "s_pk"}); err != nil {
+		t.Errorf("Session(s_pk): %v", err)
 	} else {
-		awaits(t, "Session(s_pk)", sd.SessionRow)
-		if sd.Runs[0].ResumedBy != "" {
-			t.Errorf("Session(s_pk) t1 resumed_by %q, want none", sd.Runs[0].ResumedBy)
-		}
+		awaits(t, "Session(s_pk)", sd)
+	}
+	if runs := runsOf("s_pk"); !slices.Equal(rowIDs(runs), []string{"s_pk-t1"}) || runs[0].ResumedBy != "" {
+		t.Errorf("s_pk's turns' runs = %+v; want the parked run alone, resumed by none", runs)
 	}
 	sessionsOf := func(label string, q obsdb.SessionQuery, want ...string) {
 		t.Helper()
@@ -316,7 +328,7 @@ func TestCutConsistency(t *testing.T) {
 	}
 	sessionsOf("Awaiting", obsdb.SessionQuery{Awaiting: true}, "s_pk")
 	sessionsOf("Awaiting, pub_pk", obsdb.SessionQuery{Awaiting: true, PublicID: "pub_pk"}, "s_pk")
-	sessionsOf("Status succeeded", obsdb.SessionQuery{Status: obsdb.StatusSucceeded}, "s_cc")
+	sessionsOf("Status succeeded", obsdb.SessionQuery{Status: obsdb.TurnSucceeded}, "s_cc")
 	for _, sid := range []string{"s_gone", "conv_cc_cut"} {
 		if _, err := db.Session(ctx, obsdb.SessionKey{ID: sid}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("Session(%s) = %v, want not found (every turn cut)", sid, err)
@@ -354,9 +366,8 @@ func TestCutConsistency(t *testing.T) {
 // one pending call, no resume counted, the strip one parked mark.
 func awaits(t *testing.T, label string, s obsdb.SessionRow) {
 	t.Helper()
-	if s.Turns != 1 || s.Pending != 1 || s.Resumes != 0 || !slices.Equal(s.Outcomes, []obsdb.TurnOutcome{obsdb.OutcomeParked}) {
-		t.Errorf("%s: turns %d, pending %d, resumes %d, outcomes %v; want 1, 1, 0, [parked] (its resume is cut)",
-			label, s.Turns, s.Pending, s.Resumes, s.Outcomes)
+	if s.Turns != 1 || s.Runs != 1 || s.Waiting == nil || s.Waiting.Count != 1 || !slices.Equal(s.Outcomes, []obsdb.TurnStatus{obsdb.TurnWaiting}) {
+		t.Errorf("%s: %+v; want 1 turn of 1 run, waiting for 1 call (its resume is cut)", label, s)
 	}
 }
 

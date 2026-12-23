@@ -29,10 +29,10 @@ var _ obsdb.Aggregator = (*DB)(nil)
 // error_type the failed runs alone. Its columns are r-prefixed:
 // ClickHouse aliases are query-global, and the list's own aliases
 // (max(Agent) AS Agent, …) must not meet the spans' columns.
-func statsRuns(q obsdb.StatsQuery, buckets int, width time.Duration, now time.Time, cut runsCut) (string, []any) {
+func statsRuns(q obsdb.StatsQuery, names linkNames, buckets int, width time.Duration, now time.Time, cut runsCut) (string, []any) {
 	rq := q.RunQuery
 	rq.Before, rq.BeforeID = time.Time{}, ""
-	inner, innerArgs := runsInner(rq, cut)
+	inner, innerArgs := runsInner(rq, names, cut)
 	conds := []string{"toUnixTimestamp64Nano(Started) >= ?", "toUnixTimestamp64Nano(Started) < ?"}
 	condArgs := []any{q.Since.UnixNano(), q.Until.UnixNano()}
 	if sc, sa := statusConds(rq.Status, now, cut); len(sc) > 0 {
@@ -235,7 +235,11 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		return obsdb.StatsPage{}, err
 	}
 	cut := d.runsCut(ctx) // one instant for every statement below
-	runs, rargs := statsRuns(q, buckets, width, time.Now(), cut)
+	names, err := d.linkNames(ctx, q.RunQuery, cut)
+	if err != nil {
+		return obsdb.StatsPage{}, err
+	}
+	runs, rargs := statsRuns(q, names, buckets, width, time.Now(), cut)
 	spans := statsSpans(runs)
 	sargs := append(append(append([]any{}, rargs...), q.Since.UnixNano()), rargs...)
 	joined := `SELECT * FROM (` + spans + `) AS s INNER JOIN (` + runs + `) AS r ON s.sRun = r.rid`
@@ -402,7 +406,7 @@ func (d *DB) ErrorCounts(ctx context.Context, q obsdb.SearchQuery) (_ []obsdb.Er
 		return nil, false, err
 	}
 	defer d.closedErr(&err)
-	from, args, where, condArgs, err := searchFrom(q, time.Now(), d.runsCut(ctx))
+	from, args, where, condArgs, err := d.searchFrom(ctx, q, time.Now(), d.runsCut(ctx))
 	if err != nil {
 		return nil, false, err
 	}

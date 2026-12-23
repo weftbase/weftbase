@@ -172,10 +172,13 @@ func (w *spanStatWriter) close() {
 // statsRuns is the runs CTE every Stats statement starts from: the
 // runs q keeps (runWhere), started in the window, each
 // with its bucket b; error_type keeps the failed runs alone.
-func statsRuns(q obsdb.StatsQuery, buckets int, width time.Duration, now time.Time) (string, []any) {
+func (d *DB) statsRuns(ctx context.Context, q obsdb.StatsQuery, buckets int, width time.Duration, now time.Time) (string, []any, error) {
 	rq := q.RunQuery
 	rq.Before, rq.BeforeID = time.Time{}, ""
-	where, wargs := runWhere(rq, now)
+	where, wargs, err := d.runFilter(ctx, rq, now)
+	if err != nil {
+		return "", nil, err
+	}
 	extra := ""
 	if q.By == obsdb.StatsByErrorType {
 		extra = " AND failed = 1"
@@ -185,7 +188,7 @@ func statsRuns(q obsdb.StatsQuery, buckets int, width time.Duration, now time.Ti
 	args = append(args, q.Since.UnixNano(), q.Until.UnixNano())
 	return `WITH r AS (SELECT run_id, agent, error_type, failed, started_ns, finished_ns,
 		MIN(?, (started_ns - ?) / ?) AS b FROM runs
-		WHERE ` + where + ` AND started_ns >= ? AND started_ns < ?` + extra + `) `, args
+		WHERE ` + where + ` AND started_ns >= ? AND started_ns < ?` + extra + `) `, args, nil
 }
 
 // statsKey is the group key's SQL and the span op a span-level query
@@ -233,7 +236,10 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	if err != nil {
 		return obsdb.StatsPage{}, err
 	}
-	with, wargs := statsRuns(q, buckets, width, time.Now())
+	with, wargs, err := d.statsRuns(ctx, q, buckets, width, time.Now())
+	if err != nil {
+		return obsdb.StatsPage{}, err
+	}
 	key, op := statsKey(q.By)
 	since := q.Since.UnixNano()
 	var cells []obsdb.StatsCell
@@ -430,7 +436,7 @@ func (d *DB) ErrorCounts(ctx context.Context, q obsdb.SearchQuery) (_ []obsdb.Er
 		return nil, false, err
 	}
 	defer d.closedErr(&err)
-	full, args, err := searchWhere(q, time.Now())
+	full, args, err := d.searchWhere(ctx, q, time.Now())
 	if err != nil {
 		return nil, false, err
 	}

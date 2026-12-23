@@ -1,0 +1,577 @@
+package turns
+
+import (
+	"cmp"
+	"encoding/json"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/weftbase/weft/core"
+	"github.com/weftbase/weftbase/obsdb"
+)
+
+// EventKinds are the session events a session is folded from
+// (obsdb.SessionEventKind). Of the receipts a store may leave out those
+// that are not dropped.
+var EventKinds = []string{"receipt", "interrupt", "approval.request", helperCall, obsdb.RecordCompaction}
+
+// HelperCalls is the kind of Facts.ParentCalls.
+var HelperCalls = []string{helperCall}
+
+const helperCall = "helper.call"
+
+const (
+	metaParent = "weft.session.parent"
+	metaCall   = "weft.session.parent_call"
+	// callsReturned is what ended a session step that asked for calls:
+	// the calls run after the run, and the next step is another run.
+	callsReturned = "calls_returned"
+)
+
+// Facts are the rows a set of sessions is folded from.
+type Facts struct {
+	// Runs are every run carrying one of the keys, nested ones included,
+	// with their links as recorded: identity, links, times, status, steps,
+	// what stopped them, usage and metadata. The rest is Source.Rows'.
+	Runs []obsdb.RunRow
+	// Calls are the call spans those links name.
+	Calls []Call
+	// Events are the sessions' events of EventKinds.
+	Events []obsdb.SessionEvent
+	// Helpers are every run of the sessions these sessions started.
+	Helpers []obsdb.RunRow
+	// ParentCalls are the HelperCalls of the sessions that started these
+	// (Parents).
+	ParentCalls []obsdb.SessionEvent
+}
+
+// Parents are the sessions that started the ones runs are of.
+func Parents(runs []obsdb.RunRow) []obsdb.SessionKey {
+	seen := map[obsdb.SessionKey]bool{}
+	var out []obsdb.SessionKey
+	for _, r := range runs {
+		k := obsdb.SessionKey{Namespace: r.Namespace, ID: r.Meta[metaParent]}
+		if !k.IsZero() && !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// scope is the turns a query sees: those one of whose own runs carries
+// the public id and every pair.
+type scope struct {
+	public string
+	meta   map[string]string
+}
+
+func (s scope) set() bool { return s.public != "" || len(s.meta) > 0 }
+
+func (s scope) keeps(r obsdb.RunRow) bool {
+	if s.public != "" && r.PublicID != s.public {
+		return false
+	}
+	for k, v := range s.meta {
+		if got, ok := r.Meta[k]; !ok || got != v {
+			return false
+		}
+	}
+	return true
+}
+
+// session is one session folded: its row, but for what fill reads, and
+// its turns in the order they began.
+type session struct {
+	row   obsdb.SessionRow
+	turns []*turn
+	first *obsdb.RunRow // the run whose prompt titles the session
+}
+
+type turn struct {
+	obsdb.Turn
+	nested []obsdb.NestedRun
+	events []obsdb.SessionEvent
+}
+
+// fold makes the sessions of keys, in their order; nil for one no run
+// of its own is in scope of.
+func fold(keys []obsdb.SessionKey, f Facts, sc scope, now time.Time) []*session {
+	runs := groupBy(f.Runs, obsdb.RunRow.Session)
+	events := groupBy(f.Events, func(e obsdb.SessionEvent) obsdb.SessionKey { return e.Session })
+	helpers := groupBy(f.Helpers, func(r obsdb.RunRow) obsdb.SessionKey {
+		return obsdb.SessionKey{Namespace: r.Namespace, ID: r.Meta[metaParent]}
+	})
+	out := make([]*session, len(keys))
+	for i, k := range keys {
+		s := &session{row: obsdb.SessionRow{Namespace: k.Namespace, ID: k.ID}}
+		s.turns = foldTurns(k, runs[k], f.Calls, events[k], now)
+		s.delegate(helpers[k], events[k], sc)
+		s.summarize(events[k], sc)
+		for _, e := range f.ParentCalls {
+			if s.row.ParentSession != "" && e.Session == s.row.Parent() && childOf(e) == k.ID {
+				s.row.ParentTurn = e.Turn
+			}
+		}
+		if s.first != nil {
+			out[i] = s
+		}
+	}
+	return out
+}
+
+func groupBy[T any](rows []T, key func(T) obsdb.SessionKey) map[obsdb.SessionKey][]T {
+	out := map[obsdb.SessionKey][]T{}
+	for _, r := range rows {
+		out[key(r)] = append(out[key(r)], r)
+	}
+	return out
+}
+
+// foldTurns is one session's turns in the order they began.
+func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, calls []Call, events []obsdb.SessionEvent, now time.Time) []*turn {
+	rows = slices.Clone(rows)
+	slices.SortFunc(rows, byStart)
+	at := make(map[string]int, len(rows))
+	for i, r := range rows {
+		at[r.ID] = i
+	}
+
+	// The turn's own runs. A resume is of the turn it goes on with.
+	type id struct {
+		key    string
+		number int
+	}
+	groups := map[id]*turn{}
+	sharing := map[string]int{}
+	turnOf := map[string]*turn{}
+	for i := range rows {
+		if !Own(rows[i]) {
+			continue
+		}
+		start := origin(rows, at, i)
+		g := id{rows[start].TurnKey(), rows[start].Turn}
+		t := groups[g]
+		if t == nil {
+			t = &turn{Turn: obsdb.Turn{Session: key, Key: g.key, Number: g.number}}
+			groups[g] = t
+			sharing[g.key]++
+		}
+		t.Runs = append(t.Runs, rows[i])
+		turnOf[rows[i].ID] = t
+	}
+	for _, t := range groups {
+		// Two numbered turns of an app under one trace: the trace names
+		// neither, so each is named by the run that started it.
+		if sharing[t.Key] > 1 {
+			t.Key = t.Runs[0].ID
+		}
+		place(t)
+	}
+
+	// The runs the turns' tools started.
+	stored := make(map[string]bool, len(rows))
+	for id := range at {
+		stored[id] = true
+	}
+	l := newLinker(stored, calls, rows)
+	for i := range rows {
+		if Own(rows[i]) {
+			continue
+		}
+		r := rows[i]
+		l.link(&r)
+		top := enclosing(rows, at, i) // the outermost nested run r ran under
+		by := top
+		l.link(&by)
+		t := turnOf[linkOf(by)]
+		if t == nil {
+			t = groups[id{r.TurnKey(), r.Turn}]
+		}
+		if t == nil {
+			continue // no run of its turn is stored
+		}
+		t.nested = append(t.nested, obsdb.NestedRun{RunRow: r, Step: stepOf(t, top, l)})
+		if p := rows[i].ParentRunID; p != "" && !stored[p] {
+			// A Subagent child a session's step asked for: its usage is in
+			// no run of the turn. A stored parent's usage holds it.
+			t.Usage = t.Usage.Add(r.Usage)
+		}
+	}
+
+	out := make([]*turn, 0, len(groups))
+	for _, t := range groups {
+		for i, r := range t.Runs {
+			t.Usage = t.Usage.Add(r.Usage)
+			if i == 0 || r.Started.Before(t.Started) {
+				t.Started = r.Started
+			}
+			t.LastSeen = latest(t.LastSeen, r.LastSeen)
+		}
+		for _, n := range t.nested {
+			t.LastSeen = latest(t.LastSeen, n.LastSeen)
+		}
+		t.Steps = len(t.answered())
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b *turn) int {
+		return cmp.Or(a.Started.Compare(b.Started), cmp.Compare(a.Number, b.Number), strings.Compare(a.Key, b.Key))
+	})
+
+	byKey := make(map[string]*turn, len(out))
+	for _, t := range out {
+		byKey[t.Key] = t
+	}
+	events = slices.Clone(events)
+	slices.SortStableFunc(events, func(a, b obsdb.SessionEvent) int { return a.Time.Compare(b.Time) })
+	for _, e := range events {
+		t := byKey[e.TurnKey]
+		if t == nil && droppedTurn(e) {
+			t = &turn{Turn: obsdb.Turn{Session: key, Key: e.TurnKey, Number: e.Turn, Status: obsdb.TurnDropped, Started: e.Time, LastSeen: e.Time}}
+			byKey[e.TurnKey] = t
+			out = insert(out, t)
+		}
+		if t != nil {
+			t.events = append(t.events, e)
+		}
+	}
+	for i, t := range out {
+		if t.Status == "" {
+			t.Status, t.Waiting = status(t, i < len(out)-1, now)
+		}
+	}
+	return out
+}
+
+// origin is the run that started the turn rows[i] is of: the first of
+// the chain it resumes, as far as it is stored.
+func origin(rows []obsdb.RunRow, at map[string]int, i int) int {
+	for range rows { // a chain, never a loop
+		p, ok := at[rows[i].ResumedFrom]
+		if !ok || p == i || !Own(rows[p]) {
+			break
+		}
+		i = p
+	}
+	return i
+}
+
+// place gives each run its first step within the turn and sorts the
+// runs by it. A session's steps carry the turn's index; a resume starts
+// its own count at 0 and goes on where the run it resumed stopped, after
+// it whatever the clocks of the two machines say.
+func place(t *turn) {
+	at := make(map[string]int, len(t.Runs))
+	for i, r := range t.Runs {
+		at[r.ID] = i
+	}
+	runs := make([]obsdb.RunRow, 0, len(t.Runs))
+	order := make(map[string]int, len(t.Runs))
+	seen := make([]bool, len(t.Runs))
+	next := 0
+	var add func(i int)
+	add = func(i int) {
+		if seen[i] {
+			return
+		}
+		seen[i] = true
+		r := &t.Runs[i]
+		if p, ok := at[r.ResumedFrom]; ok && p != i {
+			add(p)
+			r.FirstStep = max(t.Runs[p].FirstStep, 0) + t.Runs[p].Steps
+		}
+		order[r.ID] = r.FirstStep
+		if r.FirstStep < 0 {
+			order[r.ID] = next // it named no step yet: after those before it
+		}
+		next = max(next, order[r.ID]+r.Steps)
+		runs = append(runs, *r)
+	}
+	for i := range t.Runs {
+		add(i)
+	}
+	slices.SortStableFunc(runs, func(a, b obsdb.RunRow) int { return cmp.Compare(order[a.ID], order[b.ID]) })
+	t.Runs = runs
+}
+
+// answered is the step indices a model answered in the turn.
+func (t *turn) answered() map[int]bool {
+	out := map[int]bool{}
+	for _, r := range t.Runs {
+		for i := range r.Steps {
+			out[max(r.FirstStep, 0)+i] = true
+		}
+	}
+	return out
+}
+
+// steps is the turn's steps: the answered ones, and the one a run tried
+// and got no answer to.
+func (t *turn) steps() []obsdb.TurnStep {
+	runs := map[int][]string{}
+	for _, r := range t.Runs {
+		first := max(r.FirstStep, 0)
+		for i := range r.Steps {
+			runs[first+i] = append(runs[first+i], r.ID)
+		}
+		if r.Status != obsdb.StatusSucceeded && (r.FirstStep >= 0 || r.Steps > 0) {
+			runs[first+r.Steps] = append(runs[first+r.Steps], r.ID)
+		}
+	}
+	out := make([]obsdb.TurnStep, 0, len(runs))
+	for _, i := range slices.Sorted(maps.Keys(runs)) {
+		out = append(out, obsdb.TurnStep{Index: i, Runs: runs[i]})
+	}
+	return out
+}
+
+func linkOf(r obsdb.RunRow) string { return cmp.Or(r.ParentRunID, r.CallerRunID) }
+
+// enclosing is the outermost nested run rows[i] ran under, itself when a
+// turn's own run started it.
+func enclosing(rows []obsdb.RunRow, at map[string]int, i int) obsdb.RunRow {
+	for range rows {
+		p, ok := at[linkOf(rows[i])]
+		if !ok || Own(rows[p]) {
+			break
+		}
+		i = p
+	}
+	return rows[i]
+}
+
+// stepOf is the turn's step the nested run top (its link as recorded)
+// was started from: its call's, or the one its id names under its
+// parent (<parent>/<step>/<call id>). -1 when neither says.
+func stepOf(t *turn, top obsdb.RunRow, l linker) int {
+	if step, ok := l.calls[callKey{linkOf(top), top.TraceID}]; ok {
+		return step
+	}
+	for _, r := range t.Runs {
+		if rest, ok := strings.CutPrefix(top.ID, r.ID+"/"); ok && r.ID == top.ParentRunID {
+			s, _, _ := strings.Cut(rest, "/")
+			if n, err := strconv.Atoi(s); err == nil {
+				return max(r.FirstStep, 0) + n
+			}
+		}
+	}
+	return -1
+}
+
+// droppedTurn is whether e drops the message whose turn it is filed
+// under: that turn never starts.
+func droppedTurn(e obsdb.SessionEvent) bool {
+	if obsdb.SessionEventKind(e) != "receipt" {
+		return false
+	}
+	var b struct {
+		State  string `json:"state"`
+		Minted string `json:"minted_run"`
+	}
+	return json.Unmarshal(e.Body, &b) == nil && b.State == "dropped" && e.RunID != "" && b.Minted == e.RunID
+}
+
+// insert puts a turn with no run at its place: when its message was
+// dropped, and before the turns of a higher number that began first.
+func insert(ts []*turn, t *turn) []*turn {
+	i := len(ts)
+	for i > 0 && (ts[i-1].Started.After(t.Started) || ts[i-1].Number > t.Number) {
+		i--
+	}
+	return slices.Insert(ts, i, t)
+}
+
+// status is how a turn that has a run stands; later is whether another
+// turn began after it.
+func status(t *turn, later bool, now time.Time) (obsdb.TurnStatus, *obsdb.Waiting) {
+	last := t.Runs[len(t.Runs)-1]
+	felled := slices.ContainsFunc(t.events, endsTurn)
+	switch {
+	case last.Status == obsdb.StatusSucceeded && last.StoppedBy != callsReturned && last.Pending == 0:
+		return obsdb.TurnSucceeded, nil
+	case felled:
+		return obsdb.TurnEnded, nil
+	case last.Status == obsdb.StatusRunning:
+		return obsdb.TurnRunning, nil
+	case last.Status == obsdb.StatusInterrupted:
+		return obsdb.TurnInterrupted, nil
+	case last.Status == obsdb.StatusFailed && last.ErrorType == obsdb.ErrorTypeCancelled:
+		return obsdb.TurnCancelled, nil
+	case last.Status == obsdb.StatusFailed:
+		return obsdb.TurnFailed, nil
+	case later:
+		return obsdb.TurnEnded, nil
+	}
+	// The last step asked for calls and no step came after.
+	if w := waiting(t, last, now); w != nil {
+		return obsdb.TurnWaiting, w
+	}
+	if now.Sub(t.LastSeen) <= obsdb.InterruptedAfter {
+		return obsdb.TurnRunning, nil // a call may be running: no record says so
+	}
+	return obsdb.TurnUnknown, nil
+}
+
+// waiting is what the turn's calls wait for: the parked run's pending
+// calls, or a session's approval requests that have not expired. (What
+// closes a request before that — a decision, a revision — is not read
+// yet.)
+func waiting(t *turn, last obsdb.RunRow, now time.Time) *obsdb.Waiting {
+	if last.Pending > 0 {
+		return &obsdb.Waiting{Count: last.Pending, Oldest: last.LastSeen}
+	}
+	var w obsdb.Waiting
+	for _, e := range t.events {
+		if obsdb.SessionEventKind(e) != "approval.request" {
+			continue
+		}
+		var b struct {
+			At     time.Time `json:"at"`
+			Expiry time.Time `json:"expiry"`
+		}
+		if json.Unmarshal(e.Body, &b) != nil || !b.Expiry.IsZero() && !now.Before(b.Expiry) {
+			continue
+		}
+		if at := cmp.Or(b.At, e.Time); w.Count == 0 || at.Before(w.Oldest) {
+			w.Oldest = at
+		}
+		if !b.Expiry.IsZero() && (w.Expires.IsZero() || b.Expiry.Before(w.Expires)) {
+			w.Expires = b.Expiry
+		}
+		w.Count++
+	}
+	if w.Count == 0 {
+		return nil
+	}
+	return &w
+}
+
+// endsTurn is whether e ended the turn it is filed under: a later
+// message interrupted it or rolled it back.
+func endsTurn(e obsdb.SessionEvent) bool {
+	if obsdb.SessionEventKind(e) != "interrupt" {
+		return false
+	}
+	var b struct {
+		Target string `json:"target"`
+	}
+	return json.Unmarshal(e.Body, &b) == nil && b.Target == "run"
+}
+
+// childOf is the session a helper.call event started, "" for any other.
+func childOf(e obsdb.SessionEvent) string {
+	if obsdb.SessionEventKind(e) != helperCall {
+		return ""
+	}
+	var b struct {
+		Child string `json:"child_session"`
+	}
+	_ = json.Unmarshal(e.Body, &b) // no body names no child
+	return b.Child
+}
+
+// delegate gives each turn what the sessions its helper calls started
+// spent, and the session what all of them did — under a scope those of
+// the turns in it.
+func (s *session) delegate(runs []obsdb.RunRow, events []obsdb.SessionEvent, sc scope) {
+	if len(runs) == 0 {
+		return
+	}
+	starter := map[string]*turn{}
+	for _, t := range s.turns {
+		for _, e := range t.events {
+			if c := childOf(e); c != "" {
+				starter[c] = t
+			}
+		}
+	}
+	for child, rows := range groupBy(runs, obsdb.RunRow.Session) {
+		var u core.Usage
+		ids := map[string]bool{}
+		for _, r := range rows {
+			ids[r.ID] = true
+		}
+		for _, r := range rows {
+			if Own(r) || r.ParentRunID != "" && !ids[r.ParentRunID] {
+				u = u.Add(r.Usage)
+			}
+		}
+		t := starter[child.ID]
+		if t != nil {
+			t.DelegatedUsage = t.DelegatedUsage.Add(u)
+		}
+		if !sc.set() || t != nil && t.in(sc) {
+			s.row.DelegatedUsage = s.row.DelegatedUsage.Add(u)
+		}
+	}
+}
+
+func (t *turn) in(sc scope) bool { return !sc.set() || slices.ContainsFunc(t.Runs, sc.keeps) }
+
+// summarize sets the row from the turns in scope. What a compaction
+// spent counts for the session even when no turn is named; under a scope
+// only a turn in it can say.
+func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
+	row := &s.row
+	inScope := map[string]bool{}
+	for _, t := range s.turns {
+		if !t.in(sc) {
+			continue
+		}
+		row.Turns++
+		row.Runs += len(t.Runs)
+		row.Status, row.Waiting = t.Status, t.Waiting
+		row.Usage = row.Usage.Add(t.Usage)
+		switch t.Status {
+		case obsdb.TurnFailed:
+			row.FailedTurns++
+		case obsdb.TurnEnded:
+			row.EndedTurns++
+		case obsdb.TurnCancelled:
+			row.CancelledTurns++
+		}
+		row.Outcomes = append(row.Outcomes, t.Status)
+		for i := range t.Runs {
+			r := &t.Runs[i]
+			if s.first == nil {
+				s.first = r
+			}
+			if sc.keeps(*r) {
+				if row.FirstSeen.IsZero() || r.Started.Before(row.FirstSeen) {
+					row.FirstSeen = r.Started
+				}
+				row.LastSeen = latest(row.LastSeen, r.LastSeen)
+			}
+			row.PublicID, row.Agent = max(row.PublicID, r.PublicID), max(row.Agent, r.Agent)
+			row.Title = cmp.Or(r.Meta[obsdb.SessionTitleKey], row.Title)
+			row.ForkedFrom = max(row.ForkedFrom, r.Meta[obsdb.SessionForkedFromKey])
+			row.ParentSession = max(row.ParentSession, r.Meta[metaParent])
+			row.ParentCall = max(row.ParentCall, r.Meta[metaCall])
+		}
+		inScope[t.Key] = true
+	}
+	var models []obsdb.ModelUsage
+	for _, e := range events {
+		if e.Kind != obsdb.RecordCompaction || sc.set() && !inScope[e.TurnKey] {
+			continue
+		}
+		if u, ok := obsdb.MarkerUsage(e.Body); ok {
+			models = append(models, u)
+		}
+	}
+	if row.ParentSession == "" { // lineage is a child session's alone
+		row.ParentCall = ""
+	}
+	row.Outcomes = row.Outcomes[max(len(row.Outcomes)-obsdb.MaxOutcomes, 0):]
+	row.SummarizerUsage, row.SummarizerModels = obsdb.SumModelUsage(models)
+}
+
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}

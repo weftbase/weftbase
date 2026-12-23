@@ -3,8 +3,6 @@
   "description": "a turn that hands a call to a helper, which answers in a session of its own (weft.session.parent, weft.session.parent_call)",
   "comment": "The child's spend is its own session's usage, and the parent's delegated usage; never in the parent's usage.",
   "pending": {
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [
@@ -20,9 +18,6 @@
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_lead"
-      },
       "started": "2026-10-01T09:32:00Z",
       "finished": "2026-10-01T09:32:00.008Z",
       "last_seen": "2026-10-01T09:32:00.008Z",
@@ -121,9 +116,6 @@
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_lead"
-      },
       "started": "2026-10-01T09:32:00.008Z",
       "finished": "2026-10-01T09:32:00.029Z",
       "last_seen": "2026-10-01T09:32:00.029Z",
@@ -214,7 +206,7 @@
           "stopped_by": "calls_returned"
         },
         {
-          "id": "a1100000000000000000000000000002",
+          "id": "a1100000000000000000000000000003",
           "first_step": 1,
           "steps": 1,
           "stopped_by": "final_answer"
@@ -236,7 +228,7 @@
       "steps": 1,
       "runs": [
         {
-          "id": "a1100000000000000000000000000003",
+          "id": "a1100000000000000000000000000002",
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer"

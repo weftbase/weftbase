@@ -3,9 +3,6 @@
   "description": "a turn whose first step calls a Subagent and whose second calls a tool that runs Generate itself",
   "comment": "The Subagent's 100/7 is the turn's spend, as weft's own Result counts it; the Generate's 1000/70 is not, and shows on its own run only.",
   "pending": {
-    "runs": "S2a",
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [
@@ -22,7 +19,7 @@
       "weft_version": "v0.0.0-contract",
       "started": "2026-10-01T09:33:00Z",
       "finished": "2026-10-01T09:33:00.008Z",
-      "last_seen": "2026-10-01T09:33:00.009Z",
+      "last_seen": "2026-10-01T09:33:00.008Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "tool_calls",

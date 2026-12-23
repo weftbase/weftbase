@@ -296,7 +296,7 @@ func TestSessionBeyondNewestPage(t *testing.T) {
 		t.Fatalf("Session(%s): %v (a session older than the newest page must still resolve)", target, err)
 	}
 	if det.ID != target || det.Turns != 1 {
-		t.Errorf("detail = %+v", det.SessionRow)
+		t.Errorf("detail = %+v", det)
 	}
 	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "nope"}); err == nil {
 		t.Error("unknown session resolved")

@@ -3,8 +3,6 @@
   "description": "a waiting turn canceled by hand, a waiting turn a new message interrupted, and the turn that answered",
   "comment": "weft records nothing for a waiting turn canceled by hand: turn 1 and its wait read as ended because turn 2 began.",
   "pending": {
-    "sessions": "S3",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [

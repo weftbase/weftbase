@@ -342,7 +342,10 @@ func TestStatsDelegatedScale(t *testing.T) {
 	q := obsdb.StatsQuery{RunQuery: obsdb.RunQuery{ParentRunID: "*"}, By: obsdb.StatsByAgent,
 		Since: t0.Add(-time.Hour), Until: t0.Add(24 * time.Hour)}
 	buckets, width, _ := obsdb.CheckStats(q)
-	with, wargs := statsRuns(q, buckets, width, time.Now())
+	with, wargs, err := db.statsRuns(t.Context(), q, buckets, width, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	rows, err := db.reads.Query(`EXPLAIN QUERY PLAN `+with+statsBelowSQL(""), append(wargs, t0.UnixNano())...)
 	if err != nil {
 		t.Fatal(err)

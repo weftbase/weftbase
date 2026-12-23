@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 
 	// The test writes a fake newer migration by hand.
@@ -494,16 +495,12 @@ func TestSessions(t *testing.T) {
 	if s.Usage.InputTokens != 10 || s.Usage.OutputTokens != 2 {
 		t.Errorf("usage = %+v, want the finished turn's", s.Usage)
 	}
-	if s.Status != obsdb.StatusRunning {
+	if s.Status != obsdb.TurnRunning {
 		t.Errorf("status = %q, want the newest turn's (running)", s.Status)
 	}
 	// Detail: the turns in order.
-	det, err := db.Session(ctx, obsdb.SessionKey{ID: "s1"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(det.Runs) != 2 || det.Runs[0].ID != "s1-t1" || det.Runs[1].ID != "s1-t2" {
-		t.Errorf("detail runs = %+v", det.Runs)
+	if runs := obsdbtest.SessionRuns(t, db, s.Key()); len(runs) != 2 || runs[0].ID != "s1-t1" || runs[1].ID != "s1-t2" {
+		t.Errorf("the turns' runs = %+v", runs)
 	}
 	// Public-id resolution.
 	key, err := db.ResolvePublicID(ctx, "pub1")
@@ -957,11 +954,11 @@ func TestSessionBeyondNewestPage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Session(%s): %v (a session older than the newest page must still resolve)", target, err)
 	}
-	if det.ID != target || det.Turns != 1 || det.Status != obsdb.StatusSucceeded {
-		t.Errorf("detail = %+v", det.SessionRow)
+	if det.ID != target || det.Turns != 1 || det.Status != obsdb.TurnSucceeded {
+		t.Errorf("detail = %+v", det)
 	}
-	if len(det.Runs) != 1 || det.Runs[0].ID != target+"-t1" {
-		t.Errorf("runs = %+v", det.Runs)
+	if runs := obsdbtest.SessionRuns(t, db, det.Key()); det.Runs != 1 || len(runs) != 1 || runs[0].ID != target+"-t1" {
+		t.Errorf("runs = %+v", runs)
 	}
 	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "nope"}); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("unknown session: %v, want ErrNotFound", err)
@@ -1123,10 +1120,11 @@ func TestSessionDetailCarriesEveryTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if det.Turns != turns || len(det.Runs) != turns {
-		t.Fatalf("session = %d turns, %d runs listed; want %d of each", det.Turns, len(det.Runs), turns)
+	runs := obsdbtest.SessionRuns(t, db, det.Key())
+	if det.Turns != turns || len(runs) != turns {
+		t.Fatalf("session = %d turns, %d runs listed; want %d of each", det.Turns, len(runs), turns)
 	}
-	if last := det.Runs[len(det.Runs)-1]; last.Turn != turns {
+	if last := runs[len(runs)-1]; last.Turn != turns {
 		t.Errorf("last listed turn = %d, want the newest (%d)", last.Turn, turns)
 	}
 }

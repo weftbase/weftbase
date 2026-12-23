@@ -3,6 +3,7 @@ package clickhouse
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // Deletion and retention (plan A7, §13.13) on ClickHouse: lightweight
@@ -44,11 +46,25 @@ func (d *DB) DeleteRun(ctx context.Context, id string) (err error) {
 	if err := d.runExists(ctx, id); err != nil {
 		return err
 	}
-	ids, err := d.closure(ctx, []string{id}, false)
+	// What its calls started names the call, in the run's trace.
+	names, err := d.namesOf(ctx, id, runsCut{})
 	if err != nil {
 		return err
 	}
-	_, err = d.deleteRuns(ctx, obsdb.SessionKey{}, ids)
+	roots := []string{id}
+	if len(names.Calls) > 0 {
+		kids, err := d.queryIDs(ctx, `SELECT RunId FROM weft_runs WHERE `+runIDsBy("ParentRunID", len(names.Calls))+`
+			GROUP BY RunId HAVING max(IsRun) = 1 AND max(TraceID) = ?`, append(anys(names.Calls), names.Trace)...)
+		if err != nil {
+			return err
+		}
+		roots = append(roots, kids...)
+	}
+	ids, err := d.closure(ctx, roots, false)
+	if err != nil {
+		return err
+	}
+	_, err = d.deleteRuns(ctx, obsdb.SessionKey{}, ids, names)
 	return err
 }
 
@@ -87,7 +103,7 @@ func (d *DB) DeleteSession(ctx context.Context, key obsdb.SessionKey) (err error
 	if err != nil {
 		return err
 	}
-	_, err = d.deleteRuns(ctx, key, ids)
+	_, err = d.deleteRuns(ctx, key, ids, turns.Names{})
 	return err
 }
 
@@ -149,7 +165,7 @@ func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
 		if err != nil {
 			return n, err
 		}
-		extra, err := d.deleteRuns(ctx, obsdb.SessionKey{}, ids)
+		extra, err := d.deleteRuns(ctx, obsdb.SessionKey{}, ids, turns.Names{})
 		if err != nil {
 			return n, err
 		}
@@ -179,7 +195,7 @@ func (d *DB) sweepRunlessSpans(ctx context.Context, before time.Time) (n int, er
 		if err := ctx.Err(); err != nil {
 			return n, err
 		}
-		extra, err := d.deleteRuns(ctx, obsdb.SessionKey{}, ids[start:min(start+caps.SweepBatch, len(ids))])
+		extra, err := d.deleteRuns(ctx, obsdb.SessionKey{}, ids[start:min(start+caps.SweepBatch, len(ids))], turns.Names{})
 		n += extra
 		if err != nil {
 			return n, err
@@ -366,7 +382,9 @@ func (d *DB) closure(ctx context.Context, roots []string, sweeping bool) ([]stri
 // that name the session go too, whatever run id they carry — a run id
 // alone does not say whose they are, a fork repeating its origin's turn
 // and step ids — and everything of its turns' own traces no run owns.
-func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string) (extra int, err error) {
+// The spans of names.Calls go by the call within its trace, for the same
+// reason, before the runs' own.
+func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string, names turns.Names) (extra int, err error) {
 	if len(ids) == 0 && key.IsZero() {
 		return 0, nil
 	}
@@ -384,20 +402,23 @@ func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string)
 		return 0, err
 	}
 	traces = append(traces, obsdb.StockTraces(ids)...) // derived runs: their spans carry no run id
-	var turns []string                                 // the session's turns' own traces
+	var turnKeys []string                              // the session's turns' own traces
+	if len(names.Calls) > 0 {
+		traces = append(traces, names.Trace)
+	}
 	if !key.IsZero() {
 		got, err := d.queryIDs(ctx, `SELECT DISTINCT TraceId FROM otel_traces WHERE `+spansOf, key.Namespace, key.ID)
 		if err != nil {
 			return 0, err
 		}
 		traces = append(traces, got...)
-		if turns, err = d.queryIDs(ctx, `SELECT DISTINCT TurnKey FROM weft_session_events WHERE Namespace = ? AND SessionId = ? AND TurnKey != ''`, key.Namespace, key.ID); err != nil {
+		if turnKeys, err = d.queryIDs(ctx, `SELECT DISTINCT TurnKey FROM weft_session_events WHERE Namespace = ? AND SessionId = ? AND TurnKey != ''`, key.Namespace, key.ID); err != nil {
 			return 0, err
 		}
-		traces = append(traces, turns...)
+		traces = append(traces, turnKeys...)
 	}
-	turn := make(map[string]bool, len(turns))
-	for _, t := range turns {
+	turn := make(map[string]bool, len(turnKeys))
+	for _, t := range turnKeys {
 		turn[t] = true
 	}
 	var links []obsdb.SpanLink
@@ -413,7 +434,8 @@ func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string)
 			if err := rs.Scan(&l.TraceID, &l.SpanID, &l.ParentSpanID, &l.RunID, &k.Namespace, &k.ID); err != nil {
 				return err
 			}
-			l.Own = !key.IsZero() && (k == key || l.RunID == "" && turn[l.TraceID])
+			l.Own = l.TraceID == names.Trace && slices.Contains(names.Calls, l.RunID) ||
+				!key.IsZero() && (k == key || l.RunID == "" && turn[l.TraceID])
 			links = append(links, l)
 		}
 		return rs.Err()
@@ -448,7 +470,7 @@ func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string)
 		}
 	}
 	if !key.IsZero() {
-		if err := inChunks(turns, func(ph string, args []any) error {
+		if err := inChunks(turnKeys, func(ph string, args []any) error {
 			return d.conn.Exec(ctx, `DELETE FROM otel_logs WHERE LogAttributes['weft.run.id'] = '' AND TraceId IN (`+ph+`)`, args...)
 		}); err != nil {
 			return 0, fmt.Errorf("clickhouse: delete session logs: %w", err)
@@ -465,6 +487,16 @@ func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string)
 		} {
 			if err := d.conn.Exec(ctx, stmt, key.Namespace, key.ID); err != nil {
 				return 0, fmt.Errorf("clickhouse: delete session: %w", err)
+			}
+		}
+	}
+	if len(names.Calls) > 0 {
+		for _, stmt := range []string{
+			`DELETE FROM otel_traces WHERE TraceId = ? AND RunId IN (`,
+			`DELETE FROM weft_runs WHERE IsRun = 0 AND TraceID = ? AND RunId IN (`,
+		} {
+			if err := d.conn.Exec(ctx, stmt+placeholders(len(names.Calls))+`)`, slices.Concat([]any{names.Trace}, anys(names.Calls))...); err != nil {
+				return 0, fmt.Errorf("clickhouse: delete calls: %w", err)
 			}
 		}
 	}

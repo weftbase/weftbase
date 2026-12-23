@@ -526,8 +526,8 @@ func foldDecisions(ds []rawDecision, quorum int) threadDecision {
 const threadDecisionPages = 5
 
 // threadDecisions reads the approval.decision records thread filed under
-// the parked run or the resume (record contract §4; the session index
-// narrowed to those two runs), folded per call id. None for a run of no
+// the parked run's turn or the resume's (record contract §4; the session
+// index narrowed to those two turns), folded per call id. None for a run of no
 // session, or a database without the session index. note says the
 // records past the read's cap, when there are any.
 func (s *Server) threadDecisions(ctx context.Context, parked, resume obsdb.RunRow) (map[string]threadDecision, string) {
@@ -540,11 +540,11 @@ func (s *Server) threadDecisions(ctx context.Context, parked, resume obsdb.RunRo
 	if !ok || key.IsZero() {
 		return out, ""
 	}
-	runs := []string{resume.ID}
+	keys := []string{resume.TurnKey()}
 	if parked.ID != "" && parked.ID != resume.ID {
-		runs = append(runs, parked.ID)
+		keys = append(keys, parked.TurnKey())
 	}
-	q := obsdb.SessionEventQuery{Session: key, RunIDs: runs, Limit: obsdb.MaxSessionEventLimit}
+	q := obsdb.SessionEventQuery{Session: key, TurnKeys: keys, Limit: obsdb.MaxSessionEventLimit}
 	byCall := map[string][]rawDecision{}
 	quorum := map[string]int{}
 	var order []string

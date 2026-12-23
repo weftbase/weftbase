@@ -205,6 +205,25 @@ func TestRunSpansUseTheTraceAndRunIndexes(t *testing.T) {
 	}
 }
 
+// explainIndexes is q's plan with the indexes that prune it.
+func explainIndexes(t *testing.T, db *DB, q string, args ...any) string {
+	t.Helper()
+	rows, err := db.conn.Query(context.Background(), "EXPLAIN indexes = 1 "+q, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, strings.TrimSpace(line))
+	}
+	return strings.Join(out, "\n")
+}
+
 // TestRunTreeAndChildRunsUseTheirIndexes (U9.1; UX-E-34, UX-E-24): a
 // run tree is found from the rows — the run and the id rule's on
 // weft_runs' primary key, their children on idx_parent_run (0020) —
@@ -261,23 +280,7 @@ func TestRunTreeAndChildRunsUseTheirIndexes(t *testing.T) {
 		t.Errorf("RunTreeSpans(tr_p) = %+v, %v; want its span and its child's, read by run id", tree, err)
 	}
 
-	explain := func(q string, args ...any) string {
-		t.Helper()
-		rows, err := db.conn.Query(ctx, "EXPLAIN indexes = 1 "+q, args...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer func() { _ = rows.Close() }()
-		var out []string
-		for rows.Next() {
-			var line string
-			if err := rows.Scan(&line); err != nil {
-				t.Fatal(err)
-			}
-			out = append(out, strings.TrimSpace(line))
-		}
-		return strings.Join(out, "\n")
-	}
+	explain := func(q string, args ...any) string { t.Helper(); return explainIndexes(t, db, q, args...) }
 	if p := explain(stockTreeSpans, trace, 10); !strings.Contains(p, "idx_trace_id") {
 		t.Errorf("a derived tree's trace read names no idx_trace_id:\n%s", p)
 	}
@@ -295,5 +298,37 @@ func TestRunTreeAndChildRunsUseTheirIndexes(t *testing.T) {
 	}
 	if p := explain(childRunsSQL(2, runsCut{}), "tr_p", "x", "tr_p", "x"); !strings.Contains(p, "idx_parent_run") {
 		t.Errorf("ChildRuns' plan names no idx_parent_run:\n%s", p)
+	}
+}
+
+// TestSessionReadsUseTheirIndexes: what a session or a page of them is
+// folded from — its runs, its calls and the runs of their traces, its
+// events, the sessions it started — is read by key: each statement names
+// its index.
+func TestSessionReadsUseTheirIndexes(t *testing.T) {
+	db := freshDB(t)
+	var b obsdb.Batch
+	for i := range 2 {
+		b.Spans = append(b.Spans, obsdb.Span{TraceID: fmt.Sprintf("%032x", i+1), SpanID: fmt.Sprintf("%016x", i+1), Name: "invoke_agent a",
+			Start: time.Now().Add(-time.Minute), End: time.Now(), StatusCode: 1, Service: "svc", Resource: map[string]any{},
+			Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": fmt.Sprint("r", i), "weft.session.id": fmt.Sprint("s", i), "weft.turn": int64(1)}})
+		b.Records = append(b.Records, obsdb.Record{Time: time.Now(), EventName: "weft.thread.receipt", Service: "svc", Body: `{"kind":"receipt"}`,
+			Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": "t:1", "weft.session.id": fmt.Sprint("s", i)}})
+	}
+	if err := db.Write(context.Background(), b); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ name, sql, index string }{
+		{"runs", narrowSQL(runsCut{}, "RunId IN (?, ?)", "1 = 1"), "Keys:\nRunId\n"},
+		{"runs of sessions", runsWith("SessionID", 2), "idx_session\n"},
+		{"runs of traces", runsWith("TraceID", 2), "idx_trace\n"},
+		{"sessions started", runsWith("SessionParent", 2), "idx_session_parent\n"},
+		{"calls", callsSQL("RunId", 1), "idx_weft_run_id\n"},
+		{"calls of traces", callsSQL("TraceId", 1), "idx_trace_id\n"},
+		{"events", eventsSQL("Namespace = ? AND SessionId = ?"), "Keys:\nNamespace\nSessionId\n"},
+	} {
+		if p := explainIndexes(t, db, c.sql, "a", "b"); !strings.Contains(p+"\n", c.index) {
+			t.Errorf("%s: the plan names no %q:\n%s", c.name, c.index, p)
+		}
 	}
 }

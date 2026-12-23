@@ -110,10 +110,10 @@ func TestCutRunTree(t *testing.T) {
 	rows := []obsdb.TreeRun{{ID: "root"}, {ID: "root/0/a", PublicID: "pub", Status: obsdb.StatusSucceeded},
 		{ID: "root/0/live", Status: obsdb.StatusRunning}, {ID: "stray", ParentRunID: "x"}}
 	capParents := map[string]string{"root": "", "root/0/a": "root", "root/0/live": "root", "stray": "x"}
-	if got := obsdb.CapTree(read, true, q, capParents, rows); !got.Truncated || len(got.Spans) != obsdb.TreeSpanCap || len(got.Missing) != 0 {
+	if got := obsdb.CapTree(read, true, q, capParents, rows, nil); !got.Truncated || len(got.Spans) != obsdb.TreeSpanCap || len(got.Missing) != 0 {
 		t.Errorf("CapTree(cap+1) = truncated %v, %d spans, missing %v; want truncated at the cap", got.Truncated, len(got.Spans), got.Missing)
 	}
-	got := obsdb.CapTree(read[:2], false, q, capParents, rows)
+	got := obsdb.CapTree(read[:2], false, q, capParents, rows, nil)
 	if want := []obsdb.TreeRun{{ID: "root/0/a", ParentRunID: "root", PublicID: "pub", Status: obsdb.StatusSucceeded}}; got.Truncated ||
 		len(got.Spans) != 2 || !reflect.DeepEqual(got.Missing, want) || got.MissingCount != 1 {
 		t.Errorf("CapTree(2) = truncated %v, %d spans, missing %+v (%d); want 2 spans, missing %+v", got.Truncated, len(got.Spans), got.Missing, got.MissingCount, want)
@@ -128,7 +128,7 @@ func TestCutRunTree(t *testing.T) {
 		manyRows = append(manyRows, obsdb.TreeRun{ID: id, ParentRunID: "root", Status: obsdb.StatusFailed})
 		manyParents[id] = "root"
 	}
-	if got := obsdb.CapTree(read[:1], false, q, manyParents, manyRows); len(got.Missing) != obsdb.TreeMissingCap ||
+	if got := obsdb.CapTree(read[:1], false, q, manyParents, manyRows, nil); len(got.Missing) != obsdb.TreeMissingCap ||
 		got.MissingCount != obsdb.TreeMissingCap+5 || got.Missing[0].ID != "root/0/m000" {
 		t.Errorf("CapTree(105 missing) = %d named, count %d; want %d named, count %d", len(got.Missing), got.MissingCount, obsdb.TreeMissingCap, obsdb.TreeMissingCap+5)
 	}
@@ -151,7 +151,7 @@ func TestCutRunTree(t *testing.T) {
 		mixed = append(mixed, treeTestSpan(fmt.Sprintf("t%05d", i), "", map[string]any{"weft.run.id": "root/0/theirs", "weft.session.public_id": "other"}))
 	}
 	mixed = append(mixed, treeTestSpan("z1", "", map[string]any{"weft.run.id": "root/0/mine", "weft.session.public_id": "pub"}))
-	sc := obsdb.CapTree(mixed, false, scoped, scopeParents, scopeRows)
+	sc := obsdb.CapTree(mixed, false, scoped, scopeParents, scopeRows, nil)
 	if sc.Truncated || len(sc.Spans) != 2 || sc.Spans[1].RunID != "root/0/mine" || !sc.Hidden || sc.MissingCount != 0 {
 		t.Errorf("CapTree(scoped) = truncated %v, %d spans, hidden %v, missing %d; want root's and mine's 2 spans, hidden, none missing",
 			sc.Truncated, len(sc.Spans), sc.Hidden, sc.MissingCount)
@@ -159,7 +159,7 @@ func TestCutRunTree(t *testing.T) {
 	if sc.HiddenCount != 2 {
 		t.Errorf("CapTree(scoped).HiddenCount = %d, want 2 (theirs and its kid)", sc.HiddenCount)
 	}
-	if un := obsdb.CapTree(mixed, false, q, scopeParents, scopeRows); !un.Truncated || un.Hidden || un.HiddenCount != 0 {
+	if un := obsdb.CapTree(mixed, false, q, scopeParents, scopeRows, nil); !un.Truncated || un.Hidden || un.HiddenCount != 0 {
 		t.Errorf("CapTree(unscoped) = truncated %v, hidden %v; want truncated, not hidden", un.Truncated, un.Hidden)
 	}
 

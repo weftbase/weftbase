@@ -216,9 +216,8 @@ func derivedStock(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 
 		// The conversation is the session; its top-level derived runs its turns.
-		sess, err := db.Session(ctx(), obsdb.SessionKey{ID: "conv_conf"})
-		if err != nil || len(sess.Runs) != 1 || sess.Runs[0].ID != plannerID {
-			t.Errorf("session conv_conf = %v (%v), want the planner", idsOf(sess.Runs), err)
+		if runs := SessionRuns(t, db, obsdb.SessionKey{ID: "conv_conf"}); len(runs) != 1 || runs[0].ID != plannerID {
+			t.Errorf("session conv_conf = %v, want the planner", idsOf(runs))
 		}
 		if sp, err := db.Sessions(ctx(), obsdb.SessionQuery{}); err != nil || len(sp.Sessions) != 1 || sp.Sessions[0].ID != "conv_conf" {
 			t.Errorf("sessions = %+v (%v), want conv_conf", sp.Sessions, err)

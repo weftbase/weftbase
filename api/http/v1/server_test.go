@@ -524,7 +524,7 @@ func TestRunsGolden(t *testing.T) {
 		t.Error("runs list includes a child run")
 	}
 	// The row's metadata (what the store era called tags).
-	if !strings.Contains(body, `"meta":{"cwd":"/tmp/demo","weft.session.public_id":"pub_orders"}`) {
+	if !strings.Contains(body, `"meta":{"cwd":"/tmp/demo"}`) {
 		t.Errorf("runs list missing metadata: %s", body)
 	}
 	golden(t, "runs.golden.json", body)

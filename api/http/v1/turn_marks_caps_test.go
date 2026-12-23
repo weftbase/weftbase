@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
@@ -45,22 +44,20 @@ func TestRunsTurnMarksEndedBy(t *testing.T) {
 		run(4): {ID: run(4), EndedBy: "t:f6bba68d2051847d4ad1f06735a16cd6", EndedByTurn: 5, EndedKind: "interrupt"},
 		run(6): {ID: run(6), EndedBy: "t:dcf1c5c9c2d4ef33473304c19ab2b871", EndedByTurn: 7, EndedKind: "rollback"},
 	}
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		seen := 0
-		for _, r := range page.Runs {
-			if w, ok := want[r.ID]; ok {
-				seen++
-				if r != w {
-					t.Errorf("%s = %+v; want %+v", r.ID, r, w)
-				}
-			} else if r.EndedKind != "" {
-				t.Errorf("%s carries an end it never had: %+v", r.ID, r)
+	seen := 0
+	for _, r := range page.Runs {
+		if w, ok := want[r.ID]; ok {
+			seen++
+			if r != w {
+				t.Errorf("%s = %+v; want %+v", r.ID, r, w)
 			}
+		} else if r.EndedKind != "" {
+			t.Errorf("%s carries an end it never had: %+v", r.ID, r)
 		}
-		if seen != len(want) {
-			t.Errorf("listed %d of the felled turns: %+v", seen, page.Runs)
-		}
-	})
+	}
+	if seen != len(want) {
+		t.Errorf("listed %d of the felled turns: %+v", seen, page.Runs)
+	}
 	if len(page.Capped) != 0 {
 		t.Errorf("turn_marks_capped = %s on a fully read page", page.Capped)
 	}
@@ -81,7 +78,7 @@ func TestRunsTurnMarksPastTheCaps(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	base := time.Now().UTC().Add(-time.Hour)
 	mark := func(kind, runID, sid, pub string, i int) obsdb.Record {
-		attrs := map[string]any{"weft.record": kind, "weft.run.id": runID, "weft.session.id": sid,
+		attrs := map[string]any{"weft.record": kind, "weft.run.id": "t:" + runID, "weft.session.id": sid,
 			"weft.session.public_id": pub, "weft.content": "none"}
 		body := fmt.Sprintf(`{"kind":"label","session":%q,"entry":"e%d","name":"n%d"}`, sid, i, i)
 		name := "weft.thread.label"

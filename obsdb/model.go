@@ -368,11 +368,11 @@ func attrBool(m map[string]any, k string) bool {
 // column. Mirrors (session.id, user.id, gen_ai.conversation.id) are
 // excluded because their originals (weft.session.id, enduser.id) are
 // identity or metadata already.
-// The list is the contract's closed one (§2, "What lands in meta"),
-// keys only an older weft sends included.
+// The list is the contract's closed one (§2, "What lands in meta") with
+// the session's identity under the names weft sends it by.
 var nonMetaAttr = map[string]struct{}{
 	attrRunID: {}, attrParentRunID: {}, attrParentCallID: {},
-	attrSessionID: {}, "weft.public_id": {}, attrTurn: {}, attrAgentName: {},
+	attrSessionID: {}, attrNamespace: {}, attrPublicID: {}, attrTurn: {}, attrAgentName: {},
 	attrRecord: {}, attrEventType: {}, attrEventPos: {}, attrDeltaPos: {},
 	attrMessagesIdx: {}, attrStepIndex: {}, attrToolSeq: {},
 	attrForkedFrom:                 {},

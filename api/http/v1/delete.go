@@ -136,13 +136,13 @@ func deleteRefused(w http.ResponseWriter, r *http.Request, err error) bool {
 func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id string) {
 	key := sessionOf(r, id)
 	ctl := s.control(r)
-	det, err := s.db.Session(r.Context(), key)
+	det, err := s.storedSession(r.Context(), key)
 	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
 		deleteError(w, r, "session", id, err)
 		return
 	}
 	var ids []string
-	for _, rr := range det.Runs {
+	for _, rr := range det.runs {
 		ids = append(ids, rr.ID)
 	}
 	if !s.owns(w, r, ctl, ids) {

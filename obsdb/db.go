@@ -1,7 +1,6 @@
 package obsdb
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,7 +43,7 @@ type DB interface {
 	TranscriptBatches(ctx context.Context, runID string) ([]TranscriptBatch, error)
 	// Compactions returns the compactions a run's records name (ADR
 	// 0028 §8): every run-scope view in index order, then the session
-	// markers thread filed under the run, in emission order — what a reader needs to draw the compaction and
+	// markers thread filed under the run's turn, in emission order — what a reader needs to draw the compaction and
 	// rebuild a request's messages. Transcript and TranscriptBatches
 	// never include a view: the plain transcript is growth records
 	// only. A messages record with an unknown weft.messages.reason is
@@ -90,7 +89,13 @@ type DB interface {
 	Traces(ctx context.Context, q TraceQuery) (TracePage, error)
 
 	Sessions(ctx context.Context, q SessionQuery) (SessionPage, error)
-	Session(ctx context.Context, key SessionKey) (SessionDetail, error)
+	Session(ctx context.Context, key SessionKey) (SessionRow, error) // ErrNotFound
+	// Turns pages a session's turns, oldest first (TurnQuery), each with
+	// its own runs. ErrNotFound for an unknown session.
+	Turns(ctx context.Context, q TurnQuery) (TurnPage, error)
+	// Turn is one turn of a session by its Key, with its steps, nested
+	// runs and compactions. ErrNotFound for an unknown session or turn.
+	Turn(ctx context.Context, session SessionKey, turn string) (TurnDetail, error)
 	ResolvePublicID(ctx context.Context, publicID string) (SessionKey, error)
 
 	// Deletion and retention (plan A7, §13.13). Every one touches the
@@ -437,11 +442,15 @@ type RunRow struct {
 	LastSeen                  time.Time
 	Status                    Status
 	Err                       string
-	Steps, Pending            int
-	StopReason                string
-	Usage                     core.Usage
-	EventCount, MessageCount  int64
-	DeltaCount                int64 // deltas are counted, never stored (Q4)
+	// FirstStep is the lowest weft.step.index the run's own spans and
+	// records name, -1 for none: in a weft session the run's step of its
+	// turn, elsewhere the run's own count (Turn.Runs places a resume).
+	FirstStep                int
+	Steps, Pending           int
+	StopReason               string
+	Usage                    core.Usage
+	EventCount, MessageCount int64
+	DeltaCount               int64 // deltas are counted, never stored (Q4)
 	// ADR 0028 §10: run_start's weft.instructions.hash ("" on a run
 	// written before the request record — RequestsHole reads the
 	// table), request index 0's weft.catalog.hash ("" when it offered
@@ -617,9 +626,8 @@ const MaxGaps = 1000
 // Q finds sessions by text: every whitespace-separated term must be a
 // case-insensitive substring of one of the session's title, its first
 // turn's prompt (the whole prompt, not the preview's cut), its id, its
-// public id or its agent — terms AND, fields OR. Case folding is
-// ASCII-only on SQLite (lower()), Unicode on ClickHouse
-// (positionCaseInsensitiveUTF8).
+// public id or its agent — terms AND, fields OR, case folded over all
+// of Unicode.
 //
 // Parents keeps the sessions delegated by any of those sessions
 // (SessionRow's ParentSession; a child is in its parent's namespace),
@@ -639,22 +647,15 @@ const MaxGaps = 1000
 // sessions a session forked so, U15.2-fix) — every aggregate still over
 // all of each one's turns.
 //
-// Awaiting, Failed, Compacted, Lineage and Since filter the groups
-// (U16, UX-B-28), each SessionTurnFacts' rule stated in SQL over the
-// scoped turns: Awaiting keeps the sessions whose newest turn is an
-// open park (SessionRow.Pending > 0), Failed those with a failed turn
-// (SessionRow.FailedTurns > 0: a turn thread's busy policy ended, or a
-// cancelled one, is no failure), Compacted those thread compacted (a
-// compaction marker in the session_events index, under PublicID that
-// public id's), Lineage "child" the delegated sessions (ParentSession
-// set) and "fork" the forked ones (ForkedFrom set) — any other value
-// keeps none — and Since those last seen at or after it. Status keeps
-// the sessions whose newest turn's outcome (OutcomeOf, the session
-// page's word) is it: one of the four derived statuses, so failed
-// leaves out a newest turn that was cancelled or busy-ended, and
-// succeeded one with pending calls (parked, decided or not), though
-// SessionRow.Status reads them failed and succeeded; a read-time word
-// (parked, cancelled) keeps none — Awaiting is the session's parked.
+// Awaiting, Failed, Compacted, Lineage, Status and Since filter the
+// sessions by what their turns in scope say: Awaiting keeps those that
+// wait for a person (SessionRow.Waiting), Failed those with a failed
+// turn (SessionRow.FailedTurns: an ended or a cancelled turn is no
+// failure), Compacted those thread compacted (a compaction marker, under
+// PublicID that public id's), Lineage "child" the sessions another one
+// started (ParentSession) and "fork" the forked ones (ForkedFrom) — any
+// other value keeps none —, Status those whose newest turn stands so,
+// and Since those last seen at or after it.
 type SessionQuery struct {
 	Agent, PublicID string
 	Q               string
@@ -672,7 +673,7 @@ type SessionQuery struct {
 	Awaiting  bool
 	Failed    bool
 	Compacted bool
-	Status    Status     // "" any; running, succeeded, failed or interrupted
+	Status    TurnStatus // "" any
 	Lineage   string     // "", LineageChild or LineageFork
 	Since     time.Time  // zero = any
 	Before    time.Time  // cursor on LastSeen; zero = newest
@@ -680,18 +681,21 @@ type SessionQuery struct {
 	Limit     int        // 0 = 50, max 500
 }
 
-// SessionRow is one session: a GROUP BY over its own runs (record
-// contract §6), those carrying its key that no run started (neither
-// ParentRunID nor CallerRunID). A Subagent child or a Generate inside a
-// handler inherits the session through ctx metadata and is in no count
-// of it; a helper's child session is a session of its own, its lineage
-// on ParentSession.
+// SessionRow is one session as its turns make it (Turn). Its own runs
+// are those carrying its key that no run started (neither ParentRunID
+// nor CallerRunID); a helper's child session is a session of its own,
+// its lineage on ParentSession.
 type SessionRow struct {
 	Namespace, ID, PublicID, Agent string // Key is the pair
-	Turns                          int
+	Turns, Runs                    int    // Runs are the turns' own
 	FirstSeen, LastSeen            time.Time
-	Status                         Status // the newest turn's
-	Usage                          core.Usage
+	Status                         TurnStatus // the newest turn's
+	// Waiting is what the newest turn waits for, nil when it does not.
+	Waiting *Waiting
+	// Usage and DelegatedUsage are the turns' (Turn.Usage): a Subagent
+	// child is counted once, a helper's child session apart, a Generate
+	// inside a tool in neither.
+	Usage, DelegatedUsage core.Usage
 	// SummarizerUsage is what the session's summaries cost: the summed
 	// summarizer_usage of its compaction markers (record contract §4).
 	// A separate, labelled figure, never part of Usage (the turns' own)
@@ -719,31 +723,22 @@ type SessionRow struct {
 	// (SessionContentOff). The list says "(content not captured)" for it
 	// instead of the id.
 	ContentOff bool
-	// ParentSession and ParentCall are a child session's lineage: the
-	// session that started it, in the same namespace
-	// (weft.session.parent), and that session's step that did
-	// (weft.session.parent_call). "" for a session no other started.
+	// ParentSession, ParentCall and ParentTurn are a child session's
+	// lineage: the session that started it, in the same namespace
+	// (weft.session.parent), that session's step that did
+	// (weft.session.parent_call) and the number of the turn it did it
+	// in — 0 when no call of a turn is known to have. "" for a session
+	// no other started.
 	ParentSession, ParentCall string
-	// The turns' state over time (U16; UX-B-15, UX-B-16), read by
-	// SessionTurnFacts over the same turns as every aggregate: Pending
-	// is the newest turn's pending calls when it is an open park
-	// (succeeded, pending calls, no resumer: the session awaits a
-	// decision), else 0; FailedTurns counts the failed turns that are
-	// neither ended nor cancelled; EndedTurns, apart, the turns thread's
-	// busy policy ended (Interrupt or Rollback: a cancel cause of
-	// BusyCancelCause, never a failure); CancelledTurns the other failed
-	// turns whose error type is ErrorTypeCancelled (a caller's cancel, a
-	// deadline, thread.closed: no failure of the agent);
-	// Resumes the turns that resume a parked one (a stored ResumedFrom),
-	// so Turns - Resumes is the session's exchanges; Outcomes the newest
-	// MaxOutcomes turns' outcomes, oldest first (Turns - len(Outcomes)
-	// older ones are not in it); ForkedFrom the weft.session.forked_from
-	// (<origin>#<entry>) its turns carry (the greatest, should they
-	// differ), "" for a session no Fork made. A backend counts in SQL and
-	// reads only the newest MaxOutcomes turns for the strip and Pending.
-	Pending, FailedTurns, EndedTurns, CancelledTurns, Resumes int
-	Outcomes                                                  []TurnOutcome
-	ForkedFrom                                                string
+	ParentTurn                int
+	// FailedTurns, EndedTurns and CancelledTurns count the turns of
+	// those statuses; Outcomes are the newest MaxOutcomes turns'
+	// statuses, oldest first.
+	FailedTurns, EndedTurns, CancelledTurns int
+	Outcomes                                []TurnStatus
+	// ForkedFrom is weft.session.forked_from (<origin>#<seq>), "" for a
+	// session no Fork made.
+	ForkedFrom string
 }
 
 // Key is the session's identity.
@@ -764,94 +759,12 @@ const (
 	LineageFork  = "fork"
 )
 
-// TurnOutcome is one turn's mark on a session row's strip
-// (SessionRow.Outcomes): a run's derived status, with a park told open
-// from decided and a busy-policy end told from a failure.
-type TurnOutcome string
-
-// The outcomes.
-const (
-	OutcomeSucceeded   TurnOutcome = "succeeded"
-	OutcomeFailed      TurnOutcome = "failed"
-	OutcomeRunning     TurnOutcome = "running"
-	OutcomeInterrupted TurnOutcome = "interrupted" // the heartbeat went stale
-	OutcomeCancelled   TurnOutcome = "cancelled"   // failed, error type cancelled
-	OutcomeEnded       TurnOutcome = "ended"       // thread's busy policy cancelled it
-	OutcomeParked      TurnOutcome = "parked"      // pending calls, no resumer
-	OutcomeResumed     TurnOutcome = "resumed"     // pending calls a resumer decided
-)
-
 // MaxOutcomes bounds SessionRow.Outcomes: a strip, not the turn list.
 const MaxOutcomes = 40
 
-// BusyCancelCause is weft.cancel.cause on a turn thread's Interrupt or
-// Rollback busy policy cancelled — a newer message ended it on purpose:
-// SessionRow.EndedTurns, never FailedTurns.
-const BusyCancelCause = "thread.interrupted"
-
 // SessionForkedFromKey is the run metadata a forked thread session's
-// turns carry: <origin session>#<entry> (SessionRow.ForkedFrom).
+// turns carry: <origin session>#<seq> (SessionRow.ForkedFrom).
 const SessionForkedFromKey = "weft.session.forked_from"
-
-// OutcomeOf is a turn's TurnOutcome: a failed turn with
-// BusyCancelCause ended, else cancelled with that error type; a
-// succeeded turn with pending calls parked, or resumed once a run
-// resumed it (ResumedBy); else its status.
-func OutcomeOf(r RunRow) TurnOutcome {
-	switch {
-	case r.Status == StatusFailed && r.CancelCause == BusyCancelCause:
-		return OutcomeEnded
-	case r.Status == StatusFailed && r.ErrorType == ErrorTypeCancelled:
-		return OutcomeCancelled
-	case r.Status == StatusSucceeded && r.Pending > 0 && r.ResumedBy == "":
-		return OutcomeParked
-	case r.Status == StatusSucceeded && r.Pending > 0:
-		return OutcomeResumed
-	}
-	return TurnOutcome(r.Status)
-}
-
-// SessionTurnFacts sets row's turn facts (Pending, FailedTurns,
-// EndedTurns, CancelledTurns, Resumes, Outcomes, ForkedFrom) from its
-// turns, given in
-// any order: they are read by turn, then start, then id, the newest
-// last. Every backend and a filtered session row read it; the
-// SessionQuery filters state the same rule in SQL.
-func SessionTurnFacts(row *SessionRow, turns []RunRow) {
-	sorted := slices.Clone(turns)
-	slices.SortFunc(sorted, func(a, b RunRow) int {
-		if a.Turn != b.Turn {
-			return cmp.Compare(a.Turn, b.Turn)
-		}
-		if c := a.Started.Compare(b.Started); c != 0 {
-			return c
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
-	row.Pending, row.FailedTurns, row.EndedTurns, row.CancelledTurns, row.Resumes = 0, 0, 0, 0, 0
-	row.Outcomes, row.ForkedFrom = nil, ""
-	for i, t := range sorted {
-		o := OutcomeOf(t)
-		switch {
-		case o == OutcomeEnded:
-			row.EndedTurns++
-		case o == OutcomeCancelled:
-			row.CancelledTurns++
-		case t.Status == StatusFailed:
-			row.FailedTurns++
-		}
-		if t.ResumedFrom != "" {
-			row.Resumes++
-		}
-		row.ForkedFrom = max(row.ForkedFrom, t.Meta[SessionForkedFromKey])
-		if i == len(sorted)-1 && o == OutcomeParked {
-			row.Pending = t.Pending
-		}
-		if i >= len(sorted)-MaxOutcomes {
-			row.Outcomes = append(row.Outcomes, o)
-		}
-	}
-}
 
 // ModelUsage is one model's part of a summed usage figure: the
 // provider and model a span named ("" when it named none) and the usage
@@ -917,14 +830,7 @@ type SessionPage struct {
 	NextBeforeKey SessionKey
 }
 
-// SessionDetail is one session with its turns — all of them: top-level
-// runs by Turn, then Started.
-type SessionDetail struct {
-	SessionRow
-	Runs []RunRow
-}
-
-// ErrNotFound is returned by Run, Session, Events, Transcript,
+// ErrNotFound is returned by Run, Session, Turns, Turn, Events, Transcript,
 // RunSpans, OtherLogs, Requests, Prompt, Tools, Catalogs,
 // DeleteRun, DeleteSession and ResolvePublicID for an id the database does not hold (Prompt and
 // Tools also for a hash, possibly as a *HoleError). Trace answers an

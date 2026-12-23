@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // The pinned exporter version whose INSERT shape the tables must stay
@@ -362,7 +363,7 @@ func TestContractKeysMatchMetaOf(t *testing.T) {
 // beside it (idx_meta_kv's LIKE over a row's union, 0034) only picks the
 // runs to collapse.
 func TestRunsInnerMetaFilter(t *testing.T) {
-	sql, _ := runsInner(obsdb.RunQuery{Meta: map[string]string{"tenant": "acme"}}, runsCut{})
+	sql, _ := runsInner(obsdb.RunQuery{Meta: map[string]string{"tenant": "acme"}}, linkNames{}, runsCut{})
 	for _, want := range []string{
 		"JSONHas(Meta, ?)",
 		"JSONExtractString(Meta, ?) = ?",
@@ -382,7 +383,7 @@ func TestRunsInnerMetaFilter(t *testing.T) {
 func TestRunsInnerFiltersAfterGrouping(t *testing.T) {
 	sql, args := runsInner(obsdb.RunQuery{
 		Agent: "a", Session: obsdb.SessionKey{Namespace: "n", ID: "s"}, PublicID: "p", ParentRunID: "par",
-	}, runsCut{})
+	}, linkNames{parent: turns.Names{Run: "par"}}, runsCut{})
 	inner, outer, ok := strings.Cut(sql, " GROUP BY RunId HAVING max(IsRun) = 1) WHERE ")
 	if !ok {
 		t.Fatalf("runsInner has no grouped subquery:\n%s", sql)
@@ -430,12 +431,12 @@ func TestRunsInnerParentScoping(t *testing.T) {
 		q    obsdb.RunQuery
 		want string
 	}{{obsdb.RunQuery{}, "ParentRunID = ''"}, {obsdb.RunQuery{ParentRunID: "p"}, "ParentRunID = ?"}} {
-		sql, _ := runsInner(c.q, runsCut{})
+		sql, _ := runsInner(c.q, linkNames{parent: turns.Names{Run: c.q.ParentRunID}}, runsCut{})
 		if !strings.Contains(sql, c.want) {
 			t.Errorf("runsInner(%+v) missing %q", c.q, c.want)
 		}
 	}
-	sql, _ := runsInner(obsdb.RunQuery{ParentRunID: "*"}, runsCut{})
+	sql, _ := runsInner(obsdb.RunQuery{ParentRunID: "*"}, linkNames{}, runsCut{})
 	if strings.Contains(sql, "ParentRunID =") {
 		t.Error("'*' must not scope parentage")
 	}

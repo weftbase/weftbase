@@ -1,0 +1,118 @@
+package obsdb
+
+import (
+	"time"
+
+	"github.com/weftbase/weft/core"
+)
+
+// A turn is one exchange of a session: what one message started. It has
+// zero or more runs:
+//
+//   - in a weft session one run per model step, a canceled attempt of a
+//     step included, all of one trace; a message that was dropped before
+//     its turn began is a turn with no run;
+//   - in a session that numbers its own turns (the ledger's, an app's)
+//     the run that started the turn and the runs that resumed it;
+//   - in a session with no turn numbers, one root run and its resumes.
+//
+// A Subagent child and a Generate inside a tool are runs of the turn's
+// tools: nested runs, never the turn's own.
+
+// TurnStatus is how a turn stands: its last step's outcome, or what
+// became of it since. A session's status is its newest turn's.
+type TurnStatus string
+
+const (
+	TurnSucceeded   TurnStatus = "succeeded"
+	TurnFailed      TurnStatus = "failed"
+	TurnRunning     TurnStatus = "running"
+	TurnInterrupted TurnStatus = "interrupted" // its run went silent (InterruptedAfter)
+	TurnCancelled   TurnStatus = "cancelled"   // its context was canceled: no failure of the agent
+	TurnEnded       TurnStatus = "ended"       // a later message ended it, or a later turn began
+	TurnWaiting     TurnStatus = "waiting"     // a call waits for a person
+	TurnUnknown     TurnStatus = "unknown"     // its last step asked for calls and nothing came after
+	TurnDropped     TurnStatus = "dropped"     // its message was dropped: it never started
+)
+
+// Turn is one turn of a session.
+type Turn struct {
+	Session SessionKey
+	// Key names the turn within its session, on every read: the turn's
+	// trace in a weft session, else the trace or the id of the run that
+	// started it. Number is weft.turn, 0 when the session numbers none;
+	// a session deleted and started again has two turns of one number.
+	Key    string
+	Number int
+	Status TurnStatus
+	// Runs are the turn's own runs in step order, attempts of one step
+	// in the order they started. FirstStep is each one's place in the
+	// turn: a resume goes on where the run it resumed stopped, -1 when
+	// the run named no step.
+	Runs []RunRow
+	// Steps counts the steps that were answered: one per index, however
+	// many attempts it took.
+	Steps             int
+	Started, LastSeen time.Time
+	// Waiting is what the turn waits for, nil unless Status is
+	// TurnWaiting.
+	Waiting *Waiting
+	// Usage is what the turn's steps and their Subagent children spent,
+	// a canceled attempt included; DelegatedUsage, apart, what the
+	// helper sessions the turn started spent. A Generate inside a tool
+	// is in neither.
+	Usage, DelegatedUsage core.Usage
+}
+
+// Waiting is the calls of a turn that wait for a person: how many,
+// since when the oldest does, and when the first of them expires (zero
+// when none does).
+type Waiting struct {
+	Count           int
+	Oldest, Expires time.Time
+}
+
+// TurnStep is one model step of a turn. Runs are the ids of the runs
+// that tried it, oldest first; the last is the step's run, those before
+// it were canceled and started again.
+type TurnStep struct {
+	Index int
+	Runs  []string
+}
+
+// NestedRun is a run one of the turn's tools started: a Subagent child
+// (ParentRunID) or a Generate inside a handler (CallerRunID), at any
+// depth. Step is the turn's step whose call it ran under, -1 when the
+// store cannot say.
+type NestedRun struct {
+	RunRow
+	Step int
+}
+
+// TurnDetail is one turn with its steps, the runs its tools started, by
+// start, and the compactions of the session filed under it, in the
+// order they were made.
+type TurnDetail struct {
+	Turn
+	Steps       []TurnStep
+	Nested      []NestedRun
+	Compactions []Compaction
+}
+
+// TurnQuery pages one session's turns in the order they began. Offset
+// is how many turns to skip; Newest reads the last Limit turns instead,
+// whatever Offset says. Limit: 0 = 50, max 500.
+type TurnQuery struct {
+	Session SessionKey
+	Offset  int
+	Limit   int
+	Newest  bool
+}
+
+// TurnPage is one Turns result: Offset is the first turn's place in the
+// session, Total how many turns the session has.
+type TurnPage struct {
+	Turns  []Turn
+	Offset int
+	Total  int
+}

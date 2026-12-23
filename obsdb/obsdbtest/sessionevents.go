@@ -136,9 +136,12 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if none, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_none"}}); err != nil || len(none.Events) != 0 || none.Total != 0 {
 			t.Errorf("SessionEvents(s_none) = %+v, %v; want empty, no error", none, err)
 		}
-		// RunIDs: the named runs' events alone — Total and offsets count
+		// TurnKeys: the named turns' events alone — Total and offsets count
 		// them alone, the runless record is under none, an unknown id
 		// selects nothing (a session's decisions read t1 + t2, U13.2).
+		key := func(turn int) string {
+			return obsdb.TurnTrace(obsdb.SessionKey{ID: sid}, fmt.Sprintf("%s-t%d", sid, turn))
+		}
 		turns := func(q obsdb.SessionEventQuery) ([]string, int) {
 			t.Helper()
 			p, err := er.SessionEvents(ctx(), q)
@@ -151,30 +154,30 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			}
 			return out, p.Total
 		}
-		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, RunIDs: []string{sid + "-t1", sid + "-t2", sid + "-t5"}}); !slices.Equal(got, []string{
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, TurnKeys: []string{key(1), key(2), key(5)}}); !slices.Equal(got, []string{
 			"s_acme-t1 approval.request", "s_acme-t1 approval.decision",
 			"s_acme-t5 approval.request", "s_acme-t5 approval.decision", "s_acme-t5 grant.mint",
 		}) || n != 5 {
-			t.Errorf("SessionEvents(RunIDs t1, t2, t5) = %q (total %d), want t1's and t5's five", got, n)
+			t.Errorf("SessionEvents(TurnKeys t1, t2, t5) = %q (total %d), want t1's and t5's five", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, RunIDs: []string{sid + "-t5"}, Offset: 1, Limit: 1}); !slices.Equal(got, []string{"s_acme-t5 approval.decision"}) || n != 3 {
-			t.Errorf("SessionEvents(RunIDs t5, offset 1, limit 1) = %q (total %d), want its decision of 3", got, n)
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, TurnKeys: []string{key(5)}, Offset: 1, Limit: 1}); !slices.Equal(got, []string{"s_acme-t5 approval.decision"}) || n != 3 {
+			t.Errorf("SessionEvents(TurnKeys t5, offset 1, limit 1) = %q (total %d), want its decision of 3", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, RunIDs: []string{"s_nope-t1"}}); len(got) != 0 || n != 0 {
-			t.Errorf("SessionEvents(RunIDs unknown) = %q (total %d), want none", got, n)
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, TurnKeys: []string{"s_nope-t1"}}); len(got) != 0 || n != 0 {
+			t.Errorf("SessionEvents(TurnKeys unknown) = %q (total %d), want none", got, n)
 		}
 		// Kinds (U16-fix): SessionEventKind's values alone — the marker by
 		// its record kind, a thread record by its event name's kind — with
-		// RunIDs and paging alike; Total counts them alone.
+		// TurnKeys and paging alike; Total counts them alone.
 		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"compaction", "grant.mint", "grant.revoke"}}); !slices.Equal(got, []string{
 			"s_acme-t4 compaction", "s_acme-t5 grant.mint", " grant.revoke",
 		}) || n != 3 {
 			t.Errorf("SessionEvents(Kinds compaction, grant.*) = %q (total %d), want the marker, the mint and the revoke", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"approval.decision"}, RunIDs: []string{sid + "-t3", sid + "-t5"}, Offset: 1}); !slices.Equal(got, []string{
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"approval.decision"}, TurnKeys: []string{key(3), key(5)}, Offset: 1}); !slices.Equal(got, []string{
 			"s_acme-t5 approval.decision",
 		}) || n != 2 {
-			t.Errorf("SessionEvents(Kinds approval.decision, RunIDs t3 t5, offset 1) = %q (total %d), want t5's of 2", got, n)
+			t.Errorf("SessionEvents(Kinds approval.decision, TurnKeys t3 t5, offset 1) = %q (total %d), want t5's of 2", got, n)
 		}
 		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"interrupt"}}); len(got) != 0 || n != 0 {
 			t.Errorf("SessionEvents(Kinds interrupt) = %q (total %d), want none", got, n)
@@ -206,7 +209,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		// Every per-session read keeps the scope: the turn facts and the
 		// status filter read the tagged turns alone (t5, the newest
 		// tagged, succeeded like t6, so the scoped page still keeps it).
-		if p, err := db.Sessions(ctx(), obsdb.SessionQuery{Meta: map[string]string{"arena.batch": "b_u122"}, Status: obsdb.StatusSucceeded}); err != nil || len(p.Sessions) != 1 {
+		if p, err := db.Sessions(ctx(), obsdb.SessionQuery{Meta: map[string]string{"arena.batch": "b_u122"}, Status: obsdb.TurnSucceeded}); err != nil || len(p.Sessions) != 1 {
 			t.Errorf("Sessions(tag, status succeeded) = %+v, %v; want s_acme", p.Sessions, err)
 		}
 		for _, q := range []obsdb.SessionQuery{

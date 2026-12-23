@@ -41,18 +41,18 @@ type SessionEventReader interface {
 // weft.session.public_id (a filter): the page, the offsets and
 // Total all count those alone. Offset is the number of events skipped
 // (pass the previous offset plus the page's length to continue); Limit:
-// 0 = 100, max MaxSessionEventLimit. RunIDs, when set, keeps only the
-// events filed under one of those runs (a runless record is under none
-// of them) — one turn's facts without paging the whole session; the
+// 0 = 100, max MaxSessionEventLimit. TurnKeys, when set, keeps only the
+// events filed under one of those turns (Turn.Key; a runless record is
+// under none) — one turn's facts without paging the whole session; the
 // page, the offsets and Total count those alone, as under PublicID.
 // Kinds, when set, keeps only the events whose SessionEventKind is one
 // of them ("compaction", "interrupt", "rewind", …) — a reader after a
 // few kinds pages those alone (a session's turn marks, U16-fix); the page,
-// the offsets and Total count those alone, as under RunIDs.
+// the offsets and Total count those alone, as under TurnKeys.
 type SessionEventQuery struct {
 	Session  SessionKey
 	PublicID string
-	RunIDs   []string
+	TurnKeys []string
 	Kinds    []string
 	Offset   int
 	Limit    int
@@ -74,8 +74,9 @@ func (q SessionEventQuery) PageLimit() int {
 }
 
 // SessionEvent is one stored session event: a thread record or a
-// compaction marker as it arrived. RunID is the run it is filed under
-// ("" for a record held at Close: a session-level fact); Kind its
+// compaction marker as it arrived. RunID is weft's turn id it is filed
+// under ("" for a record held at Close: a session-level fact), TurnKey
+// that turn's Turn.Key and Turn its number (0 when it named none); Kind its
 // weft.record; Name its event name (weft.thread.<kind> or
 // weft.compaction — derived from the body's kind when the record
 // carried none); PublicID its weft.session.public_id; Content its weft.content;
@@ -83,6 +84,8 @@ func (q SessionEventQuery) PageLimit() int {
 type SessionEvent struct {
 	Session  SessionKey
 	RunID    string
+	TurnKey  string
+	Turn     int
 	Kind     string
 	Name     string
 	PublicID string

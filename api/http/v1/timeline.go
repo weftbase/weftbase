@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -203,7 +204,7 @@ type timelineDoc struct {
 // session's whole count, the next page's offset (null on the last) and
 // the holes the page carries (the timeline's, but truncated: a page is
 // a read away, never a cut). Run is ?run=: the one run whose marks the
-// page holds (obsdb.SessionEventQuery.RunIDs), its total that run's
+// page's turn's marks are read of, its total their
 // count; absent for the whole session.
 type entriesDoc struct {
 	SessionID  string         `json:"session_id"`
@@ -238,38 +239,39 @@ func (s *Server) sessionEventsFor(w http.ResponseWriter, r *http.Request) (obsdb
 // A session no turn of which is stored still answers when it has events
 // (a session of session-level records alone, every one held at Close);
 // otherwise 404.
-func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request, er obsdb.SessionEventReader, key obsdb.SessionKey) (obsdb.SessionDetail, bool) {
-	det, err := s.db.Session(r.Context(), key)
+func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request, er obsdb.SessionEventReader, key obsdb.SessionKey) (storedSession, bool) {
+	det, err := s.storedSession(r.Context(), key)
 	switch {
 	case errors.Is(err, obsdb.ErrNotFound):
 		page, perr := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{Session: key, Limit: 1})
 		if perr != nil {
 			dbError(w, r, "session events", key.ID, perr)
-			return obsdb.SessionDetail{}, false
+			return storedSession{}, false
 		}
 		if page.Total == 0 {
 			dbError(w, r, "session", key.ID, err)
-			return obsdb.SessionDetail{}, false
+			return storedSession{}, false
 		}
-		det = obsdb.SessionDetail{SessionRow: obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID}}
+		det = storedSession{SessionRow: obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID}}
 	case err != nil:
 		dbError(w, r, "session", key.ID, err)
-		return obsdb.SessionDetail{}, false
+		return storedSession{}, false
 	}
 	return det, true
 }
 
 // markBuilder turns stored events into marks for one request: the
-// turns' numbers and the decision actors, counting the stripped marks.
+// turns' runs and the decision actors, counting the stripped marks.
 type markBuilder struct {
 	session  obsdb.SessionKey
-	turns    map[string]int
+	runs     map[string]string // turn key → the turn's last run, whose marks the turn's are
 	actors   map[string]string // run id → its weft.approval.actor, else its resumer's
-	runIDs   []string          // /entries?run=: counts and holes over these runs' marks alone
+	run      string            // /entries?run=: counts and holes over this run's turn alone
+	turnKeys []string          // that turn
 	stripped int               // marks read that a content-off destination stripped
 }
 
-// count is the session's mark count (under runIDs, those runs' marks
+// count is the session's mark count (under run, its turn's
 // alone) — from the backend, so a page's paging and both routes'
 // totals agree.
 func (mb *markBuilder) count(r *http.Request, er obsdb.SessionEventReader) (int, error) {
@@ -280,14 +282,14 @@ func (mb *markBuilder) count(r *http.Request, er obsdb.SessionEventReader) (int,
 	return page.Total, nil
 }
 
-// query is q over the runs whose marks the builder reads (/entries?run=).
+// query is q over the turn whose marks the builder reads (/entries?run=).
 func (mb *markBuilder) query(q obsdb.SessionEventQuery) obsdb.SessionEventQuery {
-	q.RunIDs = mb.runIDs
+	q.TurnKeys = mb.turnKeys
 	return q
 }
 
-func (s *Server) newMarkBuilder(det obsdb.SessionDetail) *markBuilder {
-	mb := &markBuilder{session: det.Key(), turns: map[string]int{}, actors: map[string]string{}}
+func (s *Server) newMarkBuilder(det storedSession) *markBuilder {
+	mb := &markBuilder{session: det.Key(), runs: map[string]string{}, actors: map[string]string{}}
 	// thread files approval.decision under the parked run, and the
 	// decider is its resume's actor: a run's own weft.approval.actor
 	// names who decided the run before it (a chained park: t4 resumes
@@ -295,8 +297,8 @@ func (s *Server) newMarkBuilder(det obsdb.SessionDetail) *markBuilder {
 	// bob's). A run no stored run resumed has no actor yet: its own
 	// names an earlier run's decider, never the decisions filed under it
 	// (bob deciding t4 before t5 is stored reads no actor, not alice).
-	for _, rr := range det.Runs {
-		mb.turns[rr.ID] = rr.Turn
+	for _, rr := range det.runs {
+		mb.runs[rr.TurnKey()] = rr.ID
 		if rr.ResumedFrom != "" {
 			if a := rr.Meta[approvalActorKey]; a != "" {
 				mb.actors[rr.ResumedFrom] = a
@@ -314,9 +316,9 @@ func (mb *markBuilder) mark(e obsdb.SessionEvent) (sessionEntry, bool) {
 		ContentMark: e.Content, Fields: map[string]any{},
 	}
 	if e.RunID != "" {
-		id := e.RunID
+		id := cmp.Or(mb.runs[e.TurnKey], e.RunID)
 		out.RunID = &id
-		if n, ok := mb.turns[id]; ok {
+		if n := e.Turn; n > 0 {
 			out.Turn = &n
 		}
 	}
@@ -413,9 +415,9 @@ func recordEvidence(runs []obsdb.RunRow) string {
 // content counts are the page's).
 func (mb *markBuilder) holes(runs []obsdb.RunRow, all, truncatedAt int, page bool) []stepHole {
 	hs := holeSet{}
-	if len(mb.runIDs) > 0 {
-		// /entries?run=: the evidence is those runs' own.
-		runs = slices.DeleteFunc(slices.Clone(runs), func(rr obsdb.RunRow) bool { return !slices.Contains(mb.runIDs, rr.ID) })
+	if mb.run != "" {
+		// /entries?run=: the evidence is that run's own.
+		runs = slices.DeleteFunc(slices.Clone(runs), func(rr obsdb.RunRow) bool { return rr.ID != mb.run })
 	}
 	if all == 0 {
 		if why := recordEvidence(runs); why != "" {
@@ -465,7 +467,7 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	doc := timelineDoc{SessionID: id, PublicID: det.PublicID, Agent: det.Agent, Status: string(det.Status),
-		Turns: make([]timelineTurn, 0, len(det.Runs)), Marks: []sessionEntry{}, MarksTotal: visible}
+		Turns: make([]timelineTurn, 0, len(det.runs)), Marks: []sessionEntry{}, MarksTotal: visible}
 	perTurn := map[string]int{}
 	lanes := map[string]int{}
 	read, truncatedAt := 0, 0
@@ -495,7 +497,7 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 	if visible > read {
 		truncatedAt = read
 	}
-	for _, rr := range det.Runs {
+	for _, rr := range det.runs {
 		t := timelineTurn{
 			RunID: rr.ID, Turn: rr.Turn, Agent: rr.Agent, Status: string(rr.Status),
 			Started: rr.Started, LastSeen: rr.LastSeen, Steps: rr.Steps, Pending: rr.Pending,
@@ -516,7 +518,7 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 	if n := lanes[laneOther]; n > 0 {
 		doc.Lanes = append(doc.Lanes, timelineLane{Lane: laneOther, Marks: n})
 	}
-	doc.Holes = mb.holes(det.Runs, all, truncatedAt, false)
+	doc.Holes = mb.holes(det.runs, all, truncatedAt, false)
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
@@ -597,13 +599,16 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	mb := s.newMarkBuilder(det)
-	// ?run= narrows the page to the marks filed under one run (a parked
-	// run's request expiry, read in one request whatever the session's
+	// ?run= narrows the page to the marks filed under one run's turn (a
+	// waiting call's request expiry, read in one request whatever the session's
 	// size): total, offsets, next_offset and the holes are then that
-	// run's.
+	// turn's.
 	run := q.Get("run")
 	if run != "" {
-		mb.runIDs = []string{run}
+		mb.run, mb.turnKeys = run, []string{obsdb.TurnTrace(mb.session, run)}
+		if i := slices.IndexFunc(det.runs, func(rr obsdb.RunRow) bool { return rr.ID == run }); i >= 0 {
+			mb.turnKeys[0] = det.runs[i].TurnKey()
+		}
 	}
 	all, err := mb.count(r, er)
 	if err != nil {
@@ -625,7 +630,7 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 	if next := offset + len(page.Events); len(page.Events) > 0 && next < page.Total {
 		doc.NextOffset = &next
 	}
-	doc.Holes = mb.holes(det.Runs, all, 0, true)
+	doc.Holes = mb.holes(det.runs, all, 0, true)
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
@@ -718,10 +723,10 @@ func (s *Server) markCost(u core.Usage, mi, at core.ModelInfo) cost {
 // what of SummarizerUsage no mark read names (a marker past the cap),
 // each model's part of it at that model's rates — a part whose markers
 // named no model at the newest turn's, an estimate.
-func (s *Server) priceSummarizer(doc *timelineDoc, det obsdb.SessionDetail) {
+func (s *Server) priceSummarizer(doc *timelineDoc, det storedSession) {
 	models := map[string]core.ModelInfo{}
 	var newest core.ModelInfo
-	for _, rr := range det.Runs {
+	for _, rr := range det.runs {
 		mi := core.ModelInfo{Provider: rr.Provider, Name: rr.Model}
 		models[rr.ID] = mi
 		if mi != (core.ModelInfo{}) {

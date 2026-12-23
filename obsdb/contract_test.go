@@ -133,16 +133,16 @@ type expectDoc struct {
 
 // contractSession is one session row as the contract states it.
 type contractSession struct {
-	Namespace   string       `json:"namespace,omitempty"`
-	ID          string       `json:"id"`
-	PublicID    string       `json:"public_id,omitempty"`
-	Agent       string       `json:"agent,omitempty"`
-	Turns       int          `json:"turns"`
-	Runs        int          `json:"runs"`
-	Status      obsdb.Status `json:"status"`
-	Title       string       `json:"title,omitempty"`
-	FirstPrompt string       `json:"first_prompt,omitempty"`
-	ContentOff  bool         `json:"content_off,omitempty"`
+	Namespace   string           `json:"namespace,omitempty"`
+	ID          string           `json:"id"`
+	PublicID    string           `json:"public_id,omitempty"`
+	Agent       string           `json:"agent,omitempty"`
+	Turns       int              `json:"turns"`
+	Runs        int              `json:"runs"`
+	Status      obsdb.TurnStatus `json:"status"`
+	Title       string           `json:"title,omitempty"`
+	FirstPrompt string           `json:"first_prompt,omitempty"`
+	ContentOff  bool             `json:"content_off,omitempty"`
 	// ParentSession / ParentCall are a helper's child session's lineage:
 	// the session that delegated it and the step of the call it answers.
 	ParentSession string `json:"parent_session,omitempty"`
@@ -156,13 +156,13 @@ type contractSession struct {
 	DelegatedUsage   *contractUsage       `json:"delegated_usage,omitempty"`
 	SummarizerUsage  *contractUsage       `json:"summarizer_usage,omitempty"`
 	SummarizerModels []contractModelUsage `json:"summarizer_models,omitempty"`
-	// The turn facts (§6, U16; obsdb.SessionTurnFacts): each omitted
+	// The turn facts (§6): each omitted
 	// when zero but the outcome strip, the newest turns' statuses.
-	FailedTurns int                 `json:"failed_turns,omitempty"`
-	EndedTurns  int                 `json:"ended_turns,omitempty"`
-	Cancelled   int                 `json:"cancelled_turns,omitempty"`
-	Outcomes    []obsdb.TurnOutcome `json:"outcomes"`
-	ForkedFrom  string              `json:"forked_from,omitempty"`
+	FailedTurns int                `json:"failed_turns,omitempty"`
+	EndedTurns  int                `json:"ended_turns,omitempty"`
+	Cancelled   int                `json:"cancelled_turns,omitempty"`
+	Outcomes    []obsdb.TurnStatus `json:"outcomes"`
+	ForkedFrom  string             `json:"forked_from,omitempty"`
 }
 
 // contractWaiting is what a waiting session waits for.
@@ -451,7 +451,7 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 			// The session records as the backend stored them, read back per
 			// session (U12.2's index): what the case's logs.json carries.
 			section("events", func(t testing.TB) { checkSessionEvents(t, backend, dir, db, threadRecordsOf(t, dir)) })
-			// The turn-state filters against Go's facts (U16-fix).
+			// Every read of a session against its turns.
 			section("filters", func(t testing.TB) { obsdbtest.CheckTurnFactFilters(t, db) })
 		})
 	}
@@ -476,14 +476,49 @@ func diffJSON(t testing.TB, backend, dir string, got, want any) {
 	}
 }
 
-// observeTurns and observeWaits read a store's turns and waits back. No
-// store has them yet: S2a adds the turns, S3 the waits, and each replaces
-// its half here.
-func observeTurns(t testing.TB, _ obsdb.DB) []contractTurn {
-	t.Fatal("obsdb.DB reads no turns")
-	return nil
+// observeTurns reads every session's turns back, in the order they began.
+func observeTurns(t testing.TB, db obsdb.DB) []contractTurn {
+	t.Helper()
+	ctx := context.Background()
+	page, err := db.Sessions(ctx, obsdb.SessionQuery{Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages [][]obsdb.Turn // by session, the first begun first
+	for _, s := range page.Sessions {
+		p, err := db.Turns(ctx, obsdb.TurnQuery{Session: s.Key(), Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages = append(pages, p.Turns)
+	}
+	slices.SortFunc(pages, func(a, b []obsdb.Turn) int { return a[0].Started.Compare(b[0].Started) })
+	out := []contractTurn{}
+	for _, tn := range slices.Concat(pages...) {
+		c := contractTurn{Namespace: tn.Session.Namespace, Session: tn.Session.ID, Turn: tn.Number, Status: string(tn.Status),
+			Steps: tn.Steps, Runs: []contractTurnRun{}, Usage: usageOf(tn.Usage), DelegatedUsage: usageIfAny(tn.DelegatedUsage)}
+		for _, r := range tn.Runs {
+			c.Runs = append(c.Runs, contractTurnRun{ID: r.ID, FirstStep: r.FirstStep, Steps: r.Steps, StoppedBy: r.StoppedBy, ResumedFrom: r.ResumedFrom})
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
+func usageOf(u core.Usage) contractUsage {
+	return contractUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+}
+
+func usageIfAny(u core.Usage) *contractUsage {
+	if u == (core.Usage{}) {
+		return nil
+	}
+	c := usageOf(u)
+	return &c
+}
+
+// observeWaits reads a store's waits back. No store has them yet: S3 adds
+// them.
 func observeWaits(t testing.TB, _ obsdb.DB) []contractWait {
 	t.Fatal("obsdb.DB reads no waits")
 	return nil
@@ -713,30 +748,18 @@ func observeSessions(t testing.TB, db obsdb.DB) []contractSession {
 	}
 	var out []contractSession
 	for _, s := range page.Sessions {
-		cs := contractSession{Namespace: s.Namespace, ID: s.ID, PublicID: s.PublicID, Agent: s.Agent, Turns: s.Turns, Status: s.Status,
-			Usage: contractUsage{InputTokens: s.Usage.InputTokens, OutputTokens: s.Usage.OutputTokens},
+		cs := contractSession{Namespace: s.Namespace, ID: s.ID, PublicID: s.PublicID, Agent: s.Agent, Turns: s.Turns, Runs: s.Runs, Status: s.Status,
+			Usage: usageOf(s.Usage), DelegatedUsage: usageIfAny(s.DelegatedUsage), SummarizerUsage: usageIfAny(s.SummarizerUsage),
 			Title: s.Title, FirstPrompt: s.FirstPrompt, ContentOff: s.ContentOff,
 			ParentSession: s.ParentSession, ParentCall: s.ParentCall,
 			FailedTurns: s.FailedTurns, EndedTurns: s.EndedTurns, Cancelled: s.CancelledTurns,
 			Outcomes: s.Outcomes, ForkedFrom: s.ForkedFrom}
-		if u := s.SummarizerUsage; u != (core.Usage{}) {
-			cs.SummarizerUsage = &contractUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+		if w := s.Waiting; w != nil {
+			cs.Waiting = &contractWaiting{Count: w.Count, Oldest: stamp(w.Oldest), Expires: stamp(w.Expires)}
 		}
 		for _, m := range s.SummarizerModels {
 			cs.SummarizerModels = append(cs.SummarizerModels, contractModelUsage{Provider: m.Provider, Model: m.Model,
-				Usage: contractUsage{InputTokens: m.Usage.InputTokens, OutputTokens: m.Usage.OutputTokens}})
-		}
-		// The one session's read says the same (Session is the detail
-		// route's; both backends fill it alike).
-		if d, err := db.Session(context.Background(), s.Key()); err != nil {
-			t.Fatalf("Session(%s): %v", s.ID, err)
-		} else if d.SummarizerUsage != s.SummarizerUsage || !slices.Equal(d.SummarizerModels, s.SummarizerModels) {
-			t.Errorf("Session(%s).SummarizerUsage = %+v %+v, the list's %+v %+v", s.ID, d.SummarizerUsage, d.SummarizerModels, s.SummarizerUsage, s.SummarizerModels)
-		} else if d.Pending != s.Pending || d.FailedTurns != s.FailedTurns || d.EndedTurns != s.EndedTurns || d.CancelledTurns != s.CancelledTurns ||
-			d.Resumes != s.Resumes || !slices.Equal(d.Outcomes, s.Outcomes) || d.ForkedFrom != s.ForkedFrom {
-			t.Errorf("Session(%s) turn facts = %d %d %d %d %v %q, the list's %d %d %d %d %v %q", s.ID,
-				d.Pending, d.FailedTurns, d.EndedTurns, d.Resumes, d.Outcomes, d.ForkedFrom,
-				s.Pending, s.FailedTurns, s.EndedTurns, s.Resumes, s.Outcomes, s.ForkedFrom)
+				Usage: usageOf(m.Usage)})
 		}
 		out = append(out, cs)
 	}
@@ -1105,7 +1128,7 @@ func openFreshClickHouse(t *testing.T) obsdb.DB {
 
 // freshClickHouse is openFreshClickHouse with a connection of its own to
 // the new database, for a test that reads the tables themselves.
-func freshClickHouse(t *testing.T) (obsdb.DB, driver.Conn) {
+func freshClickHouse(t testing.TB) (obsdb.DB, driver.Conn) {
 	t.Helper()
 	base := os.Getenv("WEFT_CLICKHOUSE_DSN")
 	u, err := url.Parse(base)
@@ -1247,6 +1270,7 @@ func TestRecordContractDocNames(t *testing.T) {
 // notEmitted are the names the doc keeps for data stored by an older weft.
 var notEmitted = map[string]string{
 	"weft.thread.approval.refused": "session format 7 and before; now evidence on weft.thread.approval.decision",
+	"weft.public_id":               "session format 7 and before; now weft.session.public_id",
 	"weft.turn.parent":             "session format 7 and before",
 	"weft.session.branch":          "session format 7 and before",
 	"weft.thread.pool.delegate":    "before weft 0.27; now weft.thread.helper.call",

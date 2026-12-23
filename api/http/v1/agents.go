@@ -333,14 +333,14 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 		}
 		return 0, nil, false
 	}
-	det, err := s.db.Session(r.Context(), obsdb.SessionKey{ID: req.SessionID})
+	det, err := s.storedSession(r.Context(), obsdb.SessionKey{ID: req.SessionID})
 	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
 		return unavailable(err)
 	}
 	var newest *obsdb.RunRow
 	traced := map[string]*obsdb.RunRow{}
-	for i := range det.Runs {
-		rr := &det.Runs[i]
+	for i := range det.runs {
+		rr := &det.runs[i]
 		traced[rr.ID] = rr
 		turn = max(turn, rr.Turn)
 		if newest == nil || rr.Started.After(newest.Started) {

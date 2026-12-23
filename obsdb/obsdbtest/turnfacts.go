@@ -2,6 +2,7 @@ package obsdbtest
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -9,18 +10,13 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// sessionTurnFacts pins a session row's turn facts on every backend
-// (U16; obsdb.SessionTurnFacts, record contract §6): the outcome strip
-// in turn order — a decided park read resumed, an open one parked, a
-// busy-policy cancel (weft.cancel.cause thread.interrupted) ended and
-// never failed — the failed and ended counts apart, the resumes (a
-// stored weft.resumed_from), the newest turn's open park as Pending,
-// the fork lineage; and SessionQuery's Awaiting, Failed, Lineage and
-// Since filters on the same rule, on Sessions and on the scoped read
-// alike. Session (the one-session read) carries the same facts. A
-// cancel for another cause (thread.closed) is cancelled, counted apart
-// and no failure; a session past MaxOutcomes counts every turn and
-// strips the newest (U16-fix).
+// sessionTurnFacts pins a session row's turn facts on every backend: the
+// strip in the order the turns began — a decided park and its resume one
+// turn, an open park waiting, a turn a later message interrupted ended,
+// another cancel cancelled — the counts apart, the newest turn's wait,
+// the fork lineage; and SessionQuery's Awaiting, Failed, Status, Lineage
+// and Since filters on the same facts, scoped or not. A session past
+// MaxOutcomes counts every turn and strips the newest.
 func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -30,6 +26,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			n        int64
 			status   int // the root span's: 1 ok, 2 error
 			extra    map[string]any
+			ended    bool // thread's interrupt record names it
 		}
 		var b obsdb.Batch
 		k := 0
@@ -45,17 +42,24 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				attrs[kk] = v
 			}
 			s := invokeSpan(id, tr.status, attrs)
-			s.TraceID = fmt.Sprintf("d7%030x", k)
+			turn := "t:" + id
+			s.TraceID = obsdb.TurnTrace(obsdb.SessionKey{ID: tr.sid}, turn)
 			s.SpanID = fmt.Sprintf("d7%014x", k)
 			start := old.Add(time.Duration(k) * time.Second)
 			s.Start, s.End = start, start.Add(time.Second/2)
 			r := record(id, "event", "run_start", 0, `{"type":"run_start","id":"`+id+`"}`, ident)
-			r.Time = start
+			r.Time, r.TraceID, r.SpanID = start, s.TraceID, s.SpanID
 			if from, ok := tr.extra["weft.resumed_from"]; ok {
 				r.Attrs["weft.resumed_from"] = from
 			}
 			b.Spans = append(b.Spans, s)
 			b.Records = append(b.Records, r)
+			if tr.ended {
+				b.Records = append(b.Records, obsdb.Record{Time: s.End, EventName: "weft.thread.interrupt",
+					Body: `{"kind":"interrupt","target":"run","by_turn":"x"}`, Service: "conf-svc", Severity: 9,
+					Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": turn,
+						"weft.session.id": tr.sid, "weft.session.public_id": tr.pub, "weft.turn": tr.n}})
+			}
 		}
 		failed := func(cause string) map[string]any {
 			return map[string]any{"error.type": "context.Canceled", "weft.run.stopped_by": "canceled", "weft.cancel.cause": cause}
@@ -63,9 +67,9 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		for _, tr := range []turn{
 			{sid: "s_tf", pub: "pub_tf", n: 1, status: 1},
 			{sid: "s_tf", pub: "pub_tf", n: 2, status: 1, extra: map[string]any{"weft.run.pending": int64(2)}},
-			{sid: "s_tf", pub: "pub_tf", n: 3, status: 1, extra: map[string]any{"weft.resumed_from": "s_tf-t2"}},
+			{sid: "s_tf", pub: "pub_tf", n: 3, status: 1, extra: map[string]any{"weft.resumed_from": "s_tf-t2"}}, // of turn 2
 			{sid: "s_tf", pub: "pub_tf", n: 4, status: 2, extra: map[string]any{"error.type": "model_error"}},
-			{sid: "s_tf", pub: "pub_tf", n: 5, status: 2, extra: failed(obsdb.BusyCancelCause)},
+			{sid: "s_tf", pub: "pub_tf", n: 5, status: 2, extra: failed("thread.interrupted"), ended: true},
 			{sid: "s_tf", pub: "pub_tf", n: 6, status: 2, extra: failed("app.cancel")},
 			{sid: "s_tf", pub: "pub_tf", n: 7, status: 1, extra: map[string]any{"weft.run.pending": int64(1)}},
 			// A fork: its turns carry weft.session.forked_from.
@@ -73,7 +77,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			// A delegated session, and an ended-only one: an interrupt is
 			// no failure.
 			{sid: "s_tf_child", pub: "pub_tfc", n: 1, status: 1, extra: map[string]any{"weft.session.parent": "s_tf"}},
-			{sid: "s_tf_child", pub: "pub_tfc", n: 2, status: 2, extra: failed(obsdb.BusyCancelCause)},
+			{sid: "s_tf_child", pub: "pub_tfc", n: 2, status: 2, extra: failed("thread.interrupted"), ended: true},
 			// Cancelled for another reason (thread.closed): counted apart,
 			// never a failure — the Failed filter skips it (U16-fix).
 			{sid: "s_tf_cancel", pub: "pub_tfx", n: 1, status: 2, extra: failed("thread.closed")},
@@ -98,28 +102,27 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			}
 			add(tr)
 		}
-		longStrip := make([]obsdb.TurnOutcome, obsdb.MaxOutcomes)
+		longStrip := make([]obsdb.TurnStatus, obsdb.MaxOutcomes)
 		for i := range longStrip {
-			longStrip[i] = obsdb.OutcomeSucceeded
+			longStrip[i] = obsdb.TurnSucceeded
 		}
-		longStrip[obsdb.MaxOutcomes-1] = obsdb.OutcomeParked
+		longStrip[obsdb.MaxOutcomes-1] = obsdb.TurnWaiting
 		if err := db.Write(ctx(), b); err != nil {
 			t.Fatal(err)
 		}
 		type facts struct {
-			pending, failed, ended, cancelled, resumes int
-			outcomes                                   []obsdb.TurnOutcome
-			fork                                       string
+			turns, waiting, failed, ended, cancelled int
+			outcomes                                 []obsdb.TurnStatus
+			fork                                     string
 		}
 		want := map[string]facts{
-			"s_tf": {pending: 1, failed: 1, ended: 1, cancelled: 1, resumes: 1, outcomes: []obsdb.TurnOutcome{
-				obsdb.OutcomeSucceeded, obsdb.OutcomeResumed, obsdb.OutcomeSucceeded, obsdb.OutcomeFailed,
-				obsdb.OutcomeEnded, obsdb.OutcomeCancelled, obsdb.OutcomeParked}},
-			"s_tf_fork":   {outcomes: []obsdb.TurnOutcome{obsdb.OutcomeSucceeded}, fork: "s_tf#e9"},
-			"s_tf_child":  {ended: 1, outcomes: []obsdb.TurnOutcome{obsdb.OutcomeSucceeded, obsdb.OutcomeEnded}},
-			"s_tf_cancel": {cancelled: 1, outcomes: []obsdb.TurnOutcome{obsdb.OutcomeCancelled}},
-			"s_tf_long":   {pending: 3, failed: 1, outcomes: longStrip},
-			"s_tf_bad":    {failed: 1, outcomes: []obsdb.TurnOutcome{obsdb.OutcomeSucceeded, obsdb.OutcomeFailed}},
+			"s_tf": {turns: 6, waiting: 1, failed: 1, ended: 1, cancelled: 1, outcomes: []obsdb.TurnStatus{
+				obsdb.TurnSucceeded, obsdb.TurnSucceeded, obsdb.TurnFailed, obsdb.TurnEnded, obsdb.TurnCancelled, obsdb.TurnWaiting}},
+			"s_tf_fork":   {turns: 1, outcomes: []obsdb.TurnStatus{obsdb.TurnSucceeded}, fork: "s_tf#e9"},
+			"s_tf_child":  {turns: 2, ended: 1, outcomes: []obsdb.TurnStatus{obsdb.TurnSucceeded, obsdb.TurnEnded}},
+			"s_tf_cancel": {turns: 1, cancelled: 1, outcomes: []obsdb.TurnStatus{obsdb.TurnCancelled}},
+			"s_tf_long":   {turns: long, waiting: 3, failed: 1, outcomes: longStrip},
+			"s_tf_bad":    {turns: 2, failed: 1, outcomes: []obsdb.TurnStatus{obsdb.TurnSucceeded, obsdb.TurnFailed}},
 		}
 		check := func(where string, r obsdb.SessionRow) {
 			t.Helper()
@@ -127,9 +130,11 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			if !ok {
 				return
 			}
-			got := facts{r.Pending, r.FailedTurns, r.EndedTurns, r.CancelledTurns, r.Resumes, r.Outcomes, r.ForkedFrom}
-			if got.pending != w.pending || got.failed != w.failed || got.ended != w.ended || got.cancelled != w.cancelled || got.resumes != w.resumes ||
-				!slices.Equal(got.outcomes, w.outcomes) || got.fork != w.fork {
+			got := facts{turns: r.Turns, failed: r.FailedTurns, ended: r.EndedTurns, cancelled: r.CancelledTurns, outcomes: r.Outcomes, fork: r.ForkedFrom}
+			if r.Waiting != nil {
+				got.waiting = r.Waiting.Count
+			}
+			if !reflect.DeepEqual(got, w) {
 				t.Errorf("%s %s: facts %+v; want %+v", where, r.ID, got, w)
 			}
 		}
@@ -152,7 +157,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			check("Session", det.SessionRow)
+			check("Session", det)
 		}
 		// Scoped to a public id: the same facts over its turns.
 		scoped, err := db.Sessions(ctx(), obsdb.SessionQuery{PublicID: "pub_tf"})
@@ -192,17 +197,16 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{"since", obsdb.SessionQuery{Since: time.Now().Add(time.Hour)}, nil},
 			{"since old", obsdb.SessionQuery{Since: old}, []string{"s_tf", "s_tf_bad", "s_tf_cancel", "s_tf_child", "s_tf_fork", "s_tf_long"}},
 			{"compacted", obsdb.SessionQuery{Compacted: true}, nil},
-			// Status: the newest turn's outcome, the session page's word —
-			// a parked newest turn (s_tf, s_tf_long) is not succeeded, a
-			// cancelled (s_tf_cancel) or busy-ended (s_tf_child) one not
-			// failed (P9-pre-web-fix).
-			{"status succeeded", obsdb.SessionQuery{Status: obsdb.StatusSucceeded}, []string{"s_tf_fork"}},
-			{"status failed", obsdb.SessionQuery{Status: obsdb.StatusFailed}, []string{"s_tf_bad"}},
-			{"status failed scoped", obsdb.SessionQuery{Status: obsdb.StatusFailed, PublicID: "pub_tfb"}, []string{"s_tf_bad"}},
-			{"status failed other scope", obsdb.SessionQuery{Status: obsdb.StatusFailed, PublicID: "pub_tfc"}, nil},
-			{"status cancelled keeps none", obsdb.SessionQuery{Status: obsdb.StatusCancelled}, nil},
-			{"status running", obsdb.SessionQuery{Status: obsdb.StatusRunning}, nil},
-			{"status parked keeps none", obsdb.SessionQuery{Status: obsdb.StatusParked}, nil},
+			// Status: how the newest turn stands.
+			{"status succeeded", obsdb.SessionQuery{Status: obsdb.TurnSucceeded}, []string{"s_tf_fork"}},
+			{"status failed", obsdb.SessionQuery{Status: obsdb.TurnFailed}, []string{"s_tf_bad"}},
+			{"status failed scoped", obsdb.SessionQuery{Status: obsdb.TurnFailed, PublicID: "pub_tfb"}, []string{"s_tf_bad"}},
+			{"status failed other scope", obsdb.SessionQuery{Status: obsdb.TurnFailed, PublicID: "pub_tfc"}, nil},
+			{"status cancelled", obsdb.SessionQuery{Status: obsdb.TurnCancelled}, []string{"s_tf_cancel"}},
+			{"status ended", obsdb.SessionQuery{Status: obsdb.TurnEnded}, []string{"s_tf_child"}},
+			{"status waiting", obsdb.SessionQuery{Status: obsdb.TurnWaiting}, []string{"s_tf", "s_tf_long"}},
+			{"status running", obsdb.SessionQuery{Status: obsdb.TurnRunning}, nil},
+			{"status unknown word", obsdb.SessionQuery{Status: "parked"}, nil},
 			{"failed and fork", obsdb.SessionQuery{Failed: true, Lineage: obsdb.LineageFork}, nil},
 		} {
 			if got := ids(c.q); !slices.Equal(got, c.want) {
@@ -213,17 +217,39 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// CheckTurnFactFilters pins the SQL against Go over whatever db holds
-// (U16-fix; every conformance fixture runs it, TestContract every
-// contract fixture): each listed session's turn facts as the list's
-// SQL counts them equal obsdb.SessionTurnFacts over the session's runs
-// in Go (Session's), and SessionQuery's Awaiting and Failed filters
-// keep exactly the sessions whose Go facts say Pending > 0 and
-// FailedTurns > 0, and its Status filter those whose newest outcome is
-// the word. Every read sees one view of the session's turns —
-// the same retention cut (ClickHouse's weft_runs TTL) on each: the
-// list's Turns is the Session's, its len(Runs) and Runs{Session}'s
-// Total, so a read that kept a turn another cut is caught.
+// SessionRuns are the session's own runs, turn by turn in step order,
+// read a page of turns at a time.
+func SessionRuns(t testing.TB, db obsdb.DB, key obsdb.SessionKey) []obsdb.RunRow {
+	t.Helper()
+	var out []obsdb.RunRow
+	for _, turn := range sessionTurns(t, db, key) {
+		out = append(out, turn.Runs...)
+	}
+	return out
+}
+
+func sessionTurns(t testing.TB, db obsdb.DB, key obsdb.SessionKey) (out []obsdb.Turn) {
+	t.Helper()
+	for {
+		page, err := db.Turns(ctx(), obsdb.TurnQuery{Session: key, Offset: len(out), Limit: 200})
+		if err != nil {
+			t.Fatalf("Turns(%s): %v", key, err)
+		}
+		out = append(out, page.Turns...)
+		if len(out) >= page.Total || len(page.Turns) == 0 {
+			return out
+		}
+	}
+}
+
+// CheckTurnFactFilters pins every read of a session against its turns,
+// over whatever db holds (every conformance fixture runs it,
+// TestContract every contract fixture): the list's row is Session's; its
+// counts, usage and strip are what DB.Turns' turns add up to, each of
+// them DB.Turn's; its Runs is Runs{Session}'s Total — so a read that
+// kept a run another's retention cut dropped is caught —; and the
+// Awaiting, Failed and Status filters keep exactly the sessions whose
+// rows say so.
 func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 	t.Helper()
 	all, err := db.Sessions(ctx(), obsdb.SessionQuery{Limit: 500})
@@ -231,53 +257,66 @@ func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 		t.Fatal(err)
 	}
 	var awaiting, failed []string
-	byStatus := map[obsdb.Status][]string{}
+	byStatus := map[obsdb.TurnStatus][]string{}
 	for _, r := range all.Sessions {
-		det, err := db.Session(ctx(), r.Key())
+		key := r.Key()
+		one, err := db.Session(ctx(), key)
 		if err != nil {
-			t.Fatalf("Session(%s): %v", r.Key(), err)
+			t.Fatalf("Session(%s): %v", key, err)
 		}
-		turns, err := db.Runs(ctx(), obsdb.RunQuery{Session: r.Key(), Limit: 1})
+		if !reflect.DeepEqual(one, r) {
+			t.Errorf("session %s: Session = %+v\nthe list's row %+v", key, one, r)
+		}
+		runs, err := db.Runs(ctx(), obsdb.RunQuery{Session: key, Limit: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Turns != det.Turns || det.Turns != len(det.Runs) || turns.Total != len(det.Runs) {
-			t.Errorf("session %s: the list's %d turns, Session's %d over %d runs, Runs{Session}'s Total %d: one view of its turns on every read",
-				r.Key(), r.Turns, det.Turns, len(det.Runs), turns.Total)
+		if runs.Total != r.Runs {
+			t.Errorf("session %s: %d runs, Runs{Session}'s Total %d: one view of its runs on every read", key, r.Runs, runs.Total)
 		}
-		var g obsdb.SessionRow
-		obsdb.SessionTurnFacts(&g, det.Runs)
-		if g.Pending != r.Pending || g.FailedTurns != r.FailedTurns || g.EndedTurns != r.EndedTurns ||
-			g.CancelledTurns != r.CancelledTurns || g.Resumes != r.Resumes || g.ForkedFrom != r.ForkedFrom ||
-			!slices.Equal(g.Outcomes, r.Outcomes) {
-			t.Errorf("session %s: the list's facts %d/%d/%d/%d/%d %q %v, Go's over its runs %d/%d/%d/%d/%d %q %v", r.Key(),
-				r.Pending, r.FailedTurns, r.EndedTurns, r.CancelledTurns, r.Resumes, r.ForkedFrom, r.Outcomes,
-				g.Pending, g.FailedTurns, g.EndedTurns, g.CancelledTurns, g.Resumes, g.ForkedFrom, g.Outcomes)
+		turns := sessionTurns(t, db, key)
+		sum := obsdb.SessionRow{Turns: len(turns)}
+		for _, tn := range turns {
+			sum.Runs += len(tn.Runs)
+			sum.Usage = sum.Usage.Add(tn.Usage)
+			sum.Status, sum.Waiting = tn.Status, tn.Waiting
+			sum.Outcomes = append(sum.Outcomes, tn.Status)
+			switch tn.Status {
+			case obsdb.TurnFailed:
+				sum.FailedTurns++
+			case obsdb.TurnEnded:
+				sum.EndedTurns++
+			case obsdb.TurnCancelled:
+				sum.CancelledTurns++
+			}
 		}
-		if g.Pending > 0 {
-			awaiting = append(awaiting, r.Key().String())
+		sum.Outcomes = sum.Outcomes[max(len(sum.Outcomes)-obsdb.MaxOutcomes, 0):]
+		got := obsdb.SessionRow{Turns: r.Turns, Runs: r.Runs, Usage: r.Usage, Status: r.Status, Waiting: r.Waiting,
+			Outcomes: r.Outcomes, FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns, CancelledTurns: r.CancelledTurns}
+		if !reflect.DeepEqual(got, sum) {
+			t.Errorf("session %s: the row says %+v, its turns %+v", key, got, sum)
 		}
-		if g.FailedTurns > 0 {
-			failed = append(failed, r.Key().String())
+		for _, tn := range turns[max(len(turns)-3, 0):] {
+			d, err := db.Turn(ctx(), key, tn.Key)
+			if err != nil {
+				t.Fatalf("Turn(%s, %s): %v", key, tn.Key, err)
+			}
+			if !reflect.DeepEqual(d.Turn, tn) {
+				t.Errorf("session %s: Turn(%s) = %+v\nTurns' %+v", key, tn.Key, d.Turn, tn)
+			}
 		}
-		if n := len(g.Outcomes); n > 0 {
-			o := obsdb.Status(g.Outcomes[n-1])
-			byStatus[o] = append(byStatus[o], r.Key().String())
+		if r.Waiting != nil {
+			awaiting = append(awaiting, key.String())
 		}
+		if r.FailedTurns > 0 {
+			failed = append(failed, key.String())
+		}
+		byStatus[r.Status] = append(byStatus[r.Status], key.String())
 	}
-	for _, c := range []struct {
-		name string
-		q    obsdb.SessionQuery
-		want []string
-	}{
-		{"Awaiting", obsdb.SessionQuery{Awaiting: true, Limit: 500}, awaiting},
-		{"Failed", obsdb.SessionQuery{Failed: true, Limit: 500}, failed},
-		// Status: the newest turn's outcome (P9-pre-web-fix).
-		{"Status succeeded", obsdb.SessionQuery{Status: obsdb.StatusSucceeded, Limit: 500}, byStatus[obsdb.StatusSucceeded]},
-		{"Status failed", obsdb.SessionQuery{Status: obsdb.StatusFailed, Limit: 500}, byStatus[obsdb.StatusFailed]},
-		{"Status interrupted", obsdb.SessionQuery{Status: obsdb.StatusInterrupted, Limit: 500}, byStatus[obsdb.StatusInterrupted]},
-	} {
-		p, err := db.Sessions(ctx(), c.q)
+	check := func(name string, q obsdb.SessionQuery, want []string) {
+		t.Helper()
+		q.Limit = 500
+		p, err := db.Sessions(ctx(), q)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -286,9 +325,14 @@ func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 			got = append(got, r.Key().String())
 		}
 		slices.Sort(got)
-		want := slices.Sorted(slices.Values(c.want))
-		if !slices.Equal(got, want) {
-			t.Errorf("Sessions(%s) = %v; Go's facts say %v", c.name, got, want)
+		if want = slices.Sorted(slices.Values(want)); !slices.Equal(got, want) || p.Total != len(want) {
+			t.Errorf("Sessions(%s) = %v (total %d); the rows say %v", name, got, p.Total, want)
 		}
+	}
+	check("Awaiting", obsdb.SessionQuery{Awaiting: true}, awaiting)
+	check("Failed", obsdb.SessionQuery{Failed: true}, failed)
+	for _, st := range []obsdb.TurnStatus{obsdb.TurnSucceeded, obsdb.TurnFailed, obsdb.TurnRunning, obsdb.TurnInterrupted,
+		obsdb.TurnCancelled, obsdb.TurnEnded, obsdb.TurnWaiting, obsdb.TurnUnknown, obsdb.TurnDropped} {
+		check("Status "+string(st), obsdb.SessionQuery{Status: st}, byStatus[st])
 	}
 }

@@ -303,8 +303,8 @@ func upsertDerived(ctx context.Context, tx *sql.Tx, r obsdb.RunRow) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO runs
 		(run_id, parent_run_id, parent_call_id, trace_id, agent, provider, model, service, session_id,
 		 started_ns, finished_ns, last_seen_ns, finished_ok, failed, err, steps,
-		 input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, message_count, derived, root_ended)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,1)
+		 input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, message_count, first_step, derived, root_ended)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,1)
 		ON CONFLICT (project_id, env, tenant_id, run_id) DO UPDATE SET
 		  parent_run_id = excluded.parent_run_id, parent_call_id = excluded.parent_call_id,
 		  trace_id = excluded.trace_id, agent = excluded.agent, provider = excluded.provider,
@@ -418,9 +418,9 @@ func insertRecord(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft)
 // pos) like the records table.
 func insertSessionEvent(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO session_events
-		(namespace, session_id, run_id, turn_key, kind, pos, time_ns, event_name, public_id, content, body)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-		w.Namespace, w.SessionID, w.RunID, w.TurnKey, w.Record, w.Pos, unixNS(r.Time),
+		(namespace, session_id, run_id, turn_key, turn, kind, pos, time_ns, event_name, public_id, content, body)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+		w.Namespace, w.SessionID, w.RunID, w.TurnKey, w.Turn, w.Record, w.Pos, unixNS(r.Time),
 		obsdb.SessionEventName(w.Record, r.EventName, []byte(r.Body)), w.PublicID,
 		attrString(r.Attrs, "weft.content"), r.Body)
 	return err
@@ -524,7 +524,7 @@ func (ru *runUpdates) touch(runID string) *runUpdate {
 	if u, ok := ru.upds[runID]; ok {
 		return u
 	}
-	u := &runUpdate{}
+	u := &runUpdate{firstStep: -1}
 	ru.upds[runID] = u
 	ru.order = append(ru.order, runID)
 	return u
@@ -560,6 +560,7 @@ type runUpdate struct {
 	publicID     string
 	turn         int
 	setTurn      bool
+	firstStep    int // the lowest step index seen, -1 for none
 	forkedFrom   string
 	resumedFrom  string // weft.resumed_from (contract §6, U13.1)
 	callerRunID  string // weft.caller.run.id (contract §2, U14)
@@ -764,6 +765,7 @@ func (u *runUpdate) applyIdentity(w obsdb.Weft, r obsdb.Record) {
 	if w.Turn != 0 {
 		u.turn, u.setTurn = w.Turn, true
 	}
+	u.firstStep = minStep(u.firstStep, w.Step)
 	if w.ForkedFrom != "" {
 		u.forkedFrom = w.ForkedFrom
 	}
@@ -798,11 +800,13 @@ func (u *runUpdate) applyIdentity(w obsdb.Weft, r obsdb.Record) {
 	}
 }
 
+// mergeMeta adds one pair: of a key two rows carry with different values
+// the greater is kept, whatever came first (ClickHouse's maxMap).
 func (u *runUpdate) mergeMeta(k, v string) {
 	if u.meta == nil {
 		u.meta = map[string]string{}
 	}
-	u.meta[k] = v
+	u.meta[k] = max(u.meta[k], v)
 }
 
 // seeTime folds one record or span time into the update: last-seen is
@@ -889,6 +893,14 @@ func maxString(a, b string) string {
 	return a
 }
 
+// minStep is the lower of two step indices, -1 being none.
+func minStep(a, b int) int {
+	if a < 0 || b >= 0 && b < a {
+		return b
+	}
+	return a
+}
+
 // attrString is m[k] when it is a non-empty string, else "".
 func attrString(m map[string]any, k string) string {
 	v, _ := m[k].(string)
@@ -940,7 +952,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		err, stopReason             string
 		stoppedBy, cancelCause      string
 		errorType, problems         string
-		steps, pending              int
+		firstStep, steps, pending   int
 		inTok, outTok               int64
 		cachedTok, cacheWrite       int64
 		reasoningTok                int64
@@ -948,14 +960,14 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 	err := tx.QueryRowContext(ctx, `SELECT started_ns, last_seen_ns, finished_ns, finished_ok, failed, root_ended,
 		parent_run_id, parent_call_id, trace_id, agent, provider, model, manifest_hash, weft_version,
 		service, namespace, session_id, public_id, turn, forked_from, resumed_from, caller_run_id, caller_call_id, meta, err,
-		steps, pending, stop_reason, stopped_by, cancel_cause, error_type, problems,
+		first_step, steps, pending, stop_reason, stopped_by, cancel_cause, error_type, problems,
 		input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens
 		FROM runs WHERE run_id = ?`, runID).
 		Scan(&ex.started, &ex.lastSeen, &ex.finished, &ex.finishedOK, &ex.failed, &ex.rootEnded,
 			&ex.parentRun, &ex.parentC, &ex.traceID, &ex.agent, &ex.provider, &ex.model,
 			&ex.manifest, &ex.version, &ex.service, &ex.namespace, &ex.sessionID, &ex.publicID, &ex.turn,
 			&ex.forked, &ex.resumedFrom, &ex.callerRun, &ex.callerC, &ex.meta, &ex.err,
-			&ex.steps, &ex.pending, &ex.stopReason, &ex.stoppedBy, &ex.cancelCause,
+			&ex.firstStep, &ex.steps, &ex.pending, &ex.stopReason, &ex.stoppedBy, &ex.cancelCause,
 			&ex.errorType, &ex.problems,
 			&ex.inTok, &ex.outTok, &ex.cachedTok, &ex.cacheWrite, &ex.reasoningTok)
 	switch {
@@ -993,17 +1005,17 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 			 manifest_hash, weft_version, service, namespace, session_id, public_id, turn,
 			 forked_from, resumed_from, caller_run_id, caller_call_id, meta,
 			 started_ns, finished_ns, last_seen_ns, finished_ok, failed, root_ended, err,
-			 steps, pending, stop_reason, stopped_by, cancel_cause,
+			 first_step, steps, pending, stop_reason, stopped_by, cancel_cause,
 			 input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 			 event_count, delta_count, message_count,
 			 instructions_hash, catalog_hash, request_count, events_emitted, messages_emitted,
 			 error_type, problems)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			runID, u.parentRunID, u.parentCallID, u.traceID, u.agent, u.provider, u.model,
 			u.manifestHash, u.weftVersion, u.service, u.namespace, u.sessionID, u.publicID, u.turn,
 			u.forkedFrom, u.resumedFrom, u.callerRunID, u.callerCallID, meta,
 			started, finished, lastSeen, boolInt(u.finishedOK), boolInt(u.failed), boolInt(u.rootEnded), u.errText,
-			u.steps, u.pending, u.stopReason, u.stoppedBy, u.cancelCause,
+			u.firstStep, u.steps, u.pending, u.stopReason, u.stoppedBy, u.cancelCause,
 			u.usage.InputTokens, u.usage.OutputTokens, u.usage.CachedInputTokens,
 			u.usage.CacheWriteTokens, u.usage.ReasoningTokens,
 			u.eventCount, u.deltaCount, u.messageCount,
@@ -1052,7 +1064,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		forked_from = ?, resumed_from = ?,
 		caller_run_id = ?, caller_call_id = ?, meta = ?,
 		started_ns = ?, finished_ns = ?, last_seen_ns = ?, finished_ok = ?, failed = ?, root_ended = ?, err = ?,
-		steps = ?, pending = ?, stop_reason = ?, stopped_by = ?, cancel_cause = ?,
+		first_step = ?, steps = ?, pending = ?, stop_reason = ?, stopped_by = ?, cancel_cause = ?,
 		input_tokens = ?, output_tokens = ?, cached_input_tokens = ?, cache_write_tokens = ?, reasoning_tokens = ?,
 		event_count = event_count + ?, delta_count = MAX(delta_count, ?), message_count = message_count + ?,
 		instructions_hash = MAX(instructions_hash, ?),
@@ -1072,7 +1084,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		coalesce(ex.callerRun, u.callerRunID), coalesce(ex.callerC, u.callerCallID),
 		mergeMetaJSON(ex.meta, u.meta),
 		started, finished, lastSeen, boolInt(finishedOK), boolInt(failed), boolInt(rootEnded), coalesce(ex.err, u.errText),
-		steps, pending, stopReason, maxString(ex.stoppedBy, u.stoppedBy), maxString(ex.cancelCause, u.cancelCause),
+		minStep(ex.firstStep, u.firstStep), steps, pending, stopReason, maxString(ex.stoppedBy, u.stoppedBy), maxString(ex.cancelCause, u.cancelCause),
 		usage.InputTokens, usage.OutputTokens, usage.CachedInputTokens,
 		usage.CacheWriteTokens, usage.ReasoningTokens,
 		u.eventCount, u.deltaCount, u.messageCount,
@@ -1142,7 +1154,7 @@ func mergeMetaJSON(existing string, add map[string]string) string {
 		_ = json.Unmarshal([]byte(existing), &m)
 	}
 	for k, v := range add {
-		m[k] = v
+		m[k] = max(m[k], v)
 	}
 	b, err := json.Marshal(m)
 	if err != nil {

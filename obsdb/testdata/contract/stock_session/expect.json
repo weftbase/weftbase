@@ -2,8 +2,6 @@
   "case": "stock_session",
   "description": "a weft agent under the app's own OpenTelemetry SDK (no weft.record.v, no records), the app naming the session and no turn: each run is a turn",
   "pending": {
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [

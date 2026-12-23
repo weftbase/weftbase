@@ -94,7 +94,7 @@ func TestDeletedResumeReadsParked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		succ, err := db.Sessions(ctx, obsdb.SessionQuery{Status: obsdb.StatusSucceeded})
+		succ, err := db.Sessions(ctx, obsdb.SessionQuery{Status: obsdb.TurnSucceeded})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,14 +106,13 @@ func TestDeletedResumeReadsParked(t *testing.T) {
 			if aw.Total != 1 || len(aw.Sessions) != 1 || succ.Total != 0 {
 				t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d; want 1 and 0", when, aw.Total, succ.Total)
 			}
-			for _, s := range append(aw.Sessions, sd.SessionRow) {
-				if s.Turns != 1 || s.Pending != 1 || s.Resumes != 0 || !slices.Equal(s.Outcomes, []obsdb.TurnOutcome{obsdb.OutcomeParked}) {
-					t.Errorf("%s: s_pk turns %d, pending %d, resumes %d, outcomes %v; want 1, 1, 0, [parked]",
-						when, s.Turns, s.Pending, s.Resumes, s.Outcomes)
+			for _, s := range append(aw.Sessions, sd) {
+				if s.Turns != 1 || s.Runs != 1 || s.Waiting == nil || s.Waiting.Count != 1 || !slices.Equal(s.Outcomes, []obsdb.TurnStatus{obsdb.TurnWaiting}) {
+					t.Errorf("%s: s_pk = %+v; want 1 turn of 1 run, waiting for 1 call", when, s)
 				}
 			}
-		} else if aw.Total != 0 || succ.Total != 1 || sd.Pending != 0 {
-			t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d, s_pk pending %d; want 0, 1, 0", when, aw.Total, succ.Total, sd.Pending)
+		} else if aw.Total != 0 || succ.Total != 1 || sd.Waiting != nil || sd.Turns != 1 || sd.Runs != 2 {
+			t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d, s_pk %+v; want 0, 1 and one turn of 2 runs", when, aw.Total, succ.Total, sd)
 		}
 	}
 	check("resumed", map[string]string{"rd_parked": "rd_resume", "s_pk-t1": "s_pk-t2"}, nil, false)

@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
@@ -25,49 +24,51 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	}
 	where := `namespace = ? AND session_id = ? AND (? = '' OR public_id = ?)`
 	args := []any{q.Session.Namespace, q.Session.ID, q.PublicID, q.PublicID}
-	if len(q.RunIDs) > 0 {
-		// q.RunIDs: the runs' events alone (a runless one is none of them).
-		where += ` AND run_id IN (?` + strings.Repeat(`, ?`, len(q.RunIDs)-1) + `)`
-		for _, id := range q.RunIDs {
-			args = append(args, id)
-		}
+	if len(q.TurnKeys) > 0 {
+		where += ` AND turn_key IN (` + marks(len(q.TurnKeys)) + `) AND turn_key <> ''`
+		args = append(args, anys(q.TurnKeys)...)
 	}
 	if len(q.Kinds) > 0 {
-		// q.Kinds: obsdb.SessionEventKind's rule over the stored name
-		// (the writer stores the derived one, obsdb.SessionEventName).
-		in := `(?` + strings.Repeat(`, ?`, len(q.Kinds)-1) + `)`
-		where += ` AND ((kind = 'compaction' AND 'compaction' IN ` + in + `)
-			OR (kind <> 'compaction' AND (CASE WHEN substr(event_name, 1, 12) = 'weft.thread.' THEN substr(event_name, 13) ELSE event_name END) IN ` + in + `))`
-		for range 2 {
-			for _, k := range q.Kinds {
-				args = append(args, k)
-			}
-		}
+		in, kindArgs := eventKindIn(q.Kinds)
+		where += ` AND ` + in
+		args = append(args, kindArgs...)
 	}
 	if err := d.reads.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM session_events WHERE `+where, args...).Scan(&page.Total); err != nil {
 		return obsdb.SessionEventPage{}, err
 	}
-	offset := max(q.Offset, 0)
-	rs, err := d.reads.QueryContext(ctx,
-		`SELECT run_id, kind, event_name, public_id, content, time_ns, body FROM session_events
-		WHERE `+where+`
-		ORDER BY time_ns, run_id, kind, body LIMIT ? OFFSET ?`,
-		append(args, q.PageLimit(), offset)...)
+	page.Events, err = querySessionEvents(ctx, d.reads, where+` ORDER BY time_ns, run_id, kind, body LIMIT ? OFFSET ?`,
+		append(args, q.PageLimit(), max(q.Offset, 0))...)
+	return page, err
+}
+
+// eventKindIn is an event being of one of the kinds:
+// obsdb.SessionEventKind's rule over the stored name (the writer stores
+// the derived one, obsdb.SessionEventName).
+func eventKindIn(kinds []string) (string, []any) {
+	return `(CASE WHEN kind = 'compaction' THEN 'compaction'
+		WHEN substr(event_name, 1, 12) = 'weft.thread.' THEN substr(event_name, 13)
+		ELSE event_name END) IN (` + marks(len(kinds)) + `)`, anys(kinds)
+}
+
+func querySessionEvents(ctx context.Context, q queryer, where string, args ...any) ([]obsdb.SessionEvent, error) {
+	rs, err := q.QueryContext(ctx, `SELECT namespace, session_id, run_id, turn_key, turn, kind, event_name, public_id, content, time_ns, body
+		FROM session_events WHERE `+where, args...)
 	if err != nil {
-		return obsdb.SessionEventPage{}, err
+		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
+	out := []obsdb.SessionEvent{}
 	for rs.Next() {
-		e := obsdb.SessionEvent{Session: q.Session}
+		var e obsdb.SessionEvent
 		var ns int64
 		var body string
-		if err := rs.Scan(&e.RunID, &e.Kind, &e.Name, &e.PublicID, &e.Content, &ns, &body); err != nil {
-			return obsdb.SessionEventPage{}, err
+		if err := rs.Scan(&e.Session.Namespace, &e.Session.ID, &e.RunID, &e.TurnKey, &e.Turn, &e.Kind, &e.Name, &e.PublicID, &e.Content, &ns, &body); err != nil {
+			return nil, err
 		}
 		e.Time = time.Unix(0, ns).UTC()
 		e.Body = json.RawMessage(body)
-		page.Events = append(page.Events, e)
+		out = append(out, e)
 	}
-	return page, rs.Err()
+	return out, rs.Err()
 }

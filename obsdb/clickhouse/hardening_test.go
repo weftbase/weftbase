@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // eventRec is one weft event record at base+off, with the attributes
@@ -114,8 +115,8 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if det.Turns != 1 || det.Usage.InputTokens != 10 || len(det.Runs) != 1 {
-		t.Errorf("session detail = %d turns, usage %+v, %d runs — want 1, 10 in, 1", det.Turns, det.Usage, len(det.Runs))
+	if det.Turns != 1 || det.Usage.InputTokens != 10 || det.Runs != 1 {
+		t.Errorf("session detail = %d turns, usage %+v, %d runs — want 1, 10 in, 1", det.Turns, det.Usage, det.Runs)
 	}
 }
 
@@ -278,7 +279,7 @@ func TestEventGapsAreBounded(t *testing.T) {
 	}
 }
 
-// Session returns every turn (SessionDetail's contract): the 500-row
+// Turns reaches every turn: the 500-row
 // cap kept the oldest turns and silently dropped the newest.
 func TestSessionReturnsEveryTurn(t *testing.T) {
 	db, _ := openFresh(t)
@@ -298,9 +299,10 @@ func TestSessionReturnsEveryTurn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if det.Turns != turns || len(det.Runs) != turns || det.Runs[turns-1].Turn != turns {
+	runs := obsdbtest.SessionRuns(t, db, det.Key())
+	if det.Turns != turns || len(runs) != turns || runs[turns-1].Turn != turns {
 		t.Errorf("session = %d turns, %d runs (last turn %d), want all %d",
-			det.Turns, len(det.Runs), det.Runs[len(det.Runs)-1].Turn, turns)
+			det.Turns, len(runs), runs[len(runs)-1].Turn, turns)
 	}
 }
 
@@ -326,8 +328,9 @@ func TestSessionCountsBeyondQuerySize(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a %d-turn session: %v", turns, err)
 	}
-	if len(det.Runs) != turns || det.Runs[0].EventCount != 1 || det.Runs[turns-1].EventCount != 1 {
+	runs := obsdbtest.SessionRuns(t, db, det.Key())
+	if len(runs) != turns || runs[0].EventCount != 1 || runs[turns-1].EventCount != 1 {
 		t.Errorf("session = %d runs (event counts %d…%d), want %d with their counts",
-			len(det.Runs), det.Runs[0].EventCount, det.Runs[len(det.Runs)-1].EventCount, turns)
+			len(runs), runs[0].EventCount, runs[len(runs)-1].EventCount, turns)
 	}
 }

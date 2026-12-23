@@ -32,7 +32,9 @@ type Problems struct {
 	// execute_tool spans with status Error, except DENIED (Denied),
 	// RETRY (core.ModelRetry: the intended repair loop) and a context
 	// error (the run's cancellation reaching the call — the run's
-	// error_type, not the tool's failure). NO_SUCH_TOOL counts.
+	// error_type, not the tool's failure). NO_SUCH_TOOL counts. A weft
+	// session runs the calls after the run that asked for them; they
+	// count on that run, here and in the counters below.
 	ToolErrors int64
 	// Denied counts the refused tool calls: execute_tool spans whose
 	// error.type is DENIED (a policy middleware, mw.Allow), plus the

@@ -1724,8 +1724,8 @@ components:
         turn (a turn outcome); display_status the word to draw — the
         ledger's where it holds a turn the trace store does not show yet
         (queued, waiting on a person, or cancelled before it ran), else
-        the outcome's (parked reads waiting, resumed running, ended
-        cancelled).
+        the outcome's (ended and dropped read cancelled, unknown
+        interrupted).
       required: [id, public_id, agent, turns, runs, first_seen, last_seen, status, display_status, usage, cost_known]
       properties:
         id: { type: string }
@@ -1735,8 +1735,9 @@ components:
         runs: { type: integer }
         first_seen: { type: string, format: date-time }
         last_seen: { type: string, format: date-time }
-        status: { type: string, enum: [succeeded, failed, running, interrupted, cancelled, ended, parked, resumed] }
+        status: { type: string, enum: [succeeded, failed, running, waiting, interrupted, cancelled, ended, dropped, unknown] }
         display_status: { $ref: "#/components/schemas/DisplayStatus" }
+        parent_turn: { type: integer, description: The turn of the parent session whose call started this one. }
         usage: { $ref: "#/components/schemas/Usage" }
         title: { type: string }
         first_prompt: { type: string }

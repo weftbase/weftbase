@@ -383,6 +383,9 @@ func TestContractAnyOrder(t *testing.T) {
 					if want.Pending["sessions"] == "" {
 						diffJSON(t, what, dir, observeSessions(t, db), want.Sessions)
 					}
+					if want.Sessions != nil && want.Pending["turns"] == "" {
+						diffJSON(t, what, dir, observeTurns(t, db), want.Turns)
+					}
 					checkSessionEvents(t, what, dir, db, threadRecordsOf(t, dir))
 					obsdbtest.CheckTurnFactFilters(t, db)
 				}

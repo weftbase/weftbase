@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -702,13 +703,12 @@ type sessionRow struct {
 	Runs      int       `json:"runs"`
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
-	// Status is the trace store's word for the newest turn (a turn
-	// outcome: succeeded, failed, running, interrupted, cancelled,
-	// ended, parked, resumed); DisplayStatus the one word a list draws
+	// Status is the trace store's word for the newest turn
+	// (obsdb.TurnStatus); DisplayStatus the one word a list draws
 	// (a run's display_status words): the ledger's where it holds a turn
 	// the trace store does not show yet — queued, or waiting on a
-	// person — else the outcome's (parked reads waiting, resumed
-	// running, ended cancelled).
+	// person — else the outcome's (ended and dropped read cancelled,
+	// unknown interrupted).
 	Status        string     `json:"status"`
 	DisplayStatus string     `json:"display_status"`
 	Usage         core.Usage `json:"usage"`
@@ -729,23 +729,18 @@ type sessionRow struct {
 	// captured)" for an untitled row instead of its id. Absent when
 	// false.
 	ContentOff bool `json:"content_off,omitempty"`
-	// The turns' state over time (U16; obsdb.SessionTurnFacts): pending
-	// is the newest turn's pending calls when it is an open park (the
-	// session awaits a decision; the status chip reads parked, as a
-	// run row's); failed_turns the failed turns and ended_turns, apart,
+	// The turns' state over time (U16; obsdb.SessionRow): pending
+	// is how many calls of the newest turn wait for a person; failed_turns the failed turns and ended_turns, apart,
 	// the turns thread's busy policy ended (interrupt / rollback, never
 	// a failure); cancelled_turns, apart again, the other turns whose
 	// context was cancelled (thread.closed, weftbase.cancel, a deadline:
-	// no failure, the strip's ⊘); resumes the turns that resume a parked one (turns -
-	// resumes exchanges); outcomes the newest 40 turns' marks, oldest
-	// first (succeeded · failed · running · interrupted · cancelled ·
-	// ended · parked · resumed); forked_from_session a forked session's
+	// no failure, the strip's ⊘); outcomes the newest 40 turns' statuses,
+	// oldest first; forked_from_session a forked session's
 	// <origin>#<entry>. Each absent when zero / empty.
 	Pending     int      `json:"pending,omitempty"`
 	FailedTurns int      `json:"failed_turns,omitempty"`
 	EndedTurns  int      `json:"ended_turns,omitempty"`
 	Cancelled   int      `json:"cancelled_turns,omitempty"`
-	Resumes     int      `json:"resumes,omitempty"`
 	Outcomes    []string `json:"outcomes,omitempty"`
 	ForkedFrom  string   `json:"forked_from_session,omitempty"`
 	// ParentSession and ParentCall are a child session's lineage
@@ -753,6 +748,8 @@ type sessionRow struct {
 	// session's step that did. Absent for a session no other started.
 	ParentSession string `json:"parent_session,omitempty"`
 	ParentCall    string `json:"parent_call,omitempty"`
+	// ParentTurn is the turn of ParentSession that call was made in.
+	ParentTurn int `json:"parent_turn,omitempty"`
 	// Derived marks a session every turn of which the reader built from
 	// stock OTel GenAI spans (a gen_ai.conversation.id's derived runs,
 	// docs/record-contract.md §9; UX-H-35): the list and the session
@@ -773,42 +770,60 @@ func sessRow(r obsdb.SessionRow) sessionRow {
 		u := r.SummarizerUsage
 		sum = &u
 	}
+	pending := 0
+	if r.Waiting != nil {
+		pending = r.Waiting.Count
+	}
 	return sessionRow{
 		SummarizerUsage: sum,
-		ID:              r.ID, Namespace: r.Namespace, PublicID: r.PublicID, Agent: r.Agent, Turns: max(r.Turns-r.Resumes, 0), Runs: r.Turns,
+		ID:              r.ID, Namespace: r.Namespace, PublicID: r.PublicID, Agent: r.Agent, Turns: r.Turns, Runs: r.Runs,
 		FirstSeen: r.FirstSeen, LastSeen: r.LastSeen,
-		Status: sessionStatus(r), DisplayStatus: outcomeDisplay(sessionStatus(r)), Usage: r.Usage,
+		Status: string(r.Status), DisplayStatus: turnDisplay(r.Status), Usage: r.Usage,
 		Title: r.Title, FirstPrompt: r.FirstPrompt, ContentOff: r.ContentOff,
-		ParentSession: r.ParentSession, ParentCall: r.ParentCall,
-		Pending: r.Pending, FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns,
-		Cancelled: r.CancelledTurns, Resumes: r.Resumes, Outcomes: outcomeWords(r.Outcomes), ForkedFrom: r.ForkedFrom,
+		ParentSession: r.ParentSession, ParentCall: r.ParentCall, ParentTurn: r.ParentTurn,
+		Pending: pending, FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns,
+		Cancelled: r.CancelledTurns, Outcomes: outcomeWords(r.Outcomes), ForkedFrom: r.ForkedFrom,
 	}
 }
 
-// sessionStatus is a session row's status: its newest turn's outcome
-// (the strip's last mark), else — a row that read no turn facts — its
-// stored status.
-func sessionStatus(r obsdb.SessionRow) string {
-	if n := len(r.Outcomes); n > 0 {
-		return string(r.Outcomes[n-1])
-	}
-	return string(r.Status)
-}
-
-// outcomeDisplay is a turn outcome's display status.
-func outcomeDisplay(outcome string) string {
-	switch outcome {
-	case string(obsdb.OutcomeParked):
-		return displayWaiting
-	case string(obsdb.OutcomeResumed):
-		return displayRunning
-	case string(obsdb.OutcomeEnded):
+// turnDisplay is a turn status's display status.
+func turnDisplay(st obsdb.TurnStatus) string {
+	switch {
+	case st == obsdb.TurnEnded || st == obsdb.TurnDropped:
 		return displayCancelled
-	}
-	if slices.Contains(displayStatuses, outcome) {
-		return outcome
+	case slices.Contains(displayStatuses, string(st)):
+		return string(st)
 	}
 	return displayInterrupted
+}
+
+// storedSession is a session read whole: its row, its turns in order,
+// and their runs, turn after turn.
+type storedSession struct {
+	obsdb.SessionRow
+	turns []obsdb.Turn
+	runs  []obsdb.RunRow
+}
+
+func (s *Server) storedSession(ctx context.Context, key obsdb.SessionKey) (storedSession, error) {
+	row, err := s.db.Session(ctx, key)
+	if err != nil {
+		return storedSession{}, err
+	}
+	out := storedSession{SessionRow: row}
+	for {
+		page, err := s.db.Turns(ctx, obsdb.TurnQuery{Session: key, Offset: len(out.turns), Limit: 500})
+		if err != nil {
+			return storedSession{}, err
+		}
+		for _, t := range page.Turns {
+			out.runs = append(out.runs, t.Runs...)
+		}
+		out.turns = append(out.turns, page.Turns...)
+		if len(page.Turns) == 0 || len(out.turns) >= page.Total {
+			return out, nil
+		}
+	}
 }
 
 // sessionDisplays sets the display_status of session rows from the
@@ -852,7 +867,7 @@ func (c *control) sessionDisplays(rows []sessionRow) {
 }
 
 // outcomeWords is a session row's strip as JSON strings.
-func outcomeWords(os []obsdb.TurnOutcome) []string {
+func outcomeWords(os []obsdb.TurnStatus) []string {
 	out := make([]string, len(os))
 	for i, o := range os {
 		out[i] = string(o)
@@ -936,6 +951,10 @@ func sessionOf(r *http.Request, id string) obsdb.SessionKey {
 // session is the row's session.
 func (r runRow) session() obsdb.SessionKey {
 	return obsdb.SessionKey{Namespace: r.Namespace, ID: r.SessionID}
+}
+
+func (r runRow) turnKey() string {
+	return obsdb.RunRow{ID: r.ID, TraceID: r.TraceID, Namespace: r.Namespace, SessionID: r.SessionID, Turn: r.Turn}.TurnKey()
 }
 
 // ── Handlers ───────────────────────────────────────────────────────
@@ -1209,21 +1228,19 @@ func (s *Server) turnMarks(ctx context.Context, rows []runRow) *treeHole {
 	if len(order) == 0 {
 		return capHole(skipped)
 	}
-	byID := map[string]int{}
-	for _, idx := range bySession {
-		for _, i := range idx {
-			byID[rows[i].ID] = i
-		}
-	}
 	if er, ok := s.db.(obsdb.SessionEventReader); ok {
 		for _, sid := range order {
-			ids := make([]string, 0, len(bySession[sid]))
+			// A turn's marks are its last run's on the page.
+			byTurn := map[string]int{}
 			for _, i := range bySession[sid] {
-				ids = append(ids, rows[i].ID)
+				k := rows[i].turnKey()
+				if j, ok := byTurn[k]; !ok || rows[i].Started.After(rows[j].Started) {
+					byTurn[k] = i
+				}
 			}
 			read, total, failed := 0, 0, false
 			for range turnMarksPages {
-				page, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{Session: sid, RunIDs: ids,
+				page, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{Session: sid, TurnKeys: slices.Collect(maps.Keys(byTurn)),
 					Kinds: turnMarkKinds, Offset: read, Limit: obsdb.MaxSessionEventLimit})
 				if err != nil {
 					slog.DebugContext(ctx, "weftbase: a page's turn marks could not be read", "session", sid.String(), "err", err)
@@ -1232,7 +1249,7 @@ func (s *Server) turnMarks(ctx context.Context, rows []runRow) *treeHole {
 				}
 				total = page.Total
 				for _, ev := range page.Events {
-					if i, ok := byID[ev.RunID]; ok {
+					if i, ok := byTurn[ev.TurnKey]; ok {
 						markTurn(&rows[i], ev)
 					}
 				}
@@ -1242,7 +1259,7 @@ func (s *Server) turnMarks(ctx context.Context, rows []runRow) *treeHole {
 				}
 			}
 			if failed || read < total {
-				skipped += len(ids)
+				skipped += len(bySession[sid])
 			}
 		}
 	}
@@ -1416,8 +1433,8 @@ func (s *Server) serveRun(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 // runSummarizer is a session run's summarizer figure (runPage's
-// Summarizer): the session events filed under it — one bounded read,
-// the run's own marks — that name a summarizer call, each priced by
+// Summarizer): the session events filed under its turn — one bounded
+// read — that name a summarizer call, each priced by
 // markCost at the run's model as the stand-in. nil for a run of no
 // session, a database without session events, a failed read (logged:
 // reporting never fails the run document) or no summarizer call.
@@ -1427,12 +1444,12 @@ func (s *Server) runSummarizer(r *http.Request, rr obsdb.RunRow) *summarizerCost
 		return nil
 	}
 	page, err := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{Session: rr.Session(),
-		RunIDs: []string{rr.ID}, Limit: obsdb.MaxSessionEventLimit})
+		TurnKeys: []string{rr.TurnKey()}, Limit: obsdb.MaxSessionEventLimit})
 	if err != nil {
 		slog.Default().DebugContext(r.Context(), "weftbase: a run's summarizer marks could not be read", "run", rr.ID, "err", err)
 		return nil
 	}
-	mb := &markBuilder{session: rr.Session(), turns: map[string]int{}}
+	mb := &markBuilder{session: rr.Session()}
 	at := core.ModelInfo{Provider: rr.Provider, Name: rr.Model}
 	var sum summarizerSum
 	for _, e := range page.Events {
@@ -2173,9 +2190,9 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	switch st := obsdb.Status(q.Get("status")); st {
 	case "", obsdb.StatusRunning, obsdb.StatusSucceeded, obsdb.StatusFailed, obsdb.StatusInterrupted:
-		query.Status = st
+		query.Status = obsdb.TurnStatus(st)
 	default:
-		badRequest(w, r, "status must be running, succeeded, failed or interrupted (a session's newest turn; awaiting=1 is its parked)")
+		badRequest(w, r, "status must be running, succeeded, failed or interrupted (a session's newest turn; awaiting=1 is the ones that wait for a person)")
 		return
 	}
 	switch v := q.Get("lineage"); v {
@@ -2270,12 +2287,12 @@ func numberDerivedTurns(rows []runRow) {
 }
 
 // serveSession answers GET /v1/sessions/{id}: the thread's turns in
-// order (obsdb's SessionDetail). Its sub-resources are public_id (the
+// order. Its sub-resources are public_id (the
 // reverse of /v1/public/{id}), timeline and entries (the session's
 // state log, timeline.go) and export (session_export.go).
 func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string) {
 	key := sessionOf(r, id)
-	var det obsdb.SessionDetail
+	var det storedSession
 	if er, ok := s.db.(obsdb.SessionEventReader); ok {
 		// The timeline's read (sessionFor): a session no turn of which
 		// is stored still answers when its state log has marks —
@@ -2286,19 +2303,19 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 		}
 	} else {
 		var err error
-		if det, err = s.db.Session(r.Context(), key); err != nil {
+		if det, err = s.storedSession(r.Context(), key); err != nil {
 			dbError(w, r, "session", id, err)
 			return
 		}
 	}
-	doc := sessionDoc{sessionRow: sessRow(det.SessionRow), Runs: make([]runRow, 0, len(det.Runs))}
+	doc := sessionDoc{sessionRow: sessRow(det.SessionRow), Runs: make([]runRow, 0, len(det.runs))}
 	sc, c, runs := s.sessionCost(r.Context(), key)
 	doc.costFields = sc.fields()
 	doc.Derived = allDerived(runs)
 	// The turn rows' children counts: every parent-linked run, as on
 	// the runs list — the session walk primed its own runs only.
-	c.primeChildren(det.Runs)
-	for _, rr := range det.Runs {
+	c.primeChildren(det.runs)
+	for _, rr := range det.runs {
 		doc.Runs = append(doc.Runs, c.row(rr))
 	}
 	ctl := s.control(r)

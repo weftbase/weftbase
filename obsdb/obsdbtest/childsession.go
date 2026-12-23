@@ -172,14 +172,14 @@ func childSession(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatalf("Session(s_child): %v — a child session must resolve", err)
 		}
-		if ids := idsOf(sd.Runs); len(ids) != 1 || ids[0] != "s_child-t1" || sd.ParentSession != "s_lead" {
+		if ids := idsOf(SessionRuns(t, db, sd.Key())); len(ids) != 1 || ids[0] != "s_child-t1" || sd.ParentSession != "s_lead" {
 			t.Errorf("Session(s_child) = runs %v, lineage %q; want [s_child-t1] under s_lead", ids, sd.ParentSession)
 		}
 		ld, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_lead"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ids := idsOf(ld.Runs); len(ids) != 1 || ids[0] != "s_lead-t1" || ld.Usage.InputTokens != 20 {
+		if ids := idsOf(SessionRuns(t, db, ld.Key())); len(ids) != 1 || ids[0] != "s_lead-t1" || ld.Usage.InputTokens != 20 {
 			t.Errorf("Session(s_lead) = runs %v, input %d; want [s_lead-t1], 20", ids, ld.Usage.InputTokens)
 		}
 

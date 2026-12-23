@@ -48,14 +48,27 @@ func TurnTrace(k SessionKey, turnID string) string {
 
 // turnKey is Weft.TurnKey's rule.
 func turnKey(w Weft, traceID string) string {
-	switch {
-	case w.SessionID == "" || w.RunID == "":
-		return ""
-	case IsSessionEventKind(w.Record):
+	if w.SessionID != "" && w.RunID != "" && IsSessionEventKind(w.Record) {
 		// A thread record names its turn as its run and has no trace.
 		return TurnTrace(w.Session(), w.RunID)
-	case w.Turn > 0 && traceID != "":
-		return traceID
 	}
-	return w.RunID
+	return runTurnKey(w.SessionID, w.RunID, traceID, w.Turn)
 }
+
+// runTurnKey is the turn a run, a span of it or a record of it is of: a
+// numbered turn is one trace, an unnumbered one its run.
+func runTurnKey(session, run, trace string, turn int) string {
+	switch {
+	case session == "" || run == "":
+		return ""
+	case turn > 0 && trace != "":
+		return trace
+	}
+	return run
+}
+
+// TurnKey names the turn of its session the run belongs to by itself,
+// "" outside a session: what the store keeps on its spans and records
+// (Weft.TurnKey). A resume belongs to the turn of the run it resumed,
+// which Turn.Runs says and this cannot.
+func (r RunRow) TurnKey() string { return runTurnKey(r.SessionID, r.ID, r.TraceID, r.Turn) }

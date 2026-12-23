@@ -10,6 +10,7 @@ import (
 
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // Deletion and retention (plan A7, §13.13): every statement below names
@@ -29,15 +30,29 @@ func (d *DB) DeleteRun(ctx context.Context, id string) (err error) {
 		return err
 	}
 	defer d.closedErr(&err)
-	return d.deleteTx(ctx, obsdb.SessionKey{}, func(tx *sql.Tx) ([]string, error) {
+	return d.deleteTx(ctx, obsdb.SessionKey{}, func(tx *sql.Tx) ([]string, []turns.Call, error) {
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM runs WHERE run_id = ?`, id).Scan(&n); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if n == 0 {
-			return nil, fmt.Errorf("%w: run %s", obsdb.ErrNotFound, id)
+			return nil, nil, fmt.Errorf("%w: run %s", obsdb.ErrNotFound, id)
 		}
-		return closure(ctx, tx, []string{id}, false)
+		// What its calls started names the call, in the run's trace.
+		calls, err := turns.Asked(ctx, links{tx, time.Now()}, []string{id})
+		if err != nil {
+			return nil, nil, err
+		}
+		roots := []string{id}
+		for _, c := range calls {
+			kids, err := queryIDs(ctx, tx, `SELECT run_id FROM runs WHERE parent_run_id = ? AND trace_id = ?`, c.ID, c.TraceID)
+			if err != nil {
+				return nil, nil, err
+			}
+			roots = append(roots, kids...)
+		}
+		ids, err := closure(ctx, tx, roots, false)
+		return ids, calls, err
 	})
 }
 
@@ -51,7 +66,7 @@ func (d *DB) DeleteSession(ctx context.Context, key obsdb.SessionKey) (err error
 	if key.IsZero() {
 		return fmt.Errorf("%w: session %q", obsdb.ErrNotFound, key.ID)
 	}
-	return d.deleteTx(ctx, key, func(tx *sql.Tx) ([]string, error) {
+	return d.deleteTx(ctx, key, func(tx *sql.Tx) ([]string, []turns.Call, error) {
 		var found bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE `+ofSession+`)
 			OR EXISTS (SELECT 1 FROM spans WHERE `+ofSession+`)
@@ -59,10 +74,10 @@ func (d *DB) DeleteSession(ctx context.Context, key obsdb.SessionKey) (err error
 			OR EXISTS (SELECT 1 FROM session_events WHERE `+ofSession+`)
 			OR EXISTS (SELECT 1 FROM other_logs WHERE `+ofSession+`)`,
 			key.Namespace, key.ID, key.Namespace, key.ID, key.Namespace, key.ID, key.Namespace, key.ID, key.Namespace, key.ID).Scan(&found); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !found {
-			return nil, fmt.Errorf("%w: session %s", obsdb.ErrNotFound, key)
+			return nil, nil, fmt.Errorf("%w: session %s", obsdb.ErrNotFound, key)
 		}
 		// Its runs, and the Subagent children of its calls that name no
 		// session: a call answered by a later wake names a step as its
@@ -72,9 +87,10 @@ func (d *DB) DeleteSession(ctx context.Context, key obsdb.SessionKey) (err error
 			AND parent_run_id IN (SELECT run_id FROM spans WHERE `+ofSession+`)`,
 			key.Namespace, key.ID, key.Namespace, key.ID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		return closure(ctx, tx, roots, false)
+		ids, err := closure(ctx, tx, roots, false)
+		return ids, nil, err
 	})
 }
 
@@ -131,7 +147,7 @@ var sweepPassHook func()
 // not-running subtrees, in one writer transaction. It returns how many
 // roots it found and how many runs it deleted.
 func (d *DB) sweepPass(ctx context.Context, before time.Time) (roots, deleted int, err error) {
-	extra, err := d.deleteTxCount(ctx, obsdb.SessionKey{}, func(tx *sql.Tx) ([]string, error) {
+	extra, err := d.deleteTxCount(ctx, obsdb.SessionKey{}, func(tx *sql.Tx) ([]string, []turns.Call, error) {
 		cut := time.Now().Add(-obsdb.InterruptedAfter).UnixNano()
 		ids, err := queryIDs(ctx, tx, `SELECT run_id FROM runs AS r
 			WHERE last_seen_ns < ? AND `+notRunning+`
@@ -140,12 +156,12 @@ func (d *DB) sweepPass(ctx context.Context, before time.Time) (roots, deleted in
 			LIMIT ?`,
 			unixNS(before), cut, unixNS(before), cut, caps.SweepBatch)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		roots = len(ids)
 		all, err := closure(ctx, tx, ids, true)
 		deleted = len(all)
-		return all, err
+		return all, nil, err
 	})
 	if err != nil {
 		return 0, 0, err
@@ -167,14 +183,14 @@ func (d *DB) sweepRunlessSpans(ctx context.Context, before time.Time) (n int, er
 			return n, err
 		}
 		var found int
-		extra, err := d.deleteTxCount(ctx, obsdb.SessionKey{}, func(tx *sql.Tx) ([]string, error) {
+		extra, err := d.deleteTxCount(ctx, obsdb.SessionKey{}, func(tx *sql.Tx) ([]string, []turns.Call, error) {
 			ids, err := queryIDs(ctx, tx, `SELECT DISTINCT run_id FROM spans
 				WHERE start_ns < ? AND run_id <> ''
 				AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.run_id = spans.run_id)
 				AND NOT EXISTS (SELECT 1 FROM spans AS s WHERE s.run_id = spans.run_id AND s.run_id <> '' AND s.start_ns >= ?)
 				LIMIT ?`, unixNS(before), unixNS(before), caps.SweepBatch)
 			found = len(ids)
-			return ids, err
+			return ids, nil, err
 		})
 		n += extra
 		if err != nil {
@@ -251,19 +267,19 @@ func (d *DB) sweepTurns(ctx context.Context, cut int64) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	var turns [][3]any
+	var gone [][3]any
 	for rs.Next() {
 		var ns, id, turn string
 		if err := rs.Scan(&ns, &id, &turn); err != nil {
 			_ = rs.Close()
 			return 0, err
 		}
-		turns = append(turns, [3]any{ns, id, turn})
+		gone = append(gone, [3]any{ns, id, turn})
 	}
 	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
 		return 0, err
 	}
-	for _, t := range turns {
+	for _, t := range gone {
 		for _, table := range []string{"session_events", "records"} {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+ofSession+` AND turn_key = ? AND time_ns < ?
 				AND kind IN ('thread', 'compaction')`, t[0], t[1], t[2], cut); err != nil {
@@ -280,7 +296,7 @@ func (d *DB) sweepTurns(ctx context.Context, cut int64) (int, error) {
 			return 0, err
 		}
 	}
-	return len(turns), tx.Commit()
+	return len(gone), tx.Commit()
 }
 
 // Vacuum folds the search index's segments and runs VACUUM (obsdb.DB):
@@ -344,26 +360,27 @@ func (d *DB) checkpoint(ctx context.Context, wait time.Duration) error {
 }
 
 // deleteTx runs one deletion in a writer transaction: pick chooses the
-// run ids (an error aborts, ErrNotFound included), deleteRuns removes
-// them — and with a session's key, the rows that name it.
-func (d *DB) deleteTx(ctx context.Context, key obsdb.SessionKey, pick func(*sql.Tx) ([]string, error)) error {
+// run ids (an error aborts, ErrNotFound included) and the calls that go
+// with them, deleteRuns removes them — and with a session's key, the
+// rows that name it.
+func (d *DB) deleteTx(ctx context.Context, key obsdb.SessionKey, pick func(*sql.Tx) ([]string, []turns.Call, error)) error {
 	_, err := d.deleteTxCount(ctx, key, pick)
 	return err
 }
 
 // deleteTxCount is deleteTx reporting how many derived rows went beside
 // the picked ids (deleteRuns: a stock agent under a deleted run's tool).
-func (d *DB) deleteTxCount(ctx context.Context, key obsdb.SessionKey, pick func(*sql.Tx) ([]string, error)) (int, error) {
+func (d *DB) deleteTxCount(ctx context.Context, key obsdb.SessionKey, pick func(*sql.Tx) ([]string, []turns.Call, error)) (int, error) {
 	tx, err := d.writer.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	ids, err := pick(tx)
+	ids, calls, err := pick(tx)
 	if err != nil {
 		return 0, err
 	}
-	extra, err := deleteRuns(ctx, tx, key, ids)
+	extra, err := deleteRuns(ctx, tx, key, ids, calls)
 	if err != nil {
 		return 0, err
 	}
@@ -419,7 +436,8 @@ func closure(ctx context.Context, tx *sql.Tx, roots []string, sweeping bool) ([]
 // that name the session go too, whatever run id they carry — a run id
 // alone does not say whose they are, a fork repeating its origin's turn
 // and step ids — and everything of its turns' own traces no run owns.
-func deleteRuns(ctx context.Context, tx *sql.Tx, key obsdb.SessionKey, ids []string) (extra int, err error) {
+// The calls' spans go by their id within its trace, for the same reason.
+func deleteRuns(ctx context.Context, tx *sql.Tx, key obsdb.SessionKey, ids []string, calls []turns.Call) (extra int, err error) {
 	if len(ids) == 0 && key.IsZero() {
 		return 0, nil
 	}
@@ -437,7 +455,12 @@ func deleteRuns(ctx context.Context, tx *sql.Tx, key obsdb.SessionKey, ids []str
 		return 0, err
 	}
 	traces = append(traces, obsdb.StockTraces(ids)...) // derived runs: their spans carry no run id
-	turns := map[string]bool{}
+	called := map[obsdb.SpanLink]bool{}
+	for _, c := range calls {
+		traces = append(traces, c.TraceID)
+		called[obsdb.SpanLink{TraceID: c.TraceID, RunID: c.ID}] = true
+	}
+	turnKeys := map[string]bool{}
 	if !key.IsZero() {
 		got, err := queryIDs(ctx, tx, `SELECT DISTINCT trace_id FROM spans WHERE `+ofSession, key.Namespace, key.ID)
 		if err != nil {
@@ -449,7 +472,7 @@ func deleteRuns(ctx context.Context, tx *sql.Tx, key obsdb.SessionKey, ids []str
 		}
 		traces = append(traces, got...)
 		for _, t := range got {
-			turns[t] = true
+			turnKeys[t] = true
 		}
 	}
 	var links []obsdb.SpanLink
@@ -465,7 +488,8 @@ func deleteRuns(ctx context.Context, tx *sql.Tx, key obsdb.SessionKey, ids []str
 			if err := rs.Scan(&l.TraceID, &l.SpanID, &l.ParentSpanID, &l.RunID, &k.Namespace, &k.ID); err != nil {
 				return err
 			}
-			l.Own = !key.IsZero() && (k == key || turns[l.TraceID] && l.RunID == "")
+			l.Own = called[obsdb.SpanLink{TraceID: l.TraceID, RunID: l.RunID}] ||
+				!key.IsZero() && (k == key || turnKeys[l.TraceID] && l.RunID == "")
 			links = append(links, l)
 		}
 		return rs.Err()
@@ -520,7 +544,7 @@ func deleteRuns(ctx context.Context, tx *sql.Tx, key obsdb.SessionKey, ids []str
 				return 0, err
 			}
 		}
-		for t := range turns {
+		for t := range turnKeys {
 			if _, err := tx.ExecContext(ctx, `DELETE FROM other_logs WHERE trace_id = ?`, t); err != nil {
 				return 0, err
 			}

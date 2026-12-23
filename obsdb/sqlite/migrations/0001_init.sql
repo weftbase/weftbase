@@ -90,6 +90,7 @@ CREATE TABLE runs (
   root_ended INTEGER NOT NULL DEFAULT 0,    -- the invoke_agent span is stored
   derived INTEGER NOT NULL DEFAULT 0,       -- built from stock GenAI spans (record contract §9)
   err TEXT NOT NULL DEFAULT '', error_type TEXT NOT NULL DEFAULT '',
+  first_step INTEGER NOT NULL DEFAULT -1,   -- the lowest weft.step.index of the run, -1 for none
   steps INTEGER NOT NULL DEFAULT 0, pending INTEGER NOT NULL DEFAULT 0, stop_reason TEXT NOT NULL DEFAULT '',
   stopped_by TEXT NOT NULL DEFAULT '', cancel_cause TEXT NOT NULL DEFAULT '',
   input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0,
@@ -102,7 +103,6 @@ CREATE TABLE runs (
   PRIMARY KEY (project_id, env, tenant_id, run_id)
 );
 CREATE INDEX runs_id ON runs(run_id);
-CREATE INDEX runs_session ON runs(namespace, session_id, turn) WHERE session_id <> '';
 CREATE INDEX runs_agent ON runs(agent, started_ns DESC);
 CREATE INDEX runs_public ON runs(public_id, parent_run_id, started_ns DESC, run_id DESC) WHERE public_id <> '';
 CREATE INDEX runs_session_started ON runs(namespace, session_id, parent_run_id, started_ns DESC, run_id DESC) WHERE session_id <> '';
@@ -117,6 +117,9 @@ CREATE INDEX runs_session_parent ON runs(namespace, json_extract(meta, '$."weft.
   WHERE session_id <> '';
 CREATE INDEX runs_session_turns ON runs(namespace, session_id, started_ns DESC, run_id DESC)
   WHERE session_id <> '';
+CREATE INDEX runs_sessions ON runs(namespace, session_id, last_seen_ns, parent_run_id, caller_run_id)
+  WHERE session_id <> '' AND parent_run_id = '' AND caller_run_id = '';
+CREATE INDEX runs_trace ON runs(trace_id);
 CREATE INDEX runs_derived_trace ON runs(trace_id) WHERE derived = 1;
 
 -- The search index (Searcher): one run_search row per run, its id the
@@ -161,7 +164,7 @@ CREATE INDEX manifests_hash ON manifests(hash);
 CREATE TABLE session_events (
   project_id TEXT NOT NULL DEFAULT 'prj_default', env TEXT NOT NULL DEFAULT 'test', tenant_id TEXT NOT NULL DEFAULT 'ten_project',
   namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL,
-  run_id TEXT NOT NULL DEFAULT '', turn_key TEXT NOT NULL DEFAULT '',
+  run_id TEXT NOT NULL DEFAULT '', turn_key TEXT NOT NULL DEFAULT '', turn INTEGER NOT NULL DEFAULT 0,
   kind TEXT NOT NULL,
   pos INTEGER NOT NULL,
   time_ns INTEGER NOT NULL,
@@ -173,6 +176,7 @@ CREATE TABLE session_events (
 ) WITHOUT ROWID;
 CREATE INDEX session_events_time ON session_events(namespace, session_id, time_ns, run_id, kind, pos);
 CREATE INDEX session_events_run ON session_events(run_id) WHERE run_id <> '';
+CREATE INDEX session_events_turn ON session_events(namespace, session_id, turn_key);
 CREATE INDEX session_events_old ON session_events(time_ns);
 
 -- The stats rollup (Aggregator): one row per stored weft span of the

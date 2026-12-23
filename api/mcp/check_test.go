@@ -311,20 +311,17 @@ func TestMCPLiveCheck(t *testing.T) {
 	// answered.
 	lookupOf := func(n int) string { return chatRuns[2*n-2] }
 	answerOf := func(n int) string { return chatRuns[2*n-1] }
-	later("S2a", call(cs, "explain_failure", map[string]any{"id": lookupOf(5)}), "lookup_order ok")
+	call(cs, "explain_failure", map[string]any{"id": lookupOf(5)}, "lookup_order ok")
 	ex = explained(call(cs, "explain_failure", map[string]any{"id": answerOf(5)}, `last assistant text "Turn 5: order A-1005`))
 	if ex.LastAssistantText == nil || !strings.HasPrefix(*ex.LastAssistantText, "Turn 5:") {
 		t.Errorf("explain_failure turn 5: last text %v, want turn 5's own", ex.LastAssistantText)
 	}
 	call(cs, "explain_failure", map[string]any{"id": answerOf(2)}, `last assistant text "Turn 2: order A-1002`)
-	later("S2a", call(cs, "explain_failure", map[string]any{"id": lookupOf(3)}),
+	call(cs, "explain_failure", map[string]any{"id": lookupOf(3)},
 		"first error: step 0 lookup_order: order service timed out after 5s looking up A-1003")
 	call(cs, "explain_failure", map[string]any{"id": answerOf(3)}, `last assistant text "Turn 3: I could not reach`)
 	got = call(cs, "session", map[string]any{"id": chkChatSess}, "session "+chkChatSess+" (support-desk): succeeded, ",
-		`"cost_reasons":[`)
-	// The failed call was answered by a later wake: its span names a step
-	// and no run, and the turn it belongs to is S2a's to join.
-	later("S2a", got, `"tool_errors":1`)
+		`"cost_reasons":[`, `"tool_errors":1`)
 	size := len(strings.Join(got, "\n"))
 	full := call(cs, "session", map[string]any{"id": chkChatSess, "full": true})
 	fmt.Printf("session %s: %d bytes compact (%d as served)\n", chkChatSess, size, len(strings.Join(full, "\n")))

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // queryPlan is EXPLAIN QUERY PLAN's detail column, joined.
@@ -45,7 +46,7 @@ func planDB(t *testing.T) *DB {
 // runListSQL is Runs' two statements over runWhere: the count and the
 // first page.
 func runListSQL(q obsdb.RunQuery) (count, page string, args []any) {
-	where, args := runWhere(q, time.Now())
+	where, args := runWhere(q, time.Now(), turns.Names{Run: q.ParentRunID}, turns.Names{Run: q.CallerRunID})
 	return `SELECT COUNT(*) FROM runs WHERE ` + where,
 		`SELECT run_id FROM runs WHERE ` + where + runOrder(q) + ` LIMIT 50`, args
 }
@@ -103,7 +104,7 @@ func TestRunListsUseTheirIndexes(t *testing.T) {
 	}{
 		{name: "public id", q: obsdb.RunQuery{PublicID: "pub_1"}, count: "runs_public", page: "runs_public", noTempBy: true},
 		{name: "public id, all", q: obsdb.RunQuery{PublicID: "pub_1", ParentRunID: "*"}, count: "runs_public", page: "runs_public"},
-		{name: "session", q: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_1"}}, count: "runs_session_started", page: "runs_session_started", noTempBy: true},
+		{name: "session", q: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_1"}}, count: "runs_sessions", page: "runs_session_started", noTempBy: true},
 		{name: "all runs", q: obsdb.RunQuery{ParentRunID: "*"}, page: "runs_all", noTempBy: true},
 		{name: "top-level", q: obsdb.RunQuery{}, count: "runs_started", page: "runs_started", noTempBy: true},
 		{name: "last seen after", q: obsdb.RunQuery{ParentRunID: "*", LastSeenAfter: time.Now()}, count: "runs_last_seen", page: "runs_last_seen", search: true},
@@ -114,7 +115,7 @@ func TestRunListsUseTheirIndexes(t *testing.T) {
 		{name: "public id, all, last seen after", q: obsdb.RunQuery{PublicID: "pub_1", ParentRunID: "*", LastSeenAfter: time.Now()}, count: "runs_public", page: "runs_public"},
 		{name: "public id, last seen after", q: obsdb.RunQuery{PublicID: "pub_1", LastSeenAfter: time.Now()}, count: "runs_public", page: "runs_public", noTempBy: true},
 		{name: "session, all, running", q: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_1"}, ParentRunID: "*", Status: obsdb.StatusRunning}, count: "runs_session_turns", page: "runs_session_turns", noTempBy: true},
-		{name: "session, running", q: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_1"}, Status: obsdb.StatusRunning}, count: "runs_session_started", page: "runs_session_started", noTempBy: true},
+		{name: "session, running", q: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_1"}, Status: obsdb.StatusRunning}, count: "runs_sessions", page: "runs_sessions", search: true},
 		{name: "succeeded, all", q: obsdb.RunQuery{Status: obsdb.StatusSucceeded, ParentRunID: "*"}, page: "runs_all", countScan: true},
 	} {
 		count, page, args := runListSQL(c.q)
@@ -148,35 +149,48 @@ func usesIndex(plan, index string) bool {
 	return false
 }
 
-// TestSessionListUsesTheSessionIndex (U27; UX-E-23): the session list's
-// per-session reads — the newest turn's status, the title, the first
-// prompt, content off — are correlated subqueries keyed on session_id;
-// stating r.session_id <> ” lets each use runs_session (0001) or
-// runs_session_started (0014) instead
-// of walking every top-level run once per listed session. The list
-// scoped to a public id groups on runs_public, and ResolvePublicID
-// uses it too.
-func TestSessionListUsesTheSessionIndex(t *testing.T) {
+// TestSessionReadsUseTheirIndexes: a page of the session list groups the
+// sessions' own runs on runs_sessions alone (it covers the statement),
+// scoped to a public id on runs_public; and what a session or a page of
+// them is folded from — its runs, its calls and the runs of their
+// traces, its events, the sessions it started — is read by key, never by
+// a scan.
+func TestSessionReadsUseTheirIndexes(t *testing.T) {
 	d := planDB(t)
-	for _, pub := range []string{"", "pub_1"} {
-		where, wargs := sessionScope, []any(nil)
-		if pub != "" {
-			where += ` AND public_id = ? AND public_id <> ''`
-			wargs = []any{pub}
-		}
-		q, args := sessionRowsSQL(0, turnScope{pub: pub}, where, wargs, nil, nil, ` ORDER BY MAX(last_seen_ns) DESC, session_id DESC LIMIT ?`)
-		p := queryPlan(t, d, q, append(args, 50)...)
-		for _, alias := range []string{"r2", "r3", "r4", "r5"} {
-			if !strings.Contains(p, "SEARCH "+alias+" USING INDEX runs_session") {
-				t.Errorf("public id %q: session list plan = %s; want %s on runs_session or runs_session_started", pub, p, alias)
-			}
-		}
-		if pub != "" && !strings.Contains(p, "SEARCH runs USING INDEX runs_public") {
-			t.Errorf("public id %q: session list plan = %s; want the grouping on runs_public", pub, p)
+	from, args, _ := sessionKeysSQL(obsdb.SessionQuery{Limit: 50})
+	if p := queryPlan(t, d, from, args...); p != "SCAN runs USING COVERING INDEX runs_sessions" {
+		t.Errorf("session list plan = %s, want runs_sessions alone", p)
+	}
+	from, args, _ = sessionKeysSQL(obsdb.SessionQuery{PublicID: "pub_1"})
+	if p := queryPlan(t, d, from, args...); !usesIndex(p, "runs_public") {
+		t.Errorf("session list scoped to a public id: plan = %s, want runs_public", p)
+	}
+	keys := []obsdb.SessionKey{{ID: "s_1"}, {Namespace: "acme", ID: "s_2"}}
+	of, ofArgs := keysIn("namespace, session_id", keys)
+	started, startedArgs := startedBy(keys)
+	narrow := `SELECT ` + narrowColumns + ` FROM runs WHERE `
+	ids := jsonList([]string{"a", "b"})
+	for _, c := range []struct {
+		name, sql string
+		args      []any
+		index     string
+	}{
+		{"runs", narrow + of + ` AND session_id <> ''`, ofArgs, "runs_session_turns"},
+		{"sessions started", narrow + started, startedArgs, "runs_session_parent"},
+		{"runs of traces", narrow + `trace_id IN (SELECT value FROM json_each(?))`, []any{ids}, "runs_trace"},
+		{"events", `SELECT body FROM session_events WHERE ` + of, ofArgs, "session_events_turn"},
+		{"calls", callsSQL(`run_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`), []any{ids}, "spans_run"},
+		{"calls of traces", callsSQL(`trace_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`), []any{ids}, "spans_trace_start"},
+		{"call spans", `SELECT ` + spanColumns + ` FROM spans ` + callSpansOf, []any{ids, "t"}, "spans_run"},
+		{"a turn's markers", `SELECT body FROM session_events WHERE namespace = ? AND session_id = ? AND turn_key = ?`, []any{"", "s_1", "t"}, "session_events_turn"},
+	} {
+		p := queryPlan(t, d, c.sql, c.args...)
+		if !usesIndex(p, c.index) || strings.Contains(p, "SCAN runs") || strings.Contains(p, "SCAN spans") || strings.Contains(p, "SCAN session_events") {
+			t.Errorf("%s: plan = %s, want %s and no scan", c.name, p, c.index)
 		}
 	}
 	if p := queryPlan(t, d, `SELECT session_id FROM runs WHERE public_id = ? AND public_id <> '' AND session_id <> ''
-		ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT 1`, "pub_1"); !strings.Contains(p, "runs_public") {
+		ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT 1`, "pub_1"); !usesIndex(p, "runs_public") {
 		t.Errorf("ResolvePublicID plan = %s, want runs_public", p)
 	}
 }
@@ -236,13 +250,13 @@ func TestRunSpansUseTheirIndexes(t *testing.T) {
 	// U9.1-fix: the tree is found from the rows — the recursive walk on
 	// runs_started, the id rule's range and each row on runs_id — and
 	// its spans read by run id on spans_run, never by trace.
-	rows := queryPlan(t, d, treeRowsSQL, "r_1", "r_1/", "r_10", 10_001)
+	rows := queryPlan(t, d, treeRowsSQL, "r_1", "r_1/", "r_10", 10_001, `["m1.q1"]`, "t")
 	if !strings.Contains(rows, "runs_started (parent_run_id=?)") ||
 		!strings.Contains(rows, "runs_id (run_id>? AND run_id<?)") ||
 		strings.Contains(rows, "SCAN r") || strings.Contains(rows, "SCAN runs") {
 		t.Errorf("RunTreeSpans rows plan = %s, want runs_started for the walk, runs_id for the id rule, no scan of runs", rows)
 	}
-	tree := queryPlan(t, d, treeSpansSQL, `["r_1","r_1/0/c"]`, 10001)
+	tree := queryPlan(t, d, treeSpansSQL, `["r_1","r_1/0/c"]`, `["m1.q1"]`, "t", 10001)
 	if !strings.Contains(tree, "SEARCH spans USING INDEX spans_run (run_id=?)") ||
 		strings.Contains(tree, "SCAN spans") || strings.Contains(tree, "trace_id") {
 		t.Errorf("RunTreeSpans spans plan = %s, want spans_run by run id, no scan, no trace read", tree)

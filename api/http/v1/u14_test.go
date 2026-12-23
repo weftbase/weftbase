@@ -119,14 +119,10 @@ func TestHelperChildSession(t *testing.T) {
 	}
 	// The lead's turn is two runs of one turn, and the child's lineage
 	// names that turn.
-	obsdbtest.Pending(t, "S2a", func(t testing.TB) {
-		if parent.Turns != 1 {
-			t.Errorf("lead session turns = %d, want 1", parent.Turns)
-		}
-	})
-	obsdbtest.Pending(t, "S2a", func(t testing.TB) {
-		if child.ParentTurn != 1 || d.ParentTurn != 1 {
-			t.Errorf("child's parent turn = %d, listed %d, want 1", child.ParentTurn, d.ParentTurn)
-		}
-	})
+	if parent.Turns != 1 {
+		t.Errorf("lead session turns = %d, want 1", parent.Turns)
+	}
+	if child.ParentTurn != 1 || d.ParentTurn != 1 {
+		t.Errorf("child's parent turn = %d, listed %d, want 1", child.ParentTurn, d.ParentTurn)
+	}
 }

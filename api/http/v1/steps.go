@@ -416,6 +416,48 @@ func (sr *stepRun) transcript() ([]obsdb.TranscriptBatch, error) {
 	return sr.batches, nil
 }
 
+// stoppedCallsReturned is stopped_by of a run that handed its calls back.
+const stoppedCallsReturned = "calls_returned"
+
+// answers fills the results of step n's calls from what the turn's next
+// step was sent.
+func (sr *stepRun) answers(n int, calls map[string]*stepToolCall) error {
+	if len(calls) == 0 || sr.det.SessionID == "" {
+		return nil
+	}
+	turn, err := sr.db.Turn(sr.ctx, sr.det.Session(), sr.det.TurnKey())
+	if errors.Is(err, obsdb.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return &stepReadError{"turn of run", err}
+	}
+	i := slices.IndexFunc(turn.Runs, func(r obsdb.RunRow) bool { return r.FirstStep == n+1 })
+	if i < 0 {
+		return nil
+	}
+	batches, err := sr.db.TranscriptBatches(sr.ctx, turn.Runs[i].ID)
+	if err != nil {
+		return &stepReadError{"transcript of run", err}
+	}
+	for _, b := range batches {
+		var msgs []core.Message
+		if !b.Input || json.Unmarshal(b.Messages, &msgs) != nil {
+			continue
+		}
+		for _, m := range msgs {
+			for _, p := range m.Content {
+				// A call id may repeat: the last result is this step's.
+				if r, ok := p.(core.ToolResultPart); ok && calls[r.CallID] != nil {
+					calls[r.CallID].Result = &stepToolResult{Content: r.Content, IsError: r.IsError, Bytes: int64(len(r.Content)),
+						Truncated: truncatedMarker.MatchString(r.Content)}
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // writeStepError answers a failed assembly: 404 for a step nothing records,
 // dbError's mapping for a failed read.
 func writeStepError(w http.ResponseWriter, r *http.Request, id string, n int, err error) {
@@ -755,7 +797,11 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	// The run's messages batches, read once when a block needs them (a
 	// max_tokens step's calls, a messages_ref to check).
 	var batches []obsdb.TranscriptBatch
-	if maxTokens {
+	// A step that handed its calls back (a weft session runs them after
+	// the run) has no tool events either: its messages name the calls,
+	// the turn's next step was sent their results.
+	handedBack := len(order) == 0 && det.StoppedBy == stoppedCallsReturned
+	if maxTokens || handedBack {
 		if batches, err = sr.transcript(); err != nil {
 			return stepDoc{}, err
 		}
@@ -791,6 +837,11 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 					}
 				}
 			}
+		}
+	}
+	if handedBack {
+		if err := sr.answers(n, calls); err != nil {
+			return stepDoc{}, err
 		}
 	}
 	if maxTokens && len(order) == 0 && chat != nil {

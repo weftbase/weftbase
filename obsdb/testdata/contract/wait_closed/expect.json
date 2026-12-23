@@ -3,9 +3,6 @@
   "description": "a wait closed each way it can be: denied, approved with a signature, edited, resolved by hand, resolved with an error, expired, approved for always",
   "comment": "An edit closes the wait it answers and asks again for the edited arguments (revision_of), which the editor has thereby approved: weft writes no second decision for it.",
   "pending": {
-    "runs": "S2a",
-    "sessions": "S2a",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [
@@ -22,8 +19,7 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "meta": {
-        "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed"
+        "arena.batch": "b_contract"
       },
       "started": "2026-10-01T09:27:00Z",
       "finished": "2026-10-01T09:27:00.008Z",
@@ -74,8 +70,7 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "meta": {
-        "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed"
+        "arena.batch": "b_contract"
       },
       "started": "2026-10-01T09:27:00.004Z",
       "finished": "2026-10-01T09:27:00.02Z",
@@ -126,8 +121,7 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "meta": {
-        "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed"
+        "arena.batch": "b_contract"
       },
       "started": "2026-10-01T09:27:00.008Z",
       "finished": "2026-10-01T09:27:00.029Z",
@@ -187,8 +181,7 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "meta": {
-        "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed"
+        "arena.batch": "b_contract"
       },
       "started": "2026-10-01T09:27:00.014Z",
       "finished": "2026-10-01T09:27:00.041Z",
@@ -240,7 +233,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.018Z",
@@ -302,7 +294,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.024Z",
@@ -355,7 +346,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.028Z",
@@ -408,7 +398,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.032Z",
@@ -461,7 +450,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.036Z",
@@ -514,7 +502,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.04Z",
@@ -567,7 +554,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.044Z",
@@ -620,7 +606,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.048Z",
@@ -673,7 +658,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.052Z",
@@ -735,7 +719,6 @@
       "weft_version": "v0.0.0-contract",
       "meta": {
         "arena.batch": "b_contract",
-        "weft.session.public_id": "pub_s_closed",
         "weft.session.title": "Refund desk"
       },
       "started": "2026-10-01T09:27:00.058Z",

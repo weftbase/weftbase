@@ -2,9 +2,7 @@
   "case": "thread_compaction",
   "description": "a pin, a compaction whose summary is a model call (its spend is in the marker's body, on no span), an uncompact, a branch and a label",
   "pending": {
-    "runs": "S2a",
     "sessions": "S4",
-    "turns": "S2a",
     "waits": "S3"
   },
   "runs": [
@@ -20,9 +18,6 @@
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_compact"
-      },
       "started": "2026-10-01T09:42:00Z",
       "finished": "2026-10-01T09:42:00.008Z",
       "last_seen": "2026-10-01T09:42:00.008Z",
@@ -79,9 +74,6 @@
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_compact"
-      },
       "started": "2026-10-01T09:42:00.006Z",
       "finished": "2026-10-01T09:42:00.018Z",
       "last_seen": "2026-10-01T09:42:00.018Z",
@@ -130,9 +122,6 @@
       "turn": 2,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_compact"
-      },
       "started": "2026-10-01T09:42:00.01Z",
       "finished": "2026-10-01T09:42:00.028Z",
       "last_seen": "2026-10-01T09:42:00.028Z",
@@ -189,9 +178,6 @@
       "turn": 2,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_compact"
-      },
       "started": "2026-10-01T09:42:00.016Z",
       "finished": "2026-10-01T09:42:00.038Z",
       "last_seen": "2026-10-01T09:42:00.038Z",
@@ -240,9 +226,6 @@
       "turn": 3,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "meta": {
-        "weft.session.public_id": "pub_compact"
-      },
       "started": "2026-10-01T09:42:00.02Z",
       "finished": "2026-10-01T09:42:00.052Z",
       "last_seen": "2026-10-01T09:42:00.052Z",

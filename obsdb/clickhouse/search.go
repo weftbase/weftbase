@@ -94,7 +94,7 @@ func (d *DB) Search(ctx context.Context, q obsdb.SearchQuery) (_ obsdb.RunPage, 
 	defer d.closedErr(&err)
 	now := time.Now()
 	cut := d.runsCut(ctx) // one instant: the match, its parked filter, its resumers
-	from, args, where, condArgs, err := searchFrom(q, now, cut)
+	from, args, where, condArgs, err := d.searchFrom(ctx, q, now, cut)
 	if err != nil {
 		return obsdb.RunPage{}, err
 	}
@@ -118,7 +118,7 @@ func (d *DB) Search(ctx context.Context, q obsdb.SearchQuery) (_ obsdb.RunPage, 
 			return obsdb.RunPage{}, err
 		}
 	}
-	if err := d.fillCounts(ctx, rowPtrs(rows), cut); err != nil {
+	if err := d.finish(ctx, rowPtrs(rows), now, cut); err != nil {
 		return obsdb.RunPage{}, err
 	}
 	return obsdb.RunPage{Runs: rows, Total: total}, nil
@@ -129,14 +129,18 @@ func (d *DB) Search(ctx context.Context, q obsdb.SearchQuery) (_ obsdb.RunPage, 
 // run list, joined to the search fields when a term or the tool filter
 // reads them) with its binds, and the term conditions over it with
 // theirs.
-func searchFrom(q obsdb.SearchQuery, now time.Time, cut runsCut) (from string, args []any, where string, condArgs []any, err error) {
+func (d *DB) searchFrom(ctx context.Context, q obsdb.SearchQuery, now time.Time, cut runsCut) (from string, args []any, where string, condArgs []any, err error) {
 	terms, err := obsdb.CheckSearch(q)
 	if err != nil {
 		return "", nil, "", nil, err
 	}
 	rq := q.RunQuery
 	rq.Before, rq.BeforeID = time.Time{}, ""
-	inner, innerArgs := runsInner(rq, cut)
+	names, err := d.linkNames(ctx, rq, cut)
+	if err != nil {
+		return "", nil, "", nil, err
+	}
+	inner, innerArgs := runsInner(rq, names, cut)
 
 	// The cheap filters, over the grouped rows.
 	var cheap []string
@@ -205,15 +209,7 @@ func (d *DB) searchRows(ctx context.Context, now time.Time, sql string, args ...
 	var total uint64
 	for rs.Next() {
 		var s runScan
-		if err := rs.Scan(&s.ID, &s.ParentRunID, &s.ParentCallID, &s.TraceID, &s.Agent,
-			&s.Provider, &s.Model, &s.ManifestHash, &s.WeftVersion, &s.Service,
-			&s.Namespace, &s.SessionID, &s.PublicID, &s.Turn, &s.ForkedFrom,
-			&s.Meta, &s.Started, &s.Finished, &s.LastSeen, &s.FinishedOK, &s.Failed, &s.Err,
-			&s.Steps, &s.Pending, &s.StopReason,
-			&s.InTok, &s.OutTok, &s.CachedTok, &s.CacheWriteTok, &s.ReasonTok, &s.DeltaCount,
-			&s.InstructionsHash, &s.CatalogHash, &s.RequestCount, &s.Derived, &s.RootEnded,
-			&s.StoppedBy, &s.CancelCause, &s.EventsEmitted, &s.MessagesEmitted,
-			&s.ErrorType, &s.Problems, &s.ResumedFrom, &s.CallerRunID, &s.CallerCallID, &s.DerivedMessages, &total); err != nil {
+		if err := rs.Scan(append(s.dest(), &total)...); err != nil {
 			return nil, 0, err
 		}
 		row, err := s.row(now)

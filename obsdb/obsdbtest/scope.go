@@ -134,7 +134,7 @@ func sessionsFiltered(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		sc := filtered.Sessions[1]
 		if sc.Turns != 1 || sc.Usage.InputTokens != 10 || sc.Usage.OutputTokens != 2 ||
 			!sc.LastSeen.Equal(at(time.Second)) || !sc.FirstSeen.Equal(at(0)) ||
-			sc.PublicID != "pub_a" || sc.Agent != "conf" || sc.Status != obsdb.StatusSucceeded {
+			sc.PublicID != "pub_a" || sc.Agent != "conf" || sc.Status != obsdb.TurnSucceeded {
 			t.Errorf("filtered s_col = %+v, want 1 turn, input 10/2, seen at(0)..at(1s), pub_a, agent conf, succeeded", sc)
 		}
 

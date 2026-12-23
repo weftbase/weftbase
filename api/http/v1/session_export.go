@@ -155,7 +155,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	}
 	ctx := r.Context()
 	key := sessionOf(r, id)
-	det, err := s.db.Session(ctx, key)
+	det, err := s.storedSession(ctx, key)
 	if err != nil {
 		dbError(w, r, "session", id, err)
 		return
@@ -182,7 +182,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 		Agent     string `json:"agent"`
 		Turns     int    `json:"turns"`
 		Marks     int    `json:"marks"`
-	}{sessionExportVersion, det.ID, det.Namespace, det.PublicID, det.Agent, len(det.Runs), visible})
+	}{sessionExportVersion, det.ID, det.Namespace, det.PublicID, det.Agent, len(det.runs), visible})
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "internal", "export session "+id+": "+err.Error())
 		return
@@ -194,12 +194,12 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	st.write(head)
 
 	var holes []stepHole
-	turns := det.Runs
+	turns := det.runs
 	if len(turns) > sessionExportTurnCap {
 		holes = append(holes, stepHole{Hole: string(obsdb.HoleTruncated), Cause: string(obsdb.CauseResponseCap),
-			Reason: fmt.Sprintf("the session has %d turns; this export carries the first %d — nothing was lost", len(det.Runs), sessionExportTurnCap),
+			Reason: fmt.Sprintf("the session has %d turns; this export carries the first %d — nothing was lost", len(det.runs), sessionExportTurnCap),
 			Fix:    "export the later turns one by one: GET /v1/runs/{id}/export?format=jsonl",
-			Count:  len(det.Runs) - sessionExportTurnCap})
+			Count:  len(det.runs) - sessionExportTurnCap})
 		turns = turns[:sessionExportTurnCap]
 	}
 	c := s.coster(ctx)
@@ -285,13 +285,13 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 		if visible > read && !stopped {
 			truncatedAt = read
 		}
-		holes = append(holes, mb.holes(det.Runs, all, truncatedAt, false)...)
+		holes = append(holes, mb.holes(det.runs, all, truncatedAt, false)...)
 	case hasMarks:
 		// The turns stopped (a failed read, the byte cap): no mark line,
 		// but the timeline's holes still say what the file could not
 		// hold whatever it carries. No mark is read, so no stripped
 		// hole: not_recorded alone.
-		holes = append(holes, mb.holes(det.Runs, all, 0, false)...)
+		holes = append(holes, mb.holes(det.runs, all, 0, false)...)
 	case !hasMarks:
 		holes = append(holes, stepHole{Hole: string(obsdb.HoleNotRecorded),
 			Reason: "the session's state log is not in this export: " + offTimeline,

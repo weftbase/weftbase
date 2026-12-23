@@ -36,6 +36,11 @@ func seedRunAs(t *testing.T, db obsdb.DB, service, runID, publicID, sessionID, f
 	if finish == "" {
 		finish = `{"type":"run_finish","run_id":"` + runID + `","usage":{"input_tokens":1,"output_tokens":1},"steps":1}`
 	}
+	trace := "" // the turn's, as thread's records of the turn t:<run> are filed
+	if sessionID != "" {
+		ns, _ := extra["weft.session.namespace"].(string)
+		trace = obsdb.TurnTrace(obsdb.SessionKey{Namespace: ns, ID: sessionID}, "t:"+runID)
+	}
 	now := time.Now().UTC()
 	mk := func(kind, evType string, pos int64, body string) obsdb.Record {
 		attrs := map[string]any{
@@ -62,7 +67,7 @@ func seedRunAs(t *testing.T, db obsdb.DB, service, runID, publicID, sessionID, f
 		return obsdb.Record{
 			Time:      now.Add(time.Duration(pos) * time.Millisecond),
 			EventName: "weft." + kind, Severity: 9, Body: body, Service: service,
-			Attrs: attrs, Resource: map[string]any{"service.name": service},
+			Attrs: attrs, Resource: map[string]any{"service.name": service}, TraceID: trace,
 		}
 	}
 	recs := []obsdb.Record{

@@ -498,7 +498,7 @@ func rootSpanEndsTheRun(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(sp.Sessions) != 1 || sp.Sessions[0].Status != obsdb.StatusSucceeded {
+		if len(sp.Sessions) != 1 || sp.Sessions[0].Status != obsdb.TurnSucceeded {
 			t.Errorf("session of a root-ended turn = %+v, want one session, succeeded", sp.Sessions)
 		}
 		// The sweep's not-running test: a fresh root-ended run is
@@ -1209,15 +1209,11 @@ func sessions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if s1.Usage.InputTokens != 20 || s1.Usage.OutputTokens != 4 {
 			t.Errorf("s_conf usage = %+v, want summed over turns", s1.Usage)
 		}
-		if s1.Status != obsdb.StatusSucceeded {
+		if s1.Status != obsdb.TurnSucceeded {
 			t.Errorf("s_conf status = %q, want the newest turn's", s1.Status)
 		}
-		det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_conf"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(det.Runs) != 2 || det.Runs[0].ID != "s_conf-t1" || det.Runs[1].ID != "s_conf-t2" {
-			t.Errorf("s_conf turns = %+v (ordered by turn)", det.Runs)
+		if runs := SessionRuns(t, db, obsdb.SessionKey{ID: "s_conf"}); len(runs) != 2 || runs[0].ID != "s_conf-t1" || runs[1].ID != "s_conf-t2" {
+			t.Errorf("s_conf turns = %+v (ordered by turn)", runs)
 		}
 		if _, err := db.Session(ctx(), obsdb.SessionKey{ID: "nope"}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("unknown session err = %v", err)
@@ -1610,8 +1606,8 @@ func pipelineSpellings(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if det.Turns != 1 || len(det.Runs) != 1 || det.Runs[0].ID != "s_conf-t2" || det.Runs[0].Turn != 2 {
-			t.Errorf("session = %d turns, runs %+v; want the one turn, turn 2", det.Turns, det.Runs)
+		if runs := SessionRuns(t, db, det.Key()); det.Turns != 1 || len(runs) != 1 || runs[0].ID != "s_conf-t2" || runs[0].Turn != 2 {
+			t.Errorf("session = %d turns, runs %+v; want the one turn, turn 2", det.Turns, runs)
 		}
 	}
 }
@@ -1907,16 +1903,25 @@ func compactions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("view = %+v", c)
 		}
 
-		// The session marker: the first run after a thread compaction.
-		marker := record("k2", "compaction", "", 0,
+		// The session markers: thread files them under the turn, not under a
+		// run of it.
+		ofTurn := func(r obsdb.Record) obsdb.Record {
+			r.Attrs["weft.session.id"], r.Attrs["weft.turn"] = "s_k", int64(1)
+			if r.EventName != "weft.compaction" {
+				r.TraceID = obsdb.TurnTrace(obsdb.SessionKey{ID: "s_k"}, "t:k")
+			}
+			return r
+		}
+		marker := record("t:k", "compaction", "", 0,
 			`{"scope":"session","hash":"h_sess","entry":"e1","reason":"threshold","replaced":12,"entries":1,"messages_before":14,"messages_after":3,"tokens_before":8100,"tokens_after":1200}`,
 			map[string]any{"weft.compaction.scope": "session", "weft.compaction.hash": "h_sess", "weft.content": "none"})
 		marker.EventName = "weft.compaction"
 		marker.Time = at(500 * time.Millisecond)
+		marker = ofTurn(marker)
 		if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
-			record("k2", "event", "run_start", 0, `{"type":"run_start","id":"k2"}`, nil),
+			ofTurn(record("k2", "event", "run_start", 0, `{"type":"run_start","id":"k2"}`, nil)),
 			marker,
-			record("k2", "messages", "", 0, msg("user", "the compacted context"), map[string]any{"weft.messages.input": true, "weft.step.index": int64(0)}),
+			ofTurn(record("k2", "messages", "", 0, msg("user", "the compacted context"), map[string]any{"weft.messages.input": true, "weft.step.index": int64(0)})),
 		}}); err != nil {
 			t.Fatal(err)
 		}
@@ -1931,14 +1936,15 @@ func compactions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if len(cs) != 1 {
 			t.Fatalf("k2 Compactions = %+v, want the one marker", cs)
 		}
-		// A second compaction filed under the same run (a trim, then a
-		// summary, with no run between): both kept, in emission order,
+		// A second compaction of the same turn (a trim, then a
+		// summary): both kept, in emission order,
 		// after the run's views.
-		second := record("k2", "compaction", "", 0,
+		second := record("t:k", "compaction", "", 0,
 			`{"scope":"session","hash":"f00d","reason":"manual","replaced":2,"entries":1}`,
 			map[string]any{"weft.compaction.scope": "session", "weft.compaction.hash": "f00d000000000000000000000000000000000000000000000000000000000000"})
 		second.EventName = "weft.compaction"
 		second.Time = at(900 * time.Millisecond)
+		second = ofTurn(second)
 		if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{second}}); err != nil {
 			t.Fatal(err)
 		}
@@ -2388,8 +2394,8 @@ func metaFilter(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// sessionUncapped: Session returns every turn, the newest included, past
-// any list page size.
+// sessionUncapped: Session counts every turn, the newest included, past
+// any list page size, and Turns pages them all.
 func sessionUncapped(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -2409,8 +2415,8 @@ func sessionUncapped(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if det.Turns != n || len(det.Runs) != n || det.Runs[n-1].ID != fmt.Sprintf("big-t%03d", n) {
-			t.Errorf("session = %d turns, %d runs; want all %d, newest last", det.Turns, len(det.Runs), n)
+		if runs := SessionRuns(t, db, det.Key()); det.Turns != n || len(runs) != n || runs[n-1].ID != fmt.Sprintf("big-t%03d", n) {
+			t.Errorf("session = %d turns, %d runs; want all %d, newest last", det.Turns, len(runs), n)
 		}
 	}
 }

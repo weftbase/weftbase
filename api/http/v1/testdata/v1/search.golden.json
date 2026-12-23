@@ -21,8 +21,7 @@
       "turn": 1,
       "forked_from": "",
       "meta": {
-        "cwd": "/tmp/demo",
-        "weft.session.public_id": "pub_research"
+        "cwd": "/tmp/demo"
       },
       "started": "2020-01-01T09:02:00.123Z",
       "finished": "2020-01-01T09:02:05.123Z",
@@ -83,8 +82,7 @@
       "turn": 1,
       "forked_from": "",
       "meta": {
-        "cwd": "/tmp/demo",
-        "weft.session.public_id": "pub_orders"
+        "cwd": "/tmp/demo"
       },
       "started": "2020-01-01T09:00:00.123Z",
       "finished": "2020-01-01T09:00:02.123Z",
@@ -132,8 +130,7 @@
       "turn": 2,
       "forked_from": "",
       "meta": {
-        "cwd": "/tmp/demo",
-        "weft.session.public_id": "pub_orders"
+        "cwd": "/tmp/demo"
       },
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",

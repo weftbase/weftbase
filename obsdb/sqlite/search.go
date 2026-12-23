@@ -206,7 +206,7 @@ func (d *DB) Search(ctx context.Context, q obsdb.SearchQuery) (_ obsdb.RunPage, 
 	}
 	defer d.closedErr(&err)
 	now := time.Now()
-	full, args, err := searchWhere(q, now)
+	full, args, err := d.searchWhere(ctx, q, now)
 	if err != nil {
 		return obsdb.RunPage{}, err
 	}
@@ -231,14 +231,17 @@ func (d *DB) Search(ctx context.Context, q obsdb.SearchQuery) (_ obsdb.RunPage, 
 
 // searchWhere is a search's match as a condition over runs with its
 // binds — Search's and ErrorCounts' one reading of a SearchQuery.
-func searchWhere(q obsdb.SearchQuery, now time.Time) (string, []any, error) {
+func (d *DB) searchWhere(ctx context.Context, q obsdb.SearchQuery, now time.Time) (string, []any, error) {
 	terms, err := obsdb.CheckSearch(q)
 	if err != nil {
 		return "", nil, err
 	}
 	rq := q.RunQuery
 	rq.Before, rq.BeforeID = time.Time{}, ""
-	where, args := runWhere(rq, now)
+	where, args, err := d.runFilter(ctx, rq, now)
+	if err != nil {
+		return "", nil, err
+	}
 	conds := []string{where}
 	if q.Model != "" {
 		conds = append(conds, "model = ?")

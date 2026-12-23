@@ -21,7 +21,7 @@ import (
 // counted nor paged nor opened, merged away or not, so every read agrees
 // with every other — Runs and Search (runsInner, every RunQuery filter:
 // the session's, the turn neighbours' TurnBelow / TurnAbove), Sessions,
-// Session, its runs and the turn facts (sessionRuns), Run and its
+// Session, Turns and Turn (sessionKeysSQL, narrowSQL), Run and its
 // children, ChildRuns (childRunsSQL), the run tree's rows and its
 // id-rule span read (RunTreeSpans: its own row first, a derived run's
 // too; treeChildRows, treeSpansByIDRule; the id-rule rows cut in Go,
@@ -31,7 +31,7 @@ import (
 // filter's and Sessions' Awaiting subquery (resumedFromSet), so a cut
 // resume is no resumer and its parked run reads parked — no
 // resumed_by, kept by status parked and Awaiting, its session's
-// Pending / Resumes / Outcomes agreeing — as SQLite reads a parked run
+// Waiting and Outcomes agreeing — as SQLite reads a parked run
 // whose resume DeleteRun removed. The builders take the cut as a
 // parameter, and fillCounts takes the calling read's own, so a new read
 // cannot leave it out unseen nor take a second instant.
@@ -50,13 +50,12 @@ import (
 // the window read once, the cutoff computed once, and every statement
 // of the call compares LastSeen with that one instant — never now64(9)
 // per statement — so a run crossing the boundary between Sessions'
-// count, page, turn facts and summarizer read is in all of them or in
+// count, page and the reads its rows are folded from is in all of them or in
 // none, and a window re-read mid-call cannot change it either. The
 // cutoff is an integer literal in the statement text (strconv's int64:
 // nothing injectable) rather than a bind: a bind would have to be
 // threaded beside each builder's own arguments at every place its
-// fragment lands, and sessionRuns lands twice in one statement under a
-// q filter.
+// fragment lands.
 //
 // The boundary follows the server's clock, as the TTL merges that drop
 // a row do (P9-pre-go-fix4): the window's read takes the server's

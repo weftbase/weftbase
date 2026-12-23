@@ -29,10 +29,10 @@ func TestTimelineSummarizerCost(t *testing.T) {
 		return sessionEntry{Kind: "compaction", RunID: runID, Fields: fields}
 	}
 	usage := map[string]any{"input_tokens": float64(1_000_000), "output_tokens": float64(0)}
-	det := obsdb.SessionDetail{
+	det := storedSession{
 		SessionRow: obsdb.SessionRow{ID: "s", SummarizerUsage: core.Usage{InputTokens: 3_000_000},
 			SummarizerModels: []obsdb.ModelUsage{{Usage: core.Usage{InputTokens: 3_000_000}}}},
-		Runs: []obsdb.RunRow{run("s-t1", "openai", "gpt-4o-mini"), run("s-t2", "openai", "gpt-4o")},
+		runs: []obsdb.RunRow{run("s-t1", "openai", "gpt-4o-mini"), run("s-t2", "openai", "gpt-4o")},
 	}
 	doc := timelineDoc{
 		Turns: []timelineTurn{{RunID: "s-t1"}, {RunID: "s-t2"}},
@@ -103,7 +103,7 @@ func TestTimelineSummarizerCost(t *testing.T) {
 		Marks: []sessionEntry{mark(str("s-t1"), map[string]any{"summarizer_usage": usage,
 			"summarizer_model": map[string]any{"provider": "acme", "name": "x"}})},
 	}
-	s.priceSummarizer(&doc, obsdb.SessionDetail{Runs: det.Runs[:1]})
+	s.priceSummarizer(&doc, storedSession{runs: det.runs[:1]})
 	for _, f := range []*summarizerCost{doc.Turns[0].Summarizer, doc.Summarizer} {
 		if f == nil || f.CostKnown || f.CostUSD != nil || f.CostBadge != costUnpriced || len(f.UnpricedModels) != 1 || f.UnpricedModels[0] != "acme/x" {
 			t.Errorf("unpriced figure = %+v", f)
@@ -112,7 +112,7 @@ func TestTimelineSummarizerCost(t *testing.T) {
 
 	// Nothing summarized: no figure at all.
 	doc = timelineDoc{Turns: []timelineTurn{{RunID: "s-t1"}}}
-	s.priceSummarizer(&doc, obsdb.SessionDetail{Runs: det.Runs[:1]})
+	s.priceSummarizer(&doc, storedSession{runs: det.runs[:1]})
 	if doc.Summarizer != nil || doc.Turns[0].Summarizer != nil {
 		t.Errorf("no summarizer call, figures = %+v, %+v", doc.Summarizer, doc.Turns[0].Summarizer)
 	}

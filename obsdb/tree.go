@@ -397,9 +397,16 @@ func CutRunTree(spans []Span, runID string, parents map[string]string) []TreeSpa
 // and Missing: each of the visible rows but the root's that is a
 // member (TreeMembers, its parent the members'), not running, with no
 // span in the answer, ordered by Started, then id, the first
-// TreeMissingCap. Missing stays empty on a cut tree.
-func CapTree(read []Span, more bool, q TreeQuery, parents map[string]string, rows []TreeRun) RunTree {
+// TreeMissingCap. Missing stays empty on a cut tree. calls are the step
+// ids of the calls a session's step asked for (CallSpan), each mapped to
+// the root in parents: their spans are the root's own.
+func CapTree(read []Span, more bool, q TreeQuery, parents map[string]string, rows []TreeRun, calls []string) RunTree {
 	spans := CutRunTree(read, q.RunID, parents)
+	for i, s := range spans {
+		if slices.Contains(calls, s.RunID) {
+			spans[i].RunID, spans[i].ParentRunID = q.RunID, parents[q.RunID]
+		}
+	}
 	members := TreeMembers(q.RunID, parents)
 	out := RunTree{}
 	if q.Scoped() {
@@ -541,4 +548,13 @@ func TreeMemberIDs(runID string, parents map[string]string) []string {
 	}
 	slices.Sort(ids)
 	return ids
+}
+
+// CompareSpans orders spans by start, then span id: the order every read
+// of a run's or a trace's spans answers in.
+func CompareSpans(a, b Span) int {
+	if c := a.Start.Compare(b.Start); c != 0 {
+		return c
+	}
+	return strings.Compare(a.SpanID, b.SpanID)
 }

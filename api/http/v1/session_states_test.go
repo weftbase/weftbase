@@ -12,9 +12,8 @@ import (
 )
 
 // The sessions list's states (U16; UX-B-15, UX-B-16, UX-B-28): a row
-// carries its newest turn's open park (pending), its outcome strip and
-// its failed / ended counts (obsdb.SessionTurnFacts), and
-// /v1/sessions filters by awaiting, failed, compacted, lineage and
+// carries what its newest turn waits for (pending), its outcome strip
+// and its failed / ended counts, and /v1/sessions filters by awaiting, failed, compacted, lineage and
 // since — a
 // malformed value a 400 naming the parameter.
 func TestSessionStatesAndFilters(t *testing.T) {
@@ -58,8 +57,8 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	// The row's status is the newest turn's outcome — ?status='s rule,
 	// so a parked newest turn reads parked, never succeeded, and
 	// ?status=succeeded (below) leaves it out (P9-pre-web-fix2 11).
-	if p := byID["s_park"]; p.Status != "parked" || p.Pending != 1 || !slices.Equal(p.Outcomes, []string{"parked"}) {
-		t.Errorf("s_park = %+v; want parked, pending 1, outcomes [parked]", p)
+	if p := byID["s_park"]; p.Status != "waiting" || p.Pending != 1 || !slices.Equal(p.Outcomes, []string{"waiting"}) {
+		t.Errorf("s_park = %+v; want waiting, pending 1, outcomes [waiting]", p)
 	}
 	if p := byID["s_plain"]; p.Status != "succeeded" {
 		t.Errorf("s_plain status = %q; want succeeded", p.Status)
@@ -100,27 +99,17 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	}
 }
 
-// TestSessionRowStatus (P9-pre-web-fix2 11): a session row's status is
-// its newest turn's outcome — the word SessionQuery.Status filters by —
-// so a cancelled or busy-ended newest turn never reads failed and a
-// parked or decided one never succeeded; a row with no turn facts keeps
-// its stored status.
+// TestSessionRowStatus: a session row's status is its newest turn's,
+// the word SessionQuery.Status filters by, and display_status the word a
+// list draws for it.
 func TestSessionRowStatus(t *testing.T) {
-	for _, c := range []struct {
-		stored   obsdb.Status
-		outcomes []obsdb.TurnOutcome
-		want     string
-	}{
-		{obsdb.StatusFailed, []obsdb.TurnOutcome{obsdb.OutcomeSucceeded, obsdb.OutcomeCancelled}, "cancelled"},
-		{obsdb.StatusFailed, []obsdb.TurnOutcome{obsdb.OutcomeEnded}, "ended"},
-		{obsdb.StatusFailed, []obsdb.TurnOutcome{obsdb.OutcomeCancelled, obsdb.OutcomeFailed}, "failed"},
-		{obsdb.StatusSucceeded, []obsdb.TurnOutcome{obsdb.OutcomeParked}, "parked"},
-		{obsdb.StatusSucceeded, []obsdb.TurnOutcome{obsdb.OutcomeResumed}, "resumed"},
-		{obsdb.StatusRunning, []obsdb.TurnOutcome{obsdb.OutcomeRunning}, "running"},
-		{obsdb.StatusSucceeded, nil, "succeeded"},
+	for st, display := range map[obsdb.TurnStatus]string{
+		obsdb.TurnSucceeded: "succeeded", obsdb.TurnFailed: "failed", obsdb.TurnRunning: "running",
+		obsdb.TurnInterrupted: "interrupted", obsdb.TurnCancelled: "cancelled", obsdb.TurnWaiting: "waiting",
+		obsdb.TurnEnded: "cancelled", obsdb.TurnDropped: "cancelled", obsdb.TurnUnknown: "interrupted",
 	} {
-		if got := sessRow(obsdb.SessionRow{Status: c.stored, Outcomes: c.outcomes}).Status; got != c.want {
-			t.Errorf("stored %s, outcomes %v: status %q, want %q", c.stored, c.outcomes, got, c.want)
+		if r := sessRow(obsdb.SessionRow{Status: st}); r.Status != string(st) || r.DisplayStatus != display {
+			t.Errorf("%s: status %q, display %q, want display %q", st, r.Status, r.DisplayStatus, display)
 		}
 	}
 }
