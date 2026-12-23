@@ -26,6 +26,9 @@
     },
     "cost_usd": 0,
     "cost_known": true,
+    "cost_badge": "scripted",
+    "cost_reason": "a scripted model: nothing bills it, an exact $0",
+    "cache": "exact",
     "waits": [
       {
         "run": "r_steps",
