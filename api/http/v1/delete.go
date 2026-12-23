@@ -66,10 +66,14 @@ func (s *Server) serveDeleteRun(w http.ResponseWriter, r *http.Request, id strin
 	if ctl.unavailable(w, r) {
 		return
 	}
-	if !ok || !s.owns(w, r, ctl, ids) {
-		if !ok {
-			notFound(w, r, "no run "+id)
+	if ok {
+		ok = ctl.owns(ids)
+		if ctl.unavailable(w, r) {
+			return
 		}
+	}
+	if !ok {
+		notFound(w, r, "no run "+id)
 		return
 	}
 	doc := deleteDoc{Deleted: "run", RunID: id, RunIDs: ids, Note: deleteRunNote}
@@ -89,23 +93,28 @@ func (s *Server) serveDeleteRun(w http.ResponseWriter, r *http.Request, id strin
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// owns refuses (404, as for a run that does not exist) a delete that
-// names a run another tenant holds in the ledger: the trace store is
-// not tenant-scoped yet and cannot tell, the ledger can. A
-// project-level caller owns every tenant's runs.
-func (s *Server) owns(w http.ResponseWriter, r *http.Request, ctl *control, ids []string) bool {
-	if !ctl.controlled() || ctl.sc.ProjectLevel() {
+// owns is whether every one of ids is the caller's to delete. The trace
+// store is not tenant-scoped yet and cannot tell; the ledger can: a run
+// it holds is its tenant's, and so is that run's subagent child. What the
+// ledger does not hold (an app's own run) names no owner, and a tenant's
+// key does not take it, its own half-done delete included. A project-level
+// caller owns every tenant's runs. False is answered as for a run that
+// does not exist. A ledger that cannot be read is c.err.
+func (c *control) owns(ids []string) bool {
+	if !c.controlled() || c.sc.ProjectLevel() {
 		return true
 	}
-	owners, err := s.ledger.Owners(r.Context(), ctl.sc, ids)
+	roots := make([]string, len(ids))
+	for i, id := range ids {
+		roots[i] = sessions.RootRunID(id)
+	}
+	owners, err := c.s.ledger.Owners(c.ctx, c.sc, roots)
 	if err != nil {
-		ctl.fail(err)
-		ctl.unavailable(w, r)
+		c.fail(err)
 		return false
 	}
-	for _, id := range ids {
-		if t, ok := owners[id]; ok && t != ctl.sc.Tenant() {
-			notFound(w, r, "no run "+ids[0])
+	for _, id := range roots {
+		if owners[id] != c.sc.Tenant() {
 			return false
 		}
 	}
@@ -153,7 +162,12 @@ func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id s
 			break
 		}
 	}
-	if !s.owns(w, r, ctl, ids) {
+	owned := ctl.owns(ids)
+	if ctl.unavailable(w, r) {
+		return
+	}
+	if !owned {
+		notFound(w, r, "no session "+key.String())
 		return
 	}
 	doc := deleteDoc{Deleted: "session", SessionID: id, Namespace: key.Namespace, Note: deleteSessionNote}
@@ -167,8 +181,7 @@ func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id s
 		audited = len(ids) > 0
 	}
 	if len(ids) == 0 && ctl.controlled() && !ctl.sc.ProjectLevel() {
-		// Rows of no run name no owner the ledger could check: only a
-		// project-level caller may take them.
+		// Rows of no run name no owner the ledger could check (owns).
 		notFound(w, r, "no session "+key.String())
 		return
 	}

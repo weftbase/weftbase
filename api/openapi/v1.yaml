@@ -518,7 +518,9 @@ paths:
         queued, running or waiting on a person and writes one audited
         run.deleted (a run only the trace store knows is audited too);
         then the trace store's rows. A retry after a trace-store failure
-        finishes the delete. A run another tenant holds is 404.
+        finishes the delete. A run another tenant holds, and a
+        subagent child of one, is 404; so is, for a tenant's key, a run
+        the ledger does not hold (an app's own).
       x-weftbase-action: runs.delete
       parameters:
         - $ref: "#/components/parameters/CSRF"

@@ -52,8 +52,10 @@ type Decision struct {
 
 // Can decides whether p may perform a. Until roles and restricted-key
 // scopes land (Phase 2): secret keys, operators and the Local principal
-// may do everything; a worker key may connect a worker and ingest; a
-// publishable key may read meta only; a restricted key nothing yet.
+// may do everything, but a tenant's secret key nothing that is the whole
+// project's (Console sign-in, labels); a worker key may connect a worker
+// and ingest; a publishable key may read meta only; a restricted key
+// nothing yet.
 func Can(p Principal, a Action) Decision {
 	if a == Public {
 		return Decision{Allow: true}
@@ -67,6 +69,11 @@ func Can(p Principal, a Action) Decision {
 		}
 		switch p.KeyKind {
 		case keys.Secret:
+			if !p.AllTenants && (a == AuthLink || a == KeysManage || a == AgentsWrite) {
+				// The Console, its sessions and the labels are the
+				// project's: a link would sign its holder in to all of it.
+				return Decision{Reason: "a tenant's key acts for its tenant only, and this is the whole project's"}
+			}
 			return Decision{Allow: true}
 		case keys.Worker:
 			if a == WorkerConnect || a == IngestWrite || a == MetaRead {

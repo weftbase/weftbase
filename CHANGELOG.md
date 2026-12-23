@@ -263,12 +263,19 @@ model provider is called and no key is needed.
 ### Not in this version
 
 - **Tenancy** beyond one project and its project tenant: no end-user
-  tokens, no per-tenant keys or isolation tests, no roles (a secret key
-  and a Console operator may do everything; a restricted key nothing).
-  **The trace store is not tenant-scoped**: a tenant's key reads every
-  tenant's traces, spans, logs and sessions (the ledger's fields, queued
-  runs and approvals are scoped; a delete of a run another tenant holds
-  in the ledger is refused).
+  tokens, no per-tenant keys, no roles (a secret key and a Console
+  operator may do everything; a restricted key nothing). **The trace
+  store is not tenant-scoped**: a tenant's key reads every tenant's
+  traces, spans, logs and sessions, and its telemetry can add to another
+  tenant's runs and sessions (the ledger's fields, queued runs and
+  approvals are scoped; a delete of a run the ledger does not hold for
+  the caller is refused, and so is what is the whole project's: Console
+  sign-in links and sessions, labels). No route and no command makes a
+  tenant's key; a Go program that embeds the node can
+  (`App.Keys().Mint`), and should not. The routes are listed in
+  `api/http/tenancy_test.go`. A node serves one project and one
+  environment: a key or Console session of another is refused as an
+  invalid one, and none is made.
 - **Run content behind `runs.content`**: the run lists' prompt preview
   and session title, and the spans' content attributes, are redacted
   for a caller without `runs.content`; until restricted keys land every

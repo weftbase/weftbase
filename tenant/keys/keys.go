@@ -115,7 +115,8 @@ func New(db store.Runner, log *events.Log) *Service {
 
 // Mint creates a key of kind in scope s (its project and env; a tenant
 // other than ten_project binds the key to that tenant) and returns it
-// with its secret, which is shown once and never stored.
+// with its secret, which is shown once and never stored. A project or env
+// this node does not serve is tenant.ErrNotServed.
 func (s *Service) Mint(ctx context.Context, sc tenant.Scope, kind Kind, name string, actor events.Actor) (Key, string, error) {
 	if !kind.Valid() {
 		return Key{}, "", fmt.Errorf("keys: unknown kind %q", kind)
@@ -144,6 +145,9 @@ func (s *Service) Import(ctx context.Context, sc tenant.Scope, name, secret stri
 func (s *Service) insert(ctx context.Context, sc tenant.Scope, kind Kind, name, secret string, actor events.Actor) (Key, error) {
 	if sc.IsZero() {
 		return Key{}, tenant.ErrZeroScope
+	}
+	if err := sc.Served(); err != nil {
+		return Key{}, fmt.Errorf("keys: %w", err)
 	}
 	k := Key{
 		ID: "key_" + ulid.New(), ProjectID: sc.Project(), Env: sc.Env(), TenantID: sc.Tenant(),

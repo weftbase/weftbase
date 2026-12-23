@@ -104,7 +104,7 @@ func (a *Authenticator) Authenticate(ctx context.Context, r *http.Request) (Prin
 		if err != nil {
 			return Principal{}, tenant.Scope{}, ErrInvalid
 		}
-		sc, err := tenant.NewScope(s.ProjectID, s.Env, tenant.ProjectTenant)
+		sc, err := scopeOf(s.ProjectID, s.Env, tenant.ProjectTenant)
 		if err != nil {
 			return Principal{}, tenant.Scope{}, ErrInvalid
 		}
@@ -125,7 +125,7 @@ func (a *Authenticator) AuthenticateKey(ctx context.Context, secret string) (Pri
 		}
 		return Principal{}, tenant.Scope{}, err
 	}
-	sc, err := tenant.NewScope(k.ProjectID, k.Env, k.TenantID)
+	sc, err := scopeOf(k.ProjectID, k.Env, k.TenantID)
 	if err != nil {
 		return Principal{}, tenant.Scope{}, ErrInvalid
 	}
@@ -133,6 +133,17 @@ func (a *Authenticator) AuthenticateKey(ctx context.Context, secret string) (Pri
 		Kind: Key, ID: k.ID, KeyKind: k.Kind, Credential: k.ID, Assurance: "key",
 		AllTenants: k.TenantID == tenant.ProjectTenant,
 	}, sc, nil
+}
+
+// scopeOf is the scope of a stored credential, and the one lock on every
+// way in: a credential of a project or environment this node does not
+// serve is ErrInvalid, as one nobody ever had.
+func scopeOf(project, env, ten string) (tenant.Scope, error) {
+	sc, err := tenant.NewScope(project, env, ten)
+	if err != nil || sc.Served() != nil {
+		return tenant.Scope{}, ErrInvalid
+	}
+	return sc, nil
 }
 
 type ctxKey struct{}

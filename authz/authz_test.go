@@ -3,12 +3,14 @@ package authz
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/weftbase/weftbase/events"
+	"github.com/weftbase/weftbase/store"
 	"github.com/weftbase/weftbase/store/sqlite"
 	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/tenant/keys"
@@ -98,6 +100,13 @@ func TestCanByKeyKind(t *testing.T) {
 		{Principal{Kind: Key, KeyKind: keys.Publishable}, RunsRead, false},
 		{Principal{Kind: Key, KeyKind: keys.Restricted}, RunsRead, false},
 		{Principal{Kind: Key, KeyKind: keys.Restricted}, AuthSession, true},
+		{Principal{Kind: Key, KeyKind: keys.Secret, AllTenants: true}, AuthLink, true},
+		{Principal{Kind: Key, KeyKind: keys.Secret, AllTenants: true}, KeysManage, true},
+		{Principal{Kind: Key, KeyKind: keys.Secret, AllTenants: true}, AgentsWrite, true},
+		{Principal{Kind: Key, KeyKind: keys.Secret}, AuthLink, false}, // a tenant's
+		{Principal{Kind: Key, KeyKind: keys.Secret}, KeysManage, false},
+		{Principal{Kind: Key, KeyKind: keys.Secret}, AgentsWrite, false},
+		{Principal{Kind: Key, KeyKind: keys.Secret}, RunsCreate, true},
 		{Principal{Kind: Operator}, RunsDelete, true},
 		{Principal{Kind: Local}, IngestWrite, true},
 		{Principal{}, Public, true},
@@ -428,5 +437,68 @@ func TestEndAll(t *testing.T) {
 	}
 	if _, _, err := f.sessions.Exchange(ctx, unused, "operator"); !errors.Is(err, ErrLinkUsed) {
 		t.Errorf("an unused link after EndAll = %v", err)
+	}
+}
+
+// TestScopeNotServed: a node serves one project and one environment. No
+// key and no sign-in link of another is made, and a stored one (another
+// node's store, a copied row) is no credential: Authenticate and Exchange
+// answer as for one nobody ever had.
+func TestScopeNotServed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	a := NewAuthenticator(f.keys, f.sessions, Open())
+	for _, where := range [][2]string{{"prj_other", "test"}, {tenant.DefaultProject, "live"}} {
+		sc, err := tenant.NewScope(where[0], where[1], tenant.ProjectTenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := f.keys.Mint(ctx, sc, keys.Secret, "x", events.System); !errors.Is(err, tenant.ErrNotServed) {
+			t.Errorf("Mint in %s = %v, want ErrNotServed", sc, err)
+		}
+		if _, err := f.keys.Import(ctx, sc, "x", "wb_sk_"+where[1]+"_imported", events.System); !errors.Is(err, tenant.ErrNotServed) {
+			t.Errorf("Import in %s = %v, want ErrNotServed", sc, err)
+		}
+		if _, err := f.sessions.CreateLink(ctx, sc); !errors.Is(err, tenant.ErrNotServed) {
+			t.Errorf("CreateLink in %s = %v, want ErrNotServed", sc, err)
+		}
+
+		// The same three, moved there behind the services' back.
+		_, secret, err := f.keys.Mint(ctx, tenant.Default(), keys.Secret, "x", events.System)
+		if err != nil {
+			t.Fatal(err)
+		}
+		used, _ := f.sessions.CreateLink(ctx, tenant.Default())
+		id, _, err := f.sessions.Exchange(ctx, used, "operator")
+		if err != nil {
+			t.Fatal(err)
+		}
+		link, _ := f.sessions.CreateLink(ctx, tenant.Default())
+		moved := strings.Replace(secret, "_test_", "_"+where[1]+"_", 1)
+		if err := f.db.InTx(ctx, func(tx store.Tx) error {
+			for _, table := range []string{"api_keys", "console_sessions", "console_links"} {
+				if _, err := store.Exec(tx, `UPDATE `+table+` SET project_id = ?, env = ?`, where[0], where[1]); err != nil {
+					return err
+				}
+			}
+			_, err := store.Exec(tx, `UPDATE api_keys SET secret_hash = ? WHERE secret_hash = ?`, digest(moved), digest(secret))
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.keys.Verify(ctx, moved); err != nil {
+			t.Fatalf("the moved key does not verify, so this proves nothing: %v", err)
+		}
+		byKey, byCookie := httptest.NewRequest("GET", "/v1/runs", nil), httptest.NewRequest("GET", "/v1/runs", nil)
+		byKey.Header.Set("Authorization", "Bearer "+moved)
+		byCookie.AddCookie(&http.Cookie{Name: SessionCookie, Value: id})
+		for _, r := range []*http.Request{byKey, byCookie} {
+			if _, _, err := a.Authenticate(ctx, r); !errors.Is(err, ErrInvalid) {
+				t.Errorf("a credential of %s = %v, want ErrInvalid", sc, err)
+			}
+		}
+		if _, _, err := f.sessions.Exchange(ctx, link, "operator"); !errors.Is(err, ErrLinkUsed) {
+			t.Errorf("a link of %s = %v, want ErrLinkUsed", sc, err)
+		}
 	}
 }

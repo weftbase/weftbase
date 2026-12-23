@@ -609,6 +609,25 @@ func TestMCPReadOnlyMethods(t *testing.T) {
 	}
 }
 
+// TestTenancyMCPTools: a tool sees what its key sees and no more. Every
+// tool reads through /v1 with the caller's key (TestMCPReadOnlyMethods),
+// whose routes api/http's TestTenancyEveryRoute tries across tenants;
+// with a key the server refuses, every tool answers the refusal and
+// nothing of the server's data. TestMCPReadOnlyMethods fails for a tool
+// that mcpCalls leaves out.
+func TestTenancyMCPTools(t *testing.T) {
+	cs := inProcess(t, rest.New(mcpSeedServer(t), "wb_sk_test_nobodys"))
+	for _, cl := range mcpCalls() {
+		res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: cl.tool, Arguments: cl.args})
+		if err != nil {
+			t.Fatalf("%s: %v", cl.tool, err)
+		}
+		if got := strings.Join(texts(t, res), "\n"); !res.IsError || !strings.Contains(got, "401") {
+			t.Errorf("%s with a refused key: isError=%v %q, want the 401", cl.tool, res.IsError, got)
+		}
+	}
+}
+
 // TestMCPTransportRefusesWrites pins the wall under the tools: the
 // client newMCPServer serves over cannot send anything but GET or HEAD.
 // A tool mutated to POST — a branch no other test reaches, written here

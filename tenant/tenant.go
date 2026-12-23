@@ -12,6 +12,7 @@ package tenant
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -65,6 +66,21 @@ func ValidEnv(env string) bool {
 func (s Scope) Project() string { return s.project }
 func (s Scope) Env() string     { return s.env }
 func (s Scope) Tenant() string  { return s.tenant }
+
+// ErrNotServed: the scope is of a project or environment that is not the
+// node's.
+var ErrNotServed = errors.New("tenant: this node does not serve that project and environment")
+
+// Served is nil when s, whatever its tenant, is of the one project and
+// environment a node serves: Default's. The trace store does not keep
+// projects or environments apart, so no credential of another one is
+// made (tenant/keys, authz.Sessions) and none is let in (authz).
+func (s Scope) Served() error {
+	if d := Default(); s.project != d.project || s.env != d.env {
+		return fmt.Errorf("%w: asked for %s/%s, it serves %s/%s only", ErrNotServed, s.project, s.env, d.project, d.env)
+	}
+	return nil
+}
 
 // IsZero reports whether s is the zero Scope (no request ever runs
 // under it; a repository refuses it).

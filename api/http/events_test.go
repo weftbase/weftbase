@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/events"
+	"github.com/weftbase/weftbase/store"
 	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/tenant/keys"
 )
@@ -97,7 +98,10 @@ func TestEventsStreamReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.keys.Mint(ctx, other, keys.Secret, "other", events.System); err != nil {
+	if err := s.control.InTx(ctx, func(tx store.Tx) error {
+		_, err := s.log.Emit(tx, other, events.Event{Type: events.KeyMinted, ResourceKind: "api_key", ResourceID: "key_other"}, nil)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -112,7 +116,7 @@ func TestEventsStreamReplay(t *testing.T) {
 			t.Fatalf("frame data %s (%v)", e.data, err)
 		}
 	}
-	// Live: a revoke in this scope arrives; the other project's mint
+	// Live: a revoke in this scope arrives; the other project's event
 	// (seq 4) was skipped.
 	ks, err := s.keys.List(ctx, tenant.Default())
 	if err != nil {

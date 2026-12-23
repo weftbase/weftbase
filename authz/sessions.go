@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/weftbase/weftbase/events"
@@ -143,6 +144,9 @@ func (s *Sessions) CreateLinkBy(ctx context.Context, sc tenant.Scope, actor even
 	if sc.IsZero() {
 		return "", time.Time{}, tenant.ErrZeroScope
 	}
+	if err := sc.Served(); err != nil {
+		return "", time.Time{}, fmt.Errorf("authz: %w", err)
+	}
 	tok := token()
 	now := s.now().UTC()
 	exp := now.Add(LinkTTL)
@@ -240,6 +244,9 @@ func (s *Sessions) Exchange(ctx context.Context, link, operator string) (string,
 				return ErrLinkUsed
 			}
 			return err
+		}
+		if _, err := scopeOf(project, env, tenant.ProjectTenant); err != nil {
+			return ErrLinkUsed
 		}
 		if t, _ := time.Parse(time.RFC3339Nano, expires); !now.Before(t) {
 			return ErrLinkUsed

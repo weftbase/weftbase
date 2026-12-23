@@ -30,6 +30,7 @@ type stack struct {
 	keys     *keys.Service
 	sessions *authz.Sessions
 	log      *events.Log
+	control  *sqlite.DB
 	traces   obsdb.DB
 }
 
@@ -54,7 +55,7 @@ func newStack(t *testing.T, o stackOpts) *stack {
 	}
 	t.Cleanup(func() { _ = traces.Close() })
 	s := &stack{log: events.New(control), traces: traces}
-	s.keys = keys.New(control, s.log)
+	s.control, s.keys = control, keys.New(control, s.log)
 	s.sessions = authz.NewSessions(control)
 	s.sessions.Audit(s.log)
 	if _, s.key, err = s.keys.Mint(ctx, tenant.Default(), keys.Secret, "test", events.System); err != nil {

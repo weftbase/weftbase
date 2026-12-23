@@ -23,7 +23,7 @@ and every push to `main`.
 |---|---|---|---|
 | Build, vet, race tests, layering, client dependencies, vocabulary | `make check` | the parts, in `test` and `layering` | 6 min |
 | Race tests of both modules | `make test` | `test` (Go 1.26.x and stable) | most of `make check` |
-| Cross-tenant tests | `make tenancy` | `test` | < 1 min |
+| Cross-tenant tests | `make tenancy` | `test` | ~ 3 min |
 | Tests with model calls refused (`WEFT_MODEL_REQUESTS=deny`) | `make offline` | `offline` | |
 | The `/v1` contract against the routes | `make api-check` | in `make test` | seconds |
 | Lint | `make lint` | `lint` | |
@@ -51,10 +51,22 @@ When it says `ran no passing test`, the test was renamed, removed or
 skipped: correct the pattern in the `Makefile`.
 
 `make tenancy` runs the tests that one tenant, project or environment
-cannot read, change or receive events of another. It covers the control
-store: the ledger, keys, the registry and the event stream. It does not
-try every `/v1` route, and the trace store is not scoped by tenant yet
-([CHANGELOG.md](../CHANGELOG.md), "Not in this version").
+cannot read, change or receive events of another. Beside the control
+store's own tests it sends every route of the kernel's route table, by
+every kind of foreign credential, to a node that holds the victim's data
+and to one that never did, and wants the same answer
+(`TestTenancyEveryRoute`, `api/http/tenancy_test.go`). A new route fails
+it until `tenancyCases` has a case for the route.
+
+A node serves one project and one environment, and refuses a credential
+of another before any route runs: the suite wants the 401 of a
+credential nobody has, on every route.
+
+The trace store is not tenant-scoped yet ([CHANGELOG.md](../CHANGELOG.md),
+"Not in this version"). The routes where that shows are listed in the
+test, in `knownTenantGap`. The test fails when another route leaks to a
+tenant's key, and when a listed one no longer does: take it off the list
+then.
 
 ## 2. ClickHouse
 

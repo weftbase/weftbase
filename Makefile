@@ -183,3 +183,7 @@ tenancy:
 	$(MUST_RUN) '^TestRegisterVersionsAndLabels$$' ./registry -race
 	$(MUST_RUN) '^TestHubReplayThenLive$$' ./events -race
 	$(MUST_RUN) '^TestEventsStreamReplay$$' ./api/http -race
+	$(MUST_RUN) '^TestTenancyEveryRoute$$' ./api/http -race
+	$(MUST_RUN) '^TestTenancyKeysOfDefaultScopeOnly$$' ./api/http
+	$(MUST_RUN) '^TestScopeNotServed$$' ./authz -race
+	$(MUST_RUN) '^TestTenancyMCPTools$$' ./api/mcp -race
