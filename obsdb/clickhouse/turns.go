@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
@@ -143,6 +144,52 @@ func (l links) callsOf(ctx context.Context, sql string, args []any) ([]turns.Cal
 	return out, rs.Err()
 }
 
+// spentSQL is links.Spent for the ids a subquery or list, used three
+// times, selects. A summary's call is on no step and in no run's usage.
+func spentSQL(ids string, cut runsCut) string {
+	use := func(key string) string { return `toInt64OrZero(SpanAttributes['gen_ai.usage.` + key + `'])` }
+	return `SELECT uId, sum(uIn) AS tIn, sum(uOut) AS tOut, sum(uCached), sum(uWrite), sum(uReasoning) FROM (
+		SELECT RunId AS uId, ` + use("input_tokens") + ` AS uIn, ` + use("output_tokens") + ` AS uOut, ` + use("cache_read.input_tokens") + ` AS uCached,
+			` + use("cache_creation.input_tokens") + ` AS uWrite, ` + use("reasoning.output_tokens") + ` AS uReasoning FROM otel_traces
+			WHERE RunId IN (` + ids + `) AND ` + statsOp + ` = 'chat' AND toInt32OrNull(SpanAttributes['weft.step.index']) >= 0 LIMIT 1 BY TraceId, SpanId
+		UNION ALL SELECT * EXCEPT kFin FROM (` + heldSQL(ids, cut) + `)) GROUP BY uId`
+}
+
+// heldSQL are the stored Subagent children the runs ids selects hold
+// (obsdb.OwnUsage): each one's parent, usage and end.
+func heldSQL(ids string, cut runsCut) string {
+	return `SELECT max(k.ParentRunID) AS kParent, max(k.InputTokens), max(k.OutputTokens), max(k.CachedInputTokens), max(k.CacheWriteTokens), max(k.ReasoningTokens), max(k.Finished) AS kFin
+		FROM weft_runs AS k WHERE k.RunId IN (SELECT r.RunId FROM weft_runs AS r WHERE r.ParentRunID IN (` + ids + `))
+		GROUP BY k.RunId HAVING kParent IN (` + ids + `) AND startsWith(k.RunId, concat(kParent, '/'))` + cut.over("max(k.LastSeen)")
+}
+
+func (l links) Spent(ctx context.Context, ids []string) (map[string]core.Usage, error) {
+	out := map[string]core.Usage{}
+	for len(ids) > 0 {
+		n := idChunk(ids)
+		in := anys(ids[:n])
+		rs, err := l.d.conn.Query(ctx, spentSQL(placeholders(n), l.cut), slices.Concat(in, in, in)...)
+		if err != nil {
+			return nil, err
+		}
+		for rs.Next() {
+			var id string
+			var u core.Usage
+			if err := rs.Scan(&id, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
+				_ = rs.Close()
+				return nil, err
+			}
+			out[id] = u
+		}
+		_ = rs.Close()
+		if err := rs.Err(); err != nil {
+			return nil, err
+		}
+		ids = ids[n:]
+	}
+	return out, nil
+}
+
 func (d *DB) namesOf(ctx context.Context, run string, cut runsCut) (turns.Names, error) {
 	return turns.NamesOf(ctx, links{d, time.Now(), cut}, run)
 }
@@ -168,7 +215,7 @@ const narrowColumns = `RunId, max(ParentRunID) AS ParentRunID, max(CallerRunID) 
 	max(Finished) AS Finished, max(greatest(FinishedOK, RootEnded)) AS Ended, max(Failed) AS Failed,
 	max(Provider) AS Provider, max(Model) AS Model, max(Derived) AS Derived,
 	max(InputTokens) AS InputTokens, max(OutputTokens) AS OutputTokens, max(CachedInputTokens) AS CachedInputTokens,
-	max(CacheWriteTokens) AS CacheWriteTokens, max(ReasoningTokens) AS ReasoningTokens,
+	max(CacheWriteTokens) AS CacheWriteTokens, max(ReasoningTokens) AS ReasoningTokens, max(CalledSubagent) AS CalledSubagent,
 	max(SessionParent) AS SessionParent, ` + metaUnion + ` AS RunMeta`
 
 // runIDsBy narrows a read of weft_runs to the runs one of whose rows has
@@ -205,7 +252,7 @@ func (d *DB) narrowRuns(ctx context.Context, now time.Time, cut runsCut, narrow 
 			&r.Namespace, &r.SessionID, &r.PublicID, &turn, &first, &steps, &pending,
 			&r.StoppedBy, &r.ErrorType, &r.Started, &r.LastSeen, &r.Finished, &ended, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
-			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &meta); err != nil {
+			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &meta); err != nil {
 			return nil, err
 		}
 		if r.Meta, err = metaOf(meta); err != nil {
@@ -352,6 +399,9 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	if f.Runs, err = s.runsOf(ctx, "SessionID", keys); err != nil {
 		return f, err
 	}
+	if err = turns.Lost(ctx, s, rowPtrs(f.Runs)); err != nil {
+		return f, err
+	}
 	var linked []string
 	for _, r := range f.Runs {
 		for _, id := range []string{r.ParentRunID, r.CallerRunID} {
@@ -364,6 +414,9 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 		return f, err
 	}
 	if f.Helpers, err = s.runsOf(ctx, "SessionParent", keys); err != nil {
+		return f, err
+	}
+	if err = turns.Lost(ctx, s, rowPtrs(f.Helpers)); err != nil {
 		return f, err
 	}
 	if f.Events, err = s.Events(ctx, keys, turns.EventKinds); err != nil {

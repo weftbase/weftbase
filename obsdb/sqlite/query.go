@@ -31,7 +31,7 @@ const runColumns = `run_id, parent_run_id, parent_call_id, trace_id, agent, prov
 	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 	event_count, delta_count, message_count,
 	instructions_hash, catalog_hash, request_count, derived, root_ended,
-	stopped_by, cancel_cause, events_emitted, messages_emitted, error_type, problems`
+	stopped_by, cancel_cause, events_emitted, messages_emitted, error_type, problems, called_subagent`
 
 // promptPreviewColumn is the run row's prompt_preview (plan A7): the
 // prompt migration 0004's run_search holds, cut to
@@ -385,15 +385,22 @@ func (d *DB) queryRunRows(ctx context.Context, where string, args []any, now tim
 	if err != nil {
 		return nil, err
 	}
-	ptrs := make([]*obsdb.RunRow, len(out))
-	for i := range out {
-		ptrs[i] = &out[i]
+	src, ptrs := links{d.reads, now}, rowPtrs(out)
+	if err := turns.Lost(ctx, src, ptrs); err != nil {
+		return nil, err
 	}
-	src := links{d.reads, now}
 	if err := turns.CallProblems(ctx, src, ptrs); err != nil {
 		return nil, err
 	}
 	return out, turns.Link(ctx, src, ptrs)
+}
+
+func rowPtrs(rows []obsdb.RunRow) []*obsdb.RunRow {
+	ptrs := make([]*obsdb.RunRow, len(rows))
+	for i := range rows {
+		ptrs[i] = &rows[i]
+	}
+	return ptrs
 }
 
 func (d *DB) runRowsQuery(ctx context.Context, where string, args []any, now time.Time) ([]obsdb.RunRow, error) {
@@ -414,7 +421,7 @@ func (d *DB) runRowsQuery(ctx context.Context, where string, args []any, now tim
 			&r.EventCount, &r.DeltaCount, &r.MessageCount,
 			&r.InstructionsHash, &r.CatalogHash, &r.RequestCount, &r.Derived, &r.RootEnded,
 			&r.StoppedBy, &r.CancelCause, &r.EventsEmitted, &r.MessagesEmitted,
-			&r.ErrorType, &r.Problems, &r.PromptPreview, &r.ResumedBy); err != nil {
+			&r.ErrorType, &r.Problems, &r.CalledSubagent, &r.PromptPreview, &r.ResumedBy); err != nil {
 			return nil, err
 		}
 		row, err := scanRunRow(r, now)
@@ -443,7 +450,7 @@ type runRowScan struct {
 	EventCount, DeltaCount, MessageCount              int64
 	InstructionsHash, CatalogHash                     string
 	RequestCount                                      int64
-	Derived, RootEnded                                bool
+	Derived, RootEnded, CalledSubagent                bool
 	StoppedBy, CancelCause                            string
 	EventsEmitted, MessagesEmitted                    int64
 	ErrorType, Problems                               string
@@ -474,6 +481,7 @@ func scanRunRow(r runRowScan, now time.Time) (obsdb.RunRow, error) {
 		StoppedBy:      r.StoppedBy, CancelCause: r.CancelCause,
 		EventsEmitted: r.EventsEmitted, MessagesEmitted: r.MessagesEmitted,
 		ErrorType: r.ErrorType, Problems: problemsOf(r.Problems),
+		CalledSubagent: r.CalledSubagent,
 	}
 	if r.Finished.Valid {
 		f := time.Unix(0, r.Finished.Int64).UTC()

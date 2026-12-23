@@ -2236,7 +2236,7 @@ components:
         policy: { type: string, enum: [interrupt, rollback], description: "rollback: the session went on from before this turn." }
     CostPartial:
       type: object
-      description: "The known part of an unknown cost: usd is what priced of the of runs come to; in statistics, of the of models."
+      description: "The known part of an unknown cost: usd is what priced of the of runs come to; in statistics the parts are the models and the runs whose usage is not known."
       required: [usd, priced, of]
       properties:
         usd: { type: number }

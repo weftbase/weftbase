@@ -248,6 +248,11 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     model, total): the session compactions a model wrote, which have
 //     no span and are no Calls, counted with the turn they are filed
 //     under. Zero for tool.
+//   - Unknown (agent, error_type, total, and model by the run's own):
+//     the runs whose usage never arrived whole, which make Usage a
+//     floor: still running, or ended without a word; in total also a
+//     Subagent child that only its parent's usage tells of
+//     (RunRow.ChildLost). A tool or step group is of the calls stored.
 //   - ApprovalsDenied, ApprovalsExpired (total): the approvals of
 //     sessions that were closed so in the window.
 //   - Duration: run durations (Finished − Started, the runs that
@@ -260,7 +265,8 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     depth) whose own agent is another — what the agent's subagents
 //     spent for it, apart from its own Usage — each call once however
 //     many of the group's runs it sits under, and how many such runs
-//     made a call. Under a filter (RunQuery.PublicID, Meta) a
+//     made a call. DelegatedUnknown is Unknown of those runs, the lost
+//     children of the group's among them. Under a filter (RunQuery.PublicID, Meta) a
 //     descendant is read when its own row passes the filter and so
 //     does every run between it and the group's run — the run tree's
 //     rule (TreeQuery's filter): a run under a hidden one is
@@ -282,11 +288,22 @@ type StatsGroup struct {
 
 	Usage                    core.Usage
 	Models                   []ModelUsage
+	Unknown                  UnknownRuns
 	Delegated                core.Usage
 	DelegatedModels          []ModelUsage
 	DelegatedRuns            int64
+	DelegatedUnknown         UnknownRuns
 	Duration, TTFT, TurnTime Percentiles
 	Series                   []StatsBucket
+}
+
+// UnknownRuns counts the runs whose usage is not known: Open may still
+// report it, Unreported will not.
+type UnknownRuns struct{ Open, Unreported int64 }
+
+func (u *UnknownRuns) add(o UnknownRuns) {
+	u.Open += o.Open
+	u.Unreported += o.Unreported
 }
 
 // Percentiles are nearest-rank percentiles over N values (the value at
@@ -316,6 +333,7 @@ type StatsBucket struct {
 	TurnTime                                    Percentiles
 	Usage                                       core.Usage
 	Models                                      []ModelUsage
+	Unknown                                     UnknownRuns
 
 	ApprovalsDenied, ApprovalsExpired int64
 }
@@ -331,8 +349,10 @@ type StatsCell struct {
 	Turns                                                TurnCounts
 	Denials, Summaries                                   int64
 	ApprovalsDenied, ApprovalsExpired                    int64
-	// DelegatedRuns is summed into the group, never into a bucket.
-	DelegatedRuns int64
+	Unknown                                              UnknownRuns
+	// The delegated are summed into the group, never into a bucket.
+	DelegatedRuns    int64
+	DelegatedUnknown UnknownRuns
 }
 
 // StatsModelPart is one group's usage on one provider/model in one
@@ -429,7 +449,9 @@ func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts [
 		g.Summaries += c.Summaries
 		g.ApprovalsDenied += c.ApprovalsDenied
 		g.ApprovalsExpired += c.ApprovalsExpired
+		g.Unknown.add(c.Unknown)
 		g.DelegatedRuns += c.DelegatedRuns
+		g.DelegatedUnknown.add(c.DelegatedUnknown)
 		b := at(g, c.Bucket)
 		b.Runs += c.Runs
 		b.Failed += c.Failed
@@ -437,6 +459,7 @@ func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts [
 		b.Turns.add(c.Turns)
 		b.Calls += c.Calls
 		b.FailedCalls += c.FailedCalls
+		b.Unknown.add(c.Unknown)
 		b.ApprovalsDenied += c.ApprovalsDenied
 		b.ApprovalsExpired += c.ApprovalsExpired
 	}

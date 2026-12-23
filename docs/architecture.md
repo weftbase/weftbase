@@ -62,7 +62,12 @@ apart, each in fields of its own and in no other figure:
 
 A cost that cannot be known is `null`, never 0. `cost_reason` says why
 (usually a model without a price), and `cost_partial` has the part that is
-known. A logical run's `chain` has the whole bill of its runs, their
+known. The usage of a run is unknown when its end never arrived. It is
+also unknown when the run reports more tokens than its own calls and its
+stored `weft.Subagent` runs come to: then such a run is lost or was
+deleted, and nothing says which model it used. Statistics follow the same
+rule. One loss leaves no sign: a `weft.Subagent` run of a session's step,
+because the step's usage never held its tokens. A logical run's `chain` has the whole bill of its runs, their
 `weft.Subagent` runs included.
 
 ### Time

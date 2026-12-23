@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
@@ -109,6 +110,34 @@ func (l links) calls(ctx context.Context, where string, args ...any) ([]turns.Ca
 	return out, rs.Err()
 }
 
+// spentSQL is links.Spent for the ids a subquery, used twice, selects.
+// A summary's call is on no step and in no run's usage.
+func spentSQL(ids string) string {
+	const tokens = `input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens`
+	return `SELECT id, SUM(input_tokens), SUM(output_tokens), SUM(cached_input_tokens), SUM(cache_write_tokens), SUM(reasoning_tokens) FROM (
+		SELECT run_id AS id, ` + tokens + ` FROM span_stats INDEXED BY span_stats_run WHERE run_id IN (` + ids + `) AND op = 'chat' AND step >= 0
+		UNION ALL SELECT parent_run_id, ` + tokens + ` FROM runs INDEXED BY runs_started WHERE parent_run_id IN (` + ids + `)
+			AND substr(run_id, 1, length(parent_run_id) + 1) = parent_run_id || '/') GROUP BY id`
+}
+
+func (l links) Spent(ctx context.Context, ids []string) (map[string]core.Usage, error) {
+	rs, err := l.q.QueryContext(ctx, spentSQL(`SELECT value FROM json_each(?)`), jsonList(ids), jsonList(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	out := map[string]core.Usage{}
+	for rs.Next() {
+		var id string
+		var u core.Usage
+		if err := rs.Scan(&id, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
+			return nil, err
+		}
+		out[id] = u
+	}
+	return out, rs.Err()
+}
+
 func (d *DB) namesOf(ctx context.Context, run string) (turns.Names, error) {
 	return turns.NamesOf(ctx, links{d.reads, time.Now()}, run)
 }
@@ -150,7 +179,7 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 			&r.Namespace, &r.SessionID, &r.PublicID, &r.Turn, &r.FirstStep, &r.Steps, &r.Pending,
 			&r.StoppedBy, &r.ErrorType, &started, &seen, &ended, &finished, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
-			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &meta); err != nil {
+			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &meta); err != nil {
 			return nil, err
 		}
 		if len(meta) > 2 { // more than {}
@@ -172,7 +201,7 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 const narrowColumns = `run_id, parent_run_id, caller_run_id, resumed_from, trace_id, agent,
 	namespace, session_id, public_id, turn, first_step, steps, pending, stopped_by, error_type,
 	started_ns, last_seen_ns, finished_ns, finished_ok OR root_ended, failed, provider, model, derived,
-	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, meta`
+	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, called_subagent, meta`
 
 // sessions is turns.Source over the database, statuses read at now.
 type sessions struct {
@@ -300,6 +329,9 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	if f.Runs, err = narrowRuns(ctx, s.d.reads, s.now, of+` AND session_id <> ''`, args...); err != nil {
 		return f, err
 	}
+	if err = turns.Lost(ctx, s, rowPtrs(f.Runs)); err != nil {
+		return f, err
+	}
 	var linked []string
 	for _, r := range f.Runs {
 		for _, id := range []string{r.ParentRunID, r.CallerRunID} {
@@ -315,6 +347,9 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	}
 	started, startedArgs := startedBy(keys)
 	if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
+		return f, err
+	}
+	if err = turns.Lost(ctx, s, rowPtrs(f.Helpers)); err != nil {
 		return f, err
 	}
 	if f.Events, err = s.Events(ctx, keys, turns.EventKinds); err != nil {

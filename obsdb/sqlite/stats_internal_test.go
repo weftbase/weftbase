@@ -342,11 +342,22 @@ func TestStatsDelegatedScale(t *testing.T) {
 	q := obsdb.StatsQuery{RunQuery: obsdb.RunQuery{ParentRunID: "*"}, By: obsdb.StatsByAgent,
 		Since: t0.Add(-time.Hour), Until: t0.Add(24 * time.Hour)}
 	buckets, width, _ := obsdb.CheckStats(q)
-	with, wargs, err := db.statsRuns(t.Context(), q, buckets, width, time.Now())
+	runs, rargs, err := db.statsRuns(t.Context(), q, buckets, width, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.reads.Query(`EXPLAIN QUERY PLAN `+with+statsBelowSQL(""), append(wargs, t0.UnixNano())...)
+	tx, err := db.reads.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.Exec(runs, rargs...); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(statsAsked); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := tx.Query(`EXPLAIN QUERY PLAN `+statsBelowSQL(""), t0.UnixNano())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -360,10 +371,11 @@ func TestStatsDelegatedScale(t *testing.T) {
 		plan = append(plan, detail)
 	}
 	_ = rows.Close()
+	_ = tx.Rollback()
 	joined := strings.Join(plan, "\n")
 	runsAt, indexAt := -1, -1
 	for i, p := range plan {
-		if runsAt < 0 && strings.Contains(p, "runs") && !strings.Contains(p, "AS c") {
+		if runsAt < 0 && p == "SCAN r" {
 			runsAt = i
 		}
 		if strings.Contains(p, "span_stats_run") {

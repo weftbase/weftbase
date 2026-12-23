@@ -148,7 +148,8 @@ type costFields struct {
 	// behind the figure, deduped in order (absent when none).
 	UnpricedModels []string `json:"unpriced_models,omitempty"`
 	// CostPartial is an unknown set figure's known part: how many of its
-	// runs are priced (statistics: of its models), of how many, and their
+	// runs are priced (statistics: of its models and the runs whose usage is
+	// not known), of how many, and their
 	// sum — "≥ $x · k of n runs priced". Absent on a known figure, on a
 	// single run's, and when no part is priced.
 	CostPartial *costPartial `json:"cost_partial,omitempty"`
@@ -421,13 +422,9 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 			delegated: cost{badge: costUnknown, reason: why, why: rec.ID + ": " + why},
 		}
 	}
-	own := rec.Usage
+	own, delUsage := obsdb.OwnUsage(rec, all), rec.LostUsage
 	var parts []runCost
-	var delUsage core.Usage
 	for _, k := range all {
-		if strings.HasPrefix(k.ID, rec.ID+"/") { // else a session's step asked for it: its usage never held the child's
-			own = obsdb.LessUsage(own, k.Usage)
-		}
 		delUsage = delUsage.Add(k.Usage)
 		kc := c.cost(k)
 		kc.id = k.ID
@@ -436,8 +433,11 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 	// The cause is carried: one child whose figure is unknown (running,
 	// its end never arrived, its children unreadable) makes the
 	// delegated figure unknown, not unpriced.
+	if rec.ChildLost(all) {
+		parts = append(parts, runCost{id: rec.ID, own: cost{badge: costUnknown, reason: childLost}, delegated: cost{known: true}})
+	}
 	del := tally("child run", parts)
-	split := len(all) > 0
+	split := len(parts) > 0
 	if why := usagePending(rec); why != "" {
 		// A running run carries no usage yet: no split to show.
 		return runCost{own: cost{badge: costUnknown, reason: why, cache: cacheOf(own)}, delegated: del}
@@ -556,7 +556,8 @@ func (s *Server) billCost(b obsdb.Bill) cost {
 // runningUsage and unreported are why a run's usage is not known.
 const (
 	runningUsage = "running: usage arrives at run end"
-	unreported   = "the run's end never arrived, or its spans report no usage"
+	unreported   = "the run's end never arrived, its spans report no usage, or its records are not stored"
+	childLost    = "a Subagent's own records are not stored: which model spent its part of the usage is not known"
 	untraced     = "nothing of the run was traced: its usage is not recorded"
 )
 
@@ -576,15 +577,15 @@ func (s *Server) billFields(b obsdb.Bill) *costFields {
 // run whose stock spans report no usage has none either
 // (derivedUsageUnknown). "" when the usage is recorded.
 func usagePending(rec obsdb.RunRow) string {
-	switch {
-	case rec.Status == obsdb.StatusRunning:
+	switch pending, open := rec.UsagePending(); {
+	case !pending:
+		return ""
+	case open:
 		return runningUsage
 	case rec.Finished == nil:
 		return "the run's end (run_finish or its invoke_agent span) never arrived: its usage is not recorded"
-	case rec.Derived && rec.Usage == (core.Usage{}):
-		return derivedUsageUnknown
 	}
-	return ""
+	return derivedUsageUnknown
 }
 
 // derivedUsageUnknown is the cost reason of a derived run (or step)

@@ -37,7 +37,7 @@ const runColumns = `RunId, ParentRunID, ParentCallID, TraceID, Agent, Provider, 
 	CachedInputTokens, CacheWriteTokens, ReasoningTokens, DeltaCount,
 	InstructionsHash, CatalogHash, RequestCount, Derived, RootEnded,
 	StoppedBy, CancelCause, EventsEmitted, MessagesEmitted, ErrorType, Problems,
-	ResumedFrom, CallerRunID, CallerCallID, DerivedMessages`
+	ResumedFrom, CallerRunID, CallerCallID, DerivedMessages, CalledSubagent`
 
 // runFinalColumns is runColumns as a FINAL read selects them: Meta
 // read from the row's MetaKV (rowMetaJSON) — the union FINAL's merge
@@ -91,7 +91,7 @@ const runAggregates = `RunId, max(ParentRunID) AS ParentRunID, max(ParentCallID)
 	max(EventsEmitted) AS EventsEmitted, max(MessagesEmitted) AS MessagesEmitted,
 	max(ErrorType) AS ErrorType, groupUniqArrayArray(Problems) AS Problems,
 	max(ResumedFrom) AS ResumedFrom, max(CallerRunID) AS CallerRunID, max(CallerCallID) AS CallerCallID,
-	max(DerivedMessages) AS DerivedMessages`
+	max(DerivedMessages) AS DerivedMessages, max(CalledSubagent) AS CalledSubagent`
 
 // statusCase is the four-row table in SQL over weft_runs' columns: it
 // must agree with obsdb.DeriveStatus, whose test pins the boundaries —
@@ -548,7 +548,7 @@ func (s *runScan) dest() []any {
 		&s.InTok, &s.OutTok, &s.CachedTok, &s.CacheWriteTok, &s.ReasonTok, &s.DeltaCount,
 		&s.InstructionsHash, &s.CatalogHash, &s.RequestCount, &s.Derived, &s.RootEnded,
 		&s.StoppedBy, &s.CancelCause, &s.EventsEmitted, &s.MessagesEmitted,
-		&s.ErrorType, &s.Problems, &s.ResumedFrom, &s.CallerRunID, &s.CallerCallID, &s.DerivedMessages}
+		&s.ErrorType, &s.Problems, &s.ResumedFrom, &s.CallerRunID, &s.CallerCallID, &s.DerivedMessages, &s.CalledSubagent}
 }
 
 type runScan struct {
@@ -568,7 +568,7 @@ type runScan struct {
 	DeltaCount                                         int64
 	InstructionsHash, CatalogHash                      string
 	RequestCount                                       int64
-	Derived, RootEnded                                 bool
+	Derived, RootEnded, CalledSubagent                 bool
 	StoppedBy, CancelCause                             string
 	EventsEmitted, MessagesEmitted                     int64
 	ErrorType                                          string
@@ -601,6 +601,7 @@ func (s *runScan) row(now time.Time) (obsdb.RunRow, error) {
 		StoppedBy: s.StoppedBy, CancelCause: s.CancelCause,
 		EventsEmitted: s.EventsEmitted, MessagesEmitted: s.MessagesEmitted,
 		ErrorType: s.ErrorType, Problems: obsdb.CountProblems(s.Problems),
+		CalledSubagent: s.CalledSubagent,
 	}
 	if s.Derived {
 		row.MessageCount = s.DerivedMessages
@@ -650,6 +651,9 @@ func (d *DB) finish(ctx context.Context, rows []*obsdb.RunRow, now time.Time, cu
 		return err
 	}
 	src := links{d, now, cut}
+	if err := turns.Lost(ctx, src, rows); err != nil {
+		return err
+	}
 	if err := turns.CallProblems(ctx, src, rows); err != nil {
 		return err
 	}

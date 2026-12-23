@@ -3,6 +3,7 @@ package obsdb
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"github.com/weftbase/weft/core"
 )
@@ -15,8 +16,9 @@ type Bill []BillPart
 
 // BillPart is one model's part of a Bill: its runs, those of them that
 // are not over (a run reports its usage when it ends), and those that
-// are and never reported any — their end never arrived, or a run made of
-// stock spans that carry none.
+// are and never reported any — their end never arrived, a run made of
+// stock spans that carry none, or a Subagent child only its parent's
+// usage tells of: its tokens are counted under no model.
 type BillPart struct {
 	ModelUsage
 	Runs, Open, Unreported int
@@ -30,16 +32,54 @@ func (b Bill) Usage() (u core.Usage) {
 	return u
 }
 
-// BillOf is one run's part of a bill: own is what it spent itself.
-func BillOf(r RunRow, own core.Usage) BillPart {
-	p := BillPart{ModelUsage: ModelUsage{Provider: r.Provider, Model: r.Model, Usage: own}, Runs: 1}
-	switch {
-	case r.Status == StatusRunning:
+// OwnUsage is what r spent itself: its usage without that of the
+// Subagent children it holds, stored (among kids) or lost. A run holds
+// the usage of the children whose id is below its own (<id>/…, the record
+// contract); a session's step or a stock agent never held its child's.
+func OwnUsage(r RunRow, kids []RunRow) core.Usage {
+	own := LessUsage(r.Usage, r.LostUsage)
+	for _, k := range kids {
+		if r.holds(k) {
+			own = LessUsage(own, k.Usage)
+		}
+	}
+	return own
+}
+
+func (r RunRow) holds(k RunRow) bool { return strings.HasPrefix(k.ID, r.ID+"/") }
+
+// UsagePending is whether r's usage is not its bill: a run reports it
+// when it ends. open is whether it still may.
+func (r RunRow) UsagePending() (pending, open bool) {
+	open = r.Status == StatusRunning
+	return open || r.Finished == nil || r.Derived && r.Usage == (core.Usage{}), open
+}
+
+// ChildLost is whether a Subagent child of r, whose stored children are
+// kids, is stored nowhere: LostUsage that no child of r can still report.
+func (r RunRow) ChildLost(kids []RunRow) bool {
+	return r.LostUsage != (core.Usage{}) && !slices.ContainsFunc(kids, func(k RunRow) bool {
+		pending, _ := k.UsagePending()
+		return pending && r.holds(k)
+	})
+}
+
+// BillOf is one run's part of a bill, its children (kids) apart.
+func BillOf(r RunRow, kids []RunRow) []BillPart {
+	p := BillPart{ModelUsage: ModelUsage{Provider: r.Provider, Model: r.Model, Usage: OwnUsage(r, kids)}, Runs: 1}
+	if pending, open := r.UsagePending(); open {
 		p.Open = 1
-	case r.Finished == nil, r.Derived && r.Usage == (core.Usage{}):
+	} else if pending {
 		p.Unreported = 1
 	}
-	return p
+	if r.LostUsage == (core.Usage{}) {
+		return []BillPart{p}
+	}
+	lost := BillPart{ModelUsage: ModelUsage{Usage: r.LostUsage}}
+	if r.ChildLost(kids) {
+		lost.Runs, lost.Unreported = 1, 1
+	}
+	return []BillPart{p, lost}
 }
 
 // SumBill is parts as a Bill, one part per model; nil for none.

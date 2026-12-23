@@ -622,11 +622,13 @@ type runUpdate struct {
 	// reads it (obsdb.RunErrorType), the larger when they differ;
 	// problems the batch's problem tokens (obsdb.SpanProblems), merged
 	// into runs.problems as a set.
-	errorType    string
-	problems     []string
-	eventCount   int64
-	deltaCount   int64
-	messageCount int64
+	errorType string
+	problems  []string
+	// calledSubagent: a call span of the run is a Subagent's (weft.tool.origin).
+	calledSubagent bool
+	eventCount     int64
+	deltaCount     int64
+	messageCount   int64
 	// ADR 0028 §10: instructions_hash (run_start or the invoke_agent
 	// span), catalog_hash (request index 0) and request_count (the
 	// request high-water mark).
@@ -728,6 +730,7 @@ func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 		u.manifestHash = v
 	}
 	u.problems = append(u.problems, obsdb.SpanProblems(s)...)
+	u.calledSubagent = u.calledSubagent || attrString(s.Attrs, "weft.tool.origin") == "subagent"
 	if !isInvokeAgent(s) {
 		return
 	}
@@ -1066,8 +1069,8 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 			 input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 			 event_count, delta_count, message_count,
 			 instructions_hash, catalog_hash, request_count, events_emitted, messages_emitted,
-			 error_type, problems)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			 error_type, problems, called_subagent)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			runID, u.parentRunID, u.parentCallID, u.traceID, u.agent, u.provider, u.model,
 			u.manifestHash, u.weftVersion, u.service, u.namespace, u.sessionID, u.publicID, u.turn,
 			u.forkedFrom, u.resumedFrom, u.callerRunID, u.callerCallID, meta,
@@ -1077,7 +1080,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 			u.usage.CacheWriteTokens, u.usage.ReasoningTokens,
 			u.eventCount, u.deltaCount, u.messageCount,
 			u.instructionsHash, u.catalogHash, u.requestCount, u.eventsEmitted, u.messagesEmitted,
-			u.errorType, mergeProblems("", u.problems))
+			u.errorType, mergeProblems("", u.problems), boolInt(u.calledSubagent))
 		return err
 	case err != nil:
 		return err
@@ -1122,7 +1125,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		catalog_hash = CASE WHEN catalog_hash = '' THEN ? ELSE catalog_hash END,
 		request_count = MAX(request_count, ?),
 		events_emitted = MAX(events_emitted, ?), messages_emitted = MAX(messages_emitted, ?),
-		error_type = ?, problems = ?
+		error_type = ?, problems = ?, called_subagent = MAX(called_subagent, ?)
 		WHERE run_id = ?`,
 		coalesce(ex.parentRun, u.parentRunID), coalesce(ex.parentC, u.parentCallID),
 		coalesce(ex.traceID, u.traceID), coalesce(ex.agent, u.agent),
@@ -1141,7 +1144,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		u.eventCount, u.deltaCount, u.messageCount,
 		u.instructionsHash, u.catalogHash, u.requestCount,
 		u.eventsEmitted, u.messagesEmitted,
-		maxString(ex.errorType, u.errorType), mergeProblems(ex.problems, u.problems),
+		maxString(ex.errorType, u.errorType), mergeProblems(ex.problems, u.problems), boolInt(u.calledSubagent),
 		runID)
 	return err
 }

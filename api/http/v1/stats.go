@@ -374,10 +374,10 @@ func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
 	}
 	if by == obsdb.StatsByAgent {
 		d := &statsDelegated{Runs: g.DelegatedRuns, InputTokens: g.Delegated.InputTokens, OutputTokens: g.Delegated.OutputTokens}
-		if g.DelegatedRuns == 0 {
+		if g.DelegatedRuns == 0 && g.DelegatedUnknown == (obsdb.UnknownRuns{}) {
 			d.costFields = cost{known: true, cache: cacheExact}.fields() // nothing delegated: an exact $0
 		} else {
-			d.costFields = s.priceModels(g.DelegatedModels, g.Delegated).fields()
+			d.costFields = s.priceModels(g.DelegatedModels, g.Delegated, g.DelegatedUnknown).fields()
 		}
 		out.Delegated = d
 	}
@@ -390,19 +390,20 @@ func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
 
 // statsCost prices a group's model usage, each provider/model part at
 // its own row (PricingTable.price): known when every part with usage
-// is priced, else unpriced naming the models — never $0 for a model
-// without a price. A part with no usage costs nothing whatever its
-// price. A tool group has no model usage: unknown, saying so.
+// is priced and every run's usage is known, else unpriced naming the
+// models, or unknown saying why — never $0 for either. A part with no
+// usage costs nothing whatever its price. A tool group has no model
+// usage: unknown, saying so.
 func (s *Server) statsCost(by obsdb.StatsBy, g obsdb.StatsGroup) cost {
 	if by == obsdb.StatsByTool {
 		return cost{badge: costUnknown, reason: "tool calls carry no model usage to price", cache: cacheExact}
 	}
-	return s.priceModels(g.Models, g.Usage)
+	return s.priceModels(g.Models, g.Usage, g.Unknown)
 }
 
 // priceModels prices usage split by model, each part at its own row:
 // statsCost's rule, for a group's own calls and its delegated ones.
-func (s *Server) priceModels(models []obsdb.ModelUsage, usage core.Usage) cost {
+func (s *Server) priceModels(models []obsdb.ModelUsage, usage core.Usage, unknown obsdb.UnknownRuns) cost {
 	out := cost{known: true, cache: cacheOf(usage)}
 	var unpriced, parts, scriptedParts, scriptedIdle, otherIdle int
 	for _, m := range models {
@@ -434,8 +435,23 @@ func (s *Server) priceModels(models []obsdb.ModelUsage, usage core.Usage) cost {
 		}
 		out.usd += c.usd
 	}
-	out.floor, out.priced, out.runs = out.usd, parts-unpriced, parts
+	missing := int(unknown.Open + unknown.Unreported)
+	out.floor, out.priced, out.runs = out.usd, parts-unpriced, parts+missing
 	switch {
+	case missing > 0:
+		out.known, out.usd, out.badge = false, 0, costUnknown
+		out.reason = fmt.Sprintf("the usage of %d runs is not known", missing)
+		if missing == 1 {
+			out.reason = "the usage of 1 run is not known"
+		}
+		if unknown.Open > 0 {
+			out.reason += " yet (" + runningUsage + ")"
+		} else {
+			out.reason += " (" + unreported + ")"
+		}
+		if unpriced > 0 {
+			out.reason += "; no price for " + strings.Join(capModels(out.models), ", ")
+		}
 	case parts == 0 && scriptedIdle > 0 && otherIdle == 0:
 		// Every call was scripted (zero usage by design): an exact $0,
 		// as each of its runs reads.
@@ -607,22 +623,22 @@ func (b *statsTotalBucket) finish() {
 // spend sets what the store counted of a group beside its runs: the
 // tokens, their cost and the turns, over the window and by bucket.
 func (s *Server) spend(o *outcomeSeries, g obsdb.StatsGroup, q obsdb.StatsQuery) {
-	set := func(b *statsTotalBucket, models []obsdb.ModelUsage, u core.Usage, turns obsdb.TurnCounts, took obsdb.Percentiles) {
+	set := func(b *statsTotalBucket, models []obsdb.ModelUsage, u core.Usage, unknown obsdb.UnknownRuns, turns obsdb.TurnCounts, took obsdb.Percentiles) {
 		b.InputTokens, b.OutputTokens = u.InputTokens, u.OutputTokens
-		if b.costFields = (cost{known: true, cache: cacheExact}).fields(); len(models) > 0 { // no call: an exact $0
-			b.costFields = s.priceModels(models, u).fields()
+		if b.costFields = (cost{known: true, cache: cacheExact}).fields(); len(models) > 0 || unknown != (obsdb.UnknownRuns{}) { // no call: an exact $0
+			b.costFields = s.priceModels(models, u, unknown).fields()
 		}
 		if q.CountsTurns() {
 			b.Turns = turnsOf(turns, took)
 		}
 	}
-	set(&o.total, g.Models, g.Usage, g.Turns, g.TurnTime)
+	set(&o.total, g.Models, g.Usage, g.Unknown, g.Turns, g.TurnTime)
 	for i := range o.series {
 		b := obsdb.StatsBucket{}
 		if i < len(g.Series) {
 			b = g.Series[i]
 		}
-		set(&o.series[i], b.Models, b.Usage, b.Turns, b.TurnTime)
+		set(&o.series[i], b.Models, b.Usage, b.Unknown, b.Turns, b.TurnTime)
 	}
 }
 

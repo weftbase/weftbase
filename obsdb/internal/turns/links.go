@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 )
 
@@ -51,6 +52,9 @@ type LinkSource interface {
 	// the traces; neither has a span that names a stored run.
 	Calls(ctx context.Context, ids []string) ([]Call, error)
 	TraceCalls(ctx context.Context, traces []string) ([]Call, error)
+	// Spent is what the runs' own model calls and the stored Subagent
+	// children they hold (obsdb.OwnUsage) reported.
+	Spent(ctx context.Context, ids []string) (map[string]core.Usage, error)
 }
 
 // Own is whether no run started r: it is a turn's own run.
@@ -225,6 +229,31 @@ func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) err
 		r.Problems.Denied += p.Denied
 		r.Problems.Truncated += p.Truncated
 		r.Problems.Repaired += p.Repaired
+	}
+	return nil
+}
+
+// Lost sets the rows' LostUsage. Only a run that called a Subagent can
+// have lost a child: any other's usage is its own, its calls' spans
+// stored or not.
+func Lost(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) error {
+	var ids []string
+	for _, r := range rows {
+		if r.CalledSubagent && r.Usage != (core.Usage{}) {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	spent, err := src.Spent(ctx, distinct(ids))
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if s := spent[r.ID]; r.CalledSubagent && r.Usage.Total() > s.Total() {
+			r.LostUsage = obsdb.LessUsage(r.Usage, s)
+		}
 	}
 	return nil
 }

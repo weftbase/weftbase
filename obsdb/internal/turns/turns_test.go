@@ -267,7 +267,7 @@ func TestNestedRuns(t *testing.T) {
 	}
 	rows := []obsdb.RunRow{
 		step("a", 1, 0, 1, "calls_returned"), step("b", 1, 1, 5, "final_answer"),
-		nested("m.q/0/q", "m.q", "", 2), nested("deep", "m.q/0/q", "", 3), nested("gen", "", "m.g", 4),
+		nested("m.q/0/q", "m.q", "", 2), nested("m.q/0/q/0/d", "m.q/0/q", "", 3), nested("gen", "", "m.g", 4),
 	}
 	calls := []Call{{ID: "m.q", TraceID: "trace1", Step: 0}, {ID: "m.g", TraceID: "trace1", Step: 1}, {ID: "m.q", TraceID: "a fork's", Step: 7}}
 	ts := foldTurns(key, rows, nil, nil, Facts{Calls: calls}, at(100))
@@ -278,7 +278,7 @@ func TestNestedRuns(t *testing.T) {
 	for _, n := range ts[0].nested {
 		got = append(got, fmt.Sprintf("%s of %s%s at %d", n.ID, n.ParentRunID, n.CallerRunID, n.Step))
 	}
-	if want := []string{"m.q/0/q of a at 0", "deep of m.q/0/q at 0", "gen of b at 1"}; !slices.Equal(got, want) {
+	if want := []string{"m.q/0/q of a at 0", "m.q/0/q/0/d of m.q/0/q at 0", "gen of b at 1"}; !slices.Equal(got, want) {
 		t.Errorf("nested = %v, want %v", got, want)
 	}
 }
@@ -313,6 +313,8 @@ func (s source) Calls(_ context.Context, ids []string) ([]Call, error) {
 func (s source) TraceCalls(_ context.Context, traces []string) ([]Call, error) {
 	return pick(s.calls, traces, func(c Call) string { return c.TraceID })
 }
+
+func (s source) Spent(context.Context, []string) (map[string]core.Usage, error) { return nil, nil }
 
 // TestAsked: the calls of a step tried twice are the answered attempt's,
 // and a call of the same id in another trace is no one's here.

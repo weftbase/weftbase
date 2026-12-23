@@ -2,39 +2,43 @@ package clickhouse
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"time"
 
+	ch "github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
-// The aggregates (obsdb.Aggregator; UX plan D7, A4, A2; decision 3):
-// native GROUP BY over otel_traces and the collapsed weft_runs rows, no
-// rollup table — the columnar scan is the rollup. Every number is the
+// The aggregates (obsdb.Aggregator): native GROUP BY over otel_traces
+// and the collapsed weft_runs rows, no rollup table — the columnar scan
+// is the rollup. Every number is the
 // record contract's rule restated over the collector's string-valued
 // SpanAttributes map (statsSpans), the rules SQLite's span_stats
 // derivation (obsdb/sqlite stats.go) computes at ingest; the
 // conformance suite holds the two backends to equal answers,
 // percentiles included (both nearest-rank, exact).
+//
+// One Stats runs on a connection of its own, over temporary tables: the
+// runs it counts are read once (sr), not again in every statement that
+// names them.
 
 var _ obsdb.Aggregator = (*DB)(nil)
 
-// statsRuns is the CTEs every Stats statement starts from. sr is
-// runsInner's list (every RunQuery filter, the retention cut) started in
-// the window, the status filter, each run with its bucket rb; for
-// error_type the failed runs alone. Its columns are r-prefixed:
-// ClickHouse aliases are query-global, and the list's own aliases
-// (max(Agent) AS Agent, …) must not meet the spans' columns. asked is the
-// ids their Subagent children and their calls name: the run's own and,
-// for a session's step that asked for calls (turns.NamesOf) — of a step
-// tried twice the attempt that was answered — those calls' step ids, each
-// good in the run's trace alone.
-func statsRuns(q obsdb.StatsQuery, names linkNames, buckets int, width time.Duration, now time.Time, cut runsCut) (string, []any) {
+// statsRunsSQL makes sr: runsInner's list (every RunQuery filter, the
+// retention cut) started in the window, the status filter, each run with
+// its bucket rb and, of a run-level query, its group rkey; for
+// error_type the failed runs alone. ropen, rended and what rtokens says
+// are obsdb.UnknownRuns': the run may still report its usage, or never
+// did. Its columns are r-prefixed: ClickHouse aliases are query-global,
+// and the list's own aliases (max(Agent) AS Agent, …) must not meet the
+// spans' columns.
+func statsRunsSQL(q obsdb.StatsQuery, names linkNames, buckets int, width time.Duration, now time.Time, cut runsCut) (string, []any) {
 	rq := q.RunQuery
 	rq.Before, rq.BeforeID = time.Time{}, ""
 	inner, innerArgs := runsInner(rq, names, cut)
@@ -51,29 +55,61 @@ func statsRuns(q obsdb.StatsQuery, names linkNames, buckets int, width time.Dura
 	if q.Status == obsdb.StatusSucceeded {
 		conds = append(conds, "(Pending = 0 OR RunId IN ("+resumedFromSet(cut)+"))")
 	}
+	key := map[obsdb.StatsBy]string{obsdb.StatsByAgent: "Agent", obsdb.StatsByErrorType: "ErrorType", obsdb.StatsByModel: "Model"}[q.By]
+	if key == "" {
+		key = "''"
+	}
 	args := []any{int64(buckets - 1), q.Since.UnixNano(), int64(width)}
 	args = append(args, innerArgs...)
 	args = append(args, condArgs...)
-	return `WITH sr AS (SELECT RunId AS rid, Agent AS ragent, ErrorType AS rerr, toInt64(Failed = 1 AND NOT ` + cancelled + `) AS rfailed,
+	return `CREATE TEMPORARY TABLE sr ENGINE = Memory AS SELECT RunId AS rid, ` + key + ` AS rkey, toInt64(Failed = 1 AND NOT ` + cancelled + `) AS rfailed,
 		toInt64(Failed = 1 AND ` + cancelled + `) AS rcancelled, toUnixTimestamp64Nano(Started) AS rstart, Finished AS rfin,
 		TraceID AS rtrace, ifNull(FirstStep, -1) AS rfirst,
 		SessionID != '' AND Turn > 0 AND TraceID != '' AND rfirst >= 0 AND ParentRunID = '' AND CallerRunID = '' AS rstep,
 		Derived AS rderived, Provider AS rprovider, Model AS rmodel,
 		InputTokens AS rIn, OutputTokens AS rOut, CachedInputTokens AS rCached, CacheWriteTokens AS rCacheWrite, ReasoningTokens AS rReasoning,
+		` + openSQL(now) + ` AS ropen, ` + endedSQL + ` AS rended, CalledSubagent AS rsub,
 		least(?, intDiv(toUnixTimestamp64Nano(Started) - ?, ?)) AS rb
-		FROM (` + inner + `) WHERE ` + strings.Join(conds, " AND ") + `),
-	asked AS (SELECT rid, ragent, rfailed, rcancelled, rb, rid AS askedId, '' AS askedTrace FROM sr
-		UNION ALL SELECT DISTINCT w.rid, w.ragent, w.rfailed, w.rcancelled, w.rb, c.cRun, c.cTrace
-		FROM (SELECT * FROM sr WHERE rstep AND rid IN (SELECT argMax(oid, (osteps > 0, ostart, oid))
-			FROM (SELECT o.RunId AS oid, max(o.TraceID) AS otrace, min(o.FirstStep) AS ofirst, max(o.Namespace) AS ons, max(o.SessionID) AS osession,
+		FROM (` + inner + `) WHERE ` + strings.Join(conds, " AND "), args
+}
+
+// openSQL is whether a collapsed run may still report its usage
+// (obsdb.StatusRunning); endedSQL, of one that may not, whether it ended
+// without one.
+func openSQL(now time.Time) string {
+	return fmt.Sprintf("(Failed = 0 AND FinishedOK = 0 AND RootEnded = 0 AND toUnixTimestamp64Nano(LastSeen) >= %d)", now.Add(-obsdb.InterruptedAfter).UnixNano())
+}
+
+const endedSQL = `(Finished IS NULL OR Derived = 1 AND InputTokens + OutputTokens = 0)`
+
+// shortSQL are the runs of table — its id, tokens and derived columns
+// named — that reported more than their stored calls and children come to
+// (turns.Lost), none of which still may.
+func shortSQL(table, id, tokens, derived string, cut runsCut) string {
+	ids := "SELECT " + id + " FROM " + table
+	return `SELECT ` + id + ` FROM ` + table + ` LEFT JOIN (` + spentSQL(ids, cut) + `) AS u ON u.uId = ` + id + `
+		WHERE ` + derived + ` = 0 AND ` + tokens + ` > u.tIn + u.tOut AND ` + id + ` NOT IN (SELECT kParent FROM (` + heldSQL(ids, cut) + `) WHERE kFin IS NULL)`
+}
+
+// statsAsked makes asked, the ids the Subagent children and the calls of
+// sr's runs name: the run's own and, for a session's step, those of the
+// calls that are its (turns.Asked), each good in the run's trace alone.
+// Of a step tried twice they are the attempt's that was answered. A fork
+// made while a call waited runs the call, in a trace of its own that has
+// no run of the step that asked: it is of the next run of that trace, the
+// one that read its result.
+const statsAsked = `CREATE TEMPORARY TABLE asked ENGINE = Memory AS SELECT rid, rkey, rfailed, rcancelled, rb, rid AS askedId, '' AS askedTrace FROM sr
+	UNION ALL SELECT DISTINCT w.rid, w.rkey, w.rfailed, w.rcancelled, w.rb, a.cRun, a.cTrace FROM (
+		SELECT cRun, cTrace, argMax(oid, (-ofirst, osteps > 0, ostart, oid)) AS aid
+		FROM (SELECT DISTINCT TraceId AS cTrace, RunId AS cRun, ifNull(toInt64OrNull(SpanAttributes['weft.step.index']), -1) AS cStep
+			FROM otel_traces WHERE TraceId IN (SELECT rtrace FROM sr WHERE rstep) AND RunId != '' AND (` + statsOp + `) = 'execute_tool' AND cStep >= 0
+			AND RunId NOT IN (SELECT n.RunId FROM weft_runs AS n WHERE n.IsRun = 1)) AS c
+		INNER JOIN (SELECT o.RunId AS oid, max(o.TraceID) AS otrace, toInt64(ifNull(min(o.FirstStep), -1)) AS ofirst, max(o.Namespace) AS ons, max(o.SessionID) AS osession,
 				min(o.Started) AS ostart, max(o.Steps) AS osteps, max(o.Turn) AS oturn, max(o.ParentRunID) AS oparent, max(o.CallerRunID) AS ocaller
 				FROM weft_runs AS o WHERE o.RunId IN (SELECT p.RunId FROM weft_runs AS p WHERE p.TraceID IN (SELECT rtrace FROM sr WHERE rstep))
-				GROUP BY o.RunId HAVING max(o.IsRun) = 1)
-			WHERE osession != '' AND oturn > 0 AND oparent = '' AND ocaller = '' GROUP BY otrace, ofirst, ons, osession)) AS w
-		INNER JOIN (SELECT TraceId AS cTrace, RunId AS cRun, ifNull(toInt64OrNull(SpanAttributes['weft.step.index']), -1) AS cStep
-			FROM otel_traces WHERE TraceId IN (SELECT rtrace FROM sr WHERE rstep) AND RunId != '' AND (` + statsOp + `) = 'execute_tool'
-			AND RunId NOT IN (SELECT n.RunId FROM weft_runs AS n WHERE n.IsRun = 1)) AS c ON c.cTrace = w.rtrace AND c.cStep = w.rfirst) `, args
-}
+				GROUP BY o.RunId HAVING max(o.IsRun) = 1 AND osession != '' AND oturn > 0 AND oparent = '' AND ocaller = '') AS s ON s.otrace = c.cTrace
+		WHERE ofirst >= cStep GROUP BY cRun, cTrace, cStep, ons, osession) AS a
+	INNER JOIN (SELECT * FROM sr WHERE rstep) AS w ON w.rid = a.aid`
 
 // statsOp is a span's operation: gen_ai.operation.name, else its
 // name's prefix — SQLite's spanStatsOp.
@@ -125,81 +161,54 @@ func statsSpans(ids string) string {
 		GROUP BY TraceId, ParentSpanId) AS a ON a.aTrace = s.sTrace AND a.aParent = s.sSpan`
 }
 
-// statsBelow is the delegated calls of by=agent (obsdb.StatsGroup's
-// Delegated): every chat span of a Subagent descendant — a run id with
-// a '/', its ancestors the ids cut at every <step>/<call> pair — joined
-// to the ids the group's runs go by (asked) among its ancestors, kept when the descendant's
-// own agent is another, each (agent, span) once. SQLite reads the same
-// set as an id range below each run. The descendant is held to the
-// query's scope: its spans to the public id (pub), its own run row to
-// every meta pair (RunQuery.Meta's rule over the collapsed row: a tag
-// filter never sums an untagged child, I4-fix), and
+// statsBelow makes below, what by=agent's delegated figures are of
+// (obsdb.StatsGroup): each group's (bKey) Subagent descendants — a run id
+// with a '/', its ancestors the ids cut at every <step>/<call> pair, one
+// of which asked holds — whose own agent is another, with the trace they
+// count in ("" any). SQLite reads the same set as an id range below each
+// run. The descendant is held to the query's scope, its own run row to
+// the public id (pub) and every meta pair (RunQuery.Meta's rule over the
+// collapsed row: a tag filter never sums an untagged child), and
 // under a scope a descendant with an out-of-scope run between it and
 // the group's run is left out with that run's subtree — the tree's
-// rule, the run document's hidden children (I4-fix2): the out-of-scope
+// rule, the run document's hidden children: the out-of-scope
 // descendant rows under the group runs' roots — whenever they started:
 // an intermediate started before the window still hides its subtree, as
-// SQLite's unbounded read does (U23.2-fix2), and another tenant's
+// SQLite's unbounded read does, and another tenant's
 // children on a shared database are never gathered — whose ids none of
-// dAnc's intermediates (longer than the group's run) may be. Every read
-// is bounded to the group runs' root prefixes (a descendant's id starts
-// with its root's, then '/'): the spans d reads, the child rows c
-// groups and the intermediates between reads — never every child run
-// of the database. Binds: statsBelowArgs.
-func statsBelow(pub string, meta map[string]string) string {
-	scope := ""
+// dAnc's intermediates (longer than the group's run) may be. Both reads
+// are bounded to the group runs' root prefixes (a descendant's id starts
+// with its root's, then '/'), never every child run of the database.
+// Binds: statsBelowArgs.
+func statsBelow(pub string, meta map[string]string, now time.Time, cut runsCut) string {
+	const roots = `position(RunId, '/') > 0 AND splitByChar('/', RunId)[1] IN (SELECT splitByChar('/', askedId)[1] FROM asked)`
+	in := "1 = 1"
 	if pub != "" {
-		scope = " AND PublicId = ?"
+		in += " AND max(PublicID) = ?"
 	}
-	cmeta, ccond := "", ""
-	if len(meta) > 0 {
-		cmeta = ", " + metaUnion + " AS cmeta"
-		for range meta {
-			ccond += " AND JSONHas(c.cmeta, ?) AND JSONExtractString(c.cmeta, ?) = ?"
-		}
+	for range meta {
+		in += " AND JSONHas(" + metaUnion + ", ?) AND JSONExtractString(" + metaUnion + ", ?) = ?"
 	}
 	between := ""
 	if pub != "" || len(meta) > 0 {
-		in := "1 = 1"
-		if pub != "" {
-			in += " AND max(PublicID) = ?"
-		}
-		for range meta {
-			in += " AND JSONHas(" + metaUnion + ", ?) AND JSONExtractString(" + metaUnion + ", ?) = ?"
-		}
 		between = ` AND NOT hasAny(arrayFilter(a -> length(a) > length(d.dParent), d.dAnc),
-		(SELECT groupArray(RunId) FROM (SELECT RunId FROM weft_runs WHERE position(RunId, '/') > 0
-			AND splitByChar('/', RunId)[1] IN (SELECT splitByChar('/', askedId)[1] FROM asked)
-			GROUP BY RunId HAVING NOT (` + in + `))))`
+		(SELECT groupArray(RunId) FROM (SELECT RunId FROM weft_runs WHERE ` + roots + ` GROUP BY RunId HAVING NOT (` + in + `))))`
 	}
-	return `SELECT DISTINCT ragent AS k, dTrace, dSpan, dRun, dProvider, dModel, dIn, dOut, dCached, dCacheWrite, dReasoning
-	FROM (SELECT dTrace, dSpan, dRun, dProvider, dModel, dIn, dOut, dCached, dCacheWrite, dReasoning, dParent, dAnc
-		FROM (SELECT TraceId AS dTrace, SpanId AS dSpan, RunId AS dRun,
-			SpanAttributes['gen_ai.provider.name'] AS dProvider, SpanAttributes['gen_ai.request.model'] AS dModel,
-			toInt64OrZero(SpanAttributes['gen_ai.usage.input_tokens']) AS dIn,
-			toInt64OrZero(SpanAttributes['gen_ai.usage.output_tokens']) AS dOut,
-			toInt64OrZero(SpanAttributes['gen_ai.usage.cache_read.input_tokens']) AS dCached,
-			toInt64OrZero(SpanAttributes['gen_ai.usage.cache_creation.input_tokens']) AS dCacheWrite,
-			toInt64OrZero(SpanAttributes['gen_ai.usage.reasoning.output_tokens']) AS dReasoning,
-			arrayMap(i -> arrayStringConcat(arraySlice(splitByChar('/', dRun), 1, i), '/'),
-				range(1, length(splitByChar('/', dRun)), 2)) AS dAnc
-		FROM otel_traces
-		WHERE position(RunId, '/') > 0 AND (` + statsOp + `) = 'chat'
-			AND Timestamp >= fromUnixTimestamp64Nano(?)` + scope + `
-			AND splitByChar('/', RunId)[1] IN (SELECT splitByChar('/', askedId)[1] FROM asked)
-		LIMIT 1 BY TraceId, SpanId) ARRAY JOIN dAnc AS dParent) AS d
+	return `CREATE TEMPORARY TABLE below ENGINE = Memory AS SELECT DISTINCT r.rkey AS bKey, d.RunId AS bRun, r.askedTrace AS bTrace, d.TraceID AS bRunTrace,
+		d.dOpen AS bOpen, d.dEnded AS bEnded, d.InputTokens + d.OutputTokens AS bTokens, d.Derived AS bDerived
+	FROM (SELECT *, ` + openSQL(now) + ` AS dOpen, ` + endedSQL + ` AS dEnded,
+			arrayMap(i -> arrayStringConcat(arraySlice(splitByChar('/', RunId), 1, i), '/'), range(1, length(splitByChar('/', RunId)), 2)) AS dAnc, dParent
+		FROM (SELECT RunId, max(Agent) AS Agent, max(TraceID) AS TraceID, max(Failed) AS Failed, max(FinishedOK) AS FinishedOK, max(RootEnded) AS RootEnded,
+			max(LastSeen) AS LastSeen, max(Finished) AS Finished, max(Derived) AS Derived, max(InputTokens) AS InputTokens, max(OutputTokens) AS OutputTokens
+			FROM weft_runs WHERE ` + roots + ` GROUP BY RunId HAVING max(IsRun) = 1 AND ` + in + `) ARRAY JOIN dAnc AS dParent) AS d
 	INNER JOIN asked AS r ON d.dParent = r.askedId
-	INNER JOIN (SELECT RunId AS cid, max(Agent) AS cagent` + cmeta + ` FROM weft_runs WHERE position(RunId, '/') > 0
-			AND splitByChar('/', RunId)[1] IN (SELECT splitByChar('/', askedId)[1] FROM asked)
-		GROUP BY RunId) AS c
-		ON c.cid = d.dRun
-	WHERE c.cagent != r.ragent AND (r.askedTrace = '' OR r.askedTrace = d.dTrace)` + ccond + between
+	WHERE d.Agent != r.rkey` + cut.over("d.LastSeen") + between
 }
 
-// statsBelowArgs is statsBelow's binds: the window's start, the scope —
-// the public id when set, the meta pairs (key, key, value each, in key
-// order) — and, under one, the scope again for its intermediates.
-func statsBelowArgs(since time.Time, pub string, meta map[string]string) []any {
+// statsBelowArgs is statsBelow's binds: the scope — the public id when
+// set, the meta pairs (key, key, value each, in key order) — and, under
+// one, the scope again for the intermediates.
+func statsBelowArgs(pub string, meta map[string]string) []any {
 	var scope []any
 	if pub != "" {
 		scope = append(scope, pub)
@@ -207,19 +216,29 @@ func statsBelowArgs(since time.Time, pub string, meta map[string]string) []any {
 	for _, k := range slices.Sorted(maps.Keys(meta)) {
 		scope = append(scope, k, k, meta[k])
 	}
-	return slices.Concat([]any{since.UnixNano()}, scope, scope)
+	return slices.Concat(scope, scope)
 }
+
+// statsDelegated is each group's descendants' model calls, each once.
+// Binds: the window's start.
+const statsDelegated = `SELECT DISTINCT b.bKey AS k, d.dTrace, d.dSpan, d.dRun, d.dProvider, d.dModel, d.dIn, d.dOut, d.dCached, d.dCacheWrite, d.dReasoning
+	FROM (SELECT TraceId AS dTrace, SpanId AS dSpan, RunId AS dRun,
+		SpanAttributes['gen_ai.provider.name'] AS dProvider, SpanAttributes['gen_ai.request.model'] AS dModel,
+		toInt64OrZero(SpanAttributes['gen_ai.usage.input_tokens']) AS dIn,
+		toInt64OrZero(SpanAttributes['gen_ai.usage.output_tokens']) AS dOut,
+		toInt64OrZero(SpanAttributes['gen_ai.usage.cache_read.input_tokens']) AS dCached,
+		toInt64OrZero(SpanAttributes['gen_ai.usage.cache_creation.input_tokens']) AS dCacheWrite,
+		toInt64OrZero(SpanAttributes['gen_ai.usage.reasoning.output_tokens']) AS dReasoning
+		FROM otel_traces WHERE RunId IN (SELECT bRun FROM below) AND (` + statsOp + `) = 'chat' AND Timestamp >= fromUnixTimestamp64Nano(?)
+		LIMIT 1 BY TraceId, SpanId) AS d
+	INNER JOIN below AS b ON b.bRun = d.dRun WHERE b.bTrace = '' OR b.bTrace = d.dTrace`
 
 // statsKeyCH is the group key's column and the span op a span-level
 // query reads ("" for the run-level ones).
 func statsKeyCH(by obsdb.StatsBy) (key, op string) {
 	switch by {
-	case obsdb.StatsByAgent:
-		return "ragent", ""
-	case obsdb.StatsByErrorType:
-		return "rerr", ""
-	case obsdb.StatsByTotal:
-		return "''", ""
+	case obsdb.StatsByAgent, obsdb.StatsByErrorType, obsdb.StatsByTotal:
+		return "rkey", ""
 	case obsdb.StatsByModel:
 		return "sModel", "chat"
 	case obsdb.StatsByTool:
@@ -254,11 +273,37 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	if err != nil {
 		return obsdb.StatsPage{}, err
 	}
-	with, wargs := statsRuns(q, names, buckets, width, time.Now(), cut)
+	// The sessions are folded beside the statements, on the pool: either
+	// half is most of a large window's time.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	var counted obsdb.StatsTurns
+	folded := make(chan error, 1)
+	go func() {
+		src := d.sessions(ctx)
+		var err error
+		counted, err = turns.Stats(ctx, src, q, src.now)
+		folded <- err
+	}()
+	conn, err := ch.Open(d.own)
+	if err != nil {
+		return obsdb.StatsPage{}, err
+	}
+	defer func() { _ = conn.Close() }() // its temporary tables with it
+	now := time.Now()
+	runs, rargs := statsRunsSQL(q, names, buckets, width, now, cut)
+	if err := conn.Exec(ctx, runs, rargs...); err != nil {
+		return obsdb.StatsPage{}, err
+	}
 	key, op := statsKeyCH(q.By)
 	// The runs with the spans of their work: their own, for a tool also
 	// the calls a session's step asked for.
 	joined := `SELECT * FROM (` + statsSpans(`SELECT rid FROM sr`) + `) AS s INNER JOIN sr AS r ON s.sRun = r.rid`
+	if q.By == obsdb.StatsByTool || q.By == obsdb.StatsByAgent {
+		if err := conn.Exec(ctx, statsAsked); err != nil {
+			return obsdb.StatsPage{}, err
+		}
+	}
 	if op == "execute_tool" {
 		joined = `SELECT * FROM (` + statsSpans(`SELECT askedId FROM asked`) + `) AS s INNER JOIN asked AS r ON s.sRun = r.askedId
 			WHERE r.askedTrace = '' OR r.askedTrace = s.sTrace`
@@ -275,7 +320,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		return pcts[k]
 	}
 	query := func(stmt string, args []any, scan func(driver.Rows) error) error {
-		rows, err := d.conn.Query(ctx, with+stmt, slices.Concat(wargs, args)...)
+		rows, err := conn.Query(ctx, stmt, args...)
 		if err != nil {
 			return err
 		}
@@ -356,15 +401,45 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 	}
 	if op == "" || q.By == obsdb.StatsByModel {
-		if err := usage(`SELECT `+strings.Replace(key, "sModel", "rmodel", 1)+` AS k, rb, rprovider, rmodel, toInt64(sum(rIn)), toInt64(sum(rOut)),
+		if err := usage(`SELECT rkey AS k, rb, rprovider, rmodel, toInt64(sum(rIn)), toInt64(sum(rOut)),
 			toInt64(sum(rCached)), toInt64(sum(rCacheWrite)), toInt64(sum(rReasoning)) FROM sr WHERE rderived = 1 GROUP BY k, rb, rprovider, rmodel`, nil); err != nil {
 			return obsdb.StatsPage{}, err
 		}
 	}
+	if op == "" || q.By == obsdb.StatsByModel {
+		// The runs whose usage is not known (turns.Unknown).
+		if err := query(`SELECT rkey, rb, toInt64(countIf(ropen)), toInt64(countIf(NOT ropen AND rended)), toInt64(countIf(rshort AND NOT rsub)), toInt64(countIf(rshort AND rsub))
+			FROM (SELECT rkey, rb, ropen, rended, rsub, rid IN (`+shortSQL("sr", "rid", "rIn + rOut", "rderived", cut)+`) AND rfin IS NOT NULL AS rshort FROM sr)
+			WHERE (ropen OR rended OR rshort) AND (? OR rkey != '') GROUP BY rkey, rb`, []any{op == ""}, func(rows driver.Rows) error {
+			var c obsdb.StatsCell
+			var open, ended, calls, child int64
+			if err := cell(rows, &c, &open, &ended, &calls, &child); err != nil {
+				return err
+			}
+			cells = append(cells, turns.Unknown(q.By, c, open, ended, calls, child))
+			return nil
+		}); err != nil {
+			return obsdb.StatsPage{}, err
+		}
+	}
 	if q.By == obsdb.StatsByAgent {
-		below, bargs := statsBelow(q.PublicID, q.Meta), statsBelowArgs(q.Since, q.PublicID, q.Meta)
+		if err := conn.Exec(ctx, statsBelow(q.PublicID, q.Meta, now, cut), statsBelowArgs(q.PublicID, q.Meta)...); err != nil {
+			return obsdb.StatsPage{}, err
+		}
+		if err := query(`SELECT bKey, toInt64(uniqExactIf(bRun, bOpen)), toInt64(uniqExactIf(bRun, NOT bOpen)) FROM below
+			WHERE (bTrace = '' OR bTrace = bRunTrace) AND (bOpen OR bEnded OR bRun IN (`+shortSQL("below", "bRun", "bTokens", "bDerived", cut)+`)) GROUP BY bKey`, nil,
+			func(rows driver.Rows) error {
+				var c obsdb.StatsCell
+				if err := rows.Scan(&c.Key, &c.DelegatedUnknown.Open, &c.DelegatedUnknown.Unreported); err != nil {
+					return err
+				}
+				cells = append(cells, c)
+				return nil
+			}); err != nil {
+			return obsdb.StatsPage{}, err
+		}
 		if err := query(`SELECT k, dProvider, dModel, toInt64(sum(dIn)), toInt64(sum(dOut)), toInt64(sum(dCached)),
-			toInt64(sum(dCacheWrite)), toInt64(sum(dReasoning)) FROM (`+below+`) GROUP BY k, dProvider, dModel`, bargs,
+			toInt64(sum(dCacheWrite)), toInt64(sum(dReasoning)) FROM (`+statsDelegated+`) GROUP BY k, dProvider, dModel`, jargs,
 			func(rows driver.Rows) error {
 				m := obsdb.StatsModelPart{Delegated: true}
 				u := &m.Usage
@@ -377,7 +452,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			}); err != nil {
 			return obsdb.StatsPage{}, err
 		}
-		if err := query(`SELECT k, toInt64(uniqExact(dRun)) FROM (`+below+`) GROUP BY k`, bargs, func(rows driver.Rows) error {
+		if err := query(`SELECT k, toInt64(uniqExact(dRun)) FROM (`+statsDelegated+`) GROUP BY k`, jargs, func(rows driver.Rows) error {
 			var c obsdb.StatsCell
 			if err := rows.Scan(&c.Key, &c.DelegatedRuns); err != nil {
 				return err
@@ -418,9 +493,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	for _, p := range pcts {
 		list = append(list, *p)
 	}
-	src := d.sessions(ctx)
-	counted, err := turns.Stats(ctx, src, q, src.now)
-	if err != nil {
+	if err := <-folded; err != nil {
 		return obsdb.StatsPage{}, err
 	}
 	return obsdb.BuildStats(q, cells, models, list, counted), nil

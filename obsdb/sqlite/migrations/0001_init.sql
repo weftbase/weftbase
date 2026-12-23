@@ -103,6 +103,7 @@ CREATE TABLE runs (
   events_emitted INTEGER NOT NULL DEFAULT 0, messages_emitted INTEGER NOT NULL DEFAULT 0,
   instructions_hash TEXT NOT NULL DEFAULT '', catalog_hash TEXT NOT NULL DEFAULT '', request_count INTEGER NOT NULL DEFAULT 0,
   problems TEXT NOT NULL DEFAULT '[]',
+  called_subagent INTEGER NOT NULL DEFAULT 0,   -- one of its calls was a Subagent's (weft.tool.origin)
   PRIMARY KEY (project_id, env, tenant_id, run_id)
 );
 CREATE INDEX runs_id ON runs(run_id);

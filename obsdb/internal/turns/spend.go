@@ -7,10 +7,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// tree is a session's runs by the run that holds their usage: a core run
-// reports what its Subagent children spent in its own, a session's step
-// does not — the parent its children name is the call's step id, which
-// no run has.
+// tree is a session's runs by the run that started them.
 type tree struct {
 	rows []obsdb.RunRow
 	at   map[string]int
@@ -30,16 +27,16 @@ func treeOf(rows []obsdb.RunRow) tree {
 	return t
 }
 
-// bill adds rows[i] and the runs whose usage it holds, each with what it
-// spent itself. i has no parent among the rows.
+// bill adds rows[i] and the runs below it, each with what it spent
+// itself. i has no parent among the rows.
 func (t tree) bill(to []obsdb.BillPart, i int) []obsdb.BillPart {
 	r := t.rows[i]
-	own := r.Usage
+	kids := make([]obsdb.RunRow, 0, len(t.kids[r.ID]))
 	for _, k := range t.kids[r.ID] {
-		own = obsdb.LessUsage(own, t.rows[k].Usage)
+		kids = append(kids, t.rows[k])
 		to = t.bill(to, k)
 	}
-	return append(to, obsdb.BillOf(r, own))
+	return append(to, obsdb.BillOf(r, kids)...)
 }
 
 type span struct{ from, to time.Time }

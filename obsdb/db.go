@@ -124,14 +124,14 @@ type DB interface {
 	// derivation stops at weft spans — but its root is among the spans
 	// deleted, and its row would otherwise outlive every span it was
 	// derived from (StockRunsOf).
+	// With the last run of a session goes the rest of it, as DeleteSession
+	// does.
 	// ErrNotFound for an unknown id.
 	// A run still being written is deleted as it stands: a later write
 	// for it starts a new run row from what that write carries.
 	DeleteRun(ctx context.Context, id string) error
 	// DeleteSession removes everything stored of one session: its runs
 	// as DeleteRun does, children included, its thread records and
-	// With the last run of a session goes the rest of it, as DeleteSession
-	// does.
 	// compaction markers, and the spans and records of it no run row
 	// stands for (a call answered by a later wake, whose span names a
 	// step and no run) with the app log records under them. Another
@@ -459,10 +459,17 @@ type RunRow struct {
 	// FirstStep is the lowest weft.step.index the run's own spans and
 	// records name, -1 for none: in a weft session the run's step of its
 	// turn, elsewhere the run's own count (Turn.Runs places a resume).
-	FirstStep                int
-	Steps, Pending           int
-	StopReason               string
-	Usage                    core.Usage
+	FirstStep      int
+	Steps, Pending int
+	StopReason     string
+	Usage          core.Usage
+	// CalledSubagent: one of the run's calls was a Subagent's
+	// (weft.tool.origin). LostUsage is what of Usage belongs to neither
+	// the run's own model calls nor a stored child: the part of a
+	// Subagent child whose records are gone or not whole. Zero on a run
+	// that called none.
+	CalledSubagent           bool
+	LostUsage                core.Usage
 	EventCount, MessageCount int64
 	DeltaCount               int64 // deltas are counted, never stored (Q4)
 	// ADR 0028 §10: run_start's weft.instructions.hash ("" on a run

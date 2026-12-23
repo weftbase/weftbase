@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
 )
@@ -43,7 +44,7 @@ func TestReadsUseTheMetaUnion(t *testing.T) {
 	oneRow := regexp.MustCompile(`max\(Meta\)|JSONExtractString\(Meta, '|[a-z]\.Meta\b|\bMeta LIKE`)
 	cut := runsCut{}
 	inner, _ := runsInner(obsdb.RunQuery{Meta: map[string]string{"tenant": "t1"}}, linkNames{}, cut)
-	stats := statsBelow("pub", map[string]string{"tenant": "t1"})
+	stats := statsBelow("pub", map[string]string{"tenant": "t1"}, time.Now(), cut)
 	keys, _ := sessionKeysSQL(obsdb.SessionQuery{Meta: map[string]string{"tenant": "t1"}}, cut)
 	reads := map[string]string{
 		"runsInner":   inner,

@@ -12,6 +12,22 @@ import (
 // those it has, the last heard of first.
 const statsBudget = 5 * time.Second
 
+// Unknown is c with the runs of its group whose usage is not known: open
+// ones, those that ended without a word, and those that reported more
+// than is stored of them. What is missing of the last is their own calls,
+// or, of a run that called a Subagent, a child: whose agent and model
+// that was, nothing says.
+func Unknown(by obsdb.StatsBy, c obsdb.StatsCell, open, ended, calls, child int64) obsdb.StatsCell {
+	c.Unknown = obsdb.UnknownRuns{Open: open, Unreported: ended + calls}
+	switch by {
+	case obsdb.StatsByTotal:
+		c.Unknown.Unreported += child
+	case obsdb.StatsByAgent:
+		c.DelegatedUnknown.Unreported = child
+	}
+	return c
+}
+
 // Stats is what q counts that no span carries (obsdb.StatsTurns), from
 // the same turns every other read has.
 func Stats(ctx context.Context, src Source, q obsdb.StatsQuery, now time.Time) (out obsdb.StatsTurns, err error) {

@@ -26,6 +26,7 @@ const (
 // connections, writers batch per Write.
 type DB struct {
 	conn       ch.Conn
+	own        *ch.Options // of a connection for one read, with temporary tables (Stats)
 	keepDeltas bool
 	contentTTL time.Duration
 	metaTTL    time.Duration
@@ -116,8 +117,11 @@ func Open(dsn string, opts ...Option) (obsdb.DB, error) {
 		_ = conn.Close()
 		return nil, err
 	}
+	own := *options
+	own.MaxOpenConns, own.MaxIdleConns = 1, 1
 	db := &DB{
 		conn:       conn,
+		own:        &own,
 		keepDeltas: cfg.keepDeltas,
 		contentTTL: cfg.contentTTL,
 		metaTTL:    cfg.metaTTL,
