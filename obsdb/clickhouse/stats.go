@@ -2,6 +2,7 @@ package clickhouse
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"maps"
 	"slices"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
-	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
@@ -285,14 +285,18 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		counted, err = turns.Stats(ctx, src, q, src.now)
 		folded <- err
 	}()
-	conn, err := ch.Open(d.own)
+	// database/sql, for its Conn: the driver's own pool may answer the next
+	// statement on a new connection, however few it is allowed.
+	pool := ch.OpenDB(d.options)
+	defer func() { _ = pool.Close() }() // the connection and its temporary tables with it
+	conn, err := pool.Conn(ctx)
 	if err != nil {
 		return obsdb.StatsPage{}, err
 	}
-	defer func() { _ = conn.Close() }() // its temporary tables with it
+	defer func() { _ = conn.Close() }()
 	now := time.Now()
 	runs, rargs := statsRunsSQL(q, names, buckets, width, now, cut)
-	if err := conn.Exec(ctx, runs, rargs...); err != nil {
+	if _, err := conn.ExecContext(ctx, runs, rargs...); err != nil {
 		return obsdb.StatsPage{}, err
 	}
 	key, op := statsKeyCH(q.By)
@@ -300,7 +304,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	// the calls a session's step asked for.
 	joined := `SELECT * FROM (` + statsSpans(`SELECT rid FROM sr`) + `) AS s INNER JOIN sr AS r ON s.sRun = r.rid`
 	if q.By == obsdb.StatsByTool || q.By == obsdb.StatsByAgent {
-		if err := conn.Exec(ctx, statsAsked); err != nil {
+		if _, err := conn.ExecContext(ctx, statsAsked); err != nil {
 			return obsdb.StatsPage{}, err
 		}
 	}
@@ -319,8 +323,8 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 		return pcts[k]
 	}
-	query := func(stmt string, args []any, scan func(driver.Rows) error) error {
-		rows, err := conn.Query(ctx, stmt, args...)
+	query := func(stmt string, args []any, scan func(*sql.Rows) error) error {
+		rows, err := conn.QueryContext(ctx, stmt, args...)
 		if err != nil {
 			return err
 		}
@@ -332,7 +336,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 		return rows.Err()
 	}
-	cell := func(rows driver.Rows, c *obsdb.StatsCell, rest ...any) error {
+	cell := func(rows *sql.Rows, c *obsdb.StatsCell, rest ...any) error {
 		var b int64
 		if err := rows.Scan(append([]any{&c.Key, &b}, rest...)...); err != nil {
 			return err
@@ -342,7 +346,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	}
 	if op == "" {
 		if err := query(`SELECT `+key+`, rb, toInt64(count()), toInt64(sum(rfailed)), toInt64(sum(rcancelled)) FROM sr GROUP BY `+key+`, rb`, nil,
-			func(rows driver.Rows) error {
+			func(rows *sql.Rows) error {
 				var c obsdb.StatsCell
 				if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled); err != nil {
 					return err
@@ -354,7 +358,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 		if err := query(`SELECT `+key+`, rb, toInt64(countIf(sOp = 'chat')), toInt64(countIf(sOp = 'chat' AND sFailed = 1)),
 			toInt64(countIf(sOp = 'chat' AND sAttempts > 1)), toInt64(sum(sDenied))
-			FROM (`+joined+`) GROUP BY `+key+`, rb`, jargs, func(rows driver.Rows) error {
+			FROM (`+joined+`) GROUP BY `+key+`, rb`, jargs, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
 			if err := cell(rows, &c, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials); err != nil {
 				return err
@@ -368,7 +372,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		if err := query(`SELECT `+key+`, rb, toInt64(uniqExact(rid)), toInt64(uniqExactIf(rid, rfailed = 1)), toInt64(uniqExactIf(rid, rcancelled = 1)),
 			toInt64(count()), toInt64(sum(sFailed)), toInt64(countIf(sAttempts > 1)), toInt64(sum(sDenied))
 			FROM (`+joined+`) WHERE sOp = ? GROUP BY `+key+`, rb`, append(append([]any{}, jargs...), op),
-			func(rows driver.Rows) error {
+			func(rows *sql.Rows) error {
 				var c obsdb.StatsCell
 				if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials); err != nil {
 					return err
@@ -381,7 +385,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	}
 	// The usage, by model: the calls', and a derived run's own.
 	usage := func(stmt string, args []any) error {
-		return query(stmt, args, func(rows driver.Rows) error {
+		return query(stmt, args, func(rows *sql.Rows) error {
 			var m obsdb.StatsModelPart
 			var b int64
 			u := &m.Usage
@@ -410,7 +414,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		// The runs whose usage is not known (turns.Unknown).
 		if err := query(`SELECT rkey, rb, toInt64(countIf(ropen)), toInt64(countIf(NOT ropen AND rended)), toInt64(countIf(rshort AND NOT rsub)), toInt64(countIf(rshort AND rsub))
 			FROM (SELECT rkey, rb, ropen, rended, rsub, rid IN (`+shortSQL("sr", "rid", "rIn + rOut", "rderived", cut)+`) AND rfin IS NOT NULL AS rshort FROM sr)
-			WHERE (ropen OR rended OR rshort) AND (? OR rkey != '') GROUP BY rkey, rb`, []any{op == ""}, func(rows driver.Rows) error {
+			WHERE (ropen OR rended OR rshort) AND (? OR rkey != '') GROUP BY rkey, rb`, []any{op == ""}, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
 			var open, ended, calls, child int64
 			if err := cell(rows, &c, &open, &ended, &calls, &child); err != nil {
@@ -423,12 +427,12 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 	}
 	if q.By == obsdb.StatsByAgent {
-		if err := conn.Exec(ctx, statsBelow(q.PublicID, q.Meta, now, cut), statsBelowArgs(q.PublicID, q.Meta)...); err != nil {
+		if _, err := conn.ExecContext(ctx, statsBelow(q.PublicID, q.Meta, now, cut), statsBelowArgs(q.PublicID, q.Meta)...); err != nil {
 			return obsdb.StatsPage{}, err
 		}
 		if err := query(`SELECT bKey, toInt64(uniqExactIf(bRun, bOpen)), toInt64(uniqExactIf(bRun, NOT bOpen)) FROM below
 			WHERE (bTrace = '' OR bTrace = bRunTrace) AND (bOpen OR bEnded OR bRun IN (`+shortSQL("below", "bRun", "bTokens", "bDerived", cut)+`)) GROUP BY bKey`, nil,
-			func(rows driver.Rows) error {
+			func(rows *sql.Rows) error {
 				var c obsdb.StatsCell
 				if err := rows.Scan(&c.Key, &c.DelegatedUnknown.Open, &c.DelegatedUnknown.Unreported); err != nil {
 					return err
@@ -440,7 +444,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 		if err := query(`SELECT k, dProvider, dModel, toInt64(sum(dIn)), toInt64(sum(dOut)), toInt64(sum(dCached)),
 			toInt64(sum(dCacheWrite)), toInt64(sum(dReasoning)) FROM (`+statsDelegated+`) GROUP BY k, dProvider, dModel`, jargs,
-			func(rows driver.Rows) error {
+			func(rows *sql.Rows) error {
 				m := obsdb.StatsModelPart{Delegated: true}
 				u := &m.Usage
 				if err := rows.Scan(&m.Key, &m.Provider, &m.Model, &u.InputTokens, &u.OutputTokens,
@@ -452,7 +456,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			}); err != nil {
 			return obsdb.StatsPage{}, err
 		}
-		if err := query(`SELECT k, toInt64(uniqExact(dRun)) FROM (`+statsDelegated+`) GROUP BY k`, jargs, func(rows driver.Rows) error {
+		if err := query(`SELECT k, toInt64(uniqExact(dRun)) FROM (`+statsDelegated+`) GROUP BY k`, jargs, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
 			if err := rows.Scan(&c.Key, &c.DelegatedRuns); err != nil {
 				return err
@@ -463,8 +467,8 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return obsdb.StatsPage{}, err
 		}
 	}
-	scanPct := func(set func(*obsdb.StatsPercentiles, obsdb.Percentiles)) func(driver.Rows) error {
-		return func(rows driver.Rows) error {
+	scanPct := func(set func(*obsdb.StatsPercentiles, obsdb.Percentiles)) func(*sql.Rows) error {
+		return func(rows *sql.Rows) error {
 			var k string
 			var p obsdb.Percentiles
 			if err := rows.Scan(&k, &p.N, &p.P50, &p.P95); err != nil {
