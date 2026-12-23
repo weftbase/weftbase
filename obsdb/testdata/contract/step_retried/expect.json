@@ -1,9 +1,6 @@
 {
   "case": "step_retried",
   "description": "a step whose model call was cut off with its worker and made again by the next: two runs of one step",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

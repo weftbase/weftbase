@@ -425,7 +425,7 @@ type RunRow struct {
 	Turn                                                       int
 	ForkedFrom                                                 string
 	// ResumedFrom is the run this one resumes — its weft.resumed_from
-	// (core.ResumeOf; thread passes it, an app passes
+	// (core.Resume; thread passes it, an app passes
 	// the parked RunResult.ID) — and ResumedBy, on a parked run, the
 	// run that resumed it: the latest run by start time whose
 	// ResumedFrom names this run (a tie: the larger id), derived at read time on both backends, so a resumer
@@ -640,7 +640,7 @@ const MaxGaps = 1000
 //
 // Meta scopes the runs a session is grouped over as PublicID does
 // (RunQuery.Meta's subset match, U12.2 — the API's tag.<k>=<v>:
-// thread.WithRunMetadata's tags, core.Metadata's pairs): a session is
+// thread.Metadata's tags, core.Metadata's pairs): a session is
 // listed when one of its own turns carries every pair, and its turns,
 // usage, first/last seen, agent, status, title, first prompt, turn
 // facts, the page's order, Total and the cursor are those turns' alone

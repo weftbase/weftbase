@@ -2,9 +2,6 @@
   "case": "helper_child",
   "description": "a turn that hands a call to a helper, which answers in a session of its own (weft.session.parent, weft.session.parent_call)",
   "comment": "The child's spend is its own session's usage, and the parent's delegated usage; never in the parent's usage.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

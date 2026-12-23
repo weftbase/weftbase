@@ -2035,7 +2035,7 @@ var contractKeys = []string{
 	// U12.1 (audit O15): weft/thread's summarizer chat spans' role, a span
 	// attribute (migration 0024's restatement of the traces view).
 	"weft.chat.role",
-	// UX-B-14: an approved call's provenance (core.ApproveBy), span
+	// UX-B-14: an approved call's provenance, span
 	// attributes on execute_tool (the same restatement).
 	"weft.tool.approved_by", "weft.grant.id",
 	// U23.1: the onion recorded — a tool layer's decisions on

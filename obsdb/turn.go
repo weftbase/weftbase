@@ -66,6 +66,10 @@ type Turn struct {
 	// Waiting is what the turn waits for, nil unless Status is
 	// TurnWaiting.
 	Waiting *Waiting
+	// Approvals are the calls of the turn a decision was asked for, in
+	// that order, and after them the open ones of the helper sessions its
+	// calls started. Empty for a turn the ledger holds.
+	Approvals []Approval
 	// Usage is what the turn's steps and their Subagent children spent,
 	// a canceled attempt included; DelegatedUsage, apart, what the
 	// helper sessions the turn started spent. A Generate inside a tool

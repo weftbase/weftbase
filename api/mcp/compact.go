@@ -268,8 +268,9 @@ func compactSessionFields(m map[string]any) {
 }
 
 // prune drops empty, zero, false and null values (and the arrays and
-// objects they leave empty) — a *_known flag kept when false, cache
-// kept when not "exact" —, cuts kept hashes and lifts cost reasons
+// objects they leave empty) — a *_known flag and a decision's applied
+// kept when false, an answer's here and a step always, cache when not
+// "exact" —, cuts kept hashes and lifts cost reasons
 // into reasons under owner (the row's id). It returns nil for a value
 // that is itself empty.
 func prune(v any, reasons *costReasons, owner string) any {
@@ -336,6 +337,13 @@ func prune(v any, reasons *costReasons, owner string) any {
 					}
 					continue // false kept: the figure beside it is not known
 				}
+			case k == "applied":
+				if e == true {
+					delete(x, k) // an answer that changed nothing says so
+				}
+				continue
+			case k == "here", k == "step" && e != nil:
+				continue // false and 0 are answers
 			case k == "cache":
 				if e == "exact" {
 					delete(x, k)

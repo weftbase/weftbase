@@ -34,7 +34,7 @@ import (
 // field the session-timeline and session-entries goldens pin exists in
 // the real answers with the same JSON type (TestGoldensMatchARealRun's
 // rule), and the tag filter finds the session by its
-// thread.WithRunMetadata tag.
+// thread.Metadata tag.
 func TestSessionTimelineFromARealRun(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
@@ -155,9 +155,9 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 		// receipt (the stripped hole), a compaction marker (no fact_at),
 		// a session-level mark (turn_key/turn null), a parked turn, a priced summarizer
 		// call (a turn's and the session's summarizer, U15.1), an unpriced
-		// model; a mark's
+		// model, a wait no step is known of (it has no spans); a mark's
 		// fields are its kind's (data, not shape: the field set is §4's table).
-		{"session-timeline.golden.json", doc, []string{".marks[].turn_key=<nil>", ".marks[].turn=<nil>", ".holes[]", ".marks[].fields.", ".summarizer", ".turns[].summarizer", ".turns[].session_compactions", ".turns[].cost_usd=<nil>"}},
+		{"session-timeline.golden.json", doc, []string{".marks[].turn_key=<nil>", ".marks[].turn=<nil>", ".holes[]", ".marks[].fields.", ".summarizer", ".turns[].summarizer", ".turns[].session_compactions", ".turns[].cost_usd=<nil>", ".turns[].waits[].step=<nil>"}},
 		{"session-entries.golden.json", entries, []string{".holes[]", ".entries[].fields."}},
 	} {
 		b, err := os.ReadFile(filepath.Join("testdata", "v1", c.golden))

@@ -12,7 +12,8 @@ import (
 // stock collector can also feed hold everything a search reads, so the
 // search fields are derived at read from weft_records — the prompt and
 // answer from the growth messages records' bodies, the tool names from
-// the tool_start events — and the error from weft_runs' Err, every
+// the tool_start events and the calls the model asked for (one that waits,
+// was denied or ran in a session has no tool_start) — and the error from weft_runs' Err, every
 // term a positionCaseInsensitiveUTF8 substring test (the semantics of
 // the SQLite backend's trigram index). No skip index narrows the scan;
 // instead the fields are derived once per search, for the runs the
@@ -70,6 +71,12 @@ const (
 	answerExpr  = `argMaxIf(Txt, (Pos, I), Role = 'assistant' AND Txt != '')`
 )
 
+// toolNames are the tools one record names: a tool_start's, or those of
+// the calls its messages hold.
+const toolNames = `if(Kind = 'event', [JSONExtractString(Body, 'name')],
+	arrayMap(p -> JSONExtractString(p, 'name'), arrayFilter(p -> JSONExtractString(p, 'type') = 'tool_call',
+		arrayFlatten(arrayMap(m -> JSONExtractArrayRaw(m, 'content'), JSONExtractArrayRaw(Body))))))`
+
 // joinedRunColumns is runColumns read from the join's run side by
 // their own names (r.* names them r.<col> past a join).
 var joinedRunColumns = func() string {
@@ -85,7 +92,7 @@ var joinedRunColumns = func() string {
 // the page is past the match): the run list Runs reads, narrowed by
 // the cheap filters, joined once to the search fields of exactly those
 // runs — prompt and answer from one pass over their messages records,
-// the tool names from one pass over their tool_start events — and every
+// the tool names from one over their messages and tool_start events — and every
 // term tested against the joined row.
 func (d *DB) Search(ctx context.Context, q obsdb.SearchQuery) (_ obsdb.RunPage, err error) {
 	if err := d.checkOpen(); err != nil {
@@ -180,8 +187,9 @@ func (d *DB) searchFrom(ctx context.Context, q obsdb.SearchQuery, now time.Time,
 		from = "(SELECT " + joinedRunColumns + ", f.Prompt AS SPrompt, f.Answer AS SAnswer, t.Tools AS STools FROM (" + runs + ") AS r" +
 			" LEFT JOIN (SELECT RunId, " + promptExpr + " AS Prompt, " + answerExpr + " AS Answer FROM (" +
 			searchWindowed(cand) + ") GROUP BY RunId) AS f ON f.RunId = r.RunId" +
-			" LEFT JOIN (SELECT RunId, groupUniqArray(JSONExtractString(Body, 'name')) AS Tools FROM weft_records" +
-			" WHERE Kind = 'event' AND EventType = 'tool_start'" + cand + " GROUP BY RunId) AS t ON t.RunId = r.RunId)"
+			" LEFT JOIN (SELECT RunId, groupUniqArrayArray(" + toolNames + ") AS Tools FROM weft_records" +
+			" WHERE (Kind = 'event' AND EventType = 'tool_start' OR Kind = 'messages' AND Reason = '' AND Pos >= 0" +
+			" AND NOT (Input = 1 OR Input = -1 AND Pos = 0))" + cand + " GROUP BY RunId) AS t ON t.RunId = r.RunId)"
 		args = append(append(append([]any{}, runsArgs...), runsArgs...), runsArgs...) // r, f's and t's candidates
 		if q.Tool != "" {
 			conds = append(conds, "has(STools, ?)")

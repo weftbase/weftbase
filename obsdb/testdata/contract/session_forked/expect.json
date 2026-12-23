@@ -1,9 +1,6 @@
 {
   "case": "session_forked",
   "description": "a session forked after its first turn, both carried on: the fork's own turns only, numbered on from the point",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

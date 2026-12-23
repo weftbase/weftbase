@@ -115,7 +115,7 @@ var stepNorm = []struct {
 	re   *regexp.Regexp
 	with string
 }{
-	{regexp.MustCompile(`"(time|started|finished)": "[^"]*"`), `"$1": "(time)"`},
+	{regexp.MustCompile(`"(time|started|finished|requested_at)": "[^"]*"`), `"$1": "(time)"`},
 	{regexp.MustCompile(`"(id|span_id)": "[0-9a-f]{16}"`), `"$1": "(span)"`},
 	{regexp.MustCompile(`"(latency_ms|ttft_ms)": [0-9]+`), `"$1": 1`},
 	{regexp.MustCompile(`"manifest_hash": "[0-9a-f]{64}"`), `"manifest_hash": "(manifest)"`},

@@ -95,7 +95,7 @@ content hashes, the record counts and `meta` (the `run` tool has them);
 a hash a row keeps is cut to 12 characters; every cost reason is lifted
 out of the rows into one `cost_reasons` list at the top (`{reason,
 rows}`, `rows` the ids of the rows that gave it), never one per row;
-a `*_known` flag is kept only when false and `cache` only when it is not
+a `*_known` flag and a decision's `applied` are kept only when false and `cache` only when it is not
 `exact`; a session's turns omit the agent, session
 and public id the session names, cut `prompt_preview` to 80 characters
 and omit their model, cost badge, stop reason and stopped-by when equal
@@ -127,7 +127,7 @@ tool call failing, the prompts ~220 characters — answers 3.2 KB compact,
 | Compare run A and B | `diff {"a": A, "b": B}` | `step` on the first changed step |
 | What can this server do? | `meta {}` | a 404 or 403 elsewhere: is the capability off, and why |
 | Which runs just happened? | `runs {"agent": "…", "status": "failed", "limit": 10}` | `explain_failure` |
-| Is this run parked? | `explain_failure {"id": X}` | "awaiting a decision": approve or deny in the Console (§3); "decided: … denied by … → resumed as Y": read Y |
+| Does it wait for a person? | `explain_failure {"id": X}`, `session {"id": S}` | "awaiting a decision": the call's `answer` says whether Weftbase takes the decision (`here`: in the Console, §3) or the app does (a weft session's call); "denied by …": read on |
 | What did this turn answer? | `explain_failure {"id": X}` (`last_assistant_text`: this run's own text, never an earlier turn's) | `transcript {"id": X}` (each batch marked input or the run's own) |
 | Where did the time go? | `spans {"id": X}` (`tree: true` with the child runs) | `trace {"trace_id": T}` for a stock OTel app's trace |
 | What did the app log? | `logs {"id": X, "severity": "warn"}` | — a `not_recorded` hole names `otel.Slog()` |
@@ -173,7 +173,7 @@ the child run and its step:
 
 ```text
 > explain_failure {"id":"c5b0000000000000000000000000f001"}
-run c5b0000000000000000000000000f001 (checkout-assistant): succeeded, last step 1; stop_reason stop; first error: step 0 shipping_quote → child c5b0000000000000000000000000f001/0/q1 (shipping-quoter) step 0: model attempt 1: model stream: carrier API outage: DHL rates unavailable; digest: 2 of 3 lines report an error, a park or a failed child; last assistant text "Express quotes are down; standard shipping is €7.90, 4–6 days." — http://127.0.0.1:7331/runs/c5b0000000000000000000000000f001
+run c5b0000000000000000000000000f001 (checkout-assistant): succeeded, last step 1; stop_reason stop; first error: step 0 shipping_quote → child c5b0000000000000000000000000f001/0/q1 (shipping-quoter) step 0: model attempt 1: model stream: carrier API outage: DHL rates unavailable; digest: 2 of 3 lines report an error, a waiting call or a failed child; last assistant text "Express quotes are down; standard shipping is €7.90, 4–6 days." — http://127.0.0.1:7331/runs/c5b0000000000000000000000000f001
 digest:
   step 0: ok (tool_calls): shipping_quote error "SUBAGENT_FAILED: agent \"shipping_quote\" failed at step 0: model stream: carrier API outage: DHL rates unavailable"
   step 1: ok (stop)
@@ -185,15 +185,15 @@ failure shape at once — reads each child's outcome in the digest:
 
 ```text
 > explain_failure {"id":"c5b0000000000000000000000000c405"}
-run c5b0000000000000000000000000c405 (deal-lead): succeeded, last step 1; stop_reason stop; first error: step 0 review_ip → child c5b0000000000000000000000000c405/0/i1 (ip-reviewer) step 0: model attempt 1: model stream: provider maintenance window; digest: 4 of 8 lines report an error, a park or a failed child; last assistant text "Data room: …" — …
+run c5b0000000000000000000000000c405 (deal-lead): succeeded, last step 1; stop_reason stop; first error: step 0 review_ip → child c5b0000000000000000000000000c405/0/i1 (ip-reviewer) step 0: model attempt 1: model stream: provider maintenance window; digest: 4 of 8 lines report an error, a waiting call or a failed child; last assistant text "Data room: …" — …
 digest:
   step 0: ok (tool_calls): review_financials ok; review_hr ok; review_ip error "SUBAGENT_FAILED: …provider maintenance window"; review_tax error "OUTCOME_UNKNOWN: tool \"review_tax\" did not answer within 150ms; outcome unknown: …"; sign_nda error "SUBAGENT_PENDING: agent \"sign_nda\" ended awaiting approval of 1 call(s)"; review_litigation ok
   step 1: ok (stop)
   child …/0/f1 (financials-reviewer) ← review_financials: succeeded
   child …/0/h1 (hr-reviewer) ← review_hr: succeeded
   child …/0/i1 (ip-reviewer) ← review_ip: failed (model_error) "weft: run failed at step 0: model stream: provider maintenance window"
-  child …/0/t1 (tax-reviewer) ← review_tax: failed (cancelled) "weft: run failed at step 0: model stream: context deadline exceeded"
-  child …/0/s1 (nda-signer) ← sign_nda: succeeded; parked: 1 call awaiting a decision
+  child …/0/t1 (tax-reviewer) ← review_tax: cancelled (cancelled) "weft: run failed at step 0: model stream: context deadline exceeded"
+  child …/0/s1 (nda-signer) ← sign_nda: waiting; parked: 1 call awaiting a decision
   child …/0/l1 (litigation-reviewer) ← review_litigation: succeeded; its first error: step 0 ocr_exhibit: OUTCOME_UNKNOWN: tool "ocr_exhibit" panicked before it answered (ocr engine: nil page); outcome unknown: …
 ```
 
@@ -220,12 +220,13 @@ A parked run is not a failure, and says so:
 
 ```text
 > explain_failure {"id":"a1100002000000000000000000000001"}
-run a1100002000000000000000000000001 (support): succeeded, last step 0; stop_reason tool_calls; parked: 1 call awaiting a decision (refund_order); tool calls: refund_order pending; digest: 1 of 1 lines report an error, a park or a failed child; no assistant text this run — http://127.0.0.1:7331/runs/a1100002000000000000000000000001
+run a1100002000000000000000000000001 (support): waiting, last step 0; stop_reason tool_calls; parked: 1 call awaiting a decision (refund_order); tool calls: refund_order pending; digest: 1 of 1 lines report an error, a waiting call or a failed child; no assistant text this run — http://127.0.0.1:7331/runs/a1100002000000000000000000000001
 ```
 
 Once its approvals are decided (`POST /v1/approvals/{id}/decision`, or
 the Console), the parked run reads decided: the outcome, who and why, and
-the run that continued it. That is a new run with its own id. Here the
+the run that continued it. (In a weft session no other run resumes it:
+the step's calls read decided, and the turn's next step goes on.) That is a new run with its own id. Here the
 demo's `refunds` agent asked for a refund, and the holder of an API key
 denied it:
 

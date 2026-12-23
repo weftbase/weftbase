@@ -2,9 +2,6 @@
   "case": "thread_busy",
   "description": "messages sent into a busy session: steered in, queued, dropped from the queue, interrupting, rolling back",
   "comment": "Turn 3 is the message dropped from the queue: a turn with no run.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

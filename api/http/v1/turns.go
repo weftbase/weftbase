@@ -57,11 +57,15 @@ type turnRow struct {
 	// Started is when the turn began (a dropped message's: when it was
 	// dropped); Finished is null until it is over, and for a turn that
 	// never ran.
-	Started       time.Time   `json:"started"`
-	Finished      *time.Time  `json:"finished"`
-	LastSeen      time.Time   `json:"last_seen"`
-	Waiting       *waitingDoc `json:"waiting,omitempty"`
-	PromptPreview string      `json:"prompt_preview,omitempty"`
+	Started  time.Time   `json:"started"`
+	Finished *time.Time  `json:"finished"`
+	LastSeen time.Time   `json:"last_seen"`
+	Waiting  *waitingDoc `json:"waiting,omitempty"`
+	// Waits are the turn's calls a decision was asked for, decided or
+	// not, in the order they were asked about, and after them the open
+	// ones of the helper sessions its calls started.
+	Waits         []heldCall `json:"waits"`
+	PromptPreview string     `json:"prompt_preview,omitempty"`
 	// Model is the last run's, absent for a turn that never ran.
 	Model core.ModelInfo `json:"model,omitzero"`
 	// StoppedBy, ErrorType, CancelCause and Err are the last run's.
@@ -139,7 +143,7 @@ func (m *turnMarks) mark(ev obsdb.SessionEvent) {
 			ByRun  string `json:"by_run"`
 			ByTurn int    `json:"by_turn"`
 		}
-		if m.EndedBy != nil || json.Unmarshal(ev.Body, &f) != nil || f.Target != "run" {
+		if m.EndedBy != nil || json.Unmarshal(ev.Body, &f) != nil || f.Target != "run" && f.Target != "boundary" {
 			return
 		}
 		m.EndedBy = &endedBy{Key: obsdb.TurnTrace(ev.Session, f.ByRun), Turn: f.ByTurn, Policy: f.Policy}
@@ -226,7 +230,10 @@ func (s *Server) readTurns(w http.ResponseWriter, r *http.Request, id string, de
 	}
 	p.head = sessionHead{SessionID: id, Namespace: p.row.Namespace, PublicID: p.row.PublicID, Agent: p.row.Agent,
 		Title: p.row.Title, Status: string(p.row.Status)}
-	s.turnRows(p)
+	if err := s.turnRows(p); err != nil {
+		dbError(w, r, "session", id, err)
+		return nil, false
+	}
 	return p, true
 }
 
@@ -267,7 +274,7 @@ func (s *Server) sessionRow(w http.ResponseWriter, r *http.Request, key obsdb.Se
 }
 
 // turnRows fills the page's rows from its turns.
-func (s *Server) turnRows(p *turnPage) {
+func (s *Server) turnRows(p *turnPage) error {
 	var own []obsdb.RunRow
 	var held []string
 	for _, t := range p.turns {
@@ -300,6 +307,10 @@ func (s *Server) turnRows(p *turnPage) {
 			roots = append(roots, children[rec.ID]...)
 		}
 		p.rows[i] = turnRowOf(p.ctl, t, p.runs[i], p.cost.bill(roots, "run").fields())
+		var err error
+		if p.rows[i].Waits, err = s.turnWaits(p.ctl, p.cost, t, p.runs[i]); err != nil {
+			return err
+		}
 	}
 	p.marked = true
 	if er, ok := s.db.(obsdb.SessionEventReader); ok && len(p.turns) > 0 {
@@ -316,6 +327,7 @@ func (s *Server) turnRows(p *turnPage) {
 			p.marked = false
 		}
 	}
+	return nil
 }
 
 // sessionChildren are the Subagent children the steps of weft sessions
@@ -386,6 +398,11 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow, cost costFields) turnR
 		sum.Truncated += p.Truncated
 		sum.Repaired += p.Repaired
 		sum.TapPanics += p.TapPanics
+	}
+	for _, a := range t.Approvals { // a session's denied call has no span
+		if a.State == obsdb.ApprovalDenied {
+			sum.Denied++
+		}
 	}
 	row.problemFields = problemsOf(sum)
 	first, last := runs[0], runs[len(runs)-1]
@@ -466,7 +483,10 @@ func (s *Server) serveSessionTurn(w http.ResponseWriter, r *http.Request) {
 	}
 	p := &turnPage{ctl: s.control(r), cost: s.coster(r.Context()), row: obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID},
 		turns: []obsdb.Turn{det.Turn}}
-	s.turnRows(p)
+	if err := s.turnRows(p); err != nil {
+		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
+		return
+	}
 	doc := turnDoc{SessionID: key.ID, Namespace: key.Namespace, Turn: p.rows[0], Steps: make([]turnStep, len(det.Steps)),
 		Nested: []runRow{}, Compactions: runCompactions(det.Compactions)}
 	for i, st := range det.Steps {

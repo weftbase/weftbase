@@ -19,25 +19,25 @@ import (
 // of the same trace at the call's step index.
 
 // Call is a stored tool-call span: the step id of the call it names as
-// its run, its trace, its tool, the turn's step that asked for it,
+// its run, the id the model gave the call, its trace, its tool, the turn's step that asked for it,
 // whether it ended in an error, and what went wrong in it
 // (obsdb.SpanProblems).
 type Call struct {
-	ID, TraceID, Tool string
-	Step              int
-	Failed            bool
-	Problems          []string
+	ID, CallID, TraceID, Tool string
+	Step                      int
+	Failed, Denied            bool
+	Problems                  []string
 }
 
 // CallOf makes a Call of its span's columns: failed for an error status,
 // errorType its error.type, and the three weft.tool.* it names.
-func CallOf(id, trace, tool string, step int, spanID string, failed bool, errorType string, denied bool, truncated string, repaired bool) Call {
+func CallOf(id, call, trace, tool string, step int, spanID string, failed bool, errorType string, denied bool, truncated string, repaired bool) Call {
 	s := obsdb.Span{SpanID: spanID, Attrs: map[string]any{"gen_ai.operation.name": "execute_tool", "error.type": errorType,
 		"weft.tool.denied": denied, "weft.tool.truncated_bytes": truncated, "weft.tool.args_repaired": repaired}}
 	if failed {
 		s.StatusCode = 2
 	}
-	return Call{ID: id, TraceID: trace, Tool: tool, Step: step, Failed: failed || errorType != "" || denied, Problems: obsdb.SpanProblems(s)}
+	return Call{ID: id, CallID: call, TraceID: trace, Tool: tool, Step: step, Failed: failed || errorType != "" || denied, Denied: denied, Problems: obsdb.SpanProblems(s)}
 }
 
 // LinkSource is what a store reads to follow such a link. The runs come

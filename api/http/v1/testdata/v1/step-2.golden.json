@@ -206,7 +206,28 @@
         "finished": "(time)",
         "status": "unset"
       },
-      "pending": true
+      "pending": true,
+      "approvals": [
+        {
+          "call_id": "c_refund",
+          "tool": "refund",
+          "run_id": "r_steps",
+          "step": 2,
+          "state": "waiting",
+          "requested_at": "(time)",
+          "approvers_counted": 0,
+          "decisions": [],
+          "answer": {
+            "here": false,
+            "reason": "the app that ran this run holds it: the app resumes it with the decision"
+          },
+          "not_recorded": [
+            "reason",
+            "deciders",
+            "expires_at"
+          ]
+        }
+      ]
     }
   ],
   "children": [],

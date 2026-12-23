@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // decisionsServer ingests one contract fixture into a server of its own
@@ -68,7 +67,7 @@ func TestRunDecisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The second deny gave no reason: "DENIED" alone is not one.
-	obsdbtest.Pending(t, "S3", func(t testing.TB) { golden(t, "decisions.golden.json", string(b)) })
+	golden(t, "decisions.golden.json", string(b))
 }
 
 // TestSessionDecisions: a session has no resume run, so the run whose
@@ -77,58 +76,48 @@ func TestRunDecisions(t *testing.T) {
 // neither who nor why.
 func TestSessionDecisions(t *testing.T) {
 	run := func(n int) string { return fmt.Sprintf("a11%029x", n) }
-	obsdbtest.Pending(t, "S3", func(t testing.TB) {
-		for _, c := range []struct {
-			fixture string
-			run     int
-			want    []string
-			not     string
-		}{
-			{"wait_closed", 1, []string{`"outcome":"denied"`, `"who":"agent-7"`, `"reason":"need a photo of the damage"`}, ""},
-			{"wait_closed", 3, []string{`"outcome":"approved"`, `"via":"signed"`, `"key_id":"k_alice"`}, ""},
-			{"wait_closed", 7, []string{`"outcome":"resolved"`, `"who":"agent-7"`}, ""},
-			{"wait_closed_content_off", 1, []string{`"outcome":"denied"`, `"reason_badge":"not_recorded"`}, `"who"`},
-			{"thread_grants", 1, []string{`"outcome":"approved"`, `"via":"grant"`, `"grant_id":"g00000000000000000000000000000001"`}, ""},
-		} {
-			d, _ := runBlocks(t, decisionsServer(t, c.fixture), run(c.run), "srv")
-			for _, w := range c.want {
-				if !strings.Contains(string(d), w) {
-					t.Errorf("%s run %d decided = %s, want %s", c.fixture, c.run, d, w)
-				}
-			}
-			if c.not != "" && strings.Contains(string(d), c.not) {
-				t.Errorf("%s run %d decided = %s, want no %s", c.fixture, c.run, d, c.not)
+	for _, c := range []struct {
+		fixture string
+		run     int
+		want    []string
+		not     string
+	}{
+		{"wait_closed", 1, []string{`"outcome":"denied"`, `"who":"agent-7"`, `"reason":"need a photo of the damage"`}, ""},
+		{"wait_closed", 3, []string{`"outcome":"approved"`, `"via":"signed"`, `"key_id":"k_alice"`}, ""},
+		{"wait_closed", 7, []string{`"outcome":"resolved"`, `"who":"agent-7"`}, ""},
+		{"wait_closed_content_off", 1, []string{`"outcome":"denied"`, `"reason_badge":"not_recorded"`}, `"who"`},
+		{"thread_grants", 1, []string{`"outcome":"approved"`, `"via":"grant"`, `"grant_id":"g00000000000000000000000000000001"`}, ""},
+	} {
+		d, _ := runBlocks(t, decisionsServer(t, c.fixture), run(c.run), "srv")
+		for _, w := range c.want {
+			if !strings.Contains(string(d), w) {
+				t.Errorf("%s run %d decided = %s, want %s", c.fixture, c.run, d, w)
 			}
 		}
-	})
+		if c.not != "" && strings.Contains(string(d), c.not) {
+			t.Errorf("%s run %d decided = %s, want no %s", c.fixture, c.run, d, c.not)
+		}
+	}
 }
 
-// TestDecisionsFromTranscript: a resume recorded before
-// weft.resume.calls (U13.1) still states its calls — derived from its
-// pre-step results (the step-0 output batch before the model's first
-// message): core's "DENIED: no decision", thread's "DENIED: expired: …",
-// any other DENIED a deny, else approved; a later tool batch is the
-// model's own, never a decision.
-func TestDecisionsFromTranscript(t *testing.T) {
+// TestPreStepResults: the results a resume began with are those before
+// the model's first message; a later batch is the model's own calls'.
+func TestPreStepResults(t *testing.T) {
 	batches := []obsdb.TranscriptBatch{
 		{Step: 0, Input: true, Messages: json.RawMessage(`[{"role":"assistant","content":[` +
-			`{"type":"tool_call","id":"a","name":"refund"},{"type":"tool_call","id":"b","name":"refund"},` +
-			`{"type":"tool_call","id":"c","name":"email"},{"type":"tool_call","id":"d","name":"email"}]}]`)},
+			`{"type":"tool_call","id":"a","name":"refund"},{"type":"tool_call","id":"b","name":"email"}]}]`)},
 		{Step: 0, Messages: json.RawMessage(`[{"role":"tool","content":[` +
 			`{"type":"tool_result","call_id":"a","content":"refunded","is_error":false},` +
-			`{"type":"tool_result","call_id":"b","content":"DENIED: over the limit","is_error":true},` +
-			`{"type":"tool_result","call_id":"c","content":"DENIED: no decision","is_error":true},` +
-			`{"type":"tool_result","call_id":"d","content":"DENIED: expired: no decision before 09:00","is_error":true}]}]`)},
+			`{"type":"tool_result","call_id":"b","content":"DENIED: over the limit","is_error":true}]}]`)},
 		{Step: 0, Messages: json.RawMessage(`[{"role":"assistant","content":[{"type":"tool_call","id":"m","name":"lookup"}]},` +
 			`{"role":"tool","content":[{"type":"tool_result","call_id":"m","content":"DENIED: by policy","is_error":true}]}]`)},
 	}
 	res, names := preStepResults(batches)
 	var got []string
 	for _, id := range res.order {
-		got = append(got, id+"="+derivedOutcome(res.by[id])+":"+names[id])
+		got = append(got, id+"="+res.by[id]+":"+names[id])
 	}
-	want := "a=approved:refund b=denied:refund c=no_decision:email d=expired:email"
-	if strings.Join(got, " ") != want {
-		t.Errorf("derived = %v, want %s", got, want)
+	if want := "a=refunded:refund b=DENIED: over the limit:email"; strings.Join(got, " ") != want {
+		t.Errorf("results = %v, want %s", got, want)
 	}
 }

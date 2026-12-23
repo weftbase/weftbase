@@ -1,7 +1,9 @@
 package turns
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -56,7 +58,7 @@ func TestFoldTurns(t *testing.T) {
 		return with(step(id, turn, 0, sec, "final_answer"), func(r *obsdb.RunRow) { r.TraceID, r.ResumedFrom = "of-"+id, of })
 	}
 	parked := with(step("r1", 1, 0, 1, "parked"), func(r *obsdb.RunRow) { r.Pending = 2 })
-	request := `{"at":"2026-12-23T09:00:01Z","expiry":"2026-12-23T10:00:00Z"}`
+	request := `{"wait_id":"w1","at":"2026-12-23T09:00:01Z","expiry":"2026-12-23T10:00:00Z"}`
 	const called = "calls_returned"
 	for _, c := range []struct {
 		name   string
@@ -69,6 +71,10 @@ func TestFoldTurns(t *testing.T) {
 		{"a call may be running", []obsdb.RunRow{step("a", 1, 0, 1, called)}, nil, 10, "1 running a@0"},
 		{"nothing came after its calls", []obsdb.RunRow{step("a", 1, 0, 1, called)}, nil, 100, "1 unknown a@0"},
 		{"a later turn began", []obsdb.RunRow{step("a", 1, 0, 1, called), step("b", 2, 0, 2, "final_answer")}, nil, 100, "1 ended a@0; 2 succeeded b@0"},
+		{"interrupted while it waited", []obsdb.RunRow{step("a", 1, 0, 1, called)}, []obsdb.SessionEvent{event("1", "approval.request", request, 2),
+			event("1", "interrupt", `{"target":"boundary"}`, 3)}, 10, "1 ended a@0"},
+		{"canceled while it waited", []obsdb.RunRow{step("a", 1, 0, 1, called)}, []obsdb.SessionEvent{event("1", "approval.request", request, 2),
+			event("1", "approval.decision", `{"wait_id":"w1","outcome":"canceled","via":"cancel"}`, 3)}, 10, "1 cancelled a@0"},
 		{"interrupted by a message", []obsdb.RunRow{step("a", 1, 0, 1, called)}, []obsdb.SessionEvent{event("1", "interrupt", `{"target":"run"}`, 2)}, 10, "1 ended a@0"},
 		{"waiting", []obsdb.RunRow{step("a", 1, 0, 1, called)}, []obsdb.SessionEvent{event("1", "approval.request", request, 2)}, 100, "1 waiting a@0"},
 		{"its approval expired", []obsdb.RunRow{step("a", 1, 0, 1, called)}, []obsdb.SessionEvent{event("1", "approval.request", request, 2)}, 7200, "1 unknown a@0"},
@@ -102,6 +108,150 @@ func TestFoldTurns(t *testing.T) {
 				t.Errorf("%s: %s; want %s", c.name, got, c.want)
 			}
 		}
+	}
+}
+
+// TestApprovals: what the records of a step's calls say of each
+// approval, in whatever order they are read, and what the turn waits
+// for.
+func TestApprovals(t *testing.T) {
+	const (
+		w1     = `{"wait_id":"w1","call_id":"c1","tool":"pay","at":"2026-12-23T09:00:01Z","expiry":"2026-12-23T10:00:00Z"}`
+		quorum = `{"wait_id":"w1","call_id":"c1","tool":"pay","quorum":2,"at":"2026-12-23T09:00:01Z","expiry":"2026-12-23T10:00:00Z"}`
+		next   = `{"wait_id":"w2","revision_of":"w1","call_id":"c1","tool":"pay","at":"2026-12-23T09:00:03Z"}`
+		next2  = `{"wait_id":"w2","revision_of":"w1","call_id":"c1","tool":"pay","quorum":2,"at":"2026-12-23T09:00:03Z"}`
+		mint   = `{"grant_id":"g1","tool":"pay"}`
+		ban    = `{"grant_id":"g1","tool":"pay","deny":true}`
+		use    = `{"call_id":"c1","grant_id":"g1","outcome":"approved"}`
+	)
+	decide := func(outcome, more string) string {
+		return `{"wait_id":"w1","call_id":"c1","outcome":"` + outcome + `"` + more + `}`
+	}
+	for _, c := range []struct {
+		name   string
+		events [][2]string
+		runs   []obsdb.RunRow // after the step that asked
+		now    int
+		want   string
+	}{
+		{"open", [][2]string{{"request", w1}}, nil, 10, "waiting: w1 waiting 0/1"},
+		{"past its expiry", [][2]string{{"request", w1}}, nil, 7200, "unknown: w1 no_decision 0/1"},
+		{"refused", [][2]string{{"request", w1}, {"decision", decide("approve", `,"refused":"bad_signature"`)}}, nil, 10, "waiting: w1 waiting 0/1"},
+		{"a rule without a verdict", [][2]string{{"request", w1}, {"decision", decide("declined", `,"via":"rule"`)}, {"decision", decide("timeout", "")}}, nil, 10,
+			"waiting: w1 waiting 0/1"},
+		{"one of two", [][2]string{{"request", quorum}, {"decision", decide("approve", `,"key_id":"a"`)}}, nil, 10, "waiting: w1 waiting 1/2"},
+		{"two of two", [][2]string{{"request", quorum}, {"decision", decide("approve", `,"key_id":"a"`)}, {"decision", decide("approve", `,"key_id":"b"`)}}, nil, 10,
+			"running: w1 approved 2/2"},
+		{"one no of two", [][2]string{{"request", quorum}, {"decision", decide("approve", "")}, {"decision", decide("deny", "")}}, nil, 10, "running: w1 denied 1/2"},
+		{"denied", [][2]string{{"request", w1}, {"decision", decide("deny", "")}}, nil, 10, "running: w1 denied 0/1"},
+		{"resolved", [][2]string{{"request", w1}, {"decision", decide("resolve", "")}}, nil, 10, "running: w1 resolved 0/1"},
+		{"resolved with an error", [][2]string{{"request", w1}, {"decision", decide("resolve_error", "")}}, nil, 10, "running: w1 resolve_error 0/1"},
+		{"expired", [][2]string{{"request", w1}, {"decision", decide("expired", `,"via":"deadline"`)}}, nil, 7200, "unknown: w1 expired 0/1"},
+		{"edited", [][2]string{{"request", w1}, {"decision", decide("edit", "")}, {"request", next}}, nil, 10, "running: w1 edited 0/1, w2 approved 1/1"},
+		{"edited under a quorum", [][2]string{{"request", quorum}, {"decision", decide("edit", "")}, {"request", next2}}, nil, 10,
+			"waiting: w1 edited 0/2, w2 waiting 1/2"},
+		{"edited into what a grant denies", [][2]string{{"request", w1}, {"decision", decide("edit", "")}}, nil, 10, "running: w1 denied 0/1"},
+		{"an outcome of a later weft", [][2]string{{"request", w1}, {"decision", decide("handed_over", "")}}, nil, 10, "waiting: w1 waiting 0/1"},
+		{"a later turn", [][2]string{{"request", w1}}, []obsdb.RunRow{step("z", 2, 0, 5, "final_answer")}, 10, "ended: w1 ended 0/1"},
+		{"interrupted", [][2]string{{"request", w1}, {"interrupt", `{"target":"boundary"}`}}, nil, 10, "ended: w1 ended 0/1"},
+		{"the turn went on", [][2]string{{"request", w1}}, []obsdb.RunRow{step("b", 1, 1, 5, "final_answer")}, 10, "succeeded: w1 no_decision 0/1"},
+		{"declined, then granted", [][2]string{{"grant.mint", mint}, {"request", w1}, {"decision", decide("declined", "")}, {"grant.use", use}}, nil, 10,
+			"running: w1 approved 1/1"},
+		{"granted", [][2]string{{"grant.mint", mint}, {"grant.use", use}}, nil, 10, "running: c1 approved 0/0"},
+		// The gap: weft 0.28.0 writes "approved" for a deny grant too.
+		{"banned", [][2]string{{"grant.mint", ban}, {"grant.use", use}}, nil, 10, "running: c1 denied 0/0"},
+		{"banned by a grant whose mint is not stored", [][2]string{{"grant.use", strings.Replace(use, "approved", "denied", 1)}}, nil, 10, "running: c1 denied 0/0"},
+		{"a grant of another session", [][2]string{{"grant.use", use}}, nil, 10, "running: c1 not_recorded 0/0"},
+	} {
+		for seed := range uint64(4) {
+			var events []obsdb.SessionEvent
+			for i, e := range c.events {
+				kind := map[string]string{"request": "approval.request", "decision": "approval.decision"}[e[0]]
+				events = append(events, event("1", cmp.Or(kind, e[0]), e[1], i+2))
+			}
+			rand.New(rand.NewPCG(seed, 28)).Shuffle(len(events), func(i, j int) { events[i], events[j] = events[j], events[i] }) //nolint:gosec // a fixed order, not a secret
+			tn := foldTurns(key, append([]obsdb.RunRow{step("a", 1, 0, 1, "calls_returned")}, c.runs...), events, nil, Facts{}, at(c.now))[0]
+			var as []string
+			for _, a := range tn.Approvals {
+				as = append(as, fmt.Sprintf("%s %s %d/%d", cmp.Or(a.ID, a.CallID), a.State, a.Approved, a.Needed))
+			}
+			if got := string(tn.Status) + ": " + strings.Join(as, ", "); got != c.want {
+				t.Errorf("%s: %s; want %s", c.name, got, c.want)
+			}
+			if (tn.Waiting != nil) != (tn.Status == obsdb.TurnWaiting) {
+				t.Errorf("%s: %s waits for %+v", c.name, tn.Status, tn.Waiting)
+			}
+		}
+	}
+}
+
+// TestPlaceCalls: an approval is of the step that asked for its call,
+// also when two steps used one id, and of none when the records do not
+// say.
+func TestPlaceCalls(t *testing.T) {
+	said := func(ids ...string) []obsdb.TranscriptBatch {
+		m := core.Message{Role: core.RoleAssistant}
+		for _, id := range ids {
+			m.Content = append(m.Content, core.ToolCallPart{ID: id, Name: "pay", Args: []byte(`{}`)})
+		}
+		b, err := json.Marshal([]core.Message{m})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []obsdb.TranscriptBatch{{Messages: b}}
+	}
+	ap := func(id, call, revises string, state obsdb.ApprovalState) obsdb.Approval {
+		return obsdb.Approval{ID: id, CallID: call, Revises: revises, State: state, Step: -1}
+	}
+	const done = obsdb.ApprovalApproved
+	for _, c := range []struct {
+		name string
+		said map[string][]obsdb.TranscriptBatch
+		as   []obsdb.Approval
+		want string
+	}{
+		{"by id", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c2")},
+			[]obsdb.Approval{ap("w2", "c2", "", done), ap("w1", "c1", "", done)}, "w2@1 w1@0"},
+		{"an id used twice", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
+			[]obsdb.Approval{ap("w1", "c1", "", obsdb.ApprovalEdited), ap("w2", "c1", "w1", done), ap("w3", "c1", "", done)}, "w1@0 w2@0 w3@1"},
+		{"an id used twice, asked about once", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
+			[]obsdb.Approval{ap("w1", "c1", "", done)}, "w1@-1"},
+		{"it still waits", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
+			[]obsdb.Approval{ap("w1", "c1", "", obsdb.ApprovalWaiting)}, "w1@1"},
+		{"no content, it ran", nil, []obsdb.Approval{ap("w1", "ran", "", done)}, "w1@0"},
+		{"no content, it did not run", nil, []obsdb.Approval{ap("w1", "c1", "", obsdb.ApprovalDenied)}, "w1@-1"},
+	} {
+		tn := &turn{Turn: obsdb.Turn{Runs: []obsdb.RunRow{step("a", 1, 0, 1, "calls_returned"), step("b", 1, 1, 2, "calls_returned")}, Approvals: c.as}}
+		tn.placeCalls(c.said, byStep([]Call{{TraceID: "trace1", CallID: "ran", Tool: "pay"}}))
+		var got []string
+		for _, a := range tn.Approvals {
+			got = append(got, fmt.Sprintf("%s@%d", a.ID, a.Step))
+		}
+		if g := strings.Join(got, " "); g != c.want {
+			t.Errorf("%s: %s, want %s", c.name, g, c.want)
+		}
+	}
+}
+
+// TestStepsAreBounded: a session of weft holds at most obsdb.MaxSteps
+// records, and what claims more costs no more to read.
+func TestStepsAreBounded(t *testing.T) {
+	var rows []obsdb.RunRow
+	for i := range 2000 {
+		r := step(fmt.Sprint("r", i), 1, i%3, i, "calls_returned")
+		r.Steps = obsdb.MaxSteps
+		rows = append(rows, r)
+	}
+	ts := foldTurns(key, rows, nil, nil, Facts{}, at(3000))
+	if len(ts) != 1 || ts[0].Steps != obsdb.MaxSteps+2 {
+		t.Fatalf("%d turns, the first of %d steps; want one of %d", len(ts), ts[0].Steps, obsdb.MaxSteps+2)
+	}
+	n := 0
+	for _, s := range ts[0].steps() {
+		n += len(s.Runs)
+	}
+	if n != obsdb.MaxSteps {
+		t.Errorf("the steps list %d runs, want %d", n, obsdb.MaxSteps)
 	}
 }
 

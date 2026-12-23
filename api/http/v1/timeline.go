@@ -1,7 +1,9 @@
 package v1
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -80,18 +82,21 @@ func laneOf(kind string) string {
 // content; Content the content object, absent when the record carried
 // none.
 type sessionEntry struct {
-	At          time.Time      `json:"at"`
-	FactAt      *time.Time     `json:"fact_at,omitempty"`
-	Record      string         `json:"record"`
-	Kind        string         `json:"kind"`
-	Event       string         `json:"event"`
-	Lane        string         `json:"lane"`
-	TurnKey     *string        `json:"turn_key"`
-	Turn        *int           `json:"turn"`
-	Entry       string         `json:"entry,omitempty"`
-	ContentMark string         `json:"content_mark"`
-	Fields      map[string]any `json:"fields"`
-	Content     map[string]any `json:"content,omitempty"`
+	At          time.Time  `json:"at"`
+	FactAt      *time.Time `json:"fact_at,omitempty"`
+	Record      string     `json:"record"`
+	Kind        string     `json:"kind"`
+	Event       string     `json:"event"`
+	Lane        string     `json:"lane"`
+	TurnKey     *string    `json:"turn_key"`
+	Turn        *int       `json:"turn"`
+	Entry       string     `json:"entry,omitempty"`
+	ContentMark string     `json:"content_mark"`
+	// State is, on an approval.request and a grant.use, how the approval
+	// stands (obsdb.ApprovalState): the turn's word, as in its waits.
+	State   string         `json:"state,omitempty"`
+	Fields  map[string]any `json:"fields"`
+	Content map[string]any `json:"content,omitempty"`
 }
 
 // timelineTurn is one turn on the timeline and how many of the marks
@@ -237,6 +242,56 @@ func markOf(e obsdb.SessionEvent) sessionEntry {
 	return out
 }
 
+// markReader makes marks that agree with the turns they are filed under:
+// a request says how its approval stands, and the use of a grant which
+// way it decided, which the record of weft 0.28.0 does not (it says
+// "approved" of a grant that denies, too).
+type markReader struct {
+	db    obsdb.DB
+	key   obsdb.SessionKey
+	turns map[string][]obsdb.Approval // by turn key, as read so far
+	err   error                       // the first turn that could not be read
+}
+
+func (s *Server) marksOf(key obsdb.SessionKey, turns []obsdb.Turn) *markReader {
+	m := &markReader{db: s.db, key: key, turns: map[string][]obsdb.Approval{}}
+	for _, t := range turns {
+		m.turns[t.Key] = t.Approvals
+	}
+	return m
+}
+
+func (m *markReader) mark(ctx context.Context, e obsdb.SessionEvent) sessionEntry {
+	out := markOf(e)
+	if out.Kind != "approval.request" && out.Kind != "grant.use" {
+		return out
+	}
+	approvals, ok := m.turns[e.TurnKey]
+	if !ok {
+		det, err := m.db.Turn(ctx, m.key, e.TurnKey)
+		if err == nil {
+			approvals = det.Approvals
+		} else if m.err == nil && !errors.Is(err, obsdb.ErrNotFound) {
+			m.err = err
+		}
+		m.turns[e.TurnKey] = approvals
+	}
+	wait, _ := out.Fields["wait_id"].(string)
+	call, _ := out.Fields["call_id"].(string)
+	grant, _ := out.Fields["grant_id"].(string)
+	out.State = string(obsdb.ApprovalUnclear)
+	for _, a := range approvals {
+		if wait != "" && a.ID == wait || grant != "" && a.CallID == call &&
+			slices.ContainsFunc(a.Decisions, func(d obsdb.ApprovalDecision) bool { return d.GrantID == grant }) {
+			out.State = string(a.State)
+		}
+	}
+	if out.Kind == "grant.use" {
+		out.Fields["outcome"] = out.State
+	}
+	return out
+}
+
 // markHoles are the holes of the marks read: total is how many there
 // are, more than were read when the timeline stopped at its cap.
 func markHoles(marks []sessionEntry, total int) []stepHole {
@@ -271,9 +326,10 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 	}
 	doc := timelineDoc{sessionHead: p.head, turnCursor: p.cursor, Turns: make([]timelineTurn, len(p.rows)), Marks: []sessionEntry{}}
 	var err error
+	marks := s.marksOf(p.row.Key(), p.turns)
 	q := obsdb.SessionEventQuery{Session: p.row.Key(), TurnKeys: append(p.keys(), "")}
 	doc.MarksTotal, err = eachEvent(r.Context(), er, q, timelineMarkCap, func(e obsdb.SessionEvent) {
-		doc.Marks = append(doc.Marks, markOf(e))
+		doc.Marks = append(doc.Marks, marks.mark(r.Context(), e))
 	})
 	if err != nil {
 		dbError(w, r, "session events", id, err)
@@ -447,8 +503,13 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	doc := entriesDoc{SessionID: id, Namespace: key.Namespace, TurnKey: turn, Entries: []sessionEntry{}, Total: page.Total, Offset: offset}
+	marks := s.marksOf(key, nil)
 	for _, e := range page.Events {
-		doc.Entries = append(doc.Entries, markOf(e))
+		doc.Entries = append(doc.Entries, marks.mark(r.Context(), e))
+	}
+	if marks.err != nil {
+		dbError(w, r, "session", id, marks.err)
+		return
 	}
 	if next := offset + len(page.Events); len(page.Events) > 0 && next < page.Total {
 		doc.NextOffset = &next

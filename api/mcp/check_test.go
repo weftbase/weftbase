@@ -22,7 +22,6 @@ import (
 
 	"github.com/weftbase/weftbase/client/discovery"
 	"github.com/weftbase/weftbase/client/rest"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // TestMCPLiveCheck is `make mcp-check` (plan I4.2): the phase 6 gate's
@@ -203,18 +202,6 @@ func TestMCPLiveCheck(t *testing.T) {
 		}
 		return got
 	}
-	// later is an answer the code does not give yet: item makes it.
-	later := func(item string, got []string, want ...string) {
-		t.Helper()
-		all := strings.Join(got, "\n")
-		obsdbtest.Pending(t, item, func(t testing.TB) {
-			for _, w := range want {
-				if !strings.Contains(all, w) {
-					t.Errorf("answer lacks %q:\n%.600s", w, all)
-				}
-			}
-		})
-	}
 	explained := func(got []string) explanation {
 		t.Helper()
 		var ex explanation
@@ -295,17 +282,18 @@ func TestMCPLiveCheck(t *testing.T) {
 	got = call(cs, "explain_failure", map[string]any{"id": chkChaos},
 		"run "+chkChaos+" (deal-lead): succeeded", "first error: step 0 review_ip → child ",
 		"SUBAGENT_FAILED", "provider maintenance window", // the IP reviewer's provider is down
+		"digest: 4 of 8 lines",
 		"did not answer within 150ms", // the tax reviewer ran past its Timeout (weft 0.23: OUTCOME_UNKNOWN)
 		"SUBAGENT_PENDING",            // the NDA signer parked inside the delegation
 		"parked: 1 call awaiting a decision",
 		"ocr engine: nil page") // the litigation reviewer's tool panicked, the reviewer recovered
 	fmt.Printf("digest:\n  %s\n", strings.Join(explained(got).Digest, "\n  "))
 	asked, answered := opsRuns[0], opsRuns[1]
-	ex = explained(call(cs, "explain_failure", map[string]any{"id": asked}, "no assistant text this run"))
+	ex = explained(call(cs, "explain_failure", map[string]any{"id": asked}, "no assistant text this run", "tool calls: deploy denied by alice",
+		"deploy denied by alice: change freeze until Monday"))
 	if ex.LastAssistantText != nil || strings.Contains(strings.Join(ex.Digest, " "), "awaiting") {
 		t.Errorf("explain_failure %s: %+v, want no text and no awaiting", asked, ex)
 	}
-	later("S3", call(cs, "explain_failure", map[string]any{"id": asked}), "deploy denied by alice: change freeze until Monday")
 	call(cs, "explain_failure", map[string]any{"id": answered}, `last assistant text "Deploy to prod cancelled`)
 	// Turn n of the chat: the run that looked the order up, the run that
 	// answered.

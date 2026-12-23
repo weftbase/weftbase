@@ -111,7 +111,8 @@ func (s searchRun) span(n int) obsdb.Span {
 //   - sr-parcel (t0+1m, 9 s, 100 tokens, model big, public pub_other):
 //     prompt "Where is my parcel?", answer "Your refund failed to
 //     process." (the later of two assistant texts; its records written
-//     out of order) — matches through the answer, and the phrase.
+//     out of order) — matches through the answer, and the phrase; its
+//     call to track is in its messages alone.
 //   - sr-done (t0+2m30s, 2 s, 50 tokens): "refund my order" /
 //     "Done, refunded." — no "failed" anywhere: no match.
 //   - sr-off (t0+3m, 1 s, 200 tokens, failed "upstream failed"):
@@ -284,6 +285,9 @@ func searchTable(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{"nothing", obsdb.SearchQuery{Text: "zebra"}, nil, 0},
 			{"no text: every top-level run", obsdb.SearchQuery{}, []string{"sr-resume-nat", "sr-resume-plain", "sr-resume", "sr-turn2", "sr-hidden", "sr-off", "sr-done", "sr-parcel", "sr-refund"}, 0},
 			{"tool, exact", obsdb.SearchQuery{Tool: "refund"}, []string{"sr-off"}, 0},
+			{"a tool the model asked for and no event names", obsdb.SearchQuery{Tool: "track"}, []string{"sr-parcel"}, 0},
+			{"such a tool in the text", obsdb.SearchQuery{Text: "TRACK"}, []string{"sr-parcel"}, 0},
+			{"never a call of the run's input", obsdb.SearchQuery{Tool: "cancel"}, nil, 0},
 			{"tool, exact (2)", obsdb.SearchQuery{Tool: "issue_refund"}, []string{"sr-refund"}, 0},
 			{"error substring", obsdb.SearchQuery{Error: "GATEWAY"}, []string{"sr-refund"}, 0},
 			{"error and text", obsdb.SearchQuery{Error: "failed", Text: "refund"}, []string{"sr-off", "sr-refund"}, 0},

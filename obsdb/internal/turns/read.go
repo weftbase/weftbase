@@ -27,6 +27,8 @@ type Source interface {
 	Facts(ctx context.Context, keys []obsdb.SessionKey) (Facts, error)
 	// Prompts are the whole prompts of the runs that have one.
 	Prompts(ctx context.Context, runs []string) (map[string]string, error)
+	// Transcripts is DB.Transcripts.
+	Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error)
 	// Rows are the runs whole, their links as recorded.
 	Rows(ctx context.Context, ids []string) ([]obsdb.RunRow, error)
 }
@@ -223,7 +225,9 @@ func opening(ctx context.Context, src Source, ss []*session) (map[string]string,
 	return out, nil
 }
 
-// read folds the sessions of keys that are there, in their order.
+// read folds the sessions of keys that are there, in their order, with
+// what the helper sessions they wait for say. A helper has none of its
+// own.
 func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, now time.Time) ([]*session, error) {
 	if len(keys) == 0 {
 		return nil, nil
@@ -232,6 +236,28 @@ func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, no
 	if err != nil {
 		return nil, err
 	}
+	var children []obsdb.SessionKey
+	for _, h := range openHelpers(f.Events) {
+		children = append(children, h.child)
+	}
+	if len(children) > 0 {
+		cf, err := src.Facts(ctx, children)
+		if err != nil {
+			return nil, err
+		}
+		folded, err := readFacts(ctx, src, children, cf, scope{}, now)
+		if err != nil {
+			return nil, err
+		}
+		f.Children = make(map[obsdb.SessionKey]*session, len(folded))
+		for _, s := range folded {
+			f.Children[s.row.Key()] = s
+		}
+	}
+	return readFacts(ctx, src, keys, f, sc, now)
+}
+
+func readFacts(ctx context.Context, src Source, keys []obsdb.SessionKey, f Facts, sc scope, now time.Time) (_ []*session, err error) {
 	if f.Answered, err = answered(ctx, src, f.Runs); err != nil {
 		return nil, err
 	}
@@ -425,7 +451,10 @@ func fillTurns(ctx context.Context, src Source, ts []*turn) error {
 			rows = append(rows, &t.nested[i].RunRow)
 		}
 	}
-	return fill(ctx, src, rows)
+	if err := fill(ctx, src, rows); err != nil {
+		return err
+	}
+	return placeApprovals(ctx, src, ts)
 }
 
 // fill reads the rows whole; their place in the turn and their links

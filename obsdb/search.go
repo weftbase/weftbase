@@ -40,7 +40,7 @@ type Searcher interface {
 //     least one of the run's search fields — its prompt (the turn's
 //     own: PromptText), its answer (the text of its last
 //     assistant message that carries text), its error, or the name of
-//     a tool it called (tool_start events) — each term free to match a
+//     a tool its model asked for, run or not (tool_start events, messages) — each term free to match a
 //     different field. A content-off run has no prompt or answer:
 //     only its error and tool names can match.
 //   - Tool: the exact name of a tool the run called.
@@ -175,10 +175,10 @@ func PromptPreview(s string) string {
 // MessageText is one message of a messages record body reduced to what
 // search reads: its role and the text of its text parts, joined by
 // "\n" (every part of type "text", an empty one included, in order),
-// and whether it carries a tool call (a part of type "tool_call").
+// and the tools it calls (its parts of type "tool_call").
 type MessageText struct {
 	Role, Text string
-	ToolCall   bool
+	Calls      []string
 }
 
 // MessagesText reads a messages record body — a JSON array of
@@ -191,6 +191,7 @@ func MessagesText(body []byte) []MessageText {
 		Content []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
+			Name string `json:"name"`
 		} `json:"content"`
 	}
 	if err := json.Unmarshal(body, &msgs); err != nil {
@@ -198,17 +199,16 @@ func MessagesText(body []byte) []MessageText {
 	}
 	out := make([]MessageText, len(msgs))
 	for i, m := range msgs {
-		var parts []string
-		call := false
+		var parts, calls []string
 		for _, p := range m.Content {
 			switch p.Type {
 			case "text":
 				parts = append(parts, p.Text)
 			case "tool_call":
-				call = true
+				calls = append(calls, p.Name)
 			}
 		}
-		out[i] = MessageText{Role: m.Role, Text: strings.Join(parts, "\n"), ToolCall: call}
+		out[i] = MessageText{Role: m.Role, Text: strings.Join(parts, "\n"), Calls: calls}
 	}
 	return out
 }
@@ -264,7 +264,7 @@ func PromptText(body []byte, input bool) (string, bool) {
 // the edge: the transcript carries no steered mark).
 func TurnPrompt(input, next []byte) (string, bool) {
 	in := MessagesText(input)
-	if n := len(in); n > 0 && in[n-1].Role == "assistant" && in[n-1].ToolCall && next != nil {
+	if n := len(in); n > 0 && in[n-1].Role == "assistant" && len(in[n-1].Calls) > 0 && next != nil {
 		for _, m := range MessagesText(next) {
 			if m.Role == "assistant" {
 				break

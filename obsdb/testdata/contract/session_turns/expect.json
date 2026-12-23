@@ -1,9 +1,6 @@
 {
   "case": "session_turns",
   "description": "a weft session: a turn of one step, then a turn of two (a tool call, then the answer over its result): one core run per step, the turn's runs under one trace",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

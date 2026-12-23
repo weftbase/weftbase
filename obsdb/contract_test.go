@@ -393,14 +393,16 @@ func TestContract(t *testing.T) {
 	if *updateContract {
 		generateContract(t)
 	}
-	runContract(t, "sqlite", func(t *testing.T) obsdb.DB {
-		db, err := sqlite.Open(":memory:")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Close() })
-		return db
-	})
+	runContract(t, "sqlite", openFreshSQLite)
+}
+
+func openFreshSQLite(t *testing.T) obsdb.DB {
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
 }
 
 func TestContractClickHouse(t *testing.T) {
@@ -479,22 +481,8 @@ func diffJSON(t testing.TB, backend, dir string, got, want any) {
 // observeTurns reads every session's turns back, in the order they began.
 func observeTurns(t testing.TB, db obsdb.DB) []contractTurn {
 	t.Helper()
-	ctx := context.Background()
-	page, err := db.Sessions(ctx, obsdb.SessionQuery{Limit: 500})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var pages [][]obsdb.Turn // by session, the first begun first
-	for _, s := range page.Sessions {
-		p, err := db.Turns(ctx, obsdb.TurnQuery{Session: s.Key(), Limit: 500})
-		if err != nil {
-			t.Fatal(err)
-		}
-		pages = append(pages, p.Turns)
-	}
-	slices.SortFunc(pages, func(a, b []obsdb.Turn) int { return a[0].Started.Compare(b[0].Started) })
 	out := []contractTurn{}
-	for _, tn := range slices.Concat(pages...) {
+	for _, tn := range storedTurns(t, db) {
 		c := contractTurn{Namespace: tn.Session.Namespace, Session: tn.Session.ID, Turn: tn.Number, Status: string(tn.Status),
 			Steps: tn.Steps, Runs: []contractTurnRun{}, Usage: usageOf(tn.Usage), DelegatedUsage: usageIfAny(tn.DelegatedUsage)}
 		for _, r := range tn.Runs {
@@ -503,6 +491,26 @@ func observeTurns(t testing.TB, db obsdb.DB) []contractTurn {
 		out = append(out, c)
 	}
 	return out
+}
+
+// storedTurns are every session's turns, the session begun first first.
+func storedTurns(t testing.TB, db obsdb.DB) []obsdb.Turn {
+	t.Helper()
+	ctx := context.Background()
+	page, err := db.Sessions(ctx, obsdb.SessionQuery{Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pages [][]obsdb.Turn
+	for _, s := range page.Sessions {
+		p, err := db.Turns(ctx, obsdb.TurnQuery{Session: s.Key(), Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages = append(pages, p.Turns)
+	}
+	slices.SortFunc(pages, func(a, b []obsdb.Turn) int { return a[0].Started.Compare(b[0].Started) })
+	return slices.Concat(pages...)
 }
 
 func usageOf(u core.Usage) contractUsage {
@@ -517,11 +525,23 @@ func usageIfAny(u core.Usage) *contractUsage {
 	return &c
 }
 
-// observeWaits reads a store's waits back. No store has them yet: S3 adds
-// them.
-func observeWaits(t testing.TB, _ obsdb.DB) []contractWait {
-	t.Fatal("obsdb.DB reads no waits")
-	return nil
+// observeWaits reads every session's own approvals that had a request.
+func observeWaits(t testing.TB, db obsdb.DB) (out []contractWait) {
+	t.Helper()
+	for _, turn := range storedTurns(t, db) {
+		for _, a := range turn.Approvals {
+			if a.ID == "" || a.Helper != "" {
+				continue
+			}
+			state := string(a.State)
+			if a.State == obsdb.ApprovalWaiting {
+				state = "open"
+			}
+			out = append(out, contractWait{Namespace: turn.Session.Namespace, Session: turn.Session.ID, Turn: turn.Number, Step: a.Step,
+				WaitID: a.ID, CallID: a.CallID, Tool: a.Tool, State: state})
+		}
+	}
+	return out
 }
 
 // readExpect decodes expect.json strictly: a field the contract struct

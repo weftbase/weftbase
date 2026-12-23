@@ -84,7 +84,7 @@ func (l links) TraceCalls(ctx context.Context, traces []string) ([]turns.Call, e
 
 // callsSQL is the calls of the spans where keeps.
 func callsSQL(where string) string {
-	return `SELECT run_id, trace_id, COALESCE(json_extract(attrs, '$."gen_ai.tool.name"'), ''), step, span_id, status_code = 2, COALESCE(json_extract(attrs, '$."error.type"'), ''),
+	return `SELECT run_id, COALESCE(json_extract(attrs, '$."gen_ai.tool.call.id"'), ''), trace_id, COALESCE(json_extract(attrs, '$."gen_ai.tool.name"'), ''), step, span_id, status_code = 2, COALESCE(json_extract(attrs, '$."error.type"'), ''),
 		COALESCE(json_extract(attrs, '$."weft.tool.denied"'), '') IN (1, 'true'), COALESCE(json_extract(attrs, '$."weft.tool.truncated_bytes"'), ''),
 		COALESCE(json_extract(attrs, '$."weft.tool.args_repaired"'), '') IN (1, 'true') FROM spans WHERE ` + where + `
 		AND step >= 0 AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.run_id = spans.run_id)`
@@ -98,13 +98,13 @@ func (l links) calls(ctx context.Context, where string, args ...any) ([]turns.Ca
 	defer func() { _ = rs.Close() }()
 	var out []turns.Call
 	for rs.Next() {
-		var id, trace, tool, span, errorType, truncated string
+		var id, call, trace, tool, span, errorType, truncated string
 		var step int
 		var failed, denied, repaired bool
-		if err := rs.Scan(&id, &trace, &tool, &step, &span, &failed, &errorType, &denied, &truncated, &repaired); err != nil {
+		if err := rs.Scan(&id, &call, &trace, &tool, &step, &span, &failed, &errorType, &denied, &truncated, &repaired); err != nil {
 			return nil, err
 		}
-		out = append(out, turns.CallOf(id, trace, tool, step, span, failed, errorType, denied, truncated, repaired))
+		out = append(out, turns.CallOf(id, call, trace, tool, step, span, failed, errorType, denied, truncated, repaired))
 	}
 	return out, rs.Err()
 }
@@ -346,6 +346,10 @@ func (s sessions) Prompts(ctx context.Context, runs []string) (map[string]string
 		out[id] = prompt
 	}
 	return out, rs.Err()
+}
+
+func (s sessions) Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error) {
+	return s.d.Transcripts(ctx, runs, inputs)
 }
 
 func (s sessions) Rows(ctx context.Context, ids []string) ([]obsdb.RunRow, error) {

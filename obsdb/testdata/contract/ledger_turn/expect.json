@@ -2,9 +2,6 @@
   "case": "ledger_turn",
   "description": "a session Weftbase's ledger keeps: plain core runs with weft.session.id and weft.turn, the first turn a run that waited and the run that resumed it",
   "comment": "The resumed run counts its own steps from 0; in the turn they follow the first run's. The wait itself is in Weftbase's approvals table, not in the telemetry.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

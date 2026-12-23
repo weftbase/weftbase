@@ -1317,7 +1317,7 @@ paths:
       operationId: getSessionConversation
       summary: A session as a conversation, one entry per turn, paged
       description: >-
-        /turns with what was said: each turn's message, reply, waits and
+        /turns with what was said: each turn's message, reply, the arguments of its waits and
         the state-log marks filed under it.
       x-weftbase-action: runs.content
       parameters:
@@ -1946,8 +1946,8 @@ components:
             caller_linked: { type: array, items: { $ref: "#/components/schemas/RunRow" }, description: "The Generates its tool calls made." }
             caller_linked_more: { type: boolean }
             caller_linked_unknown: { type: boolean }
-            decided: { $ref: "#/components/schemas/Loose" }
-            resumes: { $ref: "#/components/schemas/Loose" }
+            decided: { $ref: "#/components/schemas/Loose", description: "What was decided about the calls the run asked for: by the run that resumed it, or in its session (source session)." }
+            resumes: { $ref: "#/components/schemas/Loose", description: "On a resume: what it was given for the calls of the run it resumed." }
             log_warn: { type: integer }
             log_error: { type: integer }
             logs_capped: { type: boolean, description: "There are more log lines than were counted: log_warn and log_error are at least so many." }
@@ -1959,6 +1959,72 @@ components:
         count: { type: integer }
         oldest: { type: string, format: date-time, description: Since when the oldest one waits. }
         expires: { type: string, format: date-time, description: When the first of them expires; absent when none does. }
+    HeldCall:
+      type: object
+      description: >-
+        One call a decision was asked for, and what came of it. Its
+        session's records, the ledger or the app that ran it tell; what
+        none of them holds is named in not_recorded.
+      required: [call_id, step, state, approvers_counted, decisions]
+      properties:
+        wait_id: { type: string, description: "The approval's id in a session's records; Storage.ToolApproval takes another one, the ID Session.ToolApprovals gives." }
+        approval_id: { type: string, description: "The ledger's approval: /v1/approvals/{id}." }
+        call_id: { type: string }
+        tool: { type: string, description: Absent when it is not recorded. }
+        session_id: { type: string, description: The helper session whose call it is; absent for the turn's own. }
+        helper_call_id: { type: string, description: The call of this turn that started that session. }
+        run_id: { type: string, description: The run whose step asked for the call; absent when the records do not say. }
+        step: { type: [integer, "null"], description: "That step, in the turn's numbers; null when the records do not say." }
+        state:
+          type: string
+          enum: [waiting, approved, denied, edited, resolved, resolve_error, expired, no_decision, ended, not_recorded]
+          description: >-
+            waiting: until something closes it. edited: the approval with
+            this one's wait_id as revision_of goes on. resolved,
+            resolve_error: answered in place of the tool, which did not
+            run. no_decision: it expired, or its turn went on, and no
+            decision is recorded. ended: its turn was interrupted, rolled
+            back, canceled, or a later one began. not_recorded: a grant
+            decided it, and no record says which way.
+        requested_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, description: Absent while it waits and when no record says when. }
+        args: { description: "The arguments waited on: in a conversation, and for a call the ledger holds. A step has them on the call." }
+        args_sha256: { type: string, description: The hash a decision binds. }
+        revision_of: { type: string, description: "The wait_id an edit closed to open this one. The edited arguments are not recorded: args_sha256 is their hash." }
+        approvers_needed: { type: integer }
+        approvers_counted: { type: integer }
+        decisions:
+          type: array
+          description: Every answer, oldest first, those that changed nothing (applied false) included.
+          items:
+            type: object
+            required: [outcome, applied]
+            properties:
+              outcome: { type: string, description: "approve, deny, edit, resolve, resolve_error, expired or canceled; declined, timeout or panic of a rule that gave no verdict; not_recorded." }
+              via: { type: string, description: "user, signed, rule, grant, deadline, cancel or tool_changed; for the ledger the kind of who: operator, key or system." }
+              applied: { type: boolean }
+              refused: { type: string, description: weft's code for why an answer was not applied. }
+              who: { type: string }
+              key_id: { type: string }
+              grant_id: { type: string }
+              always: { type: boolean, description: The approver also granted the calls to come. }
+              reason: { type: string }
+              result: { type: string, description: What a resolve gave in place of the tool's answer. }
+              edited_args_sha256: { type: string }
+              at: { type: string, format: date-time }
+              badge: { type: string, enum: [not_recorded], description: "Who, why and the result given are not in the record: the app exports no content, or named nobody." }
+        answer:
+          type: object
+          description: Where it is answered; present while it waits.
+          required: [here]
+          properties:
+            here: { type: boolean, description: "True: POST /v1/approvals/{approval_id}/decision. False: Weftbase cannot answer it." }
+            reason: { type: string, description: "Who can, when not here." }
+        not_recorded:
+          type: array
+          description: "Parts no record holds: reason (why it needs a decision), deciders (who may decide), args, expires_at, outcome."
+          items: { type: string, enum: [reason, deciders, args, expires_at, outcome] }
     EndedBy:
       type: object
       description: The later turn whose message ended this one.
@@ -2062,7 +2128,7 @@ components:
         finished: { type: [string, "null"], format: date-time }
     TurnRow:
       type: object
-      required: [key, turn, status, runs, steps, started, finished, last_seen, usage, cost_usd, cost_known, cache]
+      required: [key, turn, status, runs, steps, started, finished, last_seen, waits, usage, cost_usd, cost_known, cache]
       properties:
         key: { type: string, description: "The turn's stable name: what every route takes as {turn}." }
         turn: { type: integer, description: "Its number, which can repeat; 0: the session numbers none." }
@@ -2074,6 +2140,7 @@ components:
         finished: { type: [string, "null"], format: date-time, description: "Null until it is over, and when no end is stored." }
         last_seen: { type: string, format: date-time }
         waiting: { $ref: "#/components/schemas/Waiting" }
+        waits: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "Its calls a decision was asked for, decided or not, in the order they were asked about; after them the open ones of the helper sessions its calls started." }
         prompt_preview: { type: string }
         model:
           type: object
@@ -2194,6 +2261,7 @@ components:
               span: { $ref: "#/components/schemas/Loose" }
               child_run_id: { type: string }
               pending: { type: boolean, description: It waits for a person. }
+              approvals: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "What was asked about it and decided; of a call that started a helper session, that session's open ones." }
               badge: { type: string }
         children: { type: array, items: { $ref: "#/components/schemas/Loose" } }
         usage: { $ref: "#/components/schemas/Usage" }
@@ -2218,6 +2286,7 @@ components:
         turn: { type: [integer, "null"] }
         entry: { type: string }
         content_mark: { type: string }
+        state: { type: string, description: "On an approval.request and a grant.use: how the approval stands, as in the turn's waits. A grant.use has it as fields.outcome too, whatever weft recorded there." }
         fact_at: { type: string, format: date-time, description: "When it happened, by the session's own record of it." }
         fields: { type: object, additionalProperties: true }
         content: { type: object, additionalProperties: true, description: Present when the record carried content. }
@@ -2312,7 +2381,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/TurnRow"
         - type: object
-          required: [input, input_known, reply, duration_ms, waiting_ms, tool_calls, waits, marks]
+          required: [input, input_known, reply, duration_ms, waiting_ms, tool_calls, marks]
           properties:
             input: { type: string, description: The user's message. }
             input_known: { type: boolean, description: "False when the message was not recorded: input is then the preview, or empty." }
@@ -2321,7 +2390,6 @@ components:
             duration_ms: { type: integer }
             waiting_ms: { type: integer }
             tool_calls: { type: integer }
-            waits: { type: array, items: { $ref: "#/components/schemas/Wait" } }
             marks: { type: array, items: { $ref: "#/components/schemas/SessionMark" } }
     DeleteResult:
       type: object

@@ -16,12 +16,16 @@ import (
 // EventKinds are the session events a session is folded from
 // (obsdb.SessionEventKind). Of the receipts a store may leave out those
 // that are not dropped.
-var EventKinds = []string{"receipt", "interrupt", "approval.request", helperCall, obsdb.RecordCompaction}
+var EventKinds = []string{"receipt", "interrupt", "approval.request", "approval.decision", "grant.mint", "grant.use",
+	helperCall, helperResult, obsdb.RecordCompaction}
 
 // HelperCalls is the kind of Facts.ParentCalls.
 var HelperCalls = []string{helperCall}
 
-const helperCall = "helper.call"
+const (
+	helperCall   = "helper.call"
+	helperResult = "helper.result"
+)
 
 const (
 	metaParent = "weft.session.parent"
@@ -51,9 +55,11 @@ type Facts struct {
 	ParentCalls []obsdb.SessionEvent
 
 	// What read adds. Answered are the runs one of whose calls was the
-	// turn's answer; Ledger the sessions' runs as the ledger has them.
+	// turn's answer; Ledger the sessions' runs as the ledger has them;
+	// Children the helper sessions whose answer a turn has not got.
 	Answered map[string]bool
 	Ledger   []obsdb.LedgerRun
+	Children map[obsdb.SessionKey]*session
 }
 
 // Parents are the sessions that started the ones runs are of.
@@ -229,7 +235,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 		for _, n := range t.nested {
 			t.LastSeen = latest(t.LastSeen, n.LastSeen)
 		}
-		t.Steps = len(t.answeredSteps())
+		t.Steps = t.answeredSteps()
 		t.answered = f.Answered[t.Runs[len(t.Runs)-1].ID]
 		out = append(out, t)
 	}
@@ -258,9 +264,11 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 			t.events = append(t.events, e)
 		}
 	}
+	grants := grantsOf(events)
 	for i, t := range out {
 		if t.Status == "" {
-			t.Status, t.Waiting = status(t, i < len(out)-1, now)
+			t.Approvals = approvals(key, t.events, grants)
+			t.stand(i < len(out)-1, f.Children, now)
 		}
 	}
 	return out
@@ -340,25 +348,34 @@ func place(t *turn) {
 	t.Runs = runs
 }
 
-// answeredSteps is the step indices a model answered in the turn.
-func (t *turn) answeredSteps() map[int]bool {
-	out := map[int]bool{}
-	for _, r := range t.Runs {
-		for i := range r.Steps {
-			out[max(r.FirstStep, 0)+i] = true
+// answeredSteps is how many step indices a model answered in the turn.
+func (t *turn) answeredSteps() int {
+	runs := slices.Clone(t.Runs)
+	slices.SortFunc(runs, func(a, b obsdb.RunRow) int { return cmp.Compare(a.FirstStep, b.FirstStep) })
+	n, next := 0, 0 // next is the first index no run before answered
+	for _, r := range runs {
+		first := max(r.FirstStep, 0)
+		if end := first + r.Steps; end > next {
+			n += end - max(first, next)
+			next = end
 		}
 	}
-	return out
+	return n
 }
 
 // steps is the turn's steps: the answered ones, and the one a run tried
-// and got no answer to.
+// and got no answer to. It reads at most obsdb.MaxSteps of its runs'
+// steps, more than a session of weft can hold.
 func (t *turn) steps() []obsdb.TurnStep {
 	runs := map[int][]string{}
+	left := obsdb.MaxSteps
 	for _, r := range t.Runs {
-		first := max(r.FirstStep, 0)
-		for i := range r.Steps {
+		first, n := max(r.FirstStep, 0), min(r.Steps, left)
+		for i := range n {
 			runs[first+i] = append(runs[first+i], r.ID)
+		}
+		if left -= n; left == 0 {
+			break
 		}
 		if r.Status != obsdb.StatusSucceeded && (r.FirstStep >= 0 || r.Steps > 0) {
 			runs[first+r.Steps] = append(runs[first+r.Steps], r.ID)
@@ -427,84 +444,69 @@ func insert(ts []*turn, t *turn) []*turn {
 	return slices.Insert(ts, i, t)
 }
 
-// status is how a turn that has a run stands; later is whether another
-// turn began after it. The ledger's word goes first: it decided. A
-// session's own word for the end of a turn would come next, but weft
-// exports none: the turns a limit or a stop condition ended are told
-// from those whose next step was lost by nothing stored (unknown).
-func status(t *turn, later bool, now time.Time) (obsdb.TurnStatus, *obsdb.Waiting) {
+// stand says how a turn stands and what it waits for; later is whether
+// another turn began after it.
+func (t *turn) stand(later bool, children map[obsdb.SessionKey]*session, now time.Time) {
+	// The ledger's word goes first: it decided.
 	if n := len(t.ledger); n > 0 {
-		return t.ledger[n-1].Status, t.ledger[n-1].Waiting
+		t.Status, t.Waiting = t.ledger[n-1].Status, t.ledger[n-1].Waiting
+		return
 	}
 	last := t.Runs[len(t.Runs)-1]
-	felled := slices.ContainsFunc(t.events, endsTurn)
-	switch {
-	case last.Status == obsdb.StatusSucceeded && last.StoppedBy != callsReturned && last.Pending == 0:
-		return obsdb.TurnSucceeded, nil
-	case felled:
-		return obsdb.TurnEnded, nil
-	case last.Status == obsdb.StatusRunning:
-		return obsdb.TurnRunning, nil
-	case last.Status == obsdb.StatusInterrupted:
-		return obsdb.TurnInterrupted, nil
-	case last.Status == obsdb.StatusFailed && last.ErrorType == obsdb.ErrorTypeCancelled:
-		return obsdb.TurnCancelled, nil
-	case last.Status == obsdb.StatusFailed:
-		return obsdb.TurnFailed, nil
-	case later && t.answered:
-		return obsdb.TurnSucceeded, nil
-	case later:
-		return obsdb.TurnEnded, nil
+	s, open := status(t, last, later)
+	t.settle(s == obsdb.TurnEnded || s == obsdb.TurnCancelled || later, open, now)
+	t.adopt(children)
+	if t.Status = s; !open {
+		return
 	}
 	// The last step asked for calls and no step came after.
-	if w := waiting(t, last, now); w != nil {
-		return obsdb.TurnWaiting, w
+	if last.Pending > 0 {
+		t.Waiting = &obsdb.Waiting{Count: last.Pending, Oldest: last.LastSeen}
+	} else {
+		t.Waiting = t.waits()
 	}
-	if t.answered {
-		return obsdb.TurnSucceeded, nil
+	switch {
+	case t.Waiting != nil:
+		t.Status = obsdb.TurnWaiting
+	case t.answered:
+		t.Status = obsdb.TurnSucceeded
+	case now.Sub(t.LastSeen) <= obsdb.InterruptedAfter:
+		t.Status = obsdb.TurnRunning // a call may be running: no record says so
 	}
-	if now.Sub(t.LastSeen) <= obsdb.InterruptedAfter {
-		return obsdb.TurnRunning, nil // a call may be running: no record says so
-	}
-	return obsdb.TurnUnknown, nil
 }
 
-// waiting is what the turn's calls wait for: the parked run's pending
-// calls, or a session's approval requests that have not expired. (What
-// closes a request before that — a decision, a revision — is not read
-// yet.)
-func waiting(t *turn, last obsdb.RunRow, now time.Time) *obsdb.Waiting {
-	if last.Pending > 0 {
-		return &obsdb.Waiting{Count: last.Pending, Oldest: last.LastSeen}
+// status is how a turn that has a run stands by its runs and the records
+// that ended it; open is whether its last step asked for calls and
+// nothing says what came of them: unknown, as far as this goes. weft
+// exports no word for the end of a turn, so the turns a limit or a stop
+// condition ended are told from those whose next step was lost by
+// nothing stored.
+func status(t *turn, last obsdb.RunRow, later bool) (s obsdb.TurnStatus, open bool) {
+	switch {
+	case last.Status == obsdb.StatusSucceeded && last.StoppedBy != callsReturned && last.Pending == 0:
+		return obsdb.TurnSucceeded, false
+	case slices.ContainsFunc(t.events, endsTurn):
+		return obsdb.TurnEnded, false
+	case last.Status == obsdb.StatusRunning:
+		return obsdb.TurnRunning, false
+	case last.Status == obsdb.StatusInterrupted:
+		return obsdb.TurnInterrupted, false
+	case last.Status == obsdb.StatusFailed && last.ErrorType == obsdb.ErrorTypeCancelled,
+		slices.ContainsFunc(t.Approvals, func(a obsdb.Approval) bool { return a.State == obsdb.ApprovalEnded }):
+		return obsdb.TurnCancelled, false // a cancel closes what waits
+	case last.Status == obsdb.StatusFailed:
+		return obsdb.TurnFailed, false
+	case later && t.answered:
+		return obsdb.TurnSucceeded, false
+	case later:
+		return obsdb.TurnEnded, false
 	}
-	var w obsdb.Waiting
-	for _, e := range t.events {
-		if obsdb.SessionEventKind(e) != "approval.request" {
-			continue
-		}
-		var b struct {
-			At     time.Time `json:"at"`
-			Expiry time.Time `json:"expiry"`
-		}
-		if json.Unmarshal(e.Body, &b) != nil || !b.Expiry.IsZero() && !now.Before(b.Expiry) {
-			continue
-		}
-		if at := cmp.Or(b.At, e.Time); w.Count == 0 || at.Before(w.Oldest) {
-			w.Oldest = at
-		}
-		if !b.Expiry.IsZero() && (w.Expires.IsZero() || b.Expiry.Before(w.Expires)) {
-			w.Expires = b.Expiry
-		}
-		w.Count++
-	}
-	if w.Count == 0 {
-		return nil
-	}
-	return &w
+	return obsdb.TurnUnknown, true
 }
 
 // endsTurn is whether e ended the turn it is filed under: a later
-// message interrupted it or rolled it back.
+// message interrupted it or rolled it back, while it ran (run) or while
+// its calls waited (boundary).
 func endsTurn(e obsdb.SessionEvent) bool {
 	if obsdb.SessionEventKind(e) != "interrupt" {
 		return false
@@ -512,7 +514,7 @@ func endsTurn(e obsdb.SessionEvent) bool {
 	var b struct {
 		Target string `json:"target"`
 	}
-	return json.Unmarshal(e.Body, &b) == nil && b.Target == "run"
+	return json.Unmarshal(e.Body, &b) == nil && (b.Target == "run" || b.Target == "boundary")
 }
 
 // childOf is the session a helper.call event started, "" for any other.

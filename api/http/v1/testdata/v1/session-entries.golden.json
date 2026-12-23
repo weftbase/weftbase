@@ -12,10 +12,12 @@
       "turn": 1,
       "entry": "e5",
       "content_mark": "none",
+      "state": "denied",
       "fields": {
         "args_sha256": "6dfb",
         "call_id": "r1",
-        "tool": "issue_refund"
+        "tool": "issue_refund",
+        "wait_id": "w5"
       }
     },
     {
@@ -32,8 +34,8 @@
       "fields": {
         "call_id": "r1",
         "outcome": "deny",
-        "request_entry": "e5",
-        "via": "user"
+        "via": "user",
+        "wait_id": "w5"
       },
       "content": {
         "reason": "need a photo of the damage",
@@ -68,10 +70,12 @@
       "turn": 3,
       "entry": "e16",
       "content_mark": "none",
+      "state": "approved",
       "fields": {
         "args_sha256": "6dfb",
         "call_id": "r2",
-        "tool": "issue_refund"
+        "tool": "issue_refund",
+        "wait_id": "w16"
       }
     }
   ],

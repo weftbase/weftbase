@@ -2,9 +2,6 @@
   "case": "thread_grants",
   "description": "standing answers: an allow grant, a tool's own rule (approve, deny), a deny grant, a grant spent after two uses, a revocation",
   "comment": "c1, x1 and x2 were answered by a grant: weft writes no decision for that but the grant's use, which closes the wait. declined (the rule asked a person) closes nothing. The deny grant refuses c3 before any wait.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

@@ -1,9 +1,6 @@
 {
   "case": "wait_quorum",
   "description": "a call two people must approve: approved by two, then a second one with one of two",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

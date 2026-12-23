@@ -3,6 +3,7 @@ package v1
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/weftbase/weft/core"
 
@@ -52,9 +53,6 @@ type conversationTurn struct {
 	DurationMS       int64  `json:"duration_ms"`
 	WaitingMS        int64  `json:"waiting_ms"`
 	ToolCalls        int    `json:"tool_calls"`
-	// Waits are the turn's waits on a person, with the approvals and
-	// who decided them (the ledger's records).
-	Waits []waitDoc `json:"waits"`
 	// Marks are the session's records filed under the turn, as the
 	// timeline has them.
 	Marks []sessionEntry `json:"marks"`
@@ -104,11 +102,11 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		at[t.Key], doc.Turns[i] = i, s.conversationTurn(p, i, said)
 	}
 	if er, ok := s.db.(obsdb.SessionEventReader); ok {
-		read := 0
+		read, marks := 0, s.marksOf(p.row.Key(), p.turns)
 		q := obsdb.SessionEventQuery{Session: p.row.Key(), TurnKeys: append(p.keys(), "")}
 		total, err := eachEvent(r.Context(), er, q, conversationMarkCap, func(e obsdb.SessionEvent) {
 			read++
-			if m := markOf(e); e.TurnKey == "" {
+			if m := marks.mark(r.Context(), e); e.TurnKey == "" {
 				doc.SessionMarks = append(doc.SessionMarks, m)
 			} else {
 				t := &doc.Turns[at[e.TurnKey]]
@@ -131,7 +129,7 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 // the first's with its input.
 func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.TranscriptBatch) conversationTurn {
 	runs := p.runs[i]
-	t := conversationTurn{turnRow: p.rows[i], Input: p.rows[i].PromptPreview, Waits: []waitDoc{}, Marks: []sessionEntry{}}
+	t := conversationTurn{turnRow: p.rows[i], Input: p.rows[i].PromptPreview, Marks: []sessionEntry{}}
 	end := s.now()
 	if t.Finished != nil {
 		end = *t.Finished
@@ -145,12 +143,16 @@ func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.Tr
 		}
 		return t
 	}
+	t.ApprovalsOutcome = outcomeOf(t.Waits)
 	if ch := p.ctl.chain(p.cost, runs[0]); ch != nil {
-		t.Waits, t.WaitingMS, t.ApprovalsOutcome = ch.Waits, ch.WaitingMS, ch.ApprovalsOutcome
+		t.WaitingMS = ch.WaitingMS // from the parks: an answer may lie before its resume
+	} else {
+		t.WaitingMS = waitedMS(t.Waits, s.now())
 	}
 
 	// The words: the user's message from the first run's input, the
 	// reply from the last run's last assistant text.
+	args := map[[2]string]json.RawMessage{} // by run and call
 	for k, run := range runs {
 		for _, b := range said[run.ID] {
 			var msgs []core.Message
@@ -163,14 +165,23 @@ func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.Tr
 					t.Input, t.InputKnown = m.Text(), true // the last user message of the input wins
 				case !b.Input && m.Role == core.RoleAssistant:
 					for _, part := range m.Content {
-						if _, ok := part.(core.ToolCallPart); ok {
+						if c, ok := part.(core.ToolCallPart); ok {
 							t.ToolCalls++
+							args[[2]string{run.ID, c.ID}] = c.Args
 						}
 					}
 					if text := m.Text(); text != "" && k == len(runs)-1 {
 						t.Reply = &text
 					}
 				}
+			}
+		}
+	}
+	for i := range t.Waits {
+		h := &t.Waits[i]
+		if h.Args == nil && h.HelperCallID == "" && h.RevisionOf == "" {
+			if h.Args = args[[2]string{h.RunID, h.CallID}]; h.Args == nil && !slices.Contains(h.NotRecorded, partArgs) {
+				h.NotRecorded = append(h.NotRecorded, partArgs)
 			}
 		}
 	}

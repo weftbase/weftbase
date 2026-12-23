@@ -354,8 +354,8 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 	addTool(srv, "explain_failure", `Why did run X fail (or misbehave)? Start here. A convenience over run + steps + transcript (no new server logic): `+
 		`fetches the run row, walks every step and the run's subagent children, and answers {status, error, stop_reason, step `+
 		`(the step in flight when the run failed, else its last), first_error (the first error anywhere — a step's tool call, a model `+
-		`attempt, a child run's own step — naming the run and step), decisions (a parked run's calls as the resume decided them: `+
-		`"denied by alice: …"; only an undecided park reads "awaiting a decision"), digest (one line per step and per child), `+
+		`attempt, a child run's own step — naming the run and step), decisions (what was decided about the calls that asked: `+
+		`"deploy denied by alice: …"; one still waiting reads "awaiting a decision", and tool_calls has who can answer it), digest (one line per step and per child), `+
 		`last_assistant_text (this run's own output only, never an earlier turn's), tool_calls, attempts, holes, url}. `+
 		`Works on any run: a succeeded run explains how it ended. Then use step/request for more.`,
 		m.explainFailure)
@@ -783,7 +783,7 @@ type runHead struct {
 	// OwnFirstStep is the index of its first step (a weft session's run
 	// counts on from the one before it).
 	OwnFirstStep int `json:"own_first_step"`
-	// ResumedBy is, on a parked run, the run that resumed it: its calls
+	// ResumedBy is, on a run that waited, the run that resumed it: its calls
 	// are decided, never "awaiting a decision" (UX-H-24).
 	ResumedBy   string `json:"resumed_by"`
 	ResumedFrom string `json:"resumed_from"`
@@ -863,9 +863,20 @@ type stepHead struct {
 	} `json:"holes"`
 }
 
+// waiting names the step's calls that wait for a decision.
+func (h stepHead) waiting() []string {
+	var names []string
+	for _, c := range h.ToolCalls {
+		if c.Pending {
+			names = append(names, c.Name)
+		}
+	}
+	return names
+}
+
 func (h stepHead) line(id string, n int) string { return h.lineDecided(id, n, nil) }
 
-// lineDecided is line with each parked call a resume decided read as
+// lineDecided is line with each decided call read as
 // its decision (decided, by call id: "denied by alice: …"), never
 // "pending" (UX-H-24).
 func (h stepHead) lineDecided(id string, n int, decided map[string]string) string {
@@ -1123,14 +1134,19 @@ func (f mcpFull) rows(b []byte, list string, sameAs map[string]string) []byte {
 var turnSameAs = map[string]string{"agent": "agent"}
 
 // sessionSummary is a session answer's line: how it stands, how many
-// turns it has and which of them the answer shows.
+// turns it has, which of them the answer shows and what those wait for.
 func sessionSummary(id string, b []byte) string {
 	var d struct {
-		Agent  string            `json:"agent"`
-		Status string            `json:"status"`
-		Total  int               `json:"total_turns"`
-		Offset int               `json:"offset"`
-		Turns  []json.RawMessage `json:"turns"`
+		Agent  string `json:"agent"`
+		Status string `json:"status"`
+		Total  int    `json:"total_turns"`
+		Offset int    `json:"offset"`
+		Turns  []struct {
+			Waits []struct {
+				Tool  string `json:"tool"`
+				State string `json:"state"`
+			} `json:"waits"`
+		} `json:"turns"`
 	}
 	if json.Unmarshal(b, &d) != nil {
 		return "session " + id
@@ -1138,6 +1154,17 @@ func sessionSummary(id string, b []byte) string {
 	s := fmt.Sprintf("session %s (%s): %s, %s", id, agentLabel(d.Agent), orDash(d.Status), count(d.Total, "turn", "turns"))
 	if len(d.Turns) < d.Total {
 		s += fmt.Sprintf("; these are %d from offset %d", len(d.Turns), d.Offset)
+	}
+	var waiting []string
+	for _, t := range d.Turns {
+		for _, w := range t.Waits {
+			if w.State == "waiting" {
+				waiting = append(waiting, orDash(w.Tool))
+			}
+		}
+	}
+	if len(waiting) > 0 {
+		s += fmt.Sprintf("; %s awaiting a decision (%s)", count(len(waiting), "call", "calls"), strings.Join(waiting, ", "))
 	}
 	return s
 }

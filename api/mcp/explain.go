@@ -22,7 +22,7 @@ import (
 //
 //   - every step is walked (the step route, up to explainStepCap), and
 //     the run's subagent children with them: the digest says per step
-//     what each call returned (errors and parks in full, ok calls by
+//     what each call returned (errors in full, ok and waiting calls by
 //     name), failed model attempts, and per child its outcome; the
 //     first error found — in step order, a failed call's child run
 //     before the call's own text — is first_error, naming the run and
@@ -31,11 +31,12 @@ import (
 //     only (transcript batches with input false): a thread turn's
 //     input carries the earlier turns' answers, which are not this
 //     turn's text — none is "no text this run";
-//   - a parked run a resume decided reads decided: each call's outcome
-//     from the run document's decided block (U13.2) — "denied by
-//     alice: <reason> → resumed as <run>" — and only a park no resume
-//     names reads "awaiting a decision"; a resume names the calls it
-//     decided (the resumes block).
+//   - a call that asked for a decision reads as it was decided, from the
+//     run document's decided block — "denied by alice: <reason>", on a
+//     run another resumed "→ resumed as <run>" — and "awaiting a
+//     decision" only while it waits, which on a weft session's step the
+//     step says (its run is over); a resume names the calls it was given
+//     (the resumes block).
 //
 // Bounded: at most explainFetchCap GETs in all (the run row and the
 // transcript included), 25 steps a run, 12 children listed, each
@@ -87,10 +88,10 @@ type explanation struct {
 	// this run or a child run under it — with where it happened; null
 	// when no step, call, attempt or child failed.
 	FirstError *firstError `json:"first_error,omitempty"`
-	// ResumedBy is, on a parked run, the run that resumed it; Decisions
-	// each parked call's decision as that resume applied it ("deploy
-	// denied by alice: too risky"), or on a resume the calls it
-	// decided. Absent when the run is neither.
+	// ResumedBy is, on a run that waited, the run that resumed it;
+	// Decisions what was decided about each call it asked for ("deploy
+	// denied by alice: too risky"), or on a resume the calls it was
+	// given. Absent when there are none.
 	ResumedBy   string   `json:"resumed_by,omitempty"`
 	ResumedFrom string   `json:"resumed_from,omitempty"`
 	Decisions   []string `json:"decisions,omitempty"`
@@ -178,19 +179,17 @@ type decidedDoc struct {
 	Hole   string `json:"hole"`
 	Error  string `json:"error"`
 	Calls  []struct {
-		CallID     string `json:"call_id"`
-		Name       string `json:"name"`
-		Outcome    string `json:"outcome"`
-		Via        string `json:"via"`
-		Who        string `json:"who"`
-		WhoHidden  bool   `json:"who_hidden"`
-		ApprovedBy string `json:"approved_by"`
-		Reason     string `json:"reason"`
+		CallID  string `json:"call_id"`
+		Name    string `json:"name"`
+		Outcome string `json:"outcome"`
+		Via     string `json:"via"`
+		Who     string `json:"who"`
+		Reason  string `json:"reason"`
 	} `json:"calls"`
 }
 
 // words is each call's decision in one phrase, by call id: "deploy
-// denied by alice: too risky". The decider is thread's who, else the
+// denied by alice: too risky". The decider is the call's who, else the
 // resume's actor (weft.approval.actor), else the channel (via).
 func (d *decidedDoc) words() (list []string, byCall map[string]string) {
 	byCall = map[string]string{}
@@ -202,15 +201,10 @@ func (d *decidedDoc) words() (list []string, byCall map[string]string) {
 		switch who := c.Who; {
 		case who != "":
 			w += " by " + who
-		case d.Actor != "" && c.Outcome != "no_decision":
+		case d.Actor != "":
 			w += " by " + d.Actor
-		case c.WhoHidden:
-			w += " by (hidden)"
 		case c.Via != "":
 			w += " via " + c.Via
-		}
-		if c.ApprovedBy != "" {
-			w += " (approved by " + c.ApprovedBy + ")"
 		}
 		if c.Reason != "" {
 			w += ": " + cutRunes(c.Reason, explainTextRunes)
@@ -745,13 +739,9 @@ func explainLine(ex explanation, sh stepHead, decided map[string]string, inFligh
 	case ex.Pending > 0 && ex.ResumedBy != "":
 		s += fmt.Sprintf("; parked, decided: %s → resumed as %s", orDash(strings.Join(ex.Decisions, "; ")), ex.ResumedBy)
 	case ex.Pending > 0:
-		var names []string
-		for _, c := range sh.ToolCalls {
-			if c.Pending {
-				names = append(names, c.Name)
-			}
-		}
-		s += fmt.Sprintf("; parked: %s awaiting a decision (%s)", count(ex.Pending, "call", "calls"), strings.Join(names, ", "))
+		s += fmt.Sprintf("; parked: %s awaiting a decision (%s)", count(ex.Pending, "call", "calls"), strings.Join(sh.waiting(), ", "))
+	case len(sh.waiting()) > 0: // a session's step: its run is over, the turn waits
+		s += fmt.Sprintf("; its turn waits: %s awaiting a decision (%s)", count(len(sh.waiting()), "call", "calls"), strings.Join(sh.waiting(), ", "))
 	case ex.ResumedFrom != "" && len(ex.Decisions) > 0:
 		s += "; " + strings.Join(ex.Decisions, "; ")
 	case ex.ResumedFrom != "":
@@ -768,7 +758,7 @@ func explainLine(ex explanation, sh stepHead, decided map[string]string, inFligh
 		s += "; first error: " + cutRunes(f.words(ex.RunID), 300)
 	}
 	if n := problemLines(ex.Digest); n > 0 {
-		s += fmt.Sprintf("; digest: %d of %d lines report an error, a park or a failed child", n, len(ex.Digest))
+		s += fmt.Sprintf("; digest: %d of %d lines report an error, a waiting call or a failed child", n, len(ex.Digest))
 	}
 	if ex.LastAssistantText != nil {
 		s += fmt.Sprintf("; last assistant text %q", cutRunes(*ex.LastAssistantText, 200))

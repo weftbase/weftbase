@@ -27,7 +27,7 @@
     "calls": [
       {
         "call_id": "call_1",
-        "name": "submit_output",
+        "name": "issue_refund",
         "outcome": "approved"
       },
       {
@@ -46,7 +46,7 @@
     "calls": [
       {
         "call_id": "call_1",
-        "name": "submit_output",
+        "name": "issue_refund",
         "outcome": "approved"
       },
       {

@@ -47,6 +47,16 @@ func (s *runSearch) see(text string, rank int64) {
 	}
 }
 
+func (s *runSearch) tool(name string) {
+	if name == "" {
+		return
+	}
+	if s.tools == nil {
+		s.tools = map[string]bool{}
+	}
+	s.tools[name] = true
+}
+
 func (u *runUpdate) search() *runSearch {
 	if u.srch == nil {
 		u.srch = &runSearch{answerIdx: -1}
@@ -59,7 +69,9 @@ func (u *runUpdate) search() *runSearch {
 // record's first user text, at its index; an input record's is resolved
 // in updateSearch from the stored pair, as is the one before a record
 // stored now — the resume's next record) and last assistant text (the
-// highest index wins), and a tool_start event's tool name. Applied only
+// highest index wins), and the tool names of a tool_start event and of
+// the calls the model asked for (one that waits, was denied or ran in a
+// session has no tool_start). Applied only
 // to records actually inserted — a duplicate teaches nothing new.
 func (u *runUpdate) seeSearch(r obsdb.Record, w obsdb.Weft) {
 	switch {
@@ -73,6 +85,13 @@ func (u *runUpdate) seeSearch(r obsdb.Record, w obsdb.Weft) {
 		} else if t, ok := obsdb.PromptText([]byte(r.Body), false); ok {
 			s.see(t, w.Pos)
 		}
+		if !w.Input {
+			for _, m := range obsdb.MessagesText([]byte(r.Body)) {
+				for _, name := range m.Calls {
+					s.tool(name)
+				}
+			}
+		}
 		if w.Pos >= 1 {
 			s.inputs[w.Pos-1] = true
 		}
@@ -83,12 +102,8 @@ func (u *runUpdate) seeSearch(r obsdb.Record, w obsdb.Weft) {
 		var body struct {
 			Name string `json:"name"`
 		}
-		if json.Unmarshal([]byte(r.Body), &body) == nil && body.Name != "" {
-			s := u.search()
-			if s.tools == nil {
-				s.tools = map[string]bool{}
-			}
-			s.tools[body.Name] = true
+		if json.Unmarshal([]byte(r.Body), &body) == nil {
+			u.search().tool(body.Name)
 		}
 	}
 }

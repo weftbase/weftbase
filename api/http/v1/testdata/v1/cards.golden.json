@@ -524,7 +524,28 @@
               "finished": "2026-10-01T09:00:00Z",
               "status": "unset"
             },
-            "pending": true
+            "pending": true,
+            "approvals": [
+              {
+                "call_id": "b1",
+                "tool": "status",
+                "run_id": "r_bp_own",
+                "step": 0,
+                "state": "waiting",
+                "requested_at": "2026-10-01T09:00:00Z",
+                "approvers_counted": 0,
+                "decisions": [],
+                "answer": {
+                  "here": false,
+                  "reason": "the app that ran this run holds it: the app resumes it with the decision"
+                },
+                "not_recorded": [
+                  "reason",
+                  "deciders",
+                  "expires_at"
+                ]
+              }
+            ]
           }
         ],
         "children": [],
@@ -1077,7 +1098,28 @@
               "finished": "2026-10-01T09:00:00Z",
               "status": "unset"
             },
-            "pending": true
+            "pending": true,
+            "approvals": [
+              {
+                "call_id": "b2",
+                "tool": "status",
+                "run_id": "r_bp_pg",
+                "step": 0,
+                "state": "waiting",
+                "requested_at": "2026-10-01T09:00:00Z",
+                "approvers_counted": 0,
+                "decisions": [],
+                "answer": {
+                  "here": false,
+                  "reason": "the app that ran this run holds it: the app resumes it with the decision"
+                },
+                "not_recorded": [
+                  "reason",
+                  "deciders",
+                  "expires_at"
+                ]
+              }
+            ]
           }
         ],
         "children": [],
@@ -1619,7 +1661,28 @@
               "finished": "2026-10-01T09:00:00Z",
               "status": "unset"
             },
-            "pending": true
+            "pending": true,
+            "approvals": [
+              {
+                "call_id": "d1",
+                "tool": "deploy",
+                "run_id": "r_park",
+                "step": 0,
+                "state": "waiting",
+                "requested_at": "2026-10-01T09:00:00Z",
+                "approvers_counted": 0,
+                "decisions": [],
+                "answer": {
+                  "here": false,
+                  "reason": "the app that ran this run holds it: the app resumes it with the decision"
+                },
+                "not_recorded": [
+                  "reason",
+                  "deciders",
+                  "expires_at"
+                ]
+              }
+            ]
           }
         ],
         "children": [],

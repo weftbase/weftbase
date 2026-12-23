@@ -25,7 +25,36 @@
       "started": "2020-01-01T09:00:10.123Z",
       "finished": "2020-01-01T09:00:12.123Z",
       "last_seen": "2020-01-01T09:00:12.123Z",
+      "waits": [
+        {
+          "wait_id": "w5",
+          "call_id": "r1",
+          "tool": "issue_refund",
+          "step": null,
+          "state": "denied",
+          "requested_at": "2020-01-01T09:00:11.123Z",
+          "closed_at": "2020-01-01T09:00:12.123Z",
+          "args_sha256": "6dfb",
+          "approvers_needed": 1,
+          "approvers_counted": 0,
+          "decisions": [
+            {
+              "outcome": "deny",
+              "via": "user",
+              "applied": true,
+              "who": "agent-7",
+              "reason": "need a photo of the damage",
+              "at": "2020-01-01T09:00:12.123Z"
+            }
+          ],
+          "not_recorded": [
+            "reason",
+            "deciders"
+          ]
+        }
+      ],
       "prompt_preview": "Order A-1002 arrived cracked",
+      "denied": 1,
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
@@ -55,6 +84,7 @@
       "started": "2020-01-01T09:00:20.123Z",
       "finished": "2020-01-01T09:00:22.123Z",
       "last_seen": "2020-01-01T09:00:22.123Z",
+      "waits": [],
       "prompt_preview": "Here is the photo",
       "usage": {
         "input_tokens": 10,
@@ -85,6 +115,33 @@
       "started": "2020-01-01T09:00:30.123Z",
       "finished": "2020-01-01T09:00:32.123Z",
       "last_seen": "2020-01-01T09:00:32.123Z",
+      "waits": [
+        {
+          "wait_id": "w16",
+          "call_id": "r2",
+          "tool": "issue_refund",
+          "step": null,
+          "state": "approved",
+          "requested_at": "2020-01-01T09:00:31.123Z",
+          "closed_at": "2020-01-01T09:00:32.123Z",
+          "args_sha256": "6dfb",
+          "approvers_needed": 1,
+          "approvers_counted": 1,
+          "decisions": [
+            {
+              "outcome": "approve",
+              "via": "user",
+              "applied": true,
+              "who": "agent-7",
+              "at": "2020-01-01T09:00:32.123Z"
+            }
+          ],
+          "not_recorded": [
+            "reason",
+            "deciders"
+          ]
+        }
+      ],
       "prompt_preview": "resume",
       "usage": {
         "input_tokens": 10,
@@ -115,6 +172,7 @@
       "started": "2020-01-01T09:00:40.123Z",
       "finished": "2020-01-01T09:00:42.123Z",
       "last_seen": "2020-01-01T09:00:42.123Z",
+      "waits": [],
       "prompt_preview": "AUTUMN30 coupon",
       "session_compactions": 1,
       "usage": {
@@ -156,6 +214,34 @@
       "started": "2020-01-01T09:00:50.123Z",
       "finished": "2020-01-01T09:00:52.123Z",
       "last_seen": "2020-01-01T09:00:52.123Z",
+      "waits": [
+        {
+          "wait_id": "w29",
+          "call_id": "e1",
+          "tool": "send_email",
+          "step": null,
+          "state": "approved",
+          "requested_at": "2020-01-01T09:00:51.123Z",
+          "closed_at": "2020-01-01T09:00:52.123Z",
+          "args_sha256": "9a1c",
+          "approvers_needed": 1,
+          "approvers_counted": 1,
+          "decisions": [
+            {
+              "outcome": "approve",
+              "via": "user",
+              "applied": true,
+              "who": "agent-7",
+              "always": true,
+              "at": "2020-01-01T09:00:52.123Z"
+            }
+          ],
+          "not_recorded": [
+            "reason",
+            "deciders"
+          ]
+        }
+      ],
       "prompt_preview": "email me a confirmation",
       "usage": {
         "input_tokens": 10,
@@ -186,6 +272,7 @@
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",
       "last_seen": "2020-01-01T09:01:02.123Z",
+      "waits": [],
       "prompt_preview": "summarise this case",
       "usage": {
         "input_tokens": 10,
@@ -211,10 +298,12 @@
       "turn": 1,
       "entry": "e5",
       "content_mark": "none",
+      "state": "denied",
       "fields": {
         "args_sha256": "6dfb",
         "call_id": "r1",
-        "tool": "issue_refund"
+        "tool": "issue_refund",
+        "wait_id": "w5"
       }
     },
     {
@@ -231,8 +320,8 @@
       "fields": {
         "call_id": "r1",
         "outcome": "deny",
-        "request_entry": "e5",
-        "via": "user"
+        "via": "user",
+        "wait_id": "w5"
       },
       "content": {
         "reason": "need a photo of the damage",
@@ -267,10 +356,12 @@
       "turn": 3,
       "entry": "e16",
       "content_mark": "none",
+      "state": "approved",
       "fields": {
         "args_sha256": "6dfb",
         "call_id": "r2",
-        "tool": "issue_refund"
+        "tool": "issue_refund",
+        "wait_id": "w16"
       }
     },
     {
@@ -287,8 +378,8 @@
       "fields": {
         "call_id": "r2",
         "outcome": "approve",
-        "request_entry": "e16",
-        "via": "user"
+        "via": "user",
+        "wait_id": "w16"
       },
       "content": {
         "who": "agent-7"
@@ -335,10 +426,12 @@
       "turn": 5,
       "entry": "e29",
       "content_mark": "none",
+      "state": "approved",
       "fields": {
         "args_sha256": "9a1c",
         "call_id": "e1",
-        "tool": "send_email"
+        "tool": "send_email",
+        "wait_id": "w29"
       }
     },
     {
@@ -356,8 +449,8 @@
         "always": true,
         "call_id": "e1",
         "outcome": "approve",
-        "request_entry": "e29",
-        "via": "user"
+        "via": "user",
+        "wait_id": "w29"
       },
       "content": {
         "who": "agent-7"

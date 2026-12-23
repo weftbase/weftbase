@@ -1080,6 +1080,9 @@ func (c *control) approvals(page *runPage) {
 			for i := range doc.Calls {
 				if call := &doc.Calls[i]; call.CallID == a.CallID {
 					call.ApprovalID = a.ID
+					if a.Status == sessions.ApprovalExpired {
+						call.Outcome = string(obsdb.ApprovalExpired)
+					}
 					if call.Who == "" {
 						call.Who = a.Actor.ID
 					}

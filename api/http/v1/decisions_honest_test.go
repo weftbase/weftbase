@@ -7,9 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // ingestEdited ingests one contract fixture into a server of its own
@@ -125,12 +122,19 @@ func TestDecisionsSupportDesk(t *testing.T) {
 func TestDecisionsWithoutResumeCalls(t *testing.T) {
 	h := ingestEdited(t, "approval_denied", true, dropKeys("weft.resume.calls"))
 	// The second deny gave no reason: its result is "DENIED" alone.
-	obsdbtest.Pending(t, "S3", func(t testing.TB) {
-		d := readDoc(t, firstOf(runBlocks(t, h, "a1100000000000000000000000000001", "srv")))
-		if d.Source != "transcript" || callLines(d) != "call_1=denied derived call_2=denied derived" {
-			t.Errorf("without weft.resume.calls = %+v, want the transcript's two denied calls", d)
-		}
-	})
+	d := readDoc(t, firstOf(runBlocks(t, h, "a1100000000000000000000000000001", "srv")))
+	if d.Source != "transcript" || callLines(d) != "call_1=denied derived call_2=denied derived" ||
+		d.Calls[0].Reason != "over the limit" || d.Calls[1].Reason != "" || d.Calls[1].ReasonBadge != "" {
+		t.Errorf("without weft.resume.calls = %+v, want the transcript's two denied calls", d)
+	}
+	// Nothing but weft.resume.calls says that a call was resolved, and a
+	// call after the model's first words may be its own (the fixture's
+	// clock puts them first, and the model reuses the id call_1).
+	h = ingestEdited(t, "resumed", true, dropKeys("weft.resume.calls"))
+	d = readDoc(t, firstOf(runBlocks(t, h, "a1100000000000000000000000000001", "srv")))
+	if d.Source != "transcript" || callLines(d) != "call_1=not_recorded derived call_2=not_recorded derived" {
+		t.Errorf("without weft.resume.calls = %+v, want neither guessed", d)
+	}
 	stringly := func(kv map[string]any) bool {
 		switch kv["key"] {
 		case "weft.resume.calls":
@@ -154,49 +158,9 @@ func TestDecisionsWithoutResumeCalls(t *testing.T) {
 		}
 	}
 	none := ingestEdited(t, "resumed", false, dropKeys("weft.resume.calls", "gen_ai.tool.call.id"))
-	d := readDoc(t, firstOf(runBlocks(t, none, "a1100000000000000000000000000001", "srv")))
+	d = readDoc(t, firstOf(runBlocks(t, none, "a1100000000000000000000000000001", "srv")))
 	if d.Source != "none" || d.Hole != "not_recorded" || len(d.Calls) != 0 {
 		t.Errorf("nothing names a call = %+v, want source none, hole not_recorded", d)
-	}
-}
-
-// TestFoldDecisions (U13.2-fix 4b, U13.2-fix2 4): a call's records fold
-// as thread folds them — a met quorum's approvers all named, a call
-// short of its quorum undecided and unnamed, a split verdict a deny via
-// quorum with no reason of its own (the transcript's DENIED text is the
-// model-visible one) naming its denier as the decider and the approvals
-// as approvers, the session's own expiry beside an approval its own
-// deny, a resolve resolved.
-func TestFoldDecisions(t *testing.T) {
-	at := time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
-	a := func(who, key string) rawDecision {
-		return rawDecision{outcome: "approve", via: "signed", who: who, keyID: key, at: &at}
-	}
-	for _, tc := range []struct {
-		name   string
-		ds     []rawDecision
-		quorum int
-		want   string
-	}{
-		{"two approvals, no quorum", []rawDecision{a("alice", "k_alice"), a("bob", "k_bob")}, 0, "approved|signed|alice + bob|k_alice + k_bob||"},
-		// U13.2-fix2 4a: a quorum met names every approver; one short of
-		// it names nobody (the call is core's no_decision).
-		{"quorum met", []rawDecision{a("alice", "k_alice"), a("bob", "k_bob")}, 2, "approved|quorum|alice + bob|k_alice + k_bob||"},
-		{"short of its quorum", []rawDecision{a("alice", "k_alice")}, 2, "|||||"},
-		{"one key twice is one approver", []rawDecision{a("alice", "k_alice"), a("alice2", "k_alice")}, 2, "|||||"},
-		// U13.2-fix2 4b: a split verdict's decider is its denier; the
-		// approvals it overruled are approvers, never deniers.
-		{"split", []rawDecision{a("alice", "k_alice"), {outcome: "deny", via: "user", who: "bob", reason: "no"}}, 2, "denied|quorum|bob||alice|"},
-		{"resolve beside an approval", []rawDecision{a("alice", ""), {outcome: "resolve", via: "user", who: "carol"}}, 0, "denied|quorum|||alice|"},
-		{"expiry beside an approval", []rawDecision{a("alice", ""), {outcome: "deny", via: "expiry", reason: "expired: no decision before 09:00"}}, 0, "denied|expiry||||expired: no decision before 09:00"},
-		{"resolve", []rawDecision{{outcome: "resolve_error", via: "user", who: "agent-7"}}, 0, "resolved|user|agent-7|||"},
-		{"undecided", nil, 0, "|||||"},
-	} {
-		v := foldDecisions(tc.ds, tc.quorum)
-		got := strings.Join([]string{v.outcome, v.via, strings.Join(v.who, " + "), strings.Join(v.keys, " + "), strings.Join(v.approvers, " + "), v.reason}, "|")
-		if got != tc.want {
-			t.Errorf("%s: fold = %q, want %q", tc.name, got, tc.want)
-		}
 	}
 }
 
@@ -274,7 +238,7 @@ func TestDecisionsNoModelCall(t *testing.T) {
 func TestDecisionsResolvedResult(t *testing.T) {
 	res := decisionsServer(t, "resumed")
 	d := readDoc(t, firstOf(runBlocks(t, res, "a1100000000000000000000000000001", "srv")))
-	if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "noted by hand" || c.ResultBadge != "" {
+	if c := d.Calls[1]; c.Outcome != "resolved" || c.Result != "noted by hand" || c.ResultBadge != "" {
 		t.Errorf("resumed call_2 = %+v, want resolved with the result noted by hand", c)
 	}
 	if c := d.Calls[0]; c.Result != "" || c.ResultBadge != "" {
@@ -282,7 +246,7 @@ func TestDecisionsResolvedResult(t *testing.T) {
 	}
 	spans := ingestEdited(t, "resumed", false, func(map[string]any) bool { return true })
 	d = readDoc(t, firstOf(runBlocks(t, spans, "a1100000000000000000000000000001", "srv")))
-	if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "" || c.ResultBadge != "not_recorded" {
+	if c := d.Calls[1]; c.Outcome != "resolved" || c.Result != "" || c.ResultBadge != "not_recorded" {
 		t.Errorf("spans alone: call_2 = %+v, want resolved, result not_recorded", c)
 	}
 }

@@ -601,8 +601,14 @@ func TestSessionReadsItsCancelledTurn(t *testing.T) {
 		Service: "support", Attrs: attrs, Resource: map[string]any{"service.name": "support"}}}}); err != nil {
 		t.Fatal(err)
 	}
+	if w := f.waits(t); len(w) != 1 || w[0].State != "waiting" || w[0].ApprovalID == "" || string(w[0].Args) != `{}` || w[0].Answer == nil || !w[0].Answer.Here {
+		t.Errorf("the open approval = %+v, want it answered here", w)
+	}
 	if _, err := f.ledger.Cancel(ctx, f.s, events.System, head, ""); err != nil {
 		t.Fatal(err)
+	}
+	if w := f.waits(t); len(w) != 1 || w[0].State != "ended" || w[0].Answer != nil || len(w[0].Decisions) != 0 {
+		t.Errorf("after the cancel = %+v, want it ended", w)
 	}
 	_, list := f.get(t, "/v1/sessions")
 	rows, _ := list["sessions"].([]any)
@@ -616,5 +622,43 @@ func TestSessionReadsItsCancelledTurn(t *testing.T) {
 	turns, _ := conv["turns"].([]any)
 	if conv["status"] != "cancelled" || len(turns) != 1 || turns[0].(map[string]any)["status"] != "cancelled" {
 		t.Errorf("the conversation: session %v, turns %v; want both cancelled", conv["status"], turns)
+	}
+}
+
+// waits are what the first turn of session s1 waited for.
+func (f *ledgerFixture) waits(t *testing.T) []heldCall {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, httptest.NewRequest("GET", "/v1/sessions/s1/conversation", nil))
+	var doc conversationDoc
+	decode(t, rec.Body.String(), &doc)
+	if len(doc.Turns) == 0 {
+		t.Fatalf("no turn: %s", rec.Body)
+	}
+	return doc.Turns[0].Waits
+}
+
+// A decided approval of the ledger is the same shape as a session's, with
+// who answered and why.
+func TestLedgerDecisionsAreHeldCalls(t *testing.T) {
+	f := newLedgerFixture(t)
+	if _, err := f.ledger.Admit(context.Background(), f.s, events.System, sessions.AdmitRequest{Agent: "support", SessionID: "s1", Input: wire.Input{Prompt: "refund"}}); err != nil {
+		t.Fatal(err)
+	}
+	f.run(t, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+		Pending: []wire.PendingCall{{CallID: "c1", Tool: "refund", Args: json.RawMessage(`{}`)}}})
+	open := f.waits(t)[0]
+	rec := httptest.NewRecorder()
+	f.h.ServeHTTP(rec, httptest.NewRequest("POST", "/v1/approvals/"+open.ApprovalID+"/decision",
+		strings.NewReader(`{"decision":"deny","reason":"over the limit","args_sha256":"`+open.ArgsSHA256+`"}`)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("decide: %d %s", rec.Code, rec.Body)
+	}
+	w := f.waits(t)
+	if len(w) != 1 || w[0].State != "denied" || w[0].Answer != nil || w[0].ClosedAt.IsZero() || len(w[0].Decisions) != 1 {
+		t.Fatalf("decided = %+v", w)
+	}
+	if d := w[0].Decisions[0]; d.Outcome != "deny" || d.Reason != "over the limit" || d.Who == "" || d.Via == "" || !d.Applied {
+		t.Errorf("the decision = %+v", d)
 	}
 }

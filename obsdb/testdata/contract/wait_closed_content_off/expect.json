@@ -2,9 +2,6 @@
   "case": "wait_closed_content_off",
   "description": "a wait closed each way it can be: denied, approved with a signature, edited, resolved by hand, resolved with an error, expired, approved for always, the same through a destination with content off: every state without who, why or the result",
   "comment": "An edit closes the wait it answers and asks again for the edited arguments (revision_of), which the editor has thereby approved: weft writes no second decision for it.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

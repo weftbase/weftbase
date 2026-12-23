@@ -37,9 +37,10 @@ type Problems struct {
 	// count on that run, here and in the counters below.
 	ToolErrors int64
 	// Denied counts the refused tool calls: execute_tool spans whose
-	// error.type is DENIED (a policy middleware, mw.Allow), plus the
-	// calls a resume denied — Deny, or no decision — which have no span
-	// and are counted by the invoke_agent span's weft.run.denied.
+	// error.type is DENIED (a policy middleware), plus the calls a rule
+	// or a resume denied before they ran, which the invoke_agent span's
+	// weft.run.denied counts. A call a session denied is in neither: its
+	// turn's Approvals say so.
 	Denied int64
 	// Truncated counts the tool results the result cap cut:
 	// execute_tool spans carrying weft.tool.truncated_bytes > 0.

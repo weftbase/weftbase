@@ -2,9 +2,6 @@
   "case": "session_restarted",
   "description": "a session deleted and started again under its id: turn 1 twice, two turns",
   "comment": "Nothing in the telemetry says the session was deleted; the two turns have their own trace ids.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

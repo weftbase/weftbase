@@ -78,6 +78,15 @@ Changed:
 - **`exporter.Install`** panics on a negative number or duration in an
   option, as weft's `otel.Install` does. `exporter.Start` returns the
   error.
+- **Approvals of weft sessions.** A turn, a conversation, a step and the
+  session export show each call that asked for a decision (`waits`, a
+  step's `tool_calls[].approvals`): how it stands, who decided what, when
+  it expires, and what is not recorded. `answer.here` says whether
+  Weftbase takes the decision; a weft session's call is answered by its
+  app. A conversation's `waits` has this shape now (breaking), and a
+  run's `decided` no longer has `approved_by` or `no_decision`.
+- **Search by tool** finds the calls a model asked for that never ran, on
+  runs stored from this version on in SQLite.
 - **For contributors:** `make live` is removed (no test used it).
   `make tenancy`, `make api-check` and `make mcp-check` fail when their
   pattern matches no test, and CI runs `make tenancy`.

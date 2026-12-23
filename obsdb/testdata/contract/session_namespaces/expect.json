@@ -1,9 +1,6 @@
 {
   "case": "session_namespaces",
   "description": "one session id in two namespaces: two sessions",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

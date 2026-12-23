@@ -75,7 +75,7 @@ type Weft struct {
 	Step       int   // -1 when absent
 	ToolSeq    int64 // -1 when absent
 	ForkedFrom string
-	// ResumedFrom is a resuming run's weft.resumed_from (core.ResumeOf,
+	// ResumedFrom is a resuming run's weft.resumed_from (core.Resume,
 	// UX-E-17): the parked run it resumes. On its invoke_agent span and
 	// run_start record only.
 	ResumedFrom string
@@ -435,8 +435,7 @@ var nonMetaAttr = map[string]struct{}{
 	// type name (UX-S1-06).
 	"weft.attempt.giveup_reason": {},
 	"weft.output.type":           {},
-	// UX-B-14: an approved call's provenance on its execute_tool span
-	// (core.ApproveBy).
+	// UX-B-14: an approved call's provenance on its execute_tool span.
 	"weft.tool.approved_by":  {},
 	"weft.grant.id":          {},
 	"weft.chat.role":         {},

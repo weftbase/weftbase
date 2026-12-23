@@ -2,9 +2,6 @@
   "case": "wait_canceled",
   "description": "a waiting turn canceled by hand, a waiting turn a new message interrupted, and the turn that answered",
   "comment": "weft records nothing for a waiting turn canceled by hand: turn 1 and its wait read as ended because turn 2 began.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

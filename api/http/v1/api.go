@@ -113,7 +113,7 @@ type runRow struct {
 	// it, the page's turn_marks_capped hole).
 	turnMarks
 	// ResumedFrom is the parked run this run resumes (its
-	// weft.resumed_from, core.ResumeOf) and ResumedBy, on a parked run,
+	// weft.resumed_from, core.Resume) and ResumedBy, on a parked run,
 	// the run that resumed it (obsdb.RunRow; docs/record-contract.md
 	// §6, UX-E-17). Absent when none: the status word reads
 	// "parked → <resumer>" from resumed_by (lib/status.ts).
@@ -404,10 +404,11 @@ type runPage struct {
 	CallerLinked        []runRow `json:"caller_linked,omitempty"`
 	CallerLinkedMore    bool     `json:"caller_linked_more,omitempty"`
 	CallerLinkedUnknown bool     `json:"caller_linked_unknown,omitempty"`
-	// Decided is, on a parked run a resume names (resumed_by), each
-	// parked call's decision as that resume applied it; Resumes, on the
-	// resume (resumed_from), the same calls — the card drawn before its
-	// step 0 (U13.2, decisions.go). Absent when the run is neither.
+	// Decided is what was decided about the calls the run asked for: on
+	// a weft session's step as its records say, on a run another resumed
+	// (resumed_by) as that resume applied it; Resumes, on the resume
+	// (resumed_from), the same calls (decisions.go). Absent when there
+	// are none.
 	Decided *decisionDoc `json:"decided,omitempty"`
 	Resumes *decisionDoc `json:"resumes,omitempty"`
 	// Approvals are the ledger's approval records of the calls this
@@ -2043,7 +2044,7 @@ func (s *Server) serveTrace(w http.ResponseWriter, r *http.Request, id string) {
 // (obsdb.SessionQuery's turn-state filters, U16), q (obsdb.SessionQuery.Q: every term in the title, the first
 // turn's prompt, the id, the public id or the agent), tag.<k>=<v>
 // (obsdb.SessionQuery.Meta: the turns carrying every pair, grouped —
-// thread.WithRunMetadata's tags; U12.2, D6, I4), before (RFC
+// thread.Metadata's tags; U12.2, D6, I4), before (RFC
 // 3339, on last-seen) with before_id and before_namespace (the
 // cursor's session), namespace (one namespace's sessions; present and
 // empty: those of none) and limit.

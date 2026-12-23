@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,7 +28,9 @@ import (
 //     agent, its turn count and its state-log marks (what the file can
 //     hold, before either cap);
 //   - every turn, oldest first: a "session_turn" record (its key, number,
-//     status and the ids of its runs, none for a dropped message), then
+//     status, the ids of its runs, none for a dropped message, and its
+//     waits: the calls a decision was asked for and what came of them,
+//     as the conversation has them, less the arguments), then
 //     each of its runs' export, exactly as
 //     GET /v1/runs/{id}/export?format=jsonl writes it (each run's lines
 //     begin with its own "run" record) — at most sessionExportTurnCap
@@ -203,7 +206,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 			Fix:    fmt.Sprintf("list the later turns: GET /v1/sessions/{id}/turns?offset=%d, and export their runs one by one: GET /v1/runs/{id}/export?format=jsonl", len(page.Turns)),
 			Count:  left})
 	}
-	c := s.coster(ctx)
+	c, ctl := s.coster(ctx), s.control(r)
 	var runs []obsdb.RunRow
 	for _, t := range page.Turns {
 		runs = append(runs, t.Runs...)
@@ -211,7 +214,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	kids, batched := exportTurnChildren(ctx, s.db, c, runs)
 	exported, failed := 0, false
 	for i, t := range page.Turns {
-		b, err := s.exportTurn(ctx, c, t, kids, batched)
+		b, err := s.exportTurn(ctx, ctl, c, t, kids, batched)
 		if st.err != nil {
 			return // the client went away
 		}
@@ -236,6 +239,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	case hasMarks && !failed:
 		read, stopped := 0, false
 		var written []sessionEntry
+		reader := s.marksOf(key, page.Turns)
 	pages:
 		for read < timelineMarkCap && read < visible {
 			page, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{Session: key, Offset: read,
@@ -246,7 +250,12 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 				break
 			}
 			for j, e := range page.Events {
-				m := markOf(e)
+				m := reader.mark(ctx, e)
+				if reader.err != nil {
+					holes = append(holes, readFailedHole("session mark", reader.err))
+					stopped = true
+					break pages
+				}
 				// Wrapped: a mark has a "record" field of its own (thread |
 				// compaction), the line's kind beside it.
 				b, err := sessionLine("session_mark", struct {
@@ -300,17 +309,22 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 }
 
 // exportTurn is one turn's lines: its own, then its runs' exports.
-func (s *Server) exportTurn(ctx context.Context, c *coster, t obsdb.Turn, kids map[string][]obsdb.RunRow, batched bool) ([]byte, error) {
+func (s *Server) exportTurn(ctx context.Context, ctl *control, c *coster, t obsdb.Turn, kids map[string][]obsdb.RunRow, batched bool) ([]byte, error) {
 	ids := make([]string, len(t.Runs))
 	for i, rr := range t.Runs {
 		ids[i] = rr.ID
 	}
+	waits, err := s.exportedWaits(ctl, c, t)
+	if err != nil {
+		return nil, err
+	}
 	out, err := sessionLine("session_turn", struct {
-		Key    string   `json:"key"`
-		Turn   int      `json:"turn"`
-		Status string   `json:"status"`
-		Runs   []string `json:"runs"`
-	}{t.Key, t.Number, string(t.Status), ids})
+		Key    string     `json:"key"`
+		Turn   int        `json:"turn"`
+		Status string     `json:"status"`
+		Runs   []string   `json:"runs"`
+		Waits  []heldCall `json:"waits"`
+	}{t.Key, t.Number, string(t.Status), ids, waits})
 	if err != nil {
 		return nil, err
 	}
@@ -334,6 +348,20 @@ func (s *Server) exportTurn(ctx context.Context, c *coster, t obsdb.Turn, kids m
 		out = append(out, b...)
 	}
 	return out, nil
+}
+
+// exportedWaits are the turn's held calls, as a page of turns has them.
+func (s *Server) exportedWaits(ctl *control, c *coster, t obsdb.Turn) ([]heldCall, error) {
+	if t.LedgerRun != "" {
+		ctl.lookup([]string{t.LedgerRun})
+	}
+	rows := make([]runRow, len(t.Runs))
+	for i, rec := range t.Runs {
+		rows[i] = c.row(rec)
+	}
+	ctl.decorate(rows)
+	waits, err := s.turnWaits(ctl, c, t, rows)
+	return waits, cmp.Or(err, ctl.err)
 }
 
 // exportTurnChildren reads the turns' children in one

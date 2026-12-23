@@ -186,7 +186,8 @@ type stepMessagesIn struct {
 // result (absent while it runs or waits), its execute_tool span, and
 // the child run it started (a Subagent). Pending is a call that waits
 // for a person: once decided, the result, the span and the child are
-// those of the run that resumed this one.
+// those of the run that resumed this one; a weft session has them in the
+// turn, and Approvals say what was asked and decided.
 // Badge is "max_tokens" on a call of a step cut at the output token
 // limit (never executed: read from the step's transcript, its result
 // the "not executed" text, no span), "stripped" when content-off
@@ -204,7 +205,11 @@ type stepToolCall struct {
 	Span       *stepSpan       `json:"span,omitempty"`
 	ChildRunID string          `json:"child_run_id,omitempty"`
 	Pending    bool            `json:"pending,omitempty"`
-	Badge      string          `json:"badge,omitempty"`
+	// Approvals are what was asked about the call and decided, the
+	// approval an edit opened after the one it closed; of a call that
+	// started a helper session, that session's open ones.
+	Approvals []heldCall `json:"approvals,omitempty"`
+	Badge     string     `json:"badge,omitempty"`
 }
 
 // stepToolResult is a call's result as the model saw it. Bytes is the
@@ -756,8 +761,15 @@ func (s *Server) writeStep(w http.ResponseWriter, r *http.Request, sr *stepRun, 
 	if err == nil {
 		doc.Turn, err = sr.stepTurn(n)
 	}
+	ctl := s.control(r)
+	if err == nil {
+		err = s.stepHolds(ctl, sr.det.RunRow, n, &doc)
+	}
 	if err != nil {
 		writeStepError(w, r, sr.id, n, err)
+		return
+	}
+	if ctl.unavailable(w, r) {
 		return
 	}
 	s.priceStep(r.Context(), &doc, sr.det)
@@ -1066,6 +1078,17 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		}
 		if why != "" && !stripped {
 			holes.add(obsdb.HoleNotRecorded, why, "")
+		}
+		turn, first, err := sr.place()
+		if err != nil {
+			return stepDoc{}, err
+		}
+		if turn != nil {
+			for _, a := range turn.Approvals {
+				if a.Run == id && a.Step == first+n-sr.first() {
+					callOf(cmp.Or(a.Helper, a.CallID), a.Tool).hold(heldOf(a))
+				}
+			}
 		}
 	}
 	resumed := det.ResumedBy != "" && slices.ContainsFunc(order, func(cid string) bool { return calls[cid].Pending || evs.pendingCalls[cid] })

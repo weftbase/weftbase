@@ -2,8 +2,7 @@
   "case": "thread_compaction",
   "description": "a pin, a compaction whose summary is a model call (its spend is in the marker's body, on no span), an uncompact, a branch and a label",
   "pending": {
-    "sessions": "S4",
-    "waits": "S3"
+    "sessions": "S4"
   },
   "runs": [
     {

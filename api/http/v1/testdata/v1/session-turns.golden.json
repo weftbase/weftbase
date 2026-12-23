@@ -26,6 +26,7 @@
       "started": "2020-01-01T09:00:00.123Z",
       "finished": "2020-01-01T09:00:02.123Z",
       "last_seen": "2020-01-01T09:00:02.123Z",
+      "waits": [],
       "prompt_preview": "Where is order 42?",
       "model": {
         "provider": "wefttest",
@@ -60,6 +61,7 @@
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",
       "last_seen": "2020-01-01T09:01:02.123Z",
+      "waits": [],
       "prompt_preview": "Where is order 43?",
       "model": {
         "provider": "wefttest",
@@ -94,6 +96,7 @@
       "started": "2020-01-01T09:03:00.123Z",
       "finished": null,
       "last_seen": "2020-01-01T09:03:00.323Z",
+      "waits": [],
       "model": {
         "provider": "wefttest",
         "name": "script"

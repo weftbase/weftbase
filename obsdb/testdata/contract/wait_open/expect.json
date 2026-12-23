@@ -2,10 +2,6 @@
   "case": "wait_open",
   "description": "a step that asked for two approvals and got one, still open (its session runs in 2100, so it stays open); and one whose approval ran out with nothing recorded",
   "comment": "s_lapsed waits for nobody: its approval is past its expiry, no expiry was recorded, and its last step asked for calls that nothing followed.",
-  "pending": {
-    "sessions": "S3",
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

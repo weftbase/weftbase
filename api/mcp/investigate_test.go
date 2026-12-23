@@ -83,6 +83,15 @@ func TestMCPExplainDecided(t *testing.T) {
 	if !strings.Contains(line, "resumed s-t1: deploy denied by alice: change freeze") {
 		t.Errorf("resume line %q", line)
 	}
+	// A weft session's step: its run is over, and its call waits.
+	line, _ = explainOn(t, fakeServer{
+		"/v1/runs/h":            {200, `{"id":"h","agent":"ops","status":"succeeded","steps":1,"pending":0,"holes":[]}`},
+		"/v1/runs/h/steps/0":    {200, `{"status":"waiting","tool_calls":[{"call_id":"d1","name":"deploy","pending":true}],"holes":[]}`},
+		"/v1/runs/h/transcript": {200, `{"batches":[]}`},
+	}, "h")
+	if !strings.Contains(line, "its turn waits: 1 call awaiting a decision (deploy)") {
+		t.Errorf("a session's waiting step reads %q", line)
+	}
 	// An undecided park still reads awaiting.
 	line, _ = explainOn(t, fakeServer{
 		"/v1/runs/p":            {200, `{"id":"p","agent":"ops","status":"succeeded","steps":1,"pending":1,"holes":[]}`},
@@ -221,6 +230,24 @@ func TestMCPCompactSession(t *testing.T) {
 	}
 	if len(doc.CostReasons) != 1 || doc.CostReasons[0].Reason != "nothing bills it" || doc.CostReasons[0].Rows != nil {
 		t.Errorf("cost_reasons %+v, want one, every turn's", doc.CostReasons)
+	}
+}
+
+// TestMCPSessionWaits: a session answer names the calls that wait, and a
+// compact row keeps what is false or 0 and says something: the step 0, an
+// answer that changed nothing, and that nobody can answer it here.
+func TestMCPSessionWaits(t *testing.T) {
+	body := []byte(`{"session_id":"s","agent":"ops","status":"waiting","total_turns":1,"offset":0,"turns":[{"key":"k","turn":1,"waits":[` +
+		`{"wait_id":"w1","call_id":"d1","tool":"deploy","step":0,"state":"waiting","approvers_needed":2,"approvers_counted":0,` +
+		`"decisions":[{"outcome":"approve","applied":false,"refused":"x"}],"answer":{"here":false,"reason":"the app"}}]}]}`)
+	if got, want := sessionSummary("s", body), "session s (ops): waiting, 1 turn; 1 call awaiting a decision (deploy)"; got != want {
+		t.Errorf("summary = %q, want %q", got, want)
+	}
+	got := string(compactList(body, "turns", turnSameAs))
+	for _, w := range []string{`"step":0`, `"applied":false`, `"here":false`} {
+		if !strings.Contains(got, w) {
+			t.Errorf("compact lacks %s: %s", w, got)
+		}
 	}
 }
 

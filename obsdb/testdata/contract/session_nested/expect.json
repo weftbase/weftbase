@@ -2,9 +2,6 @@
   "case": "session_nested",
   "description": "a turn whose first step calls a Subagent and whose second calls a tool that runs Generate itself",
   "comment": "The Subagent's 100/7 is the turn's spend, as weft's own Result counts it; the Generate's 1000/70 is not, and shows on its own run only.",
-  "pending": {
-    "waits": "S3"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",
