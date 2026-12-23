@@ -403,7 +403,7 @@ func (h *Hub) consume(w *worker.Worker) {
 		case wire.EventAck:
 			var ack wire.Ack
 			if err := fr.Decode(&ack); err != nil {
-				h.log.Warn("hub: malformed ack", "worker", w.ID, "err", err)
+				h.unreadable(w, ack, err)
 				continue
 			}
 			h.onAck(ack)
@@ -417,6 +417,23 @@ func (h *Hub) consume(w *worker.Worker) {
 		h.router.Remove(w.ID)
 		h.disconnected(w, wire.Disconnected{Reason: "the worker's event stream ended", Lost: true})
 	}
+}
+
+// unreadable handles an ack that did not decode; ack holds the fields
+// that did. A finished one still says the worker is done with its run,
+// so the run is lost now, not after the silence bound; an ack that names
+// no run can only be logged.
+func (h *Hub) unreadable(w *worker.Worker, ack wire.Ack, err error) {
+	h.log.Warn("hub: malformed ack", "worker", w.ID, "run", ack.RunID, "err", err)
+	h.mu.Lock()
+	f := h.flight[ack.CommandID]
+	h.mu.Unlock()
+	if f == nil || ack.State != wire.AckFinished {
+		return
+	}
+	h.end(f, func(tx store.Tx) error {
+		return h.c.Sink.Lost(tx, f.scope, f.runID, "the worker's finished ack could not be read: "+err.Error())
+	})
 }
 
 // disconnected records that w's link ended (worker.disconnected) and,

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weft/core"
+	"github.com/weftbase/weft/core/seam"
 
 	"github.com/weftbase/weftbase/client/wire"
 )
@@ -118,6 +119,13 @@ func WithHeartbeat(d time.Duration) RunnerOption {
 // NewRunner serves agents as the build b (b.Digest "sha256:<hex>";
 // ExecutableDigest gives the running binary's). Every agent needs a
 // name, unique in the build.
+//
+// An agent with a tool that needs more than one approver
+// (core.RequireApprovers above one), its own or a subagent's, is
+// refused: Weftbase takes one decision per call. A tool that only a run
+// sees (from a core.ToolSource or a core.PrepareStep) cannot be checked
+// here; the run it is offered to fails with core.ErrQuorumNeedsSession,
+// before the model is called with it.
 func NewRunner(b wire.Build, agents []AgentSpec, opts ...RunnerOption) (*Runner, error) {
 	if !strings.HasPrefix(b.Digest, "sha256:") || len(b.Digest) <= len("sha256:") {
 		return nil, fmt.Errorf("worker: build digest %q is not sha256:<hex>", b.Digest)
@@ -143,6 +151,9 @@ func NewRunner(b wire.Build, agents []AgentSpec, opts ...RunnerOption) (*Runner,
 		if _, dup := r.agents[a.Name()]; dup {
 			return nil, fmt.Errorf("worker: agent %q given twice", a.Name())
 		}
+		if err := oneApprover(a); err != nil {
+			return nil, err
+		}
 		m, err := core.Manifest(a)
 		if err != nil {
 			return nil, fmt.Errorf("worker: manifest of %s: %w", a.Name(), err)
@@ -153,6 +164,24 @@ func NewRunner(b wire.Build, agents []AgentSpec, opts ...RunnerOption) (*Runner,
 	}
 	r.base, r.stop = context.WithCancelCause(context.Background())
 	return r, nil
+}
+
+// oneApprover refuses an agent that can never run here: one with a tool
+// that needs several approvers, in it or in a subagent of it.
+func oneApprover(a *core.Agent) error {
+	for _, t := range a.Tools() {
+		f := seam.ToolFacts(t)
+		if f.Approvals > 1 {
+			return fmt.Errorf("worker: agent %q: tool %q needs %d approvers (weft.RequireApprovers); a run on Weftbase takes one decision per call, so use weft.RequireApproval",
+				a.Name(), t.Name, f.Approvals)
+		}
+		if f.SubagentOf != nil {
+			if err := oneApprover(f.SubagentOf); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // WeftVersion is the weft core module's version this binary was built
@@ -338,6 +367,46 @@ func (r *Runner) finish(runID string, run *running) {
 	run.cancel(nil)
 }
 
+// maxErrorText bounds a failed run's error once its ack did not fit a
+// frame.
+const maxErrorText = 4 << 10
+
+// deliverable is the finished ack a when a frame can carry it, else the
+// failed one that says why: a run whose end cannot be sent would never
+// end for the server.
+func deliverable(a wire.Ack) wire.Ack {
+	_, err := wire.AckFrame(a)
+	if err == nil {
+		return a
+	}
+	why := "worker: the run's end could not be sent: " + err.Error()
+	switch a.Status {
+	case wire.StatusParked:
+		why = "worker: the run stopped to wait for a decision, but its state could not be sent, so none of the waiting calls ran: " + err.Error()
+	case wire.StatusFailed:
+		text := a.Error
+		if len(text) > maxErrorText {
+			text = strings.ToValidUTF8(text[:maxErrorText], "")
+		}
+		why = fmt.Sprintf("%s [cut here: the error's text is %d bytes]", text, len(a.Error))
+	}
+	return wire.Ack{CommandID: a.CommandID, State: a.State, RunID: a.RunID, Status: wire.StatusFailed, Error: why, Usage: a.Usage}
+}
+
+// sentArgs is a waiting call's arguments as weft stores them in the
+// checkpoint: what is not JSON (a reply cut short, a careless model) as
+// a JSON string of its bytes, blank ones as none.
+func sentArgs(args json.RawMessage) json.RawMessage {
+	if json.Valid(args) {
+		return args
+	}
+	if strings.TrimSpace(string(args)) == "" {
+		return nil
+	}
+	quoted, _ := json.Marshal(string(args)) // a string always encodes
+	return quoted
+}
+
 // send hands an ack to whoever drives the Runner; it gives up when the
 // Runner is closed.
 func (r *Runner) send(a wire.Ack) {
@@ -445,13 +514,13 @@ func (r *Runner) run(ctx context.Context, run *running, cmd wire.Command) {
 			}
 			ack.Status, ack.Checkpoint = wire.StatusParked, cp
 			for _, a := range res.ToolApprovals {
-				ack.Pending = append(ack.Pending, wire.PendingCall{CallID: a.Call.ID, Tool: a.Call.Name, Args: a.Call.Args})
+				ack.Pending = append(ack.Pending, wire.PendingCall{CallID: a.Call.ID, Tool: a.Call.Name, Args: sentArgs(a.Call.Args)})
 			}
 		default:
 			ack.Status = wire.StatusSucceeded
 		}
 	}()
-	r.send(ack)
+	r.send(deliverable(ack))
 }
 
 func causeOf(ctx context.Context) string {

@@ -237,6 +237,10 @@ func ServeContext(ctx context.Context, opts ...Option) error {
 		return err
 	}
 	l := &link{c: c, r: r, drained: make(chan struct{})}
+	if _, err := l.hello(); err != nil { // no redial would deliver it
+		r.Close()
+		return fmt.Errorf("worker: the build's registration cannot be sent: %w", err)
+	}
 	return l.loop(ctx)
 }
 
@@ -253,6 +257,13 @@ type link struct {
 
 	drainOnce sync.Once
 	drained   chan struct{} // closed when a drain finished
+}
+
+// hello is the build's register frame.
+func (l *link) hello() (wire.Frame, error) {
+	reg := l.r.Registration(l.c.placement)
+	reg.WorkerID = l.workerID
+	return wire.NewFrame(wire.EventRegister, "", wire.Hello{Token: l.c.token, Registration: reg})
 }
 
 func (l *link) loop(ctx context.Context) error {
@@ -328,9 +339,14 @@ func (l *link) session(conn net.Conn) error {
 		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		return wire.WriteFrame(conn, f)
 	}
-	reg := l.r.Registration(l.c.placement)
-	reg.WorkerID = l.workerID
-	hello, err := wire.NewFrame(wire.EventRegister, "", wire.Hello{Token: l.c.token, Registration: reg})
+	answer := func(a wire.Ack) error {
+		f, err := wire.AckFrame(a)
+		if err != nil {
+			return err
+		}
+		return write(f)
+	}
+	hello, err := l.hello()
 	if err != nil {
 		return err
 	}
@@ -391,7 +407,14 @@ func (l *link) session(conn net.Conn) error {
 					}
 				}
 			}
-			if err := write(wire.AckFrame(*next)); err != nil {
+			f, err := wire.AckFrame(*next)
+			if err != nil {
+				// The Runner sends only acks a frame can carry; kept,
+				// this one would block every ack behind it.
+				l.c.log.Error("worker: dropped an ack that cannot be sent", "run", next.RunID, "state", next.State, "err", err)
+				continue
+			}
+			if err := write(f); err != nil {
 				l.pmu.Lock()
 				l.pending = append([]wire.Ack{*next}, l.pending...)
 				l.pmu.Unlock()
@@ -425,12 +448,12 @@ func (l *link) session(conn net.Conn) error {
 			var cmd wire.Command
 			if err := f.Decode(&cmd); err != nil {
 				if wire.ValidCommandID(f.ID) {
-					_ = write(wire.AckFrame(wire.Ack{CommandID: f.ID, State: wire.AckRejected, Error: "undecodable command: " + err.Error()}))
+					_ = answer(wire.Ack{CommandID: f.ID, State: wire.AckRejected, Error: "undecodable command: " + err.Error()})
 				}
 				continue
 			}
 			ack, start := l.r.Admit(cmd)
-			werr := write(wire.AckFrame(ack))
+			werr := answer(ack)
 			if start != nil {
 				// Ack before run: nothing runs on an ack the server
 				// never got.
@@ -448,11 +471,11 @@ func (l *link) session(conn net.Conn) error {
 			var s wire.Steer
 			if err := f.Decode(&s); err != nil {
 				if wire.ValidCommandID(f.ID) {
-					_ = write(wire.AckFrame(wire.Ack{CommandID: f.ID, State: wire.AckRejected, Error: "undecodable steer: " + err.Error()}))
+					_ = answer(wire.Ack{CommandID: f.ID, State: wire.AckRejected, Error: "undecodable steer: " + err.Error()})
 				}
 				continue
 			}
-			if err := write(wire.AckFrame(l.r.Steer(s))); err != nil {
+			if err := answer(l.r.Steer(s)); err != nil {
 				return err
 			}
 		case wire.EventDrain:

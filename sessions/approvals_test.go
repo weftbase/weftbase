@@ -149,3 +149,48 @@ func TestCancelClosesApprovals(t *testing.T) {
 		t.Errorf("deciding a cancelled approval: %v, want ErrNotPending", err)
 	}
 }
+
+// A park nobody could decide ends the run at once, failed with the
+// reason, not after a person decided it: weft refuses a resume whose
+// waiting calls share an id, and a park without a call has no approval.
+func TestAParkNobodyCanDecideFails(t *testing.T) {
+	twin := refund
+	twin.Args = json.RawMessage(`{"order":43}`)
+	for name, tc := range map[string]struct {
+		calls []wire.PendingCall
+		want  string
+	}{
+		"one id twice": {[]wire.PendingCall{refund, twin}, `share the id "c1"`},
+		"no id":        {[]wire.PendingCall{{Tool: "refund"}}, "has no id"},
+		"no call":      {nil, "names no waiting call"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			ctx := context.Background()
+			run := f.parkOn(t, tc.calls...)
+			got, err := f.l.Get(ctx, f.s, run.ID)
+			if err != nil || got.Status != sessions.StatusFailed || !strings.Contains(got.Error, tc.want) {
+				t.Fatalf("run = %+v, %v, want failed: %s", got, err, tc.want)
+			}
+			if page, err := f.l.Approvals(ctx, f.s, sessions.ApprovalQuery{}); err != nil || page.Total != 0 {
+				t.Errorf("approvals = %+v, %v, want none", page, err)
+			}
+		})
+	}
+}
+
+// Arguments that are not JSON travel as a JSON string of their bytes;
+// the record's hash is of what it shows, and it is decided as any other.
+func TestDecideArgumentsThatAreNotJSON(t *testing.T) {
+	f := setup(t)
+	args := json.RawMessage(`"{\"order\":4"`)
+	run := f.parkOn(t, wire.PendingCall{CallID: "c1", Tool: "refund", Args: args})
+	page, err := f.l.Approvals(context.Background(), f.s, sessions.ApprovalQuery{RunID: run.ID})
+	if err != nil || len(page.Approvals) != 1 || string(page.Approvals[0].Args) != string(args) ||
+		page.Approvals[0].ArgsSHA256 != sessions.ArgsSHA256(args) {
+		t.Fatalf("approvals = %+v, %v", page, err)
+	}
+	if res := f.decide(t, alice, run.ID, "deny"); res.ResumeOf != run.ID {
+		t.Errorf("resume = %+v", res)
+	}
+}

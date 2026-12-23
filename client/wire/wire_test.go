@@ -73,7 +73,11 @@ func TestGoldens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden(t, "frames", []Frame{f, AckFrame(Ack{CommandID: cmdID, State: AckAccepted}), {Event: EventPing}})
+	ack, err := AckFrame(Ack{CommandID: cmdID, State: AckAccepted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "frames", []Frame{f, ack, {Event: EventPing}})
 	golden(t, "steer", Steer{CommandID: cmdID, RunID: "run_1",
 		Messages: []json.RawMessage{json.RawMessage(`{"role":"user","content":[{"type":"text","text":"only EU orders"}]}`)}})
 	golden(t, "handshake", []any{

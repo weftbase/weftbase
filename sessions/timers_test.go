@@ -151,6 +151,29 @@ func TestApprovalExpiryDenies(t *testing.T) {
 	}
 }
 
+// A run parked before approvals were recorded has nothing to deny: its
+// expiry ends it with the reason (weft refuses a resume that leaves a
+// waiting call undecided).
+func TestExpiryOfAParkWithoutApprovals(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{t: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}
+	f := setupClock(t, c.now, sessions.WithPolicy(sessions.Policy{ApprovalExpiry: time.Hour, MaxPinAge: -1, QueueTTL: -1}))
+	parked := f.park(t, ctx)
+	f.tx(t, func(tx store.Tx) error {
+		_, err := store.Exec(tx, `DELETE FROM approvals WHERE run_id = ?`, parked.ID)
+		return err
+	})
+	c.add(2 * time.Hour)
+	f.fire(t)
+	got, err := f.l.Get(ctx, f.s, parked.ID)
+	if err != nil || got.Status != sessions.StatusFailed || got.ResumedBy != "" || !strings.Contains(got.Error, "no approval was recorded") {
+		t.Fatalf("after the expiry = %+v, %v", got, err)
+	}
+	if ts := f.types(t, parked.ID); ts[len(ts)-1] != events.RunFailed {
+		t.Errorf("events = %v", ts)
+	}
+}
+
 func TestMaxPinAgeMigrates(t *testing.T) {
 	ctx := context.Background()
 	c := &clock{t: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}

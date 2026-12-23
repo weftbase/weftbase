@@ -346,3 +346,22 @@ func (w *tlog) Write(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+// TestACommandOverTheFrameLimitIsRejected: it used to be answered busy,
+// and so requeued and tried again for ever.
+func TestACommandOverTheFrameLimitIsRejected(t *testing.T) {
+	e := newExec(t, Config{Path: binA})
+	reg, err := e.Register(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ack, err := e.Dispatch(context.Background(), command(reg, strings.Repeat("x", wire.MaxFrameBytes)))
+	if err != nil || ack.State != wire.AckRejected || !strings.Contains(ack.Error, "8 MiB") {
+		t.Fatalf("dispatch = %.200v, %v", ack, err)
+	}
+	cmd := command(reg, "hello")
+	if ack, err := e.Dispatch(context.Background(), cmd); err != nil || ack.State != wire.AckAccepted {
+		t.Errorf("the next command = %+v, %v", ack, err)
+	}
+	finished(t, e, cmd.CommandID)
+}

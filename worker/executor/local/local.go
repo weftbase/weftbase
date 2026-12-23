@@ -593,22 +593,21 @@ func (e *Executor) serve(conn net.Conn) {
 			continue
 		}
 		var a wire.Ack
-		if f.Decode(&a) != nil {
-			continue
-		}
-		e.mu.Lock()
-		ch := e.waiters[a.CommandID]
-		if ch != nil {
-			delete(e.waiters, a.CommandID)
-		}
-		e.mu.Unlock()
-		if ch != nil {
-			ch <- a
-			continue
+		if f.Decode(&a) == nil { // the hub reports one it cannot read
+			e.mu.Lock()
+			ch := e.waiters[a.CommandID]
+			if ch != nil {
+				delete(e.waiters, a.CommandID)
+			}
+			e.mu.Unlock()
+			if ch != nil {
+				ch <- a
+				continue
+			}
 		}
 		l.handing.Store(true)
 		select {
-		case e.events <- wire.AckFrame(a):
+		case e.events <- f:
 			l.handing.Store(false)
 		case <-e.base.Done():
 			return

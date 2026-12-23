@@ -309,9 +309,11 @@ type Ack struct {
 
 // PendingCall is one parked call.
 type PendingCall struct {
-	CallID string          `json:"call_id"`
-	Tool   string          `json:"tool"`
-	Args   json.RawMessage `json:"args,omitempty"`
+	CallID string `json:"call_id"`
+	Tool   string `json:"tool"`
+	// Args are the call's arguments; what the model wrote that is not
+	// JSON is a JSON string of its bytes.
+	Args json.RawMessage `json:"args,omitempty"`
 }
 
 // Usage is a run's token usage.
@@ -376,7 +378,9 @@ type Frame struct {
 	Data json.RawMessage `json:"data,omitempty"`
 }
 
-// NewFrame encodes v as a frame's data.
+// NewFrame encodes v as a frame's data. A frame that would be larger
+// than MaxFrameBytes is ErrFrameTooLarge: no link carries it, however
+// often it is tried.
 func NewFrame(event, id string, v any) (Frame, error) {
 	f := Frame{Event: event, ID: id}
 	if v != nil {
@@ -384,16 +388,22 @@ func NewFrame(event, id string, v any) (Frame, error) {
 		if err != nil {
 			return Frame{}, fmt.Errorf("wire: frame %s: %w", event, err)
 		}
+		envelope, err := json.Marshal(f)
+		if err != nil {
+			return Frame{}, fmt.Errorf("wire: frame %s: %w", event, err)
+		}
+		if n := len(envelope) + len(`,"data":`) + len(b); n > MaxFrameBytes {
+			return Frame{}, fmt.Errorf("%w: a %s frame of %d bytes", ErrFrameTooLarge, event, n)
+		}
 		f.Data = b
 	}
 	return f, nil
 }
 
-// AckFrame is an ack as a frame.
-func AckFrame(a Ack) Frame {
-	f, _ := NewFrame(EventAck, "", a) // an Ack always marshals
-	return f
-}
+// AckFrame is an ack as a frame. Its error (a checkpoint or arguments
+// that are not JSON, ErrFrameTooLarge) is the sender's to act on: a
+// finished ack that is dropped leaves its run waiting.
+func AckFrame(a Ack) (Frame, error) { return NewFrame(EventAck, "", a) }
 
 // Decode reads the frame's data into v.
 func (f Frame) Decode(v any) error {

@@ -123,14 +123,14 @@ func (e *Embedded) Events(ctx context.Context) iter.Seq2[wire.Frame, error] {
 			case <-ctx.Done():
 				return
 			case a := <-e.r.Acks():
-				if !yield(wire.AckFrame(a), nil) {
+				if !yield(wire.AckFrame(a)) {
 					return
 				}
 			case <-e.r.Done():
 				for {
 					select {
 					case a := <-e.r.Acks():
-						if !yield(wire.AckFrame(a), nil) {
+						if !yield(wire.AckFrame(a)) {
 							return
 						}
 					default:

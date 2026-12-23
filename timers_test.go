@@ -2,6 +2,7 @@ package weftbase
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -88,6 +89,38 @@ func TestApprovalExpiryEndToEnd(t *testing.T) {
 	}
 	if err != nil || strings.Join(types, ",") != "approval.requested,approval.expired" {
 		t.Errorf("approval events = %v (%v)", types, err)
+	}
+}
+
+// TestArgumentsThatAreNotJSONEndToEnd: a gated call whose arguments the
+// model cut short waits for a person like any other, over the API: they
+// are shown as a JSON string and hashed as shown. Approved, the tool
+// refuses them and the model reads why.
+func TestArgumentsThatAreNotJSONEndToEnd(t *testing.T) {
+	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	var refunded atomic.Int32
+	model := wefttest.Script(wefttest.Raw(
+		core.ModelToolCall{ID: "call_1", Name: "refund", Args: json.RawMessage(`{"order":4`)},
+		core.ModelFinish{Reason: core.StopToolCalls},
+	), wefttest.Say("sorry"))
+	if err := app.Agent(refunds(model, &refunded)); err != nil {
+		t.Fatal(err)
+	}
+	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "refund 42"}})
+	id := run["id"].(string)
+	waitRun(t, app, id, sessions.StatusParked)
+	_, page := getJSON(t, ts.URL+"/v1/approvals?status=pending&run="+id)
+	a := page["approvals"].([]any)[0].(map[string]any)
+	if a["args"] != `{"order":4` || a["args_sha256"] != sessions.ArgsSHA256(json.RawMessage(`"{\"order\":4"`)) {
+		t.Errorf("approval = %v", a)
+	}
+	res := decide(t, ts.URL, id, "approve")
+	if r := waitRun(t, app, res["id"].(string), sessions.StatusSucceeded, sessions.StatusFailed); r.Status != sessions.StatusSucceeded || refunded.Load() != 0 {
+		t.Fatalf("the resume = %+v (refunded %d)", r, refunded.Load())
+	}
+	last := model.LastRequest().Messages
+	if b, _ := json.Marshal(last[len(last)-1]); !strings.Contains(string(b), "INVALID_INPUT") {
+		t.Errorf("the model read %s", b)
 	}
 }
 

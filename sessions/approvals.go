@@ -21,9 +21,9 @@ import (
 // Approvals (P§10, first slice): every call a run parks on is one
 // approval record, written in the transaction that parks the run. A
 // person decides a record (Decide); the run resumes once every record
-// of it is decided, with those decisions. weft denies a pending call a
-// resume carries no decision for ("DENIED: no decision"), so a resume
-// is never sent early: one decision of two leaves the run parked.
+// of it is decided, with those decisions. weft refuses a resume that
+// leaves a waiting call undecided, so one is never sent early: one
+// decision of two leaves the run parked.
 //
 // Every change of a record writes its own approval.* event
 // (resource_kind approval, data.chain_run_id) in the transaction that
@@ -208,42 +208,16 @@ func (l *Ledger) settle(tx store.Tx, s tenant.Scope, actor events.Actor, a *Appr
 }
 
 // resumeDecided resumes a parked run with the decisions of its approval
-// records: the ones already decided as recorded; the pending ones as
-// given names them (recorded by actor), else as fallback (status and
-// reason; ApprovalDenied "no decision" is what weft does with a call a
-// resume leaves out).
-func (l *Ledger) resumeDecided(tx store.Tx, s tenant.Scope, actor events.Actor, parked Run, given []wire.Decision, fallback, fallbackReason string) (Run, error) {
-	if err := resumable(parked); err != nil {
-		return Run{}, err
-	}
+// records. Every one must be decided: weft refuses a resume that leaves
+// a waiting call out.
+func (l *Ledger) resumeDecided(tx store.Tx, s tenant.Scope, actor events.Actor, parked Run) (Run, error) {
 	as, err := l.approvalsOf(tx, s, parked.ID)
 	if err != nil {
 		return Run{}, err
 	}
-	byCall := map[string]wire.Decision{}
-	for _, d := range given {
-		byCall[d.CallID] = d
-	}
-	var decisions []wire.Decision
-	for i := range as {
-		a := &as[i]
-		if a.Status == ApprovalPending {
-			if d, ok := byCall[a.CallID]; ok {
-				err = l.settle(tx, s, actor, a, parked.chain(), statusOf(d.Decision), d.Reason, d.Content)
-			} else {
-				err = l.settle(tx, s, actor, a, parked.chain(), fallback, fallbackReason, "")
-			}
-			if err != nil {
-				return Run{}, err
-			}
-		}
-		delete(byCall, a.CallID)
-		decisions = append(decisions, wire.Decision{CallID: a.CallID, Decision: a.Outcome, Reason: a.Reason, Content: a.Content})
-	}
-	for _, d := range given { // a call with no record (a run parked before records existed)
-		if _, ok := byCall[d.CallID]; ok {
-			decisions = append(decisions, d)
-		}
+	decisions := make([]wire.Decision, len(as))
+	for i, a := range as {
+		decisions[i] = wire.Decision{CallID: a.CallID, Decision: a.Outcome, Reason: a.Reason, Content: a.Content}
 	}
 	run, err := l.resume(tx, s, actor, parked, decisions)
 	if err != nil {
@@ -324,7 +298,7 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 		if err := store.QueryRow(tx, `SELECT COUNT(*) FROM approvals WHERE run_id = ? AND status = ?`, a.RunID, ApprovalPending).Scan(&left); err != nil || left > 0 {
 			return err
 		}
-		run, err := l.resumeDecided(tx, s, actor, parked, nil, ApprovalDenied, "no decision")
+		run, err := l.resumeDecided(tx, s, actor, parked)
 		if err != nil {
 			return err
 		}

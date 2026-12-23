@@ -728,14 +728,40 @@ func (l *Ledger) Started(tx store.Tx, s tenant.Scope, runID string) error {
 // Finished records a run's end from its worker's finished ack:
 // succeeded (run.finished), failed (run.failed), cancelled
 // (run.cancelled), parked (run.parked, with the pending calls and the
-// checkpoint its resume is sent). A run that ended already is left
-// alone: the first end wins.
+// checkpoint its resume is sent). A park that no decision could end is
+// recorded as failed. A run that ended already is left alone: the first
+// end wins.
 func (l *Ledger) Finished(tx store.Tx, s tenant.Scope, runID string, ack wire.Ack) error {
 	run, err := l.get(tx, s, runID)
 	if err != nil || Terminal(run.Status) || run.Status == StatusParked {
 		return err
 	}
+	if ack.Status == wire.StatusParked {
+		if why := undecidable(ack.Pending); why != "" {
+			ack = wire.Ack{Status: wire.StatusFailed, Error: "the run stopped to wait for a decision that nobody can make: " + why, Usage: ack.Usage}
+		}
+	}
 	return l.end(tx, s, events.Actor{Kind: "worker", ID: run.worker}, &run, ack)
+}
+
+// undecidable is why no decisions could resume a run parked on pending
+// ("" when they can). A decision names its call by id, and weft refuses
+// a resume unless every waiting call is named exactly once.
+func undecidable(pending []wire.PendingCall) string {
+	if len(pending) == 0 {
+		return "it names no waiting call"
+	}
+	seen := map[string]bool{}
+	for _, p := range pending {
+		if p.CallID == "" {
+			return fmt.Sprintf("a waiting call of the tool %q has no id", p.Tool)
+		}
+		if seen[p.CallID] {
+			return fmt.Sprintf("two waiting calls share the id %q", p.CallID)
+		}
+		seen[p.CallID] = true
+	}
+	return ""
 }
 
 // Rejected fails a run its worker refused before running it.

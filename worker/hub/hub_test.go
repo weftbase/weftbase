@@ -79,7 +79,13 @@ func (f *fake) Steer(_ context.Context, s wire.Steer) (wire.Ack, error) {
 	return wire.Ack{CommandID: s.CommandID, State: wire.AckAccepted, RunID: s.RunID}, nil
 }
 func (f *fake) Drain(context.Context, time.Time) error { return nil }
-func (f *fake) send(a wire.Ack)                        { f.events <- wire.AckFrame(a) }
+func (f *fake) send(a wire.Ack) {
+	fr, err := wire.AckFrame(a)
+	if err != nil {
+		panic(err)
+	}
+	f.events <- fr
+}
 func (f *fake) commands() []wire.Command {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -257,4 +263,20 @@ func TestLeaseOutlivesItsTTLWhileHeld(t *testing.T) {
 	}
 	e.f.send(wire.Ack{CommandID: cmd.CommandID, State: wire.AckFinished, RunID: id, Status: wire.StatusCanceled, Cause: wire.CauseUser})
 	e.wait(t, id, status(sessions.StatusCancelled))
+}
+
+// TestUnreadableFinishedAckEndsTheRun: a finished ack this server cannot
+// read still says the worker is done with the run: it ends, its outcome
+// said to be unknown, instead of waiting out the silence bound.
+func TestUnreadableFinishedAckEndsTheRun(t *testing.T) {
+	e := setup(t, time.Second, newFake("a"))
+	id := e.admit(t)
+	cmd := waitCommands(t, e.f, 1)[0]
+	e.f.events <- wire.Frame{Event: wire.EventAck} // names no run: logged only
+	e.f.events <- wire.Frame{Event: wire.EventAck,
+		Data: []byte(`{"command_id":"` + cmd.CommandID + `","state":"finished","status":"succeeded","usage":"lots"}`)}
+	run := e.wait(t, id, status(sessions.StatusFailed))
+	if !strings.HasPrefix(run.Error, sessions.ErrWorkerLost) || !strings.Contains(run.Error, "could not be read") {
+		t.Errorf("run = %+v", run)
+	}
 }

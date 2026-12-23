@@ -75,13 +75,31 @@ func (l *Ledger) queueTTL(tx store.Tx, s tenant.Scope, runID string) error {
 
 // approvalExpiry resumes a parked run that nobody decided in time with
 // every pending call denied: each approval still pending writes its own
-// approval.expired, and the resume its run.queued.
+// approval.expired, and the resume its run.queued. A run parked with no
+// approval record (before they existed) has nothing to deny and no
+// decision to resume with: it ends failed.
 func (l *Ledger) approvalExpiry(tx store.Tx, s tenant.Scope, runID string) error {
 	parked, ok, err := l.getOpt(tx, s, runID)
 	if err != nil || !ok || parked.Status != StatusParked || parked.ResumedBy != "" {
 		return err
 	}
-	_, err = l.resumeDecided(tx, s, events.System, parked, nil, ApprovalExpired, "approval expired")
+	as, err := l.approvalsOf(tx, s, runID)
+	if err != nil {
+		return err
+	}
+	if len(as) == 0 {
+		return l.end(tx, s, events.System, &parked, wire.Ack{Status: wire.StatusFailed,
+			Error: "approval expired: no approval was recorded for this run's waiting calls, so nobody could decide them; none of them ran"})
+	}
+	for i := range as {
+		if as[i].Status != ApprovalPending {
+			continue
+		}
+		if err := l.settle(tx, s, events.System, &as[i], parked.chain(), ApprovalExpired, "approval expired", ""); err != nil {
+			return err
+		}
+	}
+	_, err = l.resumeDecided(tx, s, events.System, parked)
 	return err
 }
 

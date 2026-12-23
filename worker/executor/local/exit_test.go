@@ -40,7 +40,7 @@ func fakeChild(mode string) {
 	}
 	fr := wire.NewFrameReader(conn)
 	ack := func(a wire.Ack) {
-		if wire.WriteFrame(conn, wire.AckFrame(a)) != nil {
+		if f, err := wire.AckFrame(a); err != nil || wire.WriteFrame(conn, f) != nil {
 			os.Exit(12)
 		}
 	}
