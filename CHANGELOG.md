@@ -301,7 +301,8 @@ data in it.
 restarted on a `.go` save), `signin` (a fresh Console sign-in link from
 a running server), `signout --all`, `runs`, `open`, `export`, `doctor`, `mcp` (a
 read-only MCP server over `/v1` for a coding agent), `vacuum`,
-`version`. See `docs/cli.md`.
+`version`. See `docs/cli.md`. `licenses` prints the
+licences of the software of others in the binary and the Console.
 
 ### The client module
 

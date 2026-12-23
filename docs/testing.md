@@ -141,6 +141,7 @@ make stress STRESS_PKGS=./worker/hub STRESS_COUNT=5
 - You changed concurrent code: `make stress` for its packages.
 - You changed `obsdb`: `make clickhouse`.
 - You changed a route or `api/openapi/v1.yaml`: `make api-check`.
+- You changed a Go dependency: `make licenses`, and commit the list.
 - You changed `console/app`: `make console-build`, commit
   `console/dist`, then `make console-check`. After a change of what `/v1`
   answers, `make console-fixtures` takes the Console's test data again.

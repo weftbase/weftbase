@@ -20,6 +20,7 @@ command's flags.
 | `weftbase mcp [--url] [--token]` | A read-only MCP server over stdio for a coding agent; every tool is a GET on `/v1`. The recipe is [mcp-recipe.md](mcp-recipe.md). |
 | `weftbase vacuum [--db] [--retain]` | Compacts the trace database: `VACUUM` on SQLite, `OPTIMIZE TABLE … FINAL` on ClickHouse. With `--retain` or `WEFT_RETAIN` it first deletes the runs last seen longer ago. `--db` defaults to `$WEFTBASE_DB`, else `./.weftbase/traces.db`. |
 | `weftbase version` | weftbase's and weft's versions. |
+| `weftbase licenses` | The licences of the software of others in the binary and the Console (the Console serves its own at `/licenses.txt`). |
 
 ## Flags and environment
 
