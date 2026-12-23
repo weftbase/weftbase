@@ -47,6 +47,10 @@ const (
 	askPrices = "Find the lowest price for the Red Kettle 1.7 L." // the desk to its price_check helper
 )
 
+// deskNamespace is the namespace of the desk's sessions: with the id it
+// names a session, here and in /v1 (?namespace=).
+const deskNamespace = "storefront"
+
 // operator is the person who answers the desk's approvals.
 const operator = thread.Actor("op_maria")
 
@@ -234,7 +238,7 @@ func playDesk(ctx context.Context, speed shop.Speed, st *thread.Storage) error {
 // deskScript is the customer and the operator: what they send and
 // decide, in order.
 func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *thread.Worker, def *thread.Definition, gate chan<- struct{}) error {
-	s := st.Session(thread.SessionKey{ID: thread.NewSessionID()})
+	s := st.Session(thread.SessionKey{Namespace: deskNamespace, ID: thread.NewSessionID()})
 	if _, err := s.Start(ctx, def, thread.PublicID("pub_desk_"+newID()[:8]), thread.Title("Gift wrap, this month's orders")); err != nil {
 		return err
 	}

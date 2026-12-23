@@ -20,7 +20,7 @@ func TestDeskStory(t *testing.T) {
 	}
 
 	var desk, fork, child *thread.Session
-	for info, err := range st.Sessions(ctx, thread.SessionQuery{}) {
+	for info, err := range st.Sessions(ctx, thread.SessionQuery{Namespace: deskNamespace}) {
 		if err != nil {
 			t.Fatal(err)
 		}
