@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -82,21 +83,19 @@ type runRow struct {
 	WeftVersion  string         `json:"weft_version"`
 	Service      string         `json:"service"`
 	SessionID    string         `json:"session_id"`
+	Namespace    string         `json:"namespace,omitempty"` // the session's; absent for none
 	PublicID     string         `json:"public_id"`
 	Turn         int            `json:"turn"`
 	ForkedFrom   string         `json:"forked_from"`
-	// SessionCompactions and DelegatedSessions are a session turn's
-	// marks on a conversation's runs list (U16, UX-B-30: the ⌗ and ↳
-	// chips, read with the page so a client needs no per-turn fetch):
-	// the session compaction markers filed under the
-	// turn (thread compacted after it — the session_events index,
-	// obsdb.SessionEventReader) and the sessions its calls delegated
-	// (SessionQuery.Parents' rows naming it as ParentRun). Only on a
-	// /v1/runs page the request narrowed by public_id or session (at
-	// most turnMarksSessions sessions read: past it, the page's
-	// turn_marks_capped hole); each absent when 0 or not read.
+	// SessionCompactions is a session turn's mark on a conversation's
+	// runs list (U16, UX-B-30: the ⌗ chip, read with the page so a
+	// client needs no per-turn fetch): the session compaction markers
+	// filed under the turn (the session_events index,
+	// obsdb.SessionEventReader). Only on a /v1/runs page the request
+	// narrowed by public_id or session (at most turnMarksSessions
+	// sessions read: past it, the page's turn_marks_capped hole); absent
+	// when 0 or not read.
 	SessionCompactions int `json:"session_compactions,omitempty"`
-	DelegatedSessions  int `json:"delegated_sessions,omitempty"`
 	// EndedBy, EndedByTurn and EndedKind name what ended a turn a busy
 	// policy felled (U16-fix): the weft.thread.interrupt record filed
 	// under it (target run) — by_run, by_turn and its policy
@@ -114,9 +113,8 @@ type runRow struct {
 	ResumedBy   string `json:"resumed_by,omitempty"`
 	// CallerRunID / CallerCallID are the tool call this run was started
 	// from when it is no core Subagent child (obsdb.RunRow.CallerRunID;
-	// weft.caller.*, docs/record-contract.md §2, U14): a thread/pool
-	// child session's turn, another agent's Generate inside a handler —
-	// a link, not parenthood (parent_run_id names a Subagent's parent
+	// weft.caller.*, docs/record-contract.md §2, U14): another
+	// agent's Generate inside a handler — a link, not parenthood (parent_run_id names a Subagent's parent
 	// alone). Absent when none.
 	CallerRunID  string            `json:"caller_run_id,omitempty"`
 	CallerCallID string            `json:"caller_call_id,omitempty"`
@@ -202,10 +200,8 @@ type runRow struct {
 	// document already reports say why — no badge of its own.
 	PromptPreview string `json:"prompt_preview,omitempty"`
 	// ChildrenCount is the runs whose parent_run_id names this one, one
-	// level deep: its core Subagent children (on runs recorded before
-	// weft 0.18 also the pool child turns and nested Generates the core
-	// then linked as children — since O11 they carry caller_run_id and
-	// are listed in the run page's caller_linked instead) and ChildrenFailed those of them whose status is
+	// level deep: its core Subagent children (a nested Generate carries
+	// caller_run_id and is in the run page's caller_linked instead) and ChildrenFailed those of them whose status is
 	// failed (H9, UX-A-19: the runs list's "⑂ n" chip). Read time, from
 	// the children read the cost already makes (coster.primeTrees: one
 	// obsdb.TreeReader.ChildRuns read per level of a page, never one per
@@ -246,6 +242,7 @@ func row(rec obsdb.RunRow) runRow {
 		WeftVersion:   rec.WeftVersion,
 		Service:       rec.Service,
 		SessionID:     rec.SessionID,
+		Namespace:     rec.Namespace,
 		PublicID:      rec.PublicID,
 		Turn:          rec.Turn,
 		ForkedFrom:    rec.ForkedFrom,
@@ -386,10 +383,8 @@ type runPage struct {
 	// configuration it ran with (U27). Absent when it does not.
 	ManifestAvailable bool `json:"manifest_available,omitempty"`
 	// CallerLinked is the runs started from this run's tool calls that
-	// are not its Subagent children (RunQuery.CallerRunID, U14): each a
-	// thread/pool child session's turn (its own session_id and
-	// meta weft.session.parent: "delegated session") or another agent's
-	// Generate inside a handler — links, never parenthood: their usage
+	// are not its Subagent children (RunQuery.CallerRunID, U14): each another
+	// agent's Generate inside a handler — links, never parenthood: their usage
 	// is their own, in no figure of this run. In start order, the first
 	// callerLinkedCap (CallerLinkedMore: more were not listed). Absent
 	// when none;
@@ -696,9 +691,10 @@ func spans(in []obsdb.Span) spansDoc {
 // ended (thread's busy policy), parked (an open park) or resumed (a
 // decided one), which no ?status= keeps.
 type sessionRow struct {
-	ID       string `json:"id"`
-	PublicID string `json:"public_id"`
-	Agent    string `json:"agent"`
+	ID        string `json:"id"`
+	Namespace string `json:"namespace,omitempty"` // with id, the session's identity; absent for none
+	PublicID  string `json:"public_id"`
+	Agent     string `json:"agent"`
 	// Turns counts the session's turns as a person counts them: a run
 	// that resumes a parked one continues its turn. Runs counts every
 	// run (turns plus resumes).
@@ -752,18 +748,11 @@ type sessionRow struct {
 	Resumes     int      `json:"resumes,omitempty"`
 	Outcomes    []string `json:"outcomes,omitempty"`
 	ForkedFrom  string   `json:"forked_from_session,omitempty"`
-	// ParentSession, ParentTurn, ParentCall and ParentRun are a
-	// delegated session's lineage (thread/pool, ADR 0022;
-	// obsdb.SessionRow, U14): the session that delegated it, the
-	// delegating turn's number (from parent_run when it is that
-	// session's <session>-t<n>), the tool call and the run it belonged
-	// to. Each absent when unknown — every one for a session nothing
-	// delegated; parent_run and parent_turn for a child submitted
-	// outside a run (p.Submit).
+	// ParentSession and ParentCall are a child session's lineage
+	// (obsdb.SessionRow, U14): the session that started it and that
+	// session's step that did. Absent for a session no other started.
 	ParentSession string `json:"parent_session,omitempty"`
-	ParentTurn    int    `json:"parent_turn,omitempty"`
 	ParentCall    string `json:"parent_call,omitempty"`
-	ParentRun     string `json:"parent_run,omitempty"`
 	// Derived marks a session every turn of which the reader built from
 	// stock OTel GenAI spans (a gen_ai.conversation.id's derived runs,
 	// docs/record-contract.md §9; UX-H-35): the list and the session
@@ -771,7 +760,7 @@ type sessionRow struct {
 	// read (sessionCost), absent when false or when that walk failed.
 	Derived bool `json:"derived,omitempty"`
 	// The session's cost (plan A5): its turns' own + delegated — the
-	// session's usage already includes their subagents. A thread/pool
+	// session's usage already includes their subagents. A helper's
 	// child is another session, with its own row: its cost is on the
 	// parent's session document (delegated_sessions_*), never folded in
 	// here.
@@ -786,12 +775,11 @@ func sessRow(r obsdb.SessionRow) sessionRow {
 	}
 	return sessionRow{
 		SummarizerUsage: sum,
-		ID:              r.ID, PublicID: r.PublicID, Agent: r.Agent, Turns: max(r.Turns-r.Resumes, 0), Runs: r.Turns,
+		ID:              r.ID, Namespace: r.Namespace, PublicID: r.PublicID, Agent: r.Agent, Turns: max(r.Turns-r.Resumes, 0), Runs: r.Turns,
 		FirstSeen: r.FirstSeen, LastSeen: r.LastSeen,
 		Status: sessionStatus(r), DisplayStatus: outcomeDisplay(sessionStatus(r)), Usage: r.Usage,
 		Title: r.Title, FirstPrompt: r.FirstPrompt, ContentOff: r.ContentOff,
-		ParentSession: r.ParentSession, ParentTurn: turnOf(r.ParentSession, r.ParentRun),
-		ParentCall: r.ParentCall, ParentRun: r.ParentRun,
+		ParentSession: r.ParentSession, ParentCall: r.ParentCall,
 		Pending: r.Pending, FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns,
 		Cancelled: r.CancelledTurns, Resumes: r.Resumes, Outcomes: outcomeWords(r.Outcomes), ForkedFrom: r.ForkedFrom,
 	}
@@ -829,14 +817,21 @@ func outcomeDisplay(outcome string) string {
 // has of the session (cancelled or failed while queued), and for one it
 // ended after the trace store last heard of the session (a waiting turn
 // cancelled, its approval expired into a failure): the trace's own last
-// word for that turn — parked, running — is stale.
+// word for that turn — parked, running — is stale. The ledger's sessions
+// are the empty namespace's: another namespace's row of the same id is
+// not its to word.
 func (c *control) sessionDisplays(rows []sessionRow) {
 	if !c.controlled() || len(rows) == 0 || c.err != nil {
 		return
 	}
-	ids := make([]string, len(rows))
-	for i, r := range rows {
-		ids[i] = r.ID
+	ids := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if r.Namespace == "" {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
 	}
 	last, err := c.s.ledger.SessionsLast(c.ctx, c.sc, ids)
 	if err != nil {
@@ -845,7 +840,7 @@ func (c *control) sessionDisplays(rows []sessionRow) {
 	}
 	for i := range rows {
 		lr, ok := last[rows[i].ID]
-		if !ok {
+		if !ok || rows[i].Namespace != "" {
 			continue
 		}
 		word := displayStatus(&runRow{}, &lr)
@@ -865,31 +860,20 @@ func outcomeWords(os []obsdb.TurnOutcome) []string {
 	return out
 }
 
-// turnOf is n when run is session's <session>-t<n> (thread's id rule),
-// else 0.
-func turnOf(session, run string) int {
-	rest, ok := strings.CutPrefix(run, session+"-t")
-	if !ok || session == "" {
-		return 0
-	}
-	n, err := strconv.Atoi(rest)
-	if err != nil || n <= 0 {
-		return 0
-	}
-	return n
-}
-
 type sessionsPage struct {
 	Total      int          `json:"total"`
 	Sessions   []sessionRow `json:"sessions"`
 	NextBefore *time.Time   `json:"next_before"`
 	// NextBeforeID pairs with next_before as in runsPage: (last_seen, id).
-	NextBeforeID *string `json:"next_before_id"`
+	// NextBeforeNamespace is the cursor session's, the next page's
+	// before_namespace; absent for none.
+	NextBeforeNamespace string  `json:"next_before_namespace,omitempty"`
+	NextBeforeID        *string `json:"next_before_id"`
 }
 
 // sessionDoc is GET /v1/sessions/{id}: the row and its own turns in
 // order. Delegated is the
-// sessions it delegated (thread/pool children, SessionQuery.Parents,
+// sessions it delegated (helpers' child sessions, SessionQuery.Parents,
 // U14): each a row with its lineage and its own cost, newest first, at
 // most delegatedCap (DelegatedMore past it), [] when none;
 // DelegatedUnknown says the read failed. DelegatedUsage and the
@@ -931,6 +915,27 @@ const (
 // the browser-safe handle; this is where it becomes a session.
 type publicResolution struct {
 	SessionID string `json:"session_id"`
+	Namespace string `json:"namespace,omitempty"`
+}
+
+// sessionParam is the session a list's ?session= names, in ?namespace=
+// (absent: none); zero without one.
+func sessionParam(q url.Values) obsdb.SessionKey {
+	if q.Get("session") == "" {
+		return obsdb.SessionKey{}
+	}
+	return obsdb.SessionKey{Namespace: q.Get("namespace"), ID: q.Get("session")}
+}
+
+// sessionOf is the session a /v1/sessions/{id} request names: the path's
+// id in ?namespace= (absent: none).
+func sessionOf(r *http.Request, id string) obsdb.SessionKey {
+	return obsdb.SessionKey{Namespace: r.URL.Query().Get("namespace"), ID: id}
+}
+
+// session is the row's session.
+func (r runRow) session() obsdb.SessionKey {
+	return obsdb.SessionKey{Namespace: r.Namespace, ID: r.SessionID}
 }
 
 // ── Handlers ───────────────────────────────────────────────────────
@@ -956,7 +961,7 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	query := obsdb.RunQuery{
 		Agent:       q.Get("agent"),
-		SessionID:   q.Get("session"),
+		Session:     sessionParam(q),
 		PublicID:    q.Get("public_id"),
 		StoppedBy:   q.Get("stopped_by"),
 		ErrorType:   q.Get("error_type"),
@@ -1162,8 +1167,8 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 
 // turnMarksSessions bounds the sessions one runs page reads turn marks
 // for: a conversation's page holds one or a few; turnMarksPages the
-// pages one read follows (SessionEvents' MaxSessionEventLimit and
-// Sessions' 500 each) before it stops and says so.
+// pages of SessionEvents' MaxSessionEventLimit one read follows before
+// it stops and says so.
 const (
 	turnMarksSessions = 50
 	turnMarksPages    = 10
@@ -1174,33 +1179,32 @@ const (
 var turnMarkKinds = []string{obsdb.RecordCompaction, "interrupt"}
 
 // turnMarks fills a conversation page's session turns' marks
-// (runRow.SessionCompactions, DelegatedSessions, EndedBy / EndedByTurn
-// / EndedKind; U16, U16-fix): per session on the page (the first
+// (runRow.SessionCompactions, EndedBy / EndedByTurn / EndedKind; U16,
+// U16-fix): per session on the page (the first
 // turnMarksSessions), its compaction markers and interrupt records
 // under the page's turns — one SessionEvents read with those kinds,
-// paged by offset while Total says more — and the sessions it
-// delegated, paged by cursor. What it could not read is the returned hole (nil when
+// paged by offset while Total says more. What it could not read is the returned hole (nil when
 // none): a turn left unmarked is said, never a chip drawn wrong — past
 // a bound, or when a read fails (its turns' marks absent and counted in
 // the hole, the failure logged at Debug), on its first page or a later
 // one.
 func (s *Server) turnMarks(ctx context.Context, rows []runRow) *treeHole {
-	bySession := map[string][]int{}
-	var order []string
+	bySession := map[obsdb.SessionKey][]int{}
+	var order []obsdb.SessionKey
 	skipped := 0
 	for i, r := range rows {
 		if r.SessionID == "" {
 			continue
 		}
-		idx, ok := bySession[r.SessionID]
+		idx, ok := bySession[r.session()]
 		if !ok {
 			if len(order) == turnMarksSessions {
 				skipped++ // a session past the bound: its turns unmarked
 				continue
 			}
-			order = append(order, r.SessionID)
+			order = append(order, r.session())
 		}
-		bySession[r.SessionID] = append(idx, i)
+		bySession[r.session()] = append(idx, i)
 	}
 	if len(order) == 0 {
 		return capHole(skipped)
@@ -1219,10 +1223,10 @@ func (s *Server) turnMarks(ctx context.Context, rows []runRow) *treeHole {
 			}
 			read, total, failed := 0, 0, false
 			for range turnMarksPages {
-				page, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{SessionID: sid, RunIDs: ids,
+				page, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{Session: sid, RunIDs: ids,
 					Kinds: turnMarkKinds, Offset: read, Limit: obsdb.MaxSessionEventLimit})
 				if err != nil {
-					slog.DebugContext(ctx, "weftbase: a page's turn marks could not be read", "session", sid, "err", err)
+					slog.DebugContext(ctx, "weftbase: a page's turn marks could not be read", "session", sid.String(), "err", err)
 					failed = true
 					break
 				}
@@ -1241,29 +1245,6 @@ func (s *Server) turnMarks(ctx context.Context, rows []runRow) *treeHole {
 				skipped += len(ids)
 			}
 		}
-	}
-	q := obsdb.SessionQuery{Parents: order, Limit: 500}
-	for p := 0; ; p++ {
-		if p == turnMarksPages {
-			// The delegated counts are floors: every listed turn's.
-			skipped += len(byID)
-			break
-		}
-		kids, err := s.db.Sessions(ctx, q)
-		if err != nil {
-			slog.DebugContext(ctx, "weftbase: a page's delegated sessions could not be read", "err", err)
-			skipped += len(byID) // the delegated counts are floors, or absent
-			break
-		}
-		for _, k := range kids.Sessions {
-			if i, ok := byID[k.ParentRun]; ok {
-				rows[i].DelegatedSessions++
-			}
-		}
-		if kids.NextBefore == nil || len(kids.Sessions) == 0 {
-			break
-		}
-		q.Before, q.BeforeID = *kids.NextBefore, kids.NextBeforeID
 	}
 	return capHole(min(skipped, len(rows)))
 }
@@ -1445,13 +1426,13 @@ func (s *Server) runSummarizer(r *http.Request, rr obsdb.RunRow) *summarizerCost
 	if !ok || rr.SessionID == "" {
 		return nil
 	}
-	page, err := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{SessionID: rr.SessionID,
+	page, err := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{Session: rr.Session(),
 		RunIDs: []string{rr.ID}, Limit: obsdb.MaxSessionEventLimit})
 	if err != nil {
 		slog.Default().DebugContext(r.Context(), "weftbase: a run's summarizer marks could not be read", "run", rr.ID, "err", err)
 		return nil
 	}
-	mb := &markBuilder{sessionID: rr.SessionID, turns: map[string]int{}}
+	mb := &markBuilder{session: rr.Session(), turns: map[string]int{}}
 	at := core.ModelInfo{Provider: rr.Provider, Name: rr.Model}
 	var sum summarizerSum
 	for _, e := range page.Events {
@@ -1685,8 +1666,8 @@ const attrReplayView = "weft.replay.view"
 // prefix that may not be what the source's model saw.
 //
 // A child run is never one: core's metadata is inherited, so a
-// Subagent child of a replay — or a run its tool call started (a pool
-// child session's turn, a nested Generate: caller_run_id) — carries the
+// Subagent child of a replay — or a run its tool call started (a
+// nested Generate: caller_run_id) — carries the
 // parent's weft.replay.view and weft.forked_from, but its input is its
 // tool call's arguments, not a cut prefix — the hole is the parent's
 // alone.
@@ -2094,7 +2075,7 @@ type notRun struct {
 func (s *Server) traceRunIDs(ctx context.Context, list []obsdb.Span) ([]string, error) {
 	set := map[string]bool{}
 	for _, sp := range list {
-		if id, _ := sp.Attrs["weft.run.id"].(string); id != "" {
+		if id, _ := sp.Attrs["weft.run.id"].(string); id != "" && !obsdb.CallSpan(sp) {
 			set[id] = true
 		}
 	}
@@ -2151,8 +2132,9 @@ func (s *Server) serveTrace(w http.ResponseWriter, r *http.Request, id string) {
 // turn's prompt, the id, the public id or the agent), tag.<k>=<v>
 // (obsdb.SessionQuery.Meta: the turns carrying every pair, grouped —
 // thread.WithRunMetadata's tags; U12.2, D6, I4), before (RFC
-// 3339, on last-seen) with before_id (the cursor's session id) and
-// limit.
+// 3339, on last-seen) with before_id and before_namespace (the
+// cursor's session), namespace (one namespace's sessions; present and
+// empty: those of none) and limit.
 func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	query := obsdb.SessionQuery{Agent: q.Get("agent"), PublicID: q.Get("public_id"), Q: strings.TrimSpace(q.Get("q")), Meta: tagParams(q),
@@ -2164,7 +2146,11 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		query.Before = t
-		query.BeforeID = q.Get("before_id")
+		query.BeforeKey = obsdb.SessionKey{Namespace: q.Get("before_namespace"), ID: q.Get("before_id")}
+	}
+	if q.Has("namespace") {
+		ns := q.Get("namespace")
+		query.Namespace = &ns
 	}
 	// The turn-state filters (U16, UX-B-28): awaiting / failed /
 	// compacted booleans, lineage child|fork, since (RFC 3339, on
@@ -2219,7 +2205,7 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	out := sessionsPage{Total: page.Total, Sessions: make([]sessionRow, 0, len(page.Sessions))}
 	for _, sr := range page.Sessions {
-		sc, _, runs := s.sessionCost(r.Context(), sr.ID)
+		sc, _, runs := s.sessionCost(r.Context(), sr.Key())
 		srow := sessRow(sr)
 		srow.costFields = sc.fields()
 		srow.Derived = allDerived(runs)
@@ -2236,9 +2222,8 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 	if page.NextBefore != nil { // the database's own cursor, as in serveRuns
 		next := *page.NextBefore
 		out.NextBefore = &next
-		if page.NextBeforeID != "" {
-			id := page.NextBeforeID
-			out.NextBeforeID = &id
+		if k := page.NextBeforeKey; !k.IsZero() {
+			out.NextBeforeID, out.NextBeforeNamespace = &k.ID, k.Namespace
 		}
 	}
 	writeJSON(w, r, http.StatusOK, out)
@@ -2289,24 +2274,25 @@ func numberDerivedTurns(rows []runRow) {
 // reverse of /v1/public/{id}), timeline and entries (the session's
 // state log, timeline.go) and export (session_export.go).
 func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string) {
+	key := sessionOf(r, id)
 	var det obsdb.SessionDetail
 	if er, ok := s.db.(obsdb.SessionEventReader); ok {
 		// The timeline's read (sessionFor): a session no turn of which
 		// is stored still answers when its state log has marks —
 		// session-level records alone, every one held at Close — so the
 		// plain route agrees with its /timeline.
-		if det, ok = s.sessionFor(w, r, er, id); !ok {
+		if det, ok = s.sessionFor(w, r, er, key); !ok {
 			return
 		}
 	} else {
 		var err error
-		if det, err = s.db.Session(r.Context(), id); err != nil {
+		if det, err = s.db.Session(r.Context(), key); err != nil {
 			dbError(w, r, "session", id, err)
 			return
 		}
 	}
 	doc := sessionDoc{sessionRow: sessRow(det.SessionRow), Runs: make([]runRow, 0, len(det.Runs))}
-	sc, c, runs := s.sessionCost(r.Context(), id)
+	sc, c, runs := s.sessionCost(r.Context(), key)
 	doc.costFields = sc.fields()
 	doc.Derived = allDerived(runs)
 	// The turn rows' children counts: every parent-linked run, as on
@@ -2321,7 +2307,7 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 	ctl.sessionDisplays(one)
 	doc.sessionRow = one[0]
 	numberDerivedTurns(doc.Runs)
-	s.delegatedSessions(r.Context(), id, &doc)
+	s.delegatedSessions(r.Context(), key, &doc)
 	if ctl.unavailable(w, r) {
 		return
 	}
@@ -2334,16 +2320,16 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 // session delegated under it, walked breadth first — one paged
 // Sessions read per tree level (Parents IN the level), never one per
 // session, and one paged Runs read per level for the level's costs
-// (RunQuery.SessionIDs, sessionCosts) — up to delegatedTreeCap
+// (RunQuery.Sessions, sessionCosts) — up to delegatedTreeCap
 // sessions: past it, or when a read fails, the delegated cost is not
 // known and the reason says why (the usage then a floor, said in the
 // same reason). The direct level is paged whole, so a session
 // delegating more than delegatedCap still has every one of them in its
 // figures.
-func (s *Server) delegatedSessions(ctx context.Context, id string, doc *sessionDoc) {
+func (s *Server) delegatedSessions(ctx context.Context, key obsdb.SessionKey, doc *sessionDoc) {
 	doc.Delegated = []sessionRow{}
-	seen := map[string]bool{id: true}
-	level := []string{id}
+	seen := map[obsdb.SessionKey]bool{key: true}
+	level := []obsdb.SessionKey{key}
 	var parts []runCost
 	var why string
 	walked := 0
@@ -2354,13 +2340,13 @@ func (s *Server) delegatedSessions(ctx context.Context, id string, doc *sessionD
 		if len(rows) == 0 {
 			return
 		}
-		ids := make([]string, len(rows))
+		keys := make([]obsdb.SessionKey, len(rows))
 		for i, sr := range rows {
-			ids[i] = sr.ID
+			keys[i] = sr.Key()
 		}
-		costs := s.sessionCosts(ctx, ids)
+		costs := s.sessionCosts(ctx, keys)
 		for _, sr := range rows {
-			sc := costs[sr.ID]
+			sc := costs[sr.Key()]
 			doc.DelegatedUsage = doc.DelegatedUsage.Add(sr.Usage)
 			allExact = allExact && sc.cache == cacheExact
 			parts = append(parts, runCost{id: sr.ID, own: sc, delegated: cost{known: true}})
@@ -2373,13 +2359,13 @@ func (s *Server) delegatedSessions(ctx context.Context, id string, doc *sessionD
 	}
 walk:
 	for depth := 0; len(level) > 0; depth++ {
-		var next []string
+		var next []obsdb.SessionKey
 		var rows []obsdb.SessionRow
 		q := obsdb.SessionQuery{Parents: level, Limit: 500}
 		for {
 			page, err := s.db.Sessions(ctx, q)
 			if err != nil {
-				slog.DebugContext(ctx, "weftbase: a session's delegated sessions could not be read", "session", id, "depth", depth, "err", err)
+				slog.DebugContext(ctx, "weftbase: a session's delegated sessions could not be read", "session", key.String(), "depth", depth, "err", err)
 				if depth == 0 {
 					doc.DelegatedUnknown = true
 				}
@@ -2391,10 +2377,10 @@ walk:
 				doc.DelegatedMore = page.Total > delegatedCap
 			}
 			for _, sr := range page.Sessions {
-				if seen[sr.ID] {
+				if seen[sr.Key()] {
 					continue
 				}
-				seen[sr.ID] = true
+				seen[sr.Key()] = true
 				if walked == delegatedTreeCap {
 					why = fmt.Sprintf("more than %d sessions are delegated under this one: too many to price at read time; delegated_usage counts the first %d sessions", delegatedTreeCap, delegatedTreeCap)
 					price(depth, rows)
@@ -2402,12 +2388,12 @@ walk:
 				}
 				walked++
 				rows = append(rows, sr)
-				next = append(next, sr.ID)
+				next = append(next, sr.Key())
 			}
 			if page.NextBefore == nil || len(page.Sessions) == 0 {
 				break
 			}
-			q.Before, q.BeforeID = *page.NextBefore, page.NextBeforeID
+			q.Before, q.BeforeKey = *page.NextBefore, page.NextBeforeKey
 		}
 		price(depth, rows)
 		level = next
@@ -2449,16 +2435,16 @@ type sessionPublicID struct {
 }
 
 // serveSessionPublicID answers /v1/sessions/{id}/public_id (plan C4):
-// the reverse of /v1/public — the weft.public_id the session's turns
-// carry (thread.PublicID at Create stamps one value on every turn).
-// The public id is MAX(weft.public_id) over the session's top-level
+// the reverse of /v1/public — the weft.session.public_id the session's
+// runs carry (thread.PublicID at Start stamps one value on every run).
+// The public id is MAX(weft.session.public_id) over the session's top-level
 // turns (obsdb's SessionRow.PublicID, the sessions?public_id= filter's
 // value): one value per thread session; a session whose turns carry
 // several (core.Metadata, a non-Go OTLP app) answers the greatest,
 // unbadged — and may then disagree with /v1/public, which resolves a
 // public id to its newest session.
 func (s *Server) serveSessionPublicID(w http.ResponseWriter, r *http.Request, id string) {
-	det, err := s.db.Session(r.Context(), id)
+	det, err := s.db.Session(r.Context(), sessionOf(r, id))
 	if err != nil {
 		dbError(w, r, "session", id, err)
 		return
@@ -2474,12 +2460,12 @@ func (s *Server) serveSessionPublicID(w http.ResponseWriter, r *http.Request, id
 // resolves to its session — the app's handle, never the internal
 // session id, is what a browser carries.
 func (s *Server) servePublic(w http.ResponseWriter, r *http.Request, id string) {
-	sid, err := s.db.ResolvePublicID(r.Context(), id)
+	key, err := s.db.ResolvePublicID(r.Context(), id)
 	if err != nil {
 		dbError(w, r, "public id", id, err)
 		return
 	}
-	writeJSON(w, r, http.StatusOK, publicResolution{SessionID: sid})
+	writeJSON(w, r, http.StatusOK, publicResolution{SessionID: key.ID, Namespace: key.Namespace})
 }
 
 // dbKind names the database's backend for /v1/meta, best effort: the

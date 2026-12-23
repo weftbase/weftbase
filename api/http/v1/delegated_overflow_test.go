@@ -37,12 +37,16 @@ func TestDelegatedOverflow(t *testing.T) {
 		id := fmt.Sprintf("s_c%03d", i)
 		seedRun(t, db, id+"-t1", "", id, "", map[string]any{
 			"weft.session.parent": "s_lead", "weft.session.parent_call": fmt.Sprintf("d%d", i),
-			"weft.caller.run.id": "s_lead-t1", "weft.caller.call.id": fmt.Sprintf("d%d", i),
+		})
+	}
+	// The lead's tools each run another agent too: a caller link.
+	for i := range callerLinkedCap + 5 {
+		seedRun(t, db, fmt.Sprintf("r_n%03d", i), "", "s_lead", "", map[string]any{
+			"weft.caller.run.id": "s_lead-t1", "weft.caller.call.id": fmt.Sprintf("n%d", i),
 		})
 	}
 	seedRun(t, db, "s_g-t1", "", "s_g", "", map[string]any{
 		"weft.session.parent": "s_c000", "weft.session.parent_call": "g1",
-		"weft.caller.run.id": "s_c000-t1", "weft.caller.call.id": "g1",
 	})
 	srv := New(DB(db))
 	t.Cleanup(func() { _ = srv.Close() })
@@ -73,8 +77,8 @@ func TestDelegatedOverflow(t *testing.T) {
 	}
 	getUntil(t, ts, "/v1/runs/s_lead-t1", &run, func() bool { return true })
 	if len(run.CallerLinked) != callerLinkedCap || !run.CallerLinkedMore ||
-		run.CallerLinked[0].ID != "s_c000-t1" || run.CallerLinked[callerLinkedCap-1].ID != fmt.Sprintf("s_c%03d-t1", callerLinkedCap-1) {
-		t.Errorf("caller_linked = %d rows (more %v); want the oldest %d in start order, s_c000-t1 first", len(run.CallerLinked), run.CallerLinkedMore, callerLinkedCap)
+		run.CallerLinked[0].ID != "r_n000" || run.CallerLinked[callerLinkedCap-1].ID != fmt.Sprintf("r_n%03d", callerLinkedCap-1) {
+		t.Errorf("caller_linked = %d rows (more %v); want the oldest %d in start order, r_n000 first", len(run.CallerLinked), run.CallerLinkedMore, callerLinkedCap)
 	}
 
 	// The tree cap: past delegatedTreeCap sessions the figures are not
@@ -82,7 +86,7 @@ func TestDelegatedOverflow(t *testing.T) {
 	for i := range delegatedTreeCap {
 		id := fmt.Sprintf("s_x%03d", i)
 		seedRun(t, db, id+"-t1", "", id, "", map[string]any{
-			"weft.session.parent": "s_c001", "weft.caller.run.id": "s_c001-t1",
+			"weft.session.parent": "s_c001",
 		})
 	}
 	var capped sessionDocBody
@@ -124,7 +128,7 @@ func (c countRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, e
 }
 
 // TestDelegatedReadsPerLevel (P9-pre-go-fix): a session document prices
-// its delegated tree with one Runs read per level (RunQuery.SessionIDs),
+// its delegated tree with one Runs read per level (RunQuery.Sessions),
 // never one per delegated session — a hundred and five sessions and a
 // grandchild cost a handful of reads, the figures what they were.
 func TestDelegatedReadsPerLevel(t *testing.T) {
@@ -137,9 +141,9 @@ func TestDelegatedReadsPerLevel(t *testing.T) {
 	const n = delegatedCap + 5
 	for i := range n {
 		id := fmt.Sprintf("s_c%03d", i)
-		seedRun(t, db, id+"-t1", "", id, "", map[string]any{"weft.session.parent": "s_lead", "weft.caller.run.id": "s_lead-t1"})
+		seedRun(t, db, id+"-t1", "", id, "", map[string]any{"weft.session.parent": "s_lead"})
 	}
-	seedRun(t, db, "s_g-t1", "", "s_g", "", map[string]any{"weft.session.parent": "s_c000", "weft.caller.run.id": "s_c000-t1"})
+	seedRun(t, db, "s_g-t1", "", "s_g", "", map[string]any{"weft.session.parent": "s_c000"})
 	var reads atomic.Int64
 	srv := New(DB(countRuns{DB: db, n: &reads}))
 	t.Cleanup(func() { _ = srv.Close() })
@@ -178,7 +182,7 @@ func TestDelegatedReadsPerLevel(t *testing.T) {
 	})
 }
 
-// hugeRuns answers every RunQuery.SessionIDs read as if each session
+// hugeRuns answers every RunQuery.Sessions read as if each session
 // held sessionCostPages × 500 + 1 runs: a Total past the bound, a full
 // page of 500 and a cursor on every page.
 type hugeRuns struct {
@@ -188,14 +192,14 @@ type hugeRuns struct {
 
 func (h hugeRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, error) {
 	h.n.Add(1)
-	if len(q.SessionIDs) == 0 {
+	if len(q.Sessions) == 0 {
 		return h.DB.Runs(ctx, q)
 	}
 	at := time.Now().Add(-time.Hour)
-	page := obsdb.RunPage{Total: len(q.SessionIDs) * (sessionCostPages*500 + 1), NextBefore: &at, NextBeforeID: "x"}
+	page := obsdb.RunPage{Total: len(q.Sessions) * (sessionCostPages*500 + 1), NextBefore: &at, NextBeforeID: "x"}
 	for i := range 500 {
-		sid := q.SessionIDs[i%len(q.SessionIDs)]
-		page.Runs = append(page.Runs, obsdb.RunRow{ID: fmt.Sprintf("%s-t%d", sid, i), SessionID: sid, Started: at, LastSeen: at})
+		key := q.Sessions[i%len(q.Sessions)]
+		page.Runs = append(page.Runs, obsdb.RunRow{ID: fmt.Sprintf("%s-t%d", key.ID, i), SessionID: key.ID, Started: at, LastSeen: at})
 	}
 	return page, nil
 }
@@ -212,11 +216,11 @@ func delegatedHuge(t *testing.T, n int, maxReads int64) {
 	var reads atomic.Int64
 	srv := New(DB(hugeRuns{DB: db, n: &reads}))
 	t.Cleanup(func() { _ = srv.Close() })
-	ids := make([]string, n)
-	for i := range ids {
-		ids[i] = fmt.Sprintf("s_h%03d", i)
+	keys := make([]obsdb.SessionKey, n)
+	for i := range keys {
+		keys[i] = obsdb.SessionKey{ID: fmt.Sprintf("s_h%03d", i)}
 	}
-	out := srv.sessionCosts(context.Background(), ids)
+	out := srv.sessionCosts(context.Background(), keys)
 	if got := reads.Load(); got > maxReads {
 		t.Errorf("%d sessions past the bound: %d Runs reads, want at most %d (the call's budget)", n, got, maxReads)
 	}
@@ -226,7 +230,7 @@ func delegatedHuge(t *testing.T, n int, maxReads int64) {
 	// P9-pre-go-fix4: the budget's reason names the pages the budget
 	// read — 20 per batch and 20 more — never "more than 20".
 	wantBudget := fmt.Sprintf("(%d pages of 500 read)", sessionCostReads(n))
-	for _, id := range ids {
+	for _, id := range keys {
 		c, ok := out[id]
 		if !ok || c.known || c.badge != costUnknown || c.reason == "" {
 			t.Errorf("session %s: %+v; want unknown with a reason", id, c)
@@ -250,9 +254,9 @@ type shrinkingRuns struct {
 
 func (s shrinkingRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, error) {
 	s.n.Add(1)
-	sid := q.SessionID
-	if len(q.SessionIDs) > 0 {
-		sid = q.SessionIDs[0]
+	key := q.Session
+	if len(q.Sessions) > 0 {
+		key = q.Sessions[0]
 	}
 	page := 0
 	if !q.Before.IsZero() {
@@ -267,7 +271,7 @@ func (s shrinkingRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPag
 	}
 	at := time.Now().Add(-time.Duration(page+1) * time.Hour)
 	for i := range 500 {
-		out.Runs = append(out.Runs, obsdb.RunRow{ID: fmt.Sprintf("%s-p%d-%d", sid, page, i), SessionID: sid, Started: at, LastSeen: at})
+		out.Runs = append(out.Runs, obsdb.RunRow{ID: fmt.Sprintf("%s-p%d-%d", key.ID, page, i), SessionID: key.ID, Started: at, LastSeen: at})
 	}
 	cursor := fmt.Sprintf("p%d", page+1)
 	out.NextBefore, out.NextBeforeID = &at, cursor
@@ -290,13 +294,13 @@ func TestSessionCostSurvivesADeleteBetweenPages(t *testing.T) {
 	var reads atomic.Int64
 	srv := New(DB(shrinkingRuns{DB: db, n: &reads}))
 	t.Cleanup(func() { _ = srv.Close() })
-	_, _, runs := srv.sessionCost(context.Background(), "s_shrink")
+	_, _, runs := srv.sessionCost(context.Background(), obsdb.SessionKey{ID: "s_shrink"})
 	if len(runs) != 1500 || reads.Load() != 4 {
 		t.Errorf("sessionCost read %d runs in %d reads; want 1,500 in 4 (three pages, then the empty one)", len(runs), reads.Load())
 	}
 	reads.Store(0)
-	out := srv.sessionCosts(context.Background(), []string{"s_shrink"})
-	if _, ok := out["s_shrink"]; !ok || reads.Load() != 4 {
+	out := srv.sessionCosts(context.Background(), []obsdb.SessionKey{{ID: "s_shrink"}})
+	if _, ok := out[obsdb.SessionKey{ID: "s_shrink"}]; !ok || reads.Load() != 4 {
 		t.Errorf("sessionCosts: %v in %d reads; want an answer after 4 reads", out, reads.Load())
 	}
 }
@@ -323,7 +327,7 @@ func delegatedWide(t *testing.T, sessions, turns int, maxReads int64) {
 			attrs := func(ev string, pos int64) map[string]any {
 				return map[string]any{"weft.record": "event", "weft.run.id": id, "gen_ai.agent.name": "acme-support",
 					"weft.session.id": sid, "weft.turn": int64(k), "weft.session.parent": "s_lead",
-					"weft.caller.run.id": "s_lead-t1", "weft.event.type": ev, "weft.event.pos": pos}
+					"weft.event.type": ev, "weft.event.pos": pos}
 			}
 			recs = append(recs,
 				obsdb.Record{Time: at, EventName: "weft.event", Severity: 9, Service: "svc", Attrs: attrs("run_start", 0),
@@ -374,7 +378,7 @@ type failDeepSessions struct {
 }
 
 func (f failDeepSessions) Sessions(ctx context.Context, q obsdb.SessionQuery) (obsdb.SessionPage, error) {
-	if len(q.Parents) > 0 && !slices.Equal(q.Parents, []string{f.root}) {
+	if len(q.Parents) > 0 && !slices.Equal(q.Parents, []obsdb.SessionKey{{ID: f.root}}) {
 		return obsdb.SessionPage{}, errors.New("deep level unreadable")
 	}
 	return f.DB.Sessions(ctx, q)

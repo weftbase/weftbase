@@ -67,7 +67,7 @@ func (r statsRun) batch() obsdb.Batch {
 	attrs := func(op string) map[string]any {
 		a := map[string]any{"weft.run.id": r.id, "gen_ai.operation.name": op}
 		if r.public != "" {
-			a["weft.public_id"] = r.public
+			a["weft.session.public_id"] = r.public
 		}
 		return a
 	}

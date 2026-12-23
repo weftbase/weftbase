@@ -10,8 +10,7 @@ import (
 )
 
 // SessionEvents pages a session's thread records and compaction markers
-// from the session_events index (obsdb.SessionEventReader; migration
-// 0022): one session (its public id's under q.PublicID) in (time, run,
+// from the session_events index (obsdb.SessionEventReader): one session (its public id's under q.PublicID) in (time, run,
 // kind, body) order — the ClickHouse reader's order, body the tie-break
 // two records of one time, run and kind need — session_events_time
 // serving both the count and the page.
@@ -21,11 +20,11 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	}
 	defer d.closedErr(&err)
 	page := obsdb.SessionEventPage{Events: []obsdb.SessionEvent{}}
-	if q.SessionID == "" {
+	if q.Session.IsZero() {
 		return page, nil
 	}
-	where := `session_id = ? AND (? = '' OR public_id = ?)`
-	args := []any{q.SessionID, q.PublicID, q.PublicID}
+	where := `namespace = ? AND session_id = ? AND (? = '' OR public_id = ?)`
+	args := []any{q.Session.Namespace, q.Session.ID, q.PublicID, q.PublicID}
 	if len(q.RunIDs) > 0 {
 		// q.RunIDs: the runs' events alone (a runless one is none of them).
 		where += ` AND run_id IN (?` + strings.Repeat(`, ?`, len(q.RunIDs)-1) + `)`
@@ -60,7 +59,7 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	}
 	defer func() { _ = rs.Close() }()
 	for rs.Next() {
-		e := obsdb.SessionEvent{SessionID: q.SessionID}
+		e := obsdb.SessionEvent{Session: q.Session}
 		var ns int64
 		var body string
 		if err := rs.Scan(&e.RunID, &e.Kind, &e.Name, &e.PublicID, &e.Content, &ns, &body); err != nil {

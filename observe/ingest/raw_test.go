@@ -56,7 +56,7 @@ func TestRawRecordThroughIngest(t *testing.T) {
 		largest int64
 		refused int
 	)
-	logs := Logs(db, nil, always)
+	logs := Logs(db, nil, nil, always)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/otlp/v1/logs", func(w http.ResponseWriter, r *http.Request) {
 		rec := httptest.NewRecorder()
@@ -73,7 +73,7 @@ func TestRawRecordThroughIngest(t *testing.T) {
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	})
-	mux.HandleFunc("/otlp/v1/traces", Traces(db, nil, always))
+	mux.HandleFunc("/otlp/v1/traces", Traces(db, nil, nil, always))
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 

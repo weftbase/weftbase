@@ -1,11 +1,15 @@
 package sqlite_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"database/sql"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -42,16 +46,16 @@ func openMem(t *testing.T) obsdb.DB {
 
 func spanAttrs(extra map[string]any) map[string]any {
 	attrs := map[string]any{
-		"gen_ai.operation.name": "invoke_agent",
-		"weft.run.id":           "r1",
-		"gen_ai.agent.name":     "demo",
-		"weft.session.id":       "s1",
-		"weft.public_id":        "pub1",
-		"weft.turn":             int64(1),
-		"weft.manifest.hash":    "sha256:aa",
-		"weft.version":          "v0.6.0",
-		"gen_ai.provider.name":  "wefttest",
-		"gen_ai.request.model":  "script",
+		"gen_ai.operation.name":  "invoke_agent",
+		"weft.run.id":            "r1",
+		"gen_ai.agent.name":      "demo",
+		"weft.session.id":        "s1",
+		"weft.session.public_id": "pub1",
+		"weft.turn":              int64(1),
+		"weft.manifest.hash":     "sha256:aa",
+		"weft.version":           "v0.6.0",
+		"gen_ai.provider.name":   "wefttest",
+		"gen_ai.request.model":   "script",
 	}
 	for k, v := range extra {
 		attrs[k] = v
@@ -93,7 +97,7 @@ func rec(runID, kind, eventType string, pos int64, body string, extra map[string
 	if eventType == "run_start" {
 		attrs["gen_ai.agent.name"] = "demo"
 		attrs["weft.session.id"] = "s1"
-		attrs["weft.public_id"] = "pub1"
+		attrs["weft.session.public_id"] = "pub1"
 		attrs["weft.turn"] = int64(1)
 		attrs["weft.manifest.hash"] = "sha256:aa"
 		attrs["weft.version"] = "v0.6.0"
@@ -494,7 +498,7 @@ func TestSessions(t *testing.T) {
 		t.Errorf("status = %q, want the newest turn's (running)", s.Status)
 	}
 	// Detail: the turns in order.
-	det, err := db.Session(ctx, "s1")
+	det, err := db.Session(ctx, obsdb.SessionKey{ID: "s1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,9 +506,9 @@ func TestSessions(t *testing.T) {
 		t.Errorf("detail runs = %+v", det.Runs)
 	}
 	// Public-id resolution.
-	sid, err := db.ResolvePublicID(ctx, "pub1")
-	if err != nil || sid != "s1" {
-		t.Errorf("resolve pub1 = %q, %v", sid, err)
+	key, err := db.ResolvePublicID(ctx, "pub1")
+	if err != nil || key != (obsdb.SessionKey{ID: "s1"}) {
+		t.Errorf("resolve pub1 = %v, %v", key, err)
 	}
 	if _, err := db.ResolvePublicID(ctx, "nope"); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("unknown public id err = %v, want ErrNotFound", err)
@@ -610,7 +614,7 @@ func TestNotFound(t *testing.T) {
 	if _, err := db.RunSpans(ctx, "nope"); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("RunSpans: %v", err)
 	}
-	if _, err := db.Session(ctx, "nope"); !errors.Is(err, obsdb.ErrNotFound) {
+	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "nope"}); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("Session: %v", err)
 	}
 	// Trace of an unknown trace is empty, not an error (polyglot).
@@ -658,45 +662,90 @@ func TestNewerSchemaRefused(t *testing.T) {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// Hand-apply a migration ahead of this binary's highest.
-	raw, err := sqlOpen(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := raw.Exec(`INSERT INTO obsdb_migrations (version, epoch, applied_at) VALUES (9999, 'rebuild', '2030-01-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-	_ = raw.Close()
-	if _, err := sqlite.Open(path); !errors.Is(err, sqlite.ErrNewerSchema) {
-		t.Errorf("Open on newer schema = %v, want ErrNewerSchema", err)
-	}
-}
-
-// A file written before the schema was squashed into one 0001 (the old
-// history table: no epoch column, versions up to 26) refuses to open,
-// whatever version it recorded: there is no upgrade path from it.
-func TestPredatesRebuildRefused(t *testing.T) {
-	for _, version := range []int{1, 26} {
-		path := filepath.Join(t.TempDir(), "old.db")
+	// Hand-apply a migration ahead of this binary's highest, then a
+	// schema it never heard of.
+	for _, stmt := range []string{
+		`INSERT INTO obsdb_migrations (version, epoch, applied_at) SELECT 9999, epoch, applied_at FROM obsdb_migrations`,
+		`UPDATE obsdb_migrations SET epoch = 'weft-9.9'`,
+	} {
 		raw, err := sqlOpen(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := raw.Exec(`CREATE TABLE obsdb_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := raw.Exec(`INSERT INTO obsdb_migrations (version, applied_at) VALUES (?, '2026-01-01T00:00:00Z')`, version); err != nil {
+		if _, err := raw.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}
 		_ = raw.Close()
-		_, err = sqlite.Open(path)
-		if !errors.Is(err, sqlite.ErrPredatesRebuild) {
-			t.Fatalf("Open on a version-%d pre-rebuild file = %v, want ErrPredatesRebuild", version, err)
-		}
-		if want := "this database predates the rebuild; start a fresh data dir"; !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to say %q", err, want)
+		if _, err := sqlite.Open(path); !errors.Is(err, sqlite.ErrNewerSchema) {
+			t.Errorf("Open after %q = %v, want ErrNewerSchema", stmt, err)
 		}
 	}
+}
+
+// oldTraces is the trace database Weftbase's commit 63c91f1d wrote (weft
+// 0.27's records, epoch "rebuild"), one run in it.
+//
+//go:embed testdata/traces-63c91f1d.db.gz
+var oldTraces []byte
+
+// A trace database an earlier Weftbase wrote does not open: the error
+// names that file alone and says what to do with it, and the file keeps
+// every byte.
+func TestOlderSchemaRefused(t *testing.T) {
+	zr, err := gzip.NewReader(bytes.NewReader(oldTraces))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused := func(t *testing.T, path string) {
+		t.Helper()
+		_, err := sqlite.Open(path)
+		want := "sqlite: " + path + ": this trace database was written by an earlier Weftbase and this one cannot read it: " +
+			"move or delete that file, and Weftbase starts a new one (the runs and sessions recorded in it are not carried over)"
+		if !errors.Is(err, sqlite.ErrOlderSchema) || err.Error() != want {
+			t.Fatalf("Open = %v\nwant   %s", err, want)
+		}
+	}
+	t.Run("63c91f1d", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "traces.db")
+		if err := os.WriteFile(path, old, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		refused(t, path)
+		after, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(after, old) {
+			t.Error("the refused file changed")
+		}
+		// What the sentence says to do works.
+		if err := os.Rename(path, path+".old"); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sqlite.Open(path)
+		if err != nil {
+			t.Fatalf("Open once the old file is moved: %v", err)
+		}
+		_ = db.Close()
+	})
+	// Older still: a history table without the epoch column.
+	t.Run("no epoch", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "traces.db")
+		raw, err := sqlOpen(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec(`CREATE TABLE obsdb_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
+			INSERT INTO obsdb_migrations (version, applied_at) VALUES (26, '2026-01-01T00:00:00Z')`); err != nil {
+			t.Fatal(err)
+		}
+		_ = raw.Close()
+		refused(t, path)
+	})
 }
 
 // Meta subset filtering (the Tags replacement).
@@ -863,7 +912,7 @@ func TestTurnStringAttrEndToEnd(t *testing.T) {
 	if det.Turn != 3 {
 		t.Errorf("run row turn = %d, want 3 (the string attr's number)", det.Turn)
 	}
-	page, err := db.Runs(ctx, obsdb.RunQuery{SessionID: "s1"})
+	page, err := db.Runs(ctx, obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s1"}})
 	if err != nil || page.Total != 1 {
 		t.Fatalf("runs = %d/%d, %v", page.Total, len(page.Runs), err)
 	}
@@ -904,7 +953,7 @@ func TestSessionBeyondNewestPage(t *testing.T) {
 	if list.Total != 502 {
 		t.Fatalf("sessions total = %d, want 502", list.Total)
 	}
-	det, err := db.Session(ctx, target)
+	det, err := db.Session(ctx, obsdb.SessionKey{ID: target})
 	if err != nil {
 		t.Fatalf("Session(%s): %v (a session older than the newest page must still resolve)", target, err)
 	}
@@ -914,7 +963,7 @@ func TestSessionBeyondNewestPage(t *testing.T) {
 	if len(det.Runs) != 1 || det.Runs[0].ID != target+"-t1" {
 		t.Errorf("runs = %+v", det.Runs)
 	}
-	if _, err := db.Session(ctx, "nope"); !errors.Is(err, obsdb.ErrNotFound) {
+	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "nope"}); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("unknown session: %v, want ErrNotFound", err)
 	}
 }
@@ -1070,7 +1119,7 @@ func TestSessionDetailCarriesEveryTurn(t *testing.T) {
 	if err := db.Write(ctx, obsdb.Batch{Records: recs}); err != nil {
 		t.Fatal(err)
 	}
-	det, err := db.Session(ctx, "s_long")
+	det, err := db.Session(ctx, obsdb.SessionKey{ID: "s_long"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -38,7 +38,7 @@ func traceSpan(trace, span, parent, name, service string, start, end time.Durati
 }
 
 func weftAttrs(run, public, op string) map[string]any {
-	return map[string]any{"gen_ai.operation.name": op, "weft.run.id": run, "weft.public_id": public, "gen_ai.agent.name": "conf"}
+	return map[string]any{"gen_ai.operation.name": op, "weft.run.id": run, "weft.session.public_id": public, "gen_ai.agent.name": "conf"}
 }
 
 // withMeta adds run metadata pairs (k, v, …) to a span's attributes.
@@ -56,7 +56,7 @@ func traceFixture() []obsdb.Span {
 		traceSpan(trA, "a100000000000002", "a100000000000001", "chat script", "conf-svc", s/2, s, 0, weftAttrs("tr_parent", "pub_conf", "chat")),
 		traceSpan(trA, "a100000000000003", "a100000000000001", "execute_tool research", "conf-svc", s, 4*s, 0, weftAttrs("tr_parent", "pub_conf", "execute_tool")),
 		traceSpan(trA, "a100000000000004", "a100000000000003", "invoke_agent researcher", "conf-svc", 2*s, 3*s, 2,
-			map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": "tr_parent/0/call_1", "weft.public_id": "pub_conf",
+			map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": "tr_parent/0/call_1", "weft.session.public_id": "pub_conf",
 				"weft.parent.run.id": "tr_parent", "weft.parent.call.id": "call_1", "gen_ai.agent.name": "researcher"}),
 		traceSpan(trB, "b200000000000001", "", "POST /chat", "edge-svc", 10*s, 13*s, 0, map[string]any{"http.method": "POST"}),
 		traceSpan(trB, "b200000000000002", "b200000000000001", "invoke_agent conf", "conf-svc", 10*s+s/2, 12*s, 1,

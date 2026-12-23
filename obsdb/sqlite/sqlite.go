@@ -79,6 +79,11 @@ func Open(path string, opts ...Option) (obsdb.DB, error) {
 		return nil, err
 	}
 	if !db.mem {
+		if abs, err := filepath.Abs(path); err == nil {
+			db.path = abs
+		} else {
+			db.path = path
+		}
 		if err := setWAL(db.writer); err != nil {
 			_ = db.writer.Close()
 			if reads != db.writer {
@@ -87,7 +92,7 @@ func Open(path string, opts ...Option) (obsdb.DB, error) {
 			return nil, err
 		}
 	}
-	if err := migrate(db.writer); err != nil {
+	if err := migrate(db.writer, db.path); err != nil {
 		_ = db.writer.Close()
 		if reads != db.writer {
 			_ = reads.Close()
@@ -95,13 +100,6 @@ func Open(path string, opts ...Option) (obsdb.DB, error) {
 		return nil, err
 	}
 	db.reads = reads
-	if !db.mem {
-		if abs, err := filepath.Abs(path); err == nil {
-			db.path = abs
-		} else {
-			db.path = path
-		}
-	}
 	db.keepDeltas = cfg.keepDeltas
 	db.hub = obsdb.NewHub()
 	return db, nil

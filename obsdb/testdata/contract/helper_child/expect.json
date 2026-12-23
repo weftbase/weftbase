@@ -3,7 +3,6 @@
   "description": "a turn that hands a call to a helper, which answers in a session of its own (weft.session.parent, weft.session.parent_call)",
   "comment": "The child's spend is its own session's usage, and the parent's delegated usage; never in the parent's usage.",
   "pending": {
-    "runs": "S1",
     "sessions": "S2a",
     "turns": "S2a",
     "waits": "S3"

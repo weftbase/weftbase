@@ -64,8 +64,8 @@ func TestRunlessSessionRecordsFollowTheirSession(t *testing.T) {
 		Records: []obsdb.Record{
 			ev("run_start", 0, `{"type":"run_start","id":"`+run+`"}`),
 			ev("run_finish", 1, `{"type":"run_finish","run_id":"`+run+`","steps":1}`),
-			{Time: t0, TraceID: trace, SpanID: span, Severity: 13, EventName: "weft.thread.approval.refused", Service: "svc",
-				Body:  `{"kind":"approval.refused","session":"s_rl","entry":"e2"}`,
+			{Time: t0, TraceID: trace, SpanID: span, Severity: 13, EventName: "weft.thread.approval.decision", Service: "svc",
+				Body:  `{"kind":"approval.decision","session":"s_rl","entry":"e2"}`,
 				Attrs: map[string]any{"weft.record": "thread", "weft.run.id": "", "weft.session.id": sid, "weft.content": "none"}},
 			{Time: t0, TraceID: trace, SpanID: span, Severity: 9, Body: "an app line", Service: "svc"},
 		},

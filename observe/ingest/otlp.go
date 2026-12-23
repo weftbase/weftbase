@@ -3,7 +3,7 @@
 // http://host:7331/otlp), protobuf and JSON, optional gzip, a 16 MiB
 // limit on the decompressed body, and the write-then-publish pipeline —
 //
-//	decode → obsdb.FromOTLP… → DB.Write → publish to the live hub
+//	decode → obsdb.FromOTLP… → obsdb.Readable → DB.Write → publish to the live hub
 //
 // — so a live viewer never sees a record the database refused. A write
 // failure answers 503 so the exporter retries; nothing of the refused
@@ -41,8 +41,11 @@ import (
 // MiB. Above it the receiver answers 413.
 const MaxBody = 16 << 20
 
-// Traces returns the POST /otlp/v1/traces handler: decode, write, publish.
-func Traces(db obsdb.DB, hub obsdb.Hub, authorized func(*http.Request) bool) http.HandlerFunc {
+// Traces returns the POST /otlp/v1/traces handler: decode, write,
+// publish. health counts the rows of a format this server does not read,
+// which are answered as accepted — a retry would change nothing — and
+// neither stored nor published.
+func Traces(db obsdb.DB, hub obsdb.Hub, health *Health, authorized func(*http.Request) bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r) {
 			writeIngestError(w, r, http.StatusUnauthorized, "unauthorized",
@@ -53,13 +56,14 @@ func Traces(db obsdb.DB, hub obsdb.Hub, authorized func(*http.Request) bool) htt
 		if !decode(w, r, req) {
 			return
 		}
-		batch := obsdb.Batch{Spans: obsdb.FromOTLPTraces(req)}
+		batch := health.readable(obsdb.Batch{Spans: obsdb.FromOTLPTraces(req)})
 		writeBatch(w, r, db, hub, batch, new(coltracepb.ExportTraceServiceResponse))
 	}
 }
 
 // Logs returns the POST /otlp/v1/logs handler: decode, write, publish.
-func Logs(db obsdb.DB, hub obsdb.Hub, authorized func(*http.Request) bool) http.HandlerFunc {
+// health is Traces'.
+func Logs(db obsdb.DB, hub obsdb.Hub, health *Health, authorized func(*http.Request) bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !authorized(r) {
 			writeIngestError(w, r, http.StatusUnauthorized, "unauthorized",
@@ -70,7 +74,7 @@ func Logs(db obsdb.DB, hub obsdb.Hub, authorized func(*http.Request) bool) http.
 		if !decode(w, r, req) {
 			return
 		}
-		batch := obsdb.Batch{Records: obsdb.FromOTLPLogs(req)}
+		batch := health.readable(obsdb.Batch{Records: obsdb.FromOTLPLogs(req)})
 		writeBatch(w, r, db, hub, batch, new(collogspb.ExportLogsServiceResponse))
 	}
 }

@@ -33,7 +33,7 @@ func sessionsPartlyExpired(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}{{old, 2}, {fresh, 1}} {
 			turn := int64(n + 1)
 			id := fmt.Sprintf("%s-t%d", sid, turn)
-			ident := map[string]any{"weft.session.id": sid, "weft.public_id": "pub_mix", "weft.turn": turn}
+			ident := map[string]any{"weft.session.id": sid, "weft.session.public_id": "pub_mix", "weft.turn": turn}
 			attrs := map[string]any{}
 			if tr.status == 2 {
 				attrs["error.type"] = "model_error"
@@ -59,11 +59,11 @@ func sessionsPartlyExpired(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatalf("Sessions = Total %d, %d rows; want %s alone (its fresh turn keeps it)", page.Total, len(page.Sessions), sid)
 		}
 		row := page.Sessions[0]
-		det, err := db.Session(ctx(), sid)
+		det, err := db.Session(ctx(), obsdb.SessionKey{ID: sid})
 		if err != nil {
 			t.Fatal(err)
 		}
-		runs, err := db.Runs(ctx(), obsdb.RunQuery{SessionID: sid})
+		runs, err := db.Runs(ctx(), obsdb.RunQuery{Session: obsdb.SessionKey{ID: sid}})
 		if err != nil {
 			t.Fatal(err)
 		}

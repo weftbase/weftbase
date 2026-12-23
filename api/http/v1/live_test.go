@@ -475,7 +475,7 @@ func twoRunSessionDB(t *testing.T) obsdb.DB {
 		recs = append(recs, dl)
 		for i := range recs {
 			recs[i].Attrs["weft.session.id"] = "s_two"
-			recs[i].Attrs["weft.public_id"] = "pub_two"
+			recs[i].Attrs["weft.session.public_id"] = "pub_two"
 		}
 		if err := db.Write(ctx, obsdb.Batch{Records: recs, Spans: []obsdb.Span{
 			fxSpanRec(run, start, start.Add(time.Second), 1, "", 10, 4),
@@ -610,7 +610,7 @@ func pubRecord(run, pub, parent string, pos int64) obsdb.Record {
 	rec := fxRecord(run, "event", "run_start", pos, time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC),
 		`{"type":"run_start","id":"`+run+`"}`)
 	if pub != "" {
-		rec.Attrs["weft.public_id"] = pub
+		rec.Attrs["weft.session.public_id"] = pub
 	}
 	if parent != "" {
 		rec.Attrs["weft.parent.run.id"] = parent

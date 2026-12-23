@@ -931,10 +931,12 @@ func (s *Server) queuedQuery(ctl *control, query obsdb.RunQuery, v view) (sessio
 	narrowed := query.PublicID != "" || query.StoppedBy != "" || query.ErrorType != "" ||
 		query.IDPrefix != "" || query.Errs != nil || len(query.Meta) > 0 || query.TurnBelow > 0 || query.TurnAbove > 0 ||
 		(query.ParentRunID != "" && query.ParentRunID != "*") || v.approvals != ""
+	// The ledger's sessions are the empty namespace's.
+	narrowed = narrowed || query.Session.Namespace != ""
 	if !ctl.controlled() || narrowed || query.Status != "" || (v.display != "" && v.display != displayQueued) {
 		return sessions.QueuedQuery{}, false
 	}
-	return sessions.QueuedQuery{Agent: query.Agent, SessionID: query.SessionID, Before: query.Before, BeforeID: query.BeforeID,
+	return sessions.QueuedQuery{Agent: query.Agent, SessionID: query.Session.ID, Before: query.Before, BeforeID: query.BeforeID,
 		Oldest: query.Oldest, Resumes: !v.chains || v.display == displayQueued}, true
 }
 

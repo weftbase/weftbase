@@ -1194,6 +1194,20 @@ func (l *Ledger) DeleteSession(ctx context.Context, s tenant.Scope, actor events
 	return ids, runs, approvals, err
 }
 
+// TraceSessionDeleted writes the audited session.deleted of a session
+// the ledger holds nothing of and the trace store deleted: one an app
+// keeps itself, in a namespace of its own, or one with no run.
+func (l *Ledger) TraceSessionDeleted(ctx context.Context, s tenant.Scope, actor events.Actor, namespace, sessionID string, runIDs []string) error {
+	if s.IsZero() {
+		return tenant.ErrZeroScope
+	}
+	return l.db.InTx(ctx, func(tx store.Tx) error {
+		_, err := l.log.Emit(tx, s, events.Event{Type: events.SessionDeleted, ResourceKind: "session", ResourceID: sessionID, Actor: actor, Audited: true},
+			map[string]any{"session_id": sessionID, "namespace": namespace, "run_ids": append([]string{}, runIDs...), "ledger_runs": 0, "approvals": 0})
+		return err
+	})
+}
+
 // The run metadata keys that make a run a session's turn (weft's own).
 const (
 	MetaSessionID = "weft.session.id"

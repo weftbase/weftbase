@@ -35,7 +35,7 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{sid: "s_plain", pub: "pub_p", n: 1, start: 5 * time.Second, prompt: "refund order 8812"},
 		} {
 			id := tr.sid + "-t" + string(rune('0'+tr.n))
-			extra := map[string]any{"weft.session.id": tr.sid, "weft.public_id": tr.pub, "weft.turn": tr.n}
+			extra := map[string]any{"weft.session.id": tr.sid, "weft.session.public_id": tr.pub, "weft.turn": tr.n}
 			if tr.title != "" {
 				extra[obsdb.SessionTitleKey] = tr.title
 			}
@@ -77,7 +77,7 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			if g := got[id]; g.Title != w[0] || g.FirstPrompt != w[1] || g.ContentOff != off[id] {
 				t.Errorf("Sessions: %s title, first prompt, content off = %q, %q, %v; want %q, %q, %v", id, g.Title, g.FirstPrompt, g.ContentOff, w[0], w[1], off[id])
 			}
-			det, err := db.Session(ctx(), id)
+			det, err := db.Session(ctx(), obsdb.SessionKey{ID: id})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -132,7 +132,7 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		// run_finish not yet) may still store its messages records (D7).
 		now := time.Now().UTC()
 		live := func(sid, pub string) map[string]any {
-			return map[string]any{"weft.session.id": sid, "weft.public_id": pub, "weft.turn": int64(1), "gen_ai.agent.name": "watch"}
+			return map[string]any{"weft.session.id": sid, "weft.session.public_id": pub, "weft.turn": int64(1), "gen_ai.agent.name": "watch"}
 		}
 		for _, sid := range []string{"s_running", "s_settling"} {
 			id := sid + "-t1"
@@ -158,7 +158,7 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			got[s.ID] = s
 		}
 		for sid, want := range map[string]bool{"s_running": false, "s_settling": false, "s_off": true} {
-			det, err := db.Session(ctx(), sid)
+			det, err := db.Session(ctx(), obsdb.SessionKey{ID: sid})
 			if err != nil {
 				t.Fatal(err)
 			}

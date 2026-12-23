@@ -82,7 +82,7 @@ func TestRunsTurnMarksPastTheCaps(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	mark := func(kind, runID, sid, pub string, i int) obsdb.Record {
 		attrs := map[string]any{"weft.record": kind, "weft.run.id": runID, "weft.session.id": sid,
-			"weft.public_id": pub, "weft.content": "none"}
+			"weft.session.public_id": pub, "weft.content": "none"}
 		body := fmt.Sprintf(`{"kind":"label","session":%q,"entry":"e%d","name":"n%d"}`, sid, i, i)
 		name := "weft.thread.label"
 		if kind == obsdb.RecordCompaction {

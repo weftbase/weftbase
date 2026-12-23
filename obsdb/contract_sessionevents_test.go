@@ -70,7 +70,7 @@ func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []s
 	for _, sid := range order {
 		var got []string
 		for offset := 0; ; {
-			page, err := er.SessionEvents(context.Background(), obsdb.SessionEventQuery{SessionID: sid, Offset: offset, Limit: obsdb.MaxSessionEventLimit})
+			page, err := er.SessionEvents(context.Background(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Offset: offset, Limit: obsdb.MaxSessionEventLimit})
 			if err != nil {
 				t.Fatal(err)
 			}

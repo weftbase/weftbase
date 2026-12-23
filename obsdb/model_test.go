@@ -18,7 +18,8 @@ func TestDeriveSpanAttributes(t *testing.T) {
 			"weft.parent.run.id":     "s_01M3-t2",
 			"weft.parent.call.id":    "call_9",
 			"weft.session.id":        "s_01M3",
-			"weft.public_id":         "pub_7Hk2",
+			"weft.session.namespace": "acme",
+			"weft.session.public_id": "pub_7Hk2",
 			"weft.turn":              int64(3),
 			"gen_ai.agent.name":      "support",
 			"weft.step.index":        int64(2),
@@ -32,7 +33,7 @@ func TestDeriveSpanAttributes(t *testing.T) {
 	w := DeriveSpan(s)
 	want := Weft{
 		RunID: "s_01M3-t3", ParentRunID: "s_01M3-t2", ParentCallID: "call_9",
-		SessionID: "s_01M3", PublicID: "pub_7Hk2", Turn: 3, Agent: "support",
+		Namespace: "acme", SessionID: "s_01M3", PublicID: "pub_7Hk2", Turn: 3, TurnKey: s.TraceID, Agent: "support",
 		Step: 2, ToolSeq: 7, ForkedFrom: "s_01M3-t2#4",
 	}
 	if w != want {
@@ -62,7 +63,7 @@ func TestDeriveSpanNonWeft(t *testing.T) {
 // counter that belongs to the kind, the mirrors ignored.
 func TestDeriveRecordKindAndPosition(t *testing.T) {
 	base := map[string]any{
-		"weft.run.id": "r1", "weft.session.id": "s1", "weft.public_id": "pub1",
+		"weft.run.id": "r1", "weft.session.id": "s1", "weft.session.public_id": "pub1",
 		"weft.turn": int64(1), "gen_ai.agent.name": "a",
 	}
 	for _, tc := range []struct {
@@ -222,8 +223,8 @@ func TestMetaOfExcludesRequestRecordKeys(t *testing.T) {
 		// excluded on both, the backends agree).
 		"weft.attempt.retry_after_ms": "250",
 		"weft.override.instructions":  "true", "weft.override.max_steps": "3",
-		"weft.override.model": "glm", "weft.override.parallelism": "1",
-		"weft.override.params": "{}", "weft.override.park_all_except": "lookup",
+		"weft.override.parallelism": "1",
+		"weft.override.params":      "{}", "weft.override.park_all_except": "lookup",
 		"weft.override.park_on": "refund", "weft.override.thinking": "high",
 		"weft.override.tool_choice": "any", "weft.override.tools": "lookup,refund",
 		"tenant": "acme",

@@ -46,14 +46,14 @@ func getTree(t *testing.T, url, runID, tok string) (int, treeHoleDoc, string) {
 }
 
 // treeTestSpan is one invoke_agent span of runID under parentRun, with
-// pub as its weft.public_id ("" none), ms after base.
+// pub as its weft.session.public_id ("" none), ms after base.
 func treeTestSpan(trace, spanID, runID, parentRun, pub string, base time.Time, ms int) obsdb.Span {
 	attrs := map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": runID}
 	if parentRun != "" {
 		attrs["weft.parent.run.id"] = parentRun
 	}
 	if pub != "" {
-		attrs["weft.public_id"] = pub
+		attrs["weft.session.public_id"] = pub
 	}
 	at := base.Add(time.Duration(ms) * time.Millisecond)
 	return obsdb.Span{TraceID: trace, SpanID: spanID, Name: "invoke_agent a", Kind: 1,

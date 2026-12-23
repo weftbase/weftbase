@@ -25,6 +25,13 @@
 -- write into these tables (the collector-shape test inserts with its
 -- exact column lists).
 --
+-- A session is (namespace, id): both on every row that names one.
+-- TurnKey names the turn of the session a row is of (obsdb.Weft.TurnKey,
+-- the same rule in SQL).
+--
+-- weft.record.v names the format of a weft row (a resource attribute): a
+-- row that names another than 2 feeds no view (obsdb.OtherFormat).
+--
 -- TTLs are the S3.6 defaults: content (otel_logs, weft_records,
 -- weft_deltas, weft_session_events) 30 days, spans and runs 90 days;
 -- clickhouse.TTL(...) overrides them per Open with ALTER TABLE ...
@@ -76,11 +83,12 @@ CREATE TABLE IF NOT EXISTS otel_traces (
     TenantId LowCardinality(String) DEFAULT 'ten_project',
     RunId LowCardinality(String) MATERIALIZED SpanAttributes['weft.run.id'],
     SessionId String MATERIALIZED SpanAttributes['weft.session.id'],
-    PublicId String MATERIALIZED SpanAttributes['weft.public_id'],
+    Namespace String MATERIALIZED if(SpanAttributes['weft.session.id'] = '', '', SpanAttributes['weft.session.namespace']),
+    TurnKey String MATERIALIZED multiIf(SpanAttributes['weft.session.id'] = '' OR SpanAttributes['weft.run.id'] = '', '',
+        toInt32OrZero(SpanAttributes['weft.turn']) > 0 AND TraceId != '', TraceId, SpanAttributes['weft.run.id']),
+    PublicId String MATERIALIZED SpanAttributes['weft.session.public_id'],
     Agent String MATERIALIZED SpanAttributes['gen_ai.agent.name'],
     ManifestHash String MATERIALIZED SpanAttributes['weft.manifest.hash'],
-    PromptId String MATERIALIZED SpanAttributes['weft.prompt.id'],
-    PromptVersion String MATERIALIZED SpanAttributes['weft.prompt.version'],
     INDEX idx_trace_id TraceId TYPE bloom_filter(0.001) GRANULARITY 1,
     INDEX idx_weft_session_id SessionId TYPE bloom_filter(0.01) GRANULARITY 1,
     INDEX idx_weft_public_id PublicId TYPE bloom_filter(0.01) GRANULARITY 1,
@@ -145,7 +153,9 @@ CREATE TABLE IF NOT EXISTS weft_records (
     TruncatedBytes Int64 DEFAULT 0,
     SystemHash LowCardinality(String) DEFAULT '',
     CatalogHash LowCardinality(String) DEFAULT '',
+    Namespace String,
     SessionId String,
+    TurnKey String,
     PublicId String,
     Agent String,
     Turn Int32,
@@ -176,7 +186,9 @@ SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
 
 -- One row per run, folded from both views (and the derived runs the
 -- writer inserts): identity strings, flags, usage and last-seen by max,
--- started by min, the metadata's union by maxMap (MetaKV).
+-- started by min, the metadata's union by maxMap (MetaKV). IsRun is 0 on
+-- the row of a tool call's span (obsdb.CallSpan): alone it names a step
+-- and no run, so every read asks for a run id one of whose rows has 1.
 CREATE TABLE IF NOT EXISTS weft_runs (
     ProjectId LowCardinality(String) DEFAULT 'prj_default',
     Env LowCardinality(String) DEFAULT 'test',
@@ -191,6 +203,7 @@ CREATE TABLE IF NOT EXISTS weft_runs (
     ManifestHash SimpleAggregateFunction(max, String),
     WeftVersion SimpleAggregateFunction(max, String),
     Service SimpleAggregateFunction(max, String),
+    Namespace SimpleAggregateFunction(max, String),
     SessionID SimpleAggregateFunction(max, String),
     PublicID SimpleAggregateFunction(max, String),
     Turn SimpleAggregateFunction(max, Int32),
@@ -227,6 +240,7 @@ CREATE TABLE IF NOT EXISTS weft_runs (
     CallerCallID SimpleAggregateFunction(max, String),
     SessionParent SimpleAggregateFunction(max, String),
     DerivedMessages SimpleAggregateFunction(max, Int64),
+    IsRun SimpleAggregateFunction(max, UInt8) DEFAULT 1,
     MetaKV SimpleAggregateFunction(maxMap, Tuple(Array(String), Array(String))) DEFAULT (mapKeys(JSONExtract(toValidUTF8(Meta), 'Map(String, String)')), mapValues(JSONExtract(toValidUTF8(Meta), 'Map(String, String)'))),
     INDEX idx_resumed_from ResumedFrom TYPE bloom_filter GRANULARITY 4,
     INDEX idx_parent_run ParentRunID TYPE bloom_filter GRANULARITY 4,
@@ -245,9 +259,11 @@ CREATE TABLE IF NOT EXISTS weft_session_events (
     ProjectId LowCardinality(String) DEFAULT 'prj_default',
     Env LowCardinality(String) DEFAULT 'test',
     TenantId LowCardinality(String) DEFAULT 'ten_project',
+    Namespace String,
     SessionId String,
     Time DateTime64(9),
     RunId String,
+    TurnKey String,
     Kind LowCardinality(String),
     BodyHash UInt64,
     EventName LowCardinality(String),
@@ -256,7 +272,7 @@ CREATE TABLE IF NOT EXISTS weft_session_events (
     Body String CODEC(ZSTD(1)),
     InsertTime DateTime DEFAULT now()
 ) ENGINE = ReplacingMergeTree(InsertTime)
-ORDER BY (ProjectId, Env, TenantId, SessionId, Time, RunId, Kind, BodyHash)
+ORDER BY (ProjectId, Env, TenantId, Namespace, SessionId, Time, RunId, Kind, BodyHash)
 TTL Time + toIntervalSecond(2592000)
 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
 
@@ -299,14 +315,16 @@ SELECT
     toInt64OrZero(LogAttributes['weft.content.truncated_bytes']) AS TruncatedBytes,
     LogAttributes['weft.system.hash'] AS SystemHash,
     LogAttributes['weft.catalog.hash'] AS CatalogHash,
+    if(LogAttributes['weft.session.id'] = '', '', LogAttributes['weft.session.namespace']) AS Namespace,
     LogAttributes['weft.session.id'] AS SessionId,
-    LogAttributes['weft.public_id'] AS PublicId,
+    multiIf(LogAttributes['weft.session.id'] = '', '', toInt32OrZero(LogAttributes['weft.turn']) > 0 AND TraceId != '', TraceId, LogAttributes['weft.run.id']) AS TurnKey,
+    LogAttributes['weft.session.public_id'] AS PublicId,
     LogAttributes['gen_ai.agent.name'] AS Agent,
     toInt32OrZero(LogAttributes['weft.turn']) AS Turn,
     Body AS Body
 FROM otel_logs
 WHERE LogAttributes['weft.record'] IN ('event', 'messages', 'request', 'prompt', 'tools', 'raw')
-  AND LogAttributes['weft.run.id'] != '';
+  AND LogAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2');
 
 -- weft_runs from the records: the run_start/run_finish facts, the
 -- request counters, the delta count. Both views exclude exactly
@@ -337,7 +355,7 @@ WITH mapFilter((k, v) -> NOT has([
         'weft.messages.to_seq', 'weft.compaction.hash', 'weft.compaction.scope',
         'gen_ai.response.model', 'weft.stream', 'weft.ttft_ms', 'weft.latency_ms',
         'weft.attempt.retry_after_ms',
-        'weft.override.instructions', 'weft.override.max_steps', 'weft.override.model',
+        'weft.override.instructions', 'weft.override.max_steps',
         'weft.override.parallelism', 'weft.override.params', 'weft.override.park_all_except',
         'weft.override.park_on', 'weft.override.thinking', 'weft.override.tool_choice',
         'weft.override.tools',
@@ -371,8 +389,9 @@ SELECT
     LogAttributes['weft.manifest.hash'] AS ManifestHash,
     LogAttributes['weft.version'] AS WeftVersion,
     ServiceName AS Service,
+    if(LogAttributes['weft.session.id'] = '', '', LogAttributes['weft.session.namespace']) AS Namespace,
     LogAttributes['weft.session.id'] AS SessionID,
-    LogAttributes['weft.public_id'] AS PublicID,
+    LogAttributes['weft.session.public_id'] AS PublicID,
     toInt32OrZero(LogAttributes['weft.turn']) AS Turn,
     LogAttributes['weft.forked_from'] AS ForkedFrom,
     if(length(metaMap) = 0, '', toJSONString(metaMap)) AS Meta,
@@ -383,7 +402,7 @@ SELECT
     toUInt8(0) AS Failed,
     '' AS Err,
     if(LogAttributes['weft.event.type'] = 'run_finish', toInt32(JSONExtractInt(Body, 'steps')), 0) AS Steps,
-    if(LogAttributes['weft.event.type'] = 'run_finish', toInt32(length(JSONExtractArrayRaw(Body, 'pending'))), 0) AS Pending,
+    if(LogAttributes['weft.event.type'] = 'run_finish', toInt32(length(JSONExtractArrayRaw(Body, 'tool_approvals'))), 0) AS Pending,
     '' AS StopReason,
     if(LogAttributes['weft.event.type'] = 'run_finish', toInt64(JSONExtractInt(Body, 'usage', 'input_tokens')), 0) AS InputTokens,
     if(LogAttributes['weft.event.type'] = 'run_finish', toInt64(JSONExtractInt(Body, 'usage', 'output_tokens')), 0) AS OutputTokens,
@@ -400,7 +419,8 @@ SELECT
     if(LogAttributes['weft.caller.remote'] = 'true', '', LogAttributes['weft.caller.call.id']) AS CallerCallID,
     LogAttributes['weft.session.parent'] AS SessionParent
 FROM otel_logs
-WHERE LogAttributes['weft.run.id'] != '' AND LogAttributes['weft.record'] NOT IN ('thread', 'compaction');
+WHERE LogAttributes['weft.run.id'] != '' AND LogAttributes['weft.record'] NOT IN ('thread', 'compaction')
+  AND ResourceAttributes['weft.record.v'] IN ('', '2');
 
 -- weft_runs from the spans: the invoke_agent span's outcome and usage,
 -- the problem tokens, the ids every weft span carries.
@@ -434,7 +454,7 @@ WITH if(mapContains(SpanAttributes, 'gen_ai.operation.name'),
         'weft.messages.to_seq', 'weft.compaction.hash', 'weft.compaction.scope',
         'gen_ai.response.model', 'weft.stream', 'weft.ttft_ms', 'weft.latency_ms',
         'weft.attempt.retry_after_ms',
-        'weft.override.instructions', 'weft.override.max_steps', 'weft.override.model',
+        'weft.override.instructions', 'weft.override.max_steps',
         'weft.override.parallelism', 'weft.override.params', 'weft.override.park_all_except',
         'weft.override.park_on', 'weft.override.thinking', 'weft.override.tool_choice',
         'weft.override.tools',
@@ -468,8 +488,9 @@ SELECT
     SpanAttributes['weft.manifest.hash'] AS ManifestHash,
     if(isInvoke, if(SpanAttributes['weft.version'] != '', SpanAttributes['weft.version'], ResourceAttributes['weft.version']), '') AS WeftVersion,
     ServiceName AS Service,
+    if(SpanAttributes['weft.session.id'] = '', '', SpanAttributes['weft.session.namespace']) AS Namespace,
     SpanAttributes['weft.session.id'] AS SessionID,
-    SpanAttributes['weft.public_id'] AS PublicID,
+    SpanAttributes['weft.session.public_id'] AS PublicID,
     toInt32OrZero(SpanAttributes['weft.turn']) AS Turn,
     SpanAttributes['weft.forked_from'] AS ForkedFrom,
     if(length(metaMap) = 0, '', toJSONString(metaMap)) AS Meta,
@@ -514,22 +535,26 @@ SELECT
     SpanAttributes['weft.resumed_from'] AS ResumedFrom,
     if(SpanAttributes['weft.caller.remote'] = 'true', '', SpanAttributes['weft.caller.run.id']) AS CallerRunID,
     if(SpanAttributes['weft.caller.remote'] = 'true', '', SpanAttributes['weft.caller.call.id']) AS CallerCallID,
-    SpanAttributes['weft.session.parent'] AS SessionParent
+    SpanAttributes['weft.session.parent'] AS SessionParent,
+    toUInt8(op != 'execute_tool' AND SpanAttributes['weft.layer.kind'] != 'tool') AS IsRun
 FROM otel_traces
-WHERE SpanAttributes['weft.run.id'] != ''
-  AND SpanAttributes['weft.chat.role'] = '';
+WHERE SpanAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2');
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS weft_session_events_mv TO weft_session_events AS
 SELECT
     ProjectId, Env, TenantId,
+    LogAttributes['weft.session.namespace'] AS Namespace,
     LogAttributes['weft.session.id'] AS SessionId,
     Timestamp AS Time,
     LogAttributes['weft.run.id'] AS RunId,
+    if(LogAttributes['weft.run.id'] = '', '', lower(hex(substring(SHA256(concat('weft.turn', char(0),
+        LogAttributes['weft.session.namespace'], char(0), LogAttributes['weft.session.id'], char(0), LogAttributes['weft.run.id'])), 1, 16)))) AS TurnKey,
     LogAttributes['weft.record'] AS Kind,
     if(LogAttributes['weft.record'] = 'compaction', cityHash64(LogAttributes['weft.compaction.hash']), cityHash64(Body)) AS BodyHash,
     EventName AS EventName,
-    LogAttributes['weft.public_id'] AS PublicId,
+    LogAttributes['weft.session.public_id'] AS PublicId,
     LogAttributes['weft.content'] AS Content,
     Body AS Body
 FROM otel_logs
-WHERE LogAttributes['weft.record'] IN ('thread', 'compaction') AND LogAttributes['weft.session.id'] != '';
+WHERE LogAttributes['weft.record'] IN ('thread', 'compaction') AND LogAttributes['weft.session.id'] != ''
+  AND ResourceAttributes['weft.record.v'] IN ('', '2');

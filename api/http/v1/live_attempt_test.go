@@ -23,7 +23,7 @@ func attemptSpan(run, id string, index int64, failed bool, at time.Time) obsdb.S
 		Attrs: map[string]any{
 			"weft.run.id": run, "weft.step.index": int64(0), "weft.attempt.index": index,
 			"gen_ai.provider.name": "wefttest", "gen_ai.request.model": "script",
-			"weft.public_id": "pub_a",
+			"weft.session.public_id": "pub_a",
 		},
 	}
 	if failed {

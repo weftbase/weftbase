@@ -333,7 +333,7 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 		}
 		return 0, nil, false
 	}
-	det, err := s.db.Session(r.Context(), req.SessionID)
+	det, err := s.db.Session(r.Context(), obsdb.SessionKey{ID: req.SessionID})
 	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
 		return unavailable(err)
 	}

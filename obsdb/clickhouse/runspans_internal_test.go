@@ -75,31 +75,49 @@ func freshDSN(t *testing.T, open func(dsn string) *DB) *DB {
 	return open(u.String())
 }
 
-// TestPredatesRebuildRefused: a database written before the schema was
-// squashed into one 0001 (the old obsdb_migrations: no epoch column)
-// refuses to open, whatever version it recorded.
-func TestPredatesRebuildRefused(t *testing.T) {
-	freshDSN(t, func(dsn string) *DB {
-		conn := rawConn(t, dsn)
-		defer func() { _ = conn.Close() }()
-		ctx := context.Background()
-		if err := conn.Exec(ctx, `CREATE TABLE obsdb_migrations (
-			version UInt32, name String, applied_at DateTime DEFAULT now()
-		) ENGINE = MergeTree ORDER BY version`); err != nil {
-			t.Fatal(err)
-		}
-		if err := conn.Exec(ctx, `INSERT INTO obsdb_migrations (version, name) VALUES (35, '0035_runs_meta_union_utf8.sql')`); err != nil {
-			t.Fatal(err)
-		}
-		_, err := Open(dsn)
-		if !errors.Is(err, ErrPredatesRebuild) {
-			t.Fatalf("Open on a pre-rebuild database = %v, want ErrPredatesRebuild", err)
-		}
-		if want := "this database predates the rebuild; start a fresh data dir"; !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %q, want it to say %q", err, want)
-		}
-		return nil
-	})
+// TestOlderSchemaRefused: a database an earlier Weftbase wrote — its
+// history of epoch "rebuild" (weft 0.27's records), or with no epoch
+// column — does not open: the error names that database and says what to
+// do, and nothing is created in it.
+func TestOlderSchemaRefused(t *testing.T) {
+	for name, stmts := range map[string][]string{
+		"rebuild": {
+			`CREATE TABLE obsdb_migrations (version UInt32, name String, epoch String, applied_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY version`,
+			`INSERT INTO obsdb_migrations (version, name, epoch) VALUES (1, '0001_init.sql', 'rebuild')`,
+		},
+		"no epoch": {
+			`CREATE TABLE obsdb_migrations (version UInt32, name String, applied_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY version`,
+			`INSERT INTO obsdb_migrations (version, name) VALUES (35, '0035_runs_meta_union_utf8.sql')`,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			freshDSN(t, func(dsn string) *DB {
+				conn := rawConn(t, dsn)
+				defer func() { _ = conn.Close() }()
+				ctx := context.Background()
+				for _, stmt := range stmts {
+					if err := conn.Exec(ctx, stmt); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var database string
+				if err := conn.QueryRow(ctx, `SELECT currentDatabase()`).Scan(&database); err != nil {
+					t.Fatal(err)
+				}
+				_, err := Open(dsn)
+				want := "clickhouse: " + database + ": this trace database was written by an earlier Weftbase and this one cannot read it: " +
+					"drop that database, or name another in the DSN, and Weftbase starts a new one (the runs and sessions recorded in it are not carried over)"
+				if !errors.Is(err, ErrOlderSchema) || err.Error() != want {
+					t.Errorf("Open = %v\nwant   %s", err, want)
+				}
+				var tables uint64
+				if err := conn.QueryRow(ctx, `SELECT count() FROM system.tables WHERE database = currentDatabase()`).Scan(&tables); err != nil || tables != 1 {
+					t.Errorf("tables after the refusal = %d (%v), want the history table alone", tables, err)
+				}
+				return nil
+			})
+		})
+	}
 }
 
 // TestRunSpansUseTheTraceAndRunIndexes (U27; UX-E-35): a run's spans

@@ -46,7 +46,7 @@ func tlSpan(trace, span, parent, name, service string, start, end time.Duration,
 }
 
 func tlWeft(run, public, op string, extra map[string]any) map[string]any {
-	a := map[string]any{"gen_ai.operation.name": op, "weft.run.id": run, "weft.public_id": public, "gen_ai.agent.name": "orders",
+	a := map[string]any{"gen_ai.operation.name": op, "weft.run.id": run, "weft.session.public_id": public, "gen_ai.agent.name": "orders",
 		// A read-scoped token never reads these on spans (spansFor);
 		// the list carries no attribute at all.
 		"weft.override.tools": "secret_only_tool"}
@@ -92,7 +92,7 @@ func seedTraces(t *testing.T, db obsdb.DB, h http.Handler, prefix string) {
 		"parentSpanId":"` + b64(t, "2b00000000000001") + `","name":"invoke_agent orders","kind":"SPAN_KIND_INTERNAL",
 		"startTimeUnixNano":"` + ns(10*s+s/2) + `","endTimeUnixNano":"` + ns(12*s) + `",
 		"attributes":[{"key":"gen_ai.operation.name","value":{"stringValue":"invoke_agent"}},{"key":"weft.run.id","value":{"stringValue":"tl_web"}},
-		{"key":"weft.public_id","value":{"stringValue":"pub_a"}},{"key":"gen_ai.agent.name","value":{"stringValue":"orders"}}],
+		{"key":"weft.session.public_id","value":{"stringValue":"pub_a"}},{"key":"gen_ai.agent.name","value":{"stringValue":"orders"}}],
 		"status":{"code":"STATUS_CODE_OK"}}]}]}]}`
 	if code, _, body := post(t, h, prefix+"/otlp/v1/traces", "application/json", otlp); code != http.StatusOK {
 		t.Fatalf("ingest: %d %s", code, body)

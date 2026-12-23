@@ -21,7 +21,7 @@ func heldMarker(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		db := open(t)
 		const sid = "s_held_marker"
 		id := sid + "-t1"
-		ident := map[string]any{"weft.session.id": sid, "weft.public_id": "pub_held", "weft.turn": int64(1)}
+		ident := map[string]any{"weft.session.id": sid, "weft.session.public_id": "pub_held", "weft.turn": int64(1)}
 		recs := []obsdb.Record{
 			record(id, "event", "run_start", 0, `{"type":"run_start","id":"`+id+`"}`, ident),
 			record(id, "event", "run_finish", 1, `{"type":"run_finish","run_id":"`+id+`","steps":1}`, ident),
@@ -29,7 +29,7 @@ func heldMarker(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		marker := obsdb.Record{Time: at(5 * time.Second), EventName: "weft.compaction",
 			Body: `{"scope":"session","hash":"sha256:held","entry":"e9","reason":"manual","replaced":3,"entries":1,"messages_before":4,"messages_after":2,"tokens_before":90,"tokens_after":30,"held":true}`,
 			Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.compaction.hash": "sha256:held",
-				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.public_id": "pub_held"},
+				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.session.public_id": "pub_held"},
 			Service: "conf-svc", Severity: 9}
 		if err := db.Write(ctx(), obsdb.Batch{Records: append(recs, marker)}); err != nil {
 			t.Fatal(err)
@@ -38,7 +38,7 @@ func heldMarker(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatal(err)
 		}
 		if er, ok := db.(obsdb.SessionEventReader); ok {
-			page, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: sid})
+			page, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -47,7 +47,7 @@ func heldMarker(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				t.Errorf("SessionEvents(%s) = %+v (total %d), want the held marker alone, under no run, once", sid, page.Events, page.Total)
 			}
 		}
-		runs, err := db.Runs(ctx(), obsdb.RunQuery{SessionID: sid, ParentRunID: "*"})
+		runs, err := db.Runs(ctx(), obsdb.RunQuery{Session: obsdb.SessionKey{ID: sid}, ParentRunID: "*"})
 		if err != nil {
 			t.Fatal(err)
 		}

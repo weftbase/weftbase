@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
@@ -37,7 +36,7 @@ func timelineDB(t *testing.T) obsdb.DB {
 		id := fmt.Sprintf("%s-t%d", sid, turn)
 		start := at(time.Duration(turn) * 10 * time.Second)
 		attrs := func(kind, ev string, pos int64) map[string]any {
-			m := map[string]any{"weft.record": kind, "weft.run.id": id, "weft.session.id": sid, "weft.public_id": pub,
+			m := map[string]any{"weft.record": kind, "weft.run.id": id, "weft.session.id": sid, "weft.session.public_id": pub,
 				"weft.turn": int64(turn), "gen_ai.agent.name": "acme-support"}
 			if kind == "event" {
 				m["weft.event.type"], m["weft.event.pos"] = ev, pos
@@ -66,7 +65,7 @@ func timelineDB(t *testing.T) obsdb.DB {
 		b, _ := json.Marshal(body)
 		return obsdb.Record{Time: at(d), EventName: "weft.thread." + kind, Body: string(b), Severity: 9, Service: "svc",
 			Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": runID, "weft.content": content,
-				"weft.session.id": sid, "weft.public_id": pub, "gen_ai.agent.name": "acme-support"}}
+				"weft.session.id": sid, "weft.session.public_id": pub, "gen_ai.agent.name": "acme-support"}}
 	}
 	const sid, pub = "s_acme", "pub_acme"
 	var recs []obsdb.Record
@@ -96,7 +95,7 @@ func timelineDB(t *testing.T) obsdb.DB {
 		obsdb.Record{Time: at(41 * time.Second), EventName: "weft.compaction", Severity: 9, Service: "svc",
 			Body: `{"scope":"session","hash":"sha256:acme","entry":"e24","reason":"threshold","replaced":8,"entries":1,"messages_before":9,"messages_after":2,"tokens_before":900,"tokens_after":300,"summarizer_model":{"provider":"openai","name":"gpt-4o-mini"},"summarizer_usage":{"input_tokens":1800,"output_tokens":60}}`,
 			Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": sid + "-t4", "weft.compaction.hash": "sha256:acme",
-				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.public_id": pub, "gen_ai.agent.name": "acme-support"}},
+				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.session.public_id": pub, "gen_ai.agent.name": "acme-support"}},
 	)
 	if err := db.Write(context.Background(), obsdb.Batch{Records: recs}); err != nil {
 		t.Fatal(err)
@@ -276,25 +275,19 @@ func TestSessionTimeline(t *testing.T) {
 	// No mark although a turn parked a call: not_recorded on that
 	// evidence, its fix naming the LoggerProvider.
 	_, _, body = get(t, h, "/weftbase/v1/sessions/s_parked/timeline")
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		pk := decodeTimeline(t, body)
-		if _, ok := pk.hole("not_recorded"); !ok || len(pk.Turns) != 1 || len(pk.Marks) != 0 ||
-			!strings.Contains(body, "turn 1 parked a call") || !strings.Contains(body, "LoggerProvider") {
-			t.Errorf("s_parked's timeline = %s, want its turn, no mark and the not_recorded hole naming the park and the LoggerProvider", body)
-		}
-	})
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries"); !strings.Contains(eb, `"hole":"not_recorded"`) {
-			t.Errorf("s_parked's entries = %s, want the not_recorded hole too", eb)
-		}
-	})
+	pk := decodeTimeline(t, body)
+	if _, ok := pk.hole("not_recorded"); !ok || len(pk.Turns) != 1 || len(pk.Marks) != 0 ||
+		!strings.Contains(body, "turn 1 parked a call") || !strings.Contains(body, "LoggerProvider") {
+		t.Errorf("s_parked's timeline = %s, want its turn, no mark and the not_recorded hole naming the park and the LoggerProvider", body)
+	}
+	if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries"); !strings.Contains(eb, `"hole":"not_recorded"`) {
+		t.Errorf("s_parked's entries = %s, want the not_recorded hole too", eb)
+	}
 	// ?run= (P9-pre-web-fix3 F5): the holes are that run's — the parked
 	// run's own not_recorded, none for a run that parked nothing.
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries?run=s_parked-t1"); !strings.Contains(eb, `"hole":"not_recorded"`) {
-			t.Errorf("s_parked's entries?run=s_parked-t1 = %s, want the parked run's not_recorded hole", eb)
-		}
-	})
+	if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries?run=s_parked-t1"); !strings.Contains(eb, `"hole":"not_recorded"`) {
+		t.Errorf("s_parked's entries?run=s_parked-t1 = %s, want the parked run's not_recorded hole", eb)
+	}
 	if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries?run=nope"); strings.Contains(eb, `"hole"`) {
 		t.Errorf("s_parked's entries?run=nope = %s, want no hole: that run parked nothing", eb)
 	}

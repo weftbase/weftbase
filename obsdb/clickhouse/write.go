@@ -38,6 +38,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 		return err
 	}
 	defer d.closedErr(&err)
+	b, _ = obsdb.Readable(b)
 	if len(b.Spans) == 0 && len(b.Records) == 0 {
 		return nil
 	}

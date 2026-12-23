@@ -23,7 +23,7 @@ import (
 // statusExpr.
 
 const runColumns = `run_id, parent_run_id, parent_call_id, trace_id, agent, provider, model,
-	manifest_hash, weft_version, service, session_id, public_id, turn,
+	manifest_hash, weft_version, service, namespace, session_id, public_id, turn,
 	forked_from, resumed_from, caller_run_id, caller_call_id, meta,
 	started_ns, finished_ns, last_seen_ns, finished_ok, failed, err,
 	steps, pending, stop_reason,
@@ -149,7 +149,7 @@ func runOrder(q obsdb.RunQuery) string {
 	if q.Oldest {
 		return ` ORDER BY started_ns, run_id`
 	}
-	if q.ParentRunID == "*" && q.PublicID == "" && q.SessionID == "" &&
+	if q.ParentRunID == "*" && q.PublicID == "" && q.Session.IsZero() &&
 		(q.Status == obsdb.StatusRunning || !q.LastSeenAfter.IsZero()) {
 		return ` ORDER BY +started_ns DESC, run_id DESC`
 	}
@@ -197,19 +197,18 @@ func runWhere(q obsdb.RunQuery, now time.Time) (string, []any) {
 		conds = append(conds, "agent = ?")
 		args = append(args, q.Agent)
 	}
-	if q.SessionID != "" {
+	if !q.Session.IsZero() {
 		// The literal <> '' (redundant: the value is not empty) lets
 		// the planner use the partial index runs_session, which only a
 		// WHERE implying its own condition may.
-		conds = append(conds, "session_id = ? AND session_id <> ''")
-		args = append(args, q.SessionID)
+		conds = append(conds, "namespace = ? AND session_id = ? AND session_id <> ''")
+		args = append(args, q.Session.Namespace, q.Session.ID)
 	}
-	if len(q.SessionIDs) > 0 {
-		// runs_session, as for SessionID: one IN over the set.
-		conds = append(conds, "session_id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(q.SessionIDs)), ",")+") AND session_id <> ''")
-		for _, id := range q.SessionIDs {
-			args = append(args, id)
-		}
+	if len(q.Sessions) > 0 {
+		// runs_session, as for Session: one IN over the set.
+		in, iargs := keysIn("namespace, session_id", q.Sessions)
+		conds = append(conds, in+" AND session_id <> ''")
+		args = append(args, iargs...)
 	}
 	if q.IDs != nil {
 		if len(q.IDs) == 0 {
@@ -267,19 +266,13 @@ func runWhere(q obsdb.RunQuery, now time.Time) (string, []any) {
 		conds = append(conds, "turn > ?")
 		args = append(args, q.TurnAbove)
 	}
-	switch {
-	case q.ParentRunID == "" && q.SessionID != "":
-		// A session's top-level runs are its own turns (D3, the
-		// sessions' rule): a delegated session's turns carry a caller
-		// link and are its turns all the same.
-		conds = append(conds, ownTurn("runs"))
-	case q.ParentRunID == "":
+	switch q.ParentRunID {
+	case "":
 		// Top-level: started from no run — no Subagent parent, no
-		// caller link (O11: a pool child turn, a nested Generate is on
-		// its caller's page, as it was when the core linked it as a
-		// child). runs_started still leads on parent_run_id.
+		// caller link (a nested Generate is on its caller's page).
+		// runs_started still leads on parent_run_id.
 		conds = append(conds, "parent_run_id = '' AND caller_run_id = ''")
-	case q.ParentRunID == "*":
+	case "*":
 	default:
 		conds = append(conds, "parent_run_id = ?")
 		args = append(args, q.ParentRunID)
@@ -361,7 +354,7 @@ func (d *DB) runRowsQuery(ctx context.Context, where string, args []any) ([]runR
 	for rs.Next() {
 		var r runRowScan
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.ParentCallID, &r.TraceID, &r.Agent, &r.Provider,
-			&r.Model, &r.ManifestHash, &r.WeftVersion, &r.Service, &r.SessionID, &r.PublicID, &r.Turn,
+			&r.Model, &r.ManifestHash, &r.WeftVersion, &r.Service, &r.Namespace, &r.SessionID, &r.PublicID, &r.Turn,
 			&r.ForkedFrom, &r.ResumedFrom, &r.CallerRunID, &r.CallerCallID, &r.Meta,
 			&r.Started, &r.Finished, &r.LastSeen, &r.FinishedOK, &r.Failed, &r.Err,
 			&r.Steps, &r.Pending, &r.StopReason,
@@ -380,7 +373,7 @@ func (d *DB) runRowsQuery(ctx context.Context, where string, args []any) ([]runR
 type runRowScan struct {
 	ID, ParentRunID, ParentCallID, TraceID            string
 	Agent, Provider, Model, ManifestHash, WeftVersion string
-	Service, SessionID, PublicID                      string
+	Service, Namespace, SessionID, PublicID           string
 	Turn                                              int
 	ForkedFrom, Meta                                  string
 	ResumedFrom, ResumedBy                            string
@@ -406,7 +399,7 @@ func scanRunRow(r runRowScan, now time.Time) (obsdb.RunRow, error) {
 		ID: r.ID, ParentRunID: r.ParentRunID, ParentCallID: r.ParentCallID, TraceID: r.TraceID,
 		Agent: r.Agent, Provider: r.Provider, Model: r.Model,
 		ManifestHash: r.ManifestHash, WeftVersion: r.WeftVersion, Service: r.Service,
-		SessionID: r.SessionID, PublicID: r.PublicID, Turn: r.Turn,
+		Namespace: r.Namespace, SessionID: r.SessionID, PublicID: r.PublicID, Turn: r.Turn,
 		ForkedFrom:  r.ForkedFrom,
 		ResumedFrom: r.ResumedFrom, ResumedBy: r.ResumedBy,
 		CallerRunID: r.CallerRunID, CallerCallID: r.CallerCallID,
@@ -922,7 +915,7 @@ func (d *DB) Trace(ctx context.Context, traceID string) (_ []obsdb.Span, err err
 // the traces with a span at or after it (spans_start, migration 0019;
 // a necessary condition of MIN(start_ns) >= since, so HAVING still
 // decides — obsdb/clickhouse's traceInner narrows the same way). The
-// public id filter reads weft.public_id off every span's attrs, the
+// public id filter reads weft.session.public_id off every span's attrs, the
 // attribute a trace detail read checks.
 func (d *DB) Traces(ctx context.Context, q obsdb.TraceQuery) (_ obsdb.TracePage, err error) {
 	if err := d.checkOpen(); err != nil {
@@ -1023,7 +1016,7 @@ func traceGroup(q obsdb.TraceQuery) (group, having string, args []any) {
 			`trace_id NOT IN (SELECT trace_id FROM runs WHERE derived = 1)`)
 	}
 	if q.PublicID != "" {
-		conds = append(conds, `SUM(COALESCE(json_extract(attrs, '$."weft.public_id"'), '') <> ?) = 0`)
+		conds = append(conds, `SUM(COALESCE(json_extract(attrs, '$."weft.session.public_id"'), '') <> ?) = 0`)
 		args = append(args, q.PublicID)
 	}
 	if !q.Since.IsZero() {
@@ -1101,8 +1094,11 @@ func (d *DB) fillTraces(ctx context.Context, rows []obsdb.TraceRow) error {
 	// The weft runs the spans name, and the runs derived from the
 	// trace's stock GenAI spans (§9: their rows carry the trace id, no
 	// span names them).
+	// A call's span alone names a step, no run (obsdb.CallSpan).
 	rs, err = d.reads.QueryContext(ctx, `SELECT trace_id, run_id FROM spans
 		WHERE run_id <> '' AND trace_id IN `+in+`
+		AND COALESCE(json_extract(attrs, '$."gen_ai.operation.name"'), '') <> 'execute_tool'
+		AND COALESCE(json_extract(attrs, '$."weft.layer.kind"'), '') <> 'tool'
 		UNION SELECT trace_id, run_id FROM runs WHERE derived = 1 AND trace_id IN `+in+`
 		ORDER BY 1, 2`, append(append([]any{}, ids...), ids...)...)
 	if err != nil {
@@ -1279,26 +1275,39 @@ func (t turnScope) sql(alias string) (string, []any) {
 	return b.String(), args
 }
 
-// ownTurn is a run that is a turn of its own session (D3, obsdb's
-// SessionRow): its id is <session_id>-t<turn> — thread's id rule, so a
-// turn a tool handler started (a thread/pool child session's turn, a
-// Send inside a handler) counts, and a Subagent child (<turn>/<step>/
-// <call>) never does — or it is linked to no run at all (no parent, no
-// caller: a run that set weft.session.id itself). A Generate inside a
-// handler inherits the session id through ctx metadata and is neither.
-// alias names the runs table in the statement.
+// ownTurn is a run that is of its own session's turns (obsdb's
+// SessionRow): one linked to no run (no parent, no caller). A Subagent
+// child or a Generate inside a handler inherits the session through ctx
+// metadata and is neither. alias names the runs table.
 func ownTurn(alias string) string {
-	return `(` + alias + `.run_id = ` + alias + `.session_id || '-t' || ` + alias + `.turn
-		OR (` + alias + `.parent_run_id = '' AND ` + alias + `.caller_run_id = ''))`
+	return `(` + alias + `.parent_run_id = '' AND ` + alias + `.caller_run_id = '')`
 }
 
-// sessionParentExpr is a run's weft.session.parent (the thread/pool
-// lineage), the expression runs_session_parent (0021) indexes.
+// sameSession is alias's row being of the grouped session (the outer
+// runs row). The literal <> ” lets sqlite use the partial index
+// runs_session, which only a WHERE implying its condition may.
+func sameSession(alias string) string {
+	return alias + `.namespace = runs.namespace AND ` + alias + `.session_id = runs.session_id AND ` + alias + `.session_id <> ''`
+}
+
+// keysIn is cols — a namespace column, then a session id one — being one
+// of keys, with its binds: a row value, so an index leading with the two
+// serves it.
+func keysIn(cols string, keys []obsdb.SessionKey) (string, []any) {
+	args := make([]any, 0, 2*len(keys))
+	for _, k := range keys {
+		args = append(args, k.Namespace, k.ID)
+	}
+	return "(" + cols + ") IN (VALUES (?, ?)" + strings.Repeat(", (?, ?)", len(keys)-1) + ")", args
+}
+
+// sessionParentExpr is a run's weft.session.parent (a helper's child
+// session's lineage), the expression runs_session_parent indexes.
 func sessionParentExpr(alias string) string {
 	return `json_extract(` + alias + `.meta, '$."weft.session.parent"')`
 }
 
-// Sessions is a GROUP BY session_id over top-level
+// Sessions is a GROUP BY the session's key over top-level
 // runs (S3.4): turns, first/last seen, summed usage, and the newest
 // turn's derived status. A PublicID and Meta scope the runs before the
 // GROUP BY (RunQuery.PublicID's and Meta's WHERE; turnScope): every
@@ -1352,7 +1361,7 @@ func (d *DB) Sessions(ctx context.Context, q obsdb.SessionQuery) (_ obsdb.Sessio
 		hargs = append(hargs, obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled, cutoff)
 		pubScope, pa := ts.sql("r8")
 		hargs = append(hargs, pa...)
-		having = append(having, `(SELECT `+sessionStatusExpr+` FROM runs r8 WHERE r8.session_id = runs.session_id AND r8.session_id <> ''
+		having = append(having, `(SELECT `+sessionStatusExpr+` FROM runs r8 WHERE `+sameSession("r8")+`
 			AND `+ownTurn("r8")+pubScope+`
 			ORDER BY r8.turn DESC, r8.started_ns DESC, r8.run_id DESC LIMIT 1) = ?`)
 		hargs = append(hargs, string(q.Status))
@@ -1360,7 +1369,7 @@ func (d *DB) Sessions(ctx context.Context, q obsdb.SessionQuery) (_ obsdb.Sessio
 	if q.Compacted {
 		// A compaction marker in the session_events index (0022), the
 		// public id's under the scope.
-		c := `session_id IN (SELECT se.session_id FROM session_events se WHERE se.kind = 'compaction'`
+		c := `(namespace, session_id) IN (SELECT se.namespace, se.session_id FROM session_events se WHERE se.kind = 'compaction'`
 		if q.PublicID != "" {
 			c += ` AND se.public_id = ?`
 			hargs = append(hargs, q.PublicID)
@@ -1373,7 +1382,7 @@ func (d *DB) Sessions(ctx context.Context, q obsdb.SessionQuery) (_ obsdb.Sessio
 		pubScope, pa := ts.sql("r7")
 		having = append(having, `COALESCE((SELECT r7.failed = 0 AND (r7.finished_ok = 1 OR r7.root_ended = 1) AND r7.pending > 0
 			AND NOT EXISTS (SELECT 1 FROM runs AS rb WHERE rb.resumed_from = r7.run_id AND rb.resumed_from <> '')
-			FROM runs r7 WHERE r7.session_id = runs.session_id AND r7.session_id <> '' AND `+ownTurn("r7")+pubScope+`
+			FROM runs r7 WHERE `+sameSession("r7")+` AND `+ownTurn("r7")+pubScope+`
 			ORDER BY r7.turn DESC, r7.started_ns DESC, r7.run_id DESC LIMIT 1), 0) = 1`)
 		hargs = append(hargs, pa...)
 	}
@@ -1399,41 +1408,40 @@ func (d *DB) Sessions(ctx context.Context, q obsdb.SessionQuery) (_ obsdb.Sessio
 		// Every turn of a delegated session carries its lineage
 		// (thread's identityMetadata), so the scope is the turns'; one
 		// IN over runs_session_parent lists a whole tree level.
-		scope += ` AND ` + sessionParentExpr("runs") + ` IN (?` + strings.Repeat(",?", len(q.Parents)-1) + `)`
-		for _, p := range q.Parents {
-			sargs = append(sargs, p)
-		}
+		in, iargs := keysIn("runs.namespace, "+sessionParentExpr("runs"), q.Parents)
+		scope, sargs = scope+` AND `+in, append(sargs, iargs...)
 	}
-	if len(q.IDs) > 0 {
+	if len(q.Keys) > 0 {
 		// A known set of sessions (U15.2-fix): the grouping's own key,
 		// read by runs_session.
-		scope += ` AND session_id IN (?` + strings.Repeat(",?", len(q.IDs)-1) + `)`
-		for _, id := range q.IDs {
-			sargs = append(sargs, id)
-		}
+		in, iargs := keysIn("namespace, session_id", q.Keys)
+		scope, sargs = scope+` AND `+in, append(sargs, iargs...)
+	}
+	if q.Namespace != nil {
+		scope, sargs = scope+` AND namespace = ?`, append(sargs, *q.Namespace)
 	}
 	// Total is the whole match, as Runs' is: the cursor pages through
 	// it and never narrows it.
 	var total int
 	if err := d.reads.QueryRowContext(ctx,
-		`SELECT COUNT(*) FROM (SELECT session_id FROM runs WHERE `+scope+
-			` GROUP BY session_id`+havingSQL(having)+`)`, append(append([]any{}, sargs...), hargs...)...).Scan(&total); err != nil {
+		`SELECT COUNT(*) FROM (SELECT 1 FROM runs WHERE `+scope+
+			` GROUP BY namespace, session_id`+havingSQL(having)+`)`, append(append([]any{}, sargs...), hargs...)...).Scan(&total); err != nil {
 		return obsdb.SessionPage{}, err
 	}
 	limit := obsdb.LimitOf(q.Limit)
 	paged, pargs := having, hargs
 	if !q.Before.IsZero() {
 		ns := q.Before.UnixNano()
-		if q.BeforeID != "" {
-			paged = append(append([]string{}, having...), "(MAX(last_seen_ns) < ? OR (MAX(last_seen_ns) = ? AND session_id < ?))")
-			pargs = append(append([]any{}, hargs...), ns, ns, q.BeforeID)
+		if !q.BeforeKey.IsZero() {
+			paged = append(append([]string{}, having...), "(MAX(last_seen_ns) < ? OR (MAX(last_seen_ns) = ? AND (session_id, namespace) < (?, ?)))")
+			pargs = append(append([]any{}, hargs...), ns, ns, q.BeforeKey.ID, q.BeforeKey.Namespace)
 		} else {
 			paged = append(append([]string{}, having...), "MAX(last_seen_ns) < ?")
 			pargs = append(append([]any{}, hargs...), ns)
 		}
 	}
 	rows, err := d.sessionRows(ctx, cutoff, ts, scope, sargs, paged,
-		append(append([]any{}, pargs...), limit), ` ORDER BY MAX(last_seen_ns) DESC, session_id DESC LIMIT ?`)
+		append(append([]any{}, pargs...), limit), ` ORDER BY MAX(last_seen_ns) DESC, session_id DESC, namespace DESC LIMIT ?`)
 	if err != nil {
 		return obsdb.SessionPage{}, err
 	}
@@ -1444,15 +1452,15 @@ func (d *DB) Sessions(ctx context.Context, q obsdb.SessionQuery) (_ obsdb.Sessio
 		// page that reads strictly older.
 		last := rows[len(rows)-1]
 		ties, err := d.sessionRows(ctx, cutoff, ts, scope, sargs,
-			append(append([]string{}, having...), "MAX(last_seen_ns) = ?", "session_id < ?"),
-			append(append([]any{}, hargs...), last.LastSeen.UnixNano(), last.ID, obsdb.MaxTies),
-			` ORDER BY session_id DESC LIMIT ?`)
+			append(append([]string{}, having...), "MAX(last_seen_ns) = ?", "(session_id, namespace) < (?, ?)"),
+			append(append([]any{}, hargs...), last.LastSeen.UnixNano(), last.ID, last.Namespace, obsdb.MaxTies),
+			` ORDER BY session_id DESC, namespace DESC LIMIT ?`)
 		if err != nil {
 			return obsdb.SessionPage{}, err
 		}
 		page.Sessions = append(page.Sessions, ties...)
 		end := page.Sessions[len(page.Sessions)-1]
-		page.NextBefore, page.NextBeforeID = &end.LastSeen, end.ID
+		page.NextBefore, page.NextBeforeKey = &end.LastSeen, end.Key()
 	}
 	if err := d.fillTurnFacts(ctx, page.Sessions, ts, time.Unix(0, cutoff).Add(obsdb.InterruptedAfter)); err != nil {
 		return obsdb.SessionPage{}, err
@@ -1480,35 +1488,33 @@ func (d *DB) fillTurnFacts(ctx context.Context, rows []obsdb.SessionRow, ts turn
 	if len(rows) == 0 {
 		return nil
 	}
-	args := make([]any, 0, len(rows)+1)
-	for _, r := range rows {
-		args = append(args, r.ID)
-	}
+	in, args := keysIn("namespace, session_id", keysOf(rows))
 	scope, sargs := ts.sql("runs")
-	where := `session_id IN (?` + strings.Repeat(",?", len(rows)-1) + `) AND ` + sessionScope + scope
+	where := in + ` AND ` + sessionScope + scope
 	args = append(args, sargs...)
 	type counts struct{ failed, ended, cancelled, resumes int }
-	by := map[string]counts{}
-	forked := map[string]string{}
-	rs, err := d.reads.QueryContext(ctx, `SELECT session_id, SUM(`+failedTurnSQL+`),
+	by := map[obsdb.SessionKey]counts{}
+	forked := map[obsdb.SessionKey]string{}
+	rs, err := d.reads.QueryContext(ctx, `SELECT namespace, session_id, SUM(`+failedTurnSQL+`),
 		SUM(CASE WHEN failed = 1 AND cancel_cause = ? THEN 1 ELSE 0 END),
 		SUM(CASE WHEN failed = 1 AND cancel_cause <> ? AND error_type = ? THEN 1 ELSE 0 END),
 		SUM(CASE WHEN resumed_from <> '' THEN 1 ELSE 0 END),
 		COALESCE(MAX(json_extract(meta, '$."`+obsdb.SessionForkedFromKey+`"')), '')
-		FROM runs WHERE `+where+` GROUP BY session_id`,
+		FROM runs WHERE `+where+` GROUP BY namespace, session_id`,
 		append([]any{obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled, obsdb.BusyCancelCause,
 			obsdb.BusyCancelCause, obsdb.ErrorTypeCancelled}, args...)...)
 	if err != nil {
 		return err
 	}
 	for rs.Next() {
-		var sid, fork string
+		var k obsdb.SessionKey
+		var fork string
 		var c counts
-		if err := rs.Scan(&sid, &c.failed, &c.ended, &c.cancelled, &c.resumes, &fork); err != nil {
+		if err := rs.Scan(&k.Namespace, &k.ID, &c.failed, &c.ended, &c.cancelled, &c.resumes, &fork); err != nil {
 			_ = rs.Close()
 			return err
 		}
-		by[sid], forked[sid] = c, fork
+		by[k], forked[k] = c, fork
 	}
 	if err := errors.Join(rs.Err(), rs.Close()); err != nil {
 		return err
@@ -1517,18 +1523,18 @@ func (d *DB) fillTurnFacts(ctx context.Context, rows []obsdb.SessionRow, ts turn
 	// (session_id, turn), a compound select per chunk of sessions
 	// (SQLite's compound limit is 500).
 	cutoff := now.Add(-obsdb.InterruptedAfter).UnixNano()
-	one := `SELECT * FROM (SELECT session_id, run_id, turn, started_ns, ` + statusExpr + `,
+	one := `SELECT * FROM (SELECT namespace, session_id, run_id, turn, started_ns, ` + statusExpr + `,
 		pending, cancel_cause, error_type,
 		EXISTS (SELECT 1 FROM runs AS rb WHERE rb.resumed_from = runs.run_id AND rb.resumed_from <> '')
-		FROM runs WHERE session_id = ? AND ` + sessionScope + scope + `
+		FROM runs WHERE namespace = ? AND session_id = ? AND ` + sessionScope + scope + `
 		ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT ?)`
-	newest := map[string][]obsdb.RunRow{}
+	newest := map[obsdb.SessionKey][]obsdb.RunRow{}
 	for chunk := range slices.Chunk(rows, 100) {
 		parts := make([]string, 0, len(chunk))
 		var cargs []any
 		for _, r := range chunk {
 			parts = append(parts, one)
-			cargs = append(append(cargs, cutoff, r.ID), sargs...)
+			cargs = append(append(cargs, cutoff, r.Namespace, r.ID), sargs...)
 			cargs = append(cargs, obsdb.MaxOutcomes)
 		}
 		rs, err = d.reads.QueryContext(ctx, strings.Join(parts, " UNION ALL "), cargs...)
@@ -1540,7 +1546,7 @@ func (d *DB) fillTurnFacts(ctx context.Context, rows []obsdb.SessionRow, ts turn
 			var started int64
 			var status string
 			var resumed bool
-			if err := rs.Scan(&t.SessionID, &t.ID, &t.Turn, &started, &status, &t.Pending, &t.CancelCause, &t.ErrorType, &resumed); err != nil {
+			if err := rs.Scan(&t.Namespace, &t.SessionID, &t.ID, &t.Turn, &started, &status, &t.Pending, &t.CancelCause, &t.ErrorType, &resumed); err != nil {
 				_ = rs.Close()
 				return err
 			}
@@ -1548,7 +1554,7 @@ func (d *DB) fillTurnFacts(ctx context.Context, rows []obsdb.SessionRow, ts turn
 			if resumed {
 				t.ResumedBy = "?" // a resumer exists: OutcomeOf reads no more
 			}
-			newest[t.SessionID] = append(newest[t.SessionID], t)
+			newest[t.Session()] = append(newest[t.Session()], t)
 		}
 		if err := errors.Join(rs.Err(), rs.Close()); err != nil {
 			return err
@@ -1556,11 +1562,20 @@ func (d *DB) fillTurnFacts(ctx context.Context, rows []obsdb.SessionRow, ts turn
 	}
 	for i := range rows {
 		r := &rows[i]
-		obsdb.SessionTurnFacts(r, newest[r.ID])
-		c := by[r.ID]
-		r.FailedTurns, r.EndedTurns, r.CancelledTurns, r.Resumes, r.ForkedFrom = c.failed, c.ended, c.cancelled, c.resumes, forked[r.ID]
+		obsdb.SessionTurnFacts(r, newest[r.Key()])
+		c := by[r.Key()]
+		r.FailedTurns, r.EndedTurns, r.CancelledTurns, r.Resumes, r.ForkedFrom = c.failed, c.ended, c.cancelled, c.resumes, forked[r.Key()]
 	}
 	return nil
+}
+
+// keysOf is the rows' identities, in order.
+func keysOf(rows []obsdb.SessionRow) []obsdb.SessionKey {
+	out := make([]obsdb.SessionKey, len(rows))
+	for i, r := range rows {
+		out[i] = r.Key()
+	}
+	return out
 }
 
 // sessionTitleExpr is a grouped session's title (SessionRow.Title):
@@ -1571,7 +1586,7 @@ func sessionTitleExpr(ts turnScope) (string, []any) {
 	scope, args := ts.sql("r3")
 	const title = `json_extract(r3.meta, '$."` + obsdb.SessionTitleKey + `"')`
 	return `COALESCE((SELECT ` + title + ` FROM runs r3
-		WHERE r3.session_id = runs.session_id AND r3.session_id <> '' AND ` + ownTurn("r3") + scope + `
+		WHERE ` + sameSession("r3") + ` AND ` + ownTurn("r3") + scope + `
 		AND COALESCE(` + title + `, '') <> ''
 		ORDER BY r3.turn DESC, r3.started_ns DESC LIMIT 1), '')`, args
 }
@@ -1583,7 +1598,7 @@ func sessionTitleExpr(ts turnScope) (string, []any) {
 func sessionPromptExpr(ts turnScope) (string, []any) {
 	scope, args := ts.sql("r4")
 	return `COALESCE((SELECT rs.prompt FROM run_search rs WHERE rs.run_id = (SELECT r4.run_id FROM runs r4
-		WHERE r4.session_id = runs.session_id AND r4.session_id <> '' AND ` + ownTurn("r4") + scope + `
+		WHERE ` + sameSession("r4") + ` AND ` + ownTurn("r4") + scope + `
 		ORDER BY r4.turn, r4.started_ns, r4.run_id LIMIT 1)), '')`, args
 }
 
@@ -1598,7 +1613,7 @@ func sessionFirstTurnExpr(ts turnScope) (string, []any) {
 	return `COALESCE((SELECT json_object('derived', r5.derived, 'messages', r5.message_count, 'events', r5.event_count,
 			'failed', r5.failed, 'finished_ok', r5.finished_ok, 'root_ended', r5.root_ended, 'last_seen', r5.last_seen_ns)
 		FROM runs r5
-		WHERE r5.session_id = runs.session_id AND r5.session_id <> '' AND ` + ownTurn("r5") + scope + `
+		WHERE ` + sameSession("r5") + ` AND ` + ownTurn("r5") + scope + `
 		ORDER BY r5.turn, r5.started_ns, r5.run_id LIMIT 1), '')`, args
 }
 
@@ -1660,14 +1675,14 @@ func (d *DB) sessionRows(ctx context.Context, cutoff int64, ts turnScope, where 
 		var first, last int64
 		var inTok, outTok, cached, cacheW, reason sql.NullInt64
 		var status, firstStored string
-		if err := rs.Scan(&row.ID, &row.PublicID, &row.Agent, &row.Turns,
+		if err := rs.Scan(&row.Namespace, &row.ID, &row.PublicID, &row.Agent, &row.Turns,
 			&first, &last, &inTok, &outTok, &cached, &cacheW, &reason, &status,
 			&row.Title, &row.FirstPrompt, &firstStored,
-			&row.ParentSession, &row.ParentCall, &row.ParentRun); err != nil {
+			&row.ParentSession, &row.ParentCall); err != nil {
 			return nil, err
 		}
 		if row.ParentSession == "" { // lineage is a delegated session's alone
-			row.ParentCall, row.ParentRun = "", ""
+			row.ParentCall = ""
 		}
 		var ft firstTurn
 		if row.ContentOff, err = ft.contentOff(firstStored, now); err != nil {
@@ -1693,53 +1708,41 @@ func (d *DB) sessionRows(ctx context.Context, cutoff int64, ts turnScope, where 
 	return out, nil
 }
 
-// fillSummarizerUsage sets each session row's SummarizerUsage: the
-// summed usage of the summarizer chat spans (weft.chat.role summarizer)
-// under the session's runs — the runs' own index (runs_session), then
-// each run's spans (spans_run) — scoped to ts's runs when set, the
-// rows' own scope. One read for the page.
+// fillSummarizerUsage sets each session row's SummarizerUsage from the
+// session's compaction markers (obsdb.MarkerUsage) — under ts, those of
+// the turns it keeps, by their trace. One read for the page.
 func (d *DB) fillSummarizerUsage(ctx context.Context, rows []obsdb.SessionRow, ts turnScope) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	args := make([]any, 0, len(rows)+1)
-	for _, r := range rows {
-		args = append(args, r.ID)
-	}
+	in, args := keysIn("e.namespace, e.session_id", keysOf(rows))
 	scope, sargs := ts.sql("r")
-	args = append(args, sargs...)
-	tok := func(k string) string {
-		return `COALESCE(SUM(CAST(json_extract(s.attrs, '$."` + k + `"') AS INTEGER)), 0)`
+	if scope != "" {
+		scope = ` AND EXISTS (SELECT 1 FROM runs r WHERE r.namespace = e.namespace AND r.session_id = e.session_id
+			AND r.session_id <> '' AND r.trace_id = e.turn_key` + scope + `)`
 	}
-	str := func(k string) string { return `COALESCE(json_extract(s.attrs, '$."` + k + `"'), '')` }
-	rs, err := d.reads.QueryContext(ctx, `SELECT r.session_id, `+str("gen_ai.provider.name")+` AS provider, `+
-		str("gen_ai.request.model")+` AS model, `+
-		tok("gen_ai.usage.input_tokens")+`, `+tok("gen_ai.usage.output_tokens")+`, `+
-		tok("gen_ai.usage.cache_read.input_tokens")+`, `+tok("gen_ai.usage.cache_creation.input_tokens")+`, `+
-		tok("gen_ai.usage.reasoning.output_tokens")+`
-		FROM runs r JOIN spans s ON s.run_id = r.run_id
-		WHERE r.session_id IN (?`+strings.Repeat(",?", len(rows)-1)+`) AND r.session_id <> '' AND s.run_id <> ''`+scope+`
-			AND json_extract(s.attrs, '$."`+obsdb.AttrChatRole+`"') = '`+obsdb.ChatRoleSummarizer+`'
-		GROUP BY r.session_id, provider, model`, args...)
+	rs, err := d.reads.QueryContext(ctx, `SELECT e.namespace, e.session_id, e.body FROM session_events e
+		WHERE `+in+` AND e.kind = 'compaction'`+scope, append(args, sargs...)...)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = rs.Close() }()
-	by := map[string][]obsdb.ModelUsage{}
+	by := map[obsdb.SessionKey][]obsdb.ModelUsage{}
 	for rs.Next() {
-		var id string
-		var m obsdb.ModelUsage
-		u := &m.Usage
-		if err := rs.Scan(&id, &m.Provider, &m.Model, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
+		var k obsdb.SessionKey
+		var body []byte
+		if err := rs.Scan(&k.Namespace, &k.ID, &body); err != nil {
 			return err
 		}
-		by[id] = append(by[id], m)
+		if u, ok := obsdb.MarkerUsage(body); ok {
+			by[k] = append(by[k], u)
+		}
 	}
 	if err := rs.Err(); err != nil {
 		return err
 	}
 	for i := range rows {
-		rows[i].SummarizerUsage, rows[i].SummarizerModels = obsdb.SumModelUsage(by[rows[i].ID])
+		rows[i].SummarizerUsage, rows[i].SummarizerModels = obsdb.SumModelUsage(by[rows[i].Key()])
 	}
 	return nil
 }
@@ -1754,30 +1757,25 @@ func sessionRowsSQL(cutoff int64, ts turnScope, where string, wargs []any,
 	having []string, hargs []any, tail string) (string, []any) {
 	args := []any{cutoff}
 	statusScope, sargs := ts.sql("r2")
-	statusScope6, sargs6 := ts.sql("r6")
 	args = append(args, sargs...)
 	title, targs := sessionTitleExpr(ts)
 	prompt, pargs := sessionPromptExpr(ts)
 	off, oargs := sessionFirstTurnExpr(ts)
 	args = append(append(append(args, targs...), pargs...), oargs...)
-	args = append(args, sargs6...) // the first turn's caller (r6)
 	args = append(append(args, wargs...), hargs...)
-	return `SELECT session_id, MAX(public_id), MAX(agent), COUNT(*),
+	return `SELECT namespace, session_id, MAX(public_id), MAX(agent), COUNT(*),
 		MIN(started_ns), MAX(last_seen_ns),
 		SUM(input_tokens), SUM(output_tokens), SUM(cached_input_tokens), SUM(cache_write_tokens), SUM(reasoning_tokens),
-		(SELECT ` + statusExpr + ` FROM runs r2 WHERE r2.session_id = runs.session_id AND r2.session_id <> ''
+		(SELECT ` + statusExpr + ` FROM runs r2 WHERE ` + sameSession("r2") + `
 		 AND ` + ownTurn("r2") + statusScope + `
 		 ORDER BY r2.turn DESC, r2.started_ns DESC LIMIT 1),
 		` + title + `, substr(` + prompt + `, 1, ` + fmt.Sprint(obsdb.PromptPreviewRunes) + `), ` + off + `,
 		COALESCE(MAX(` + sessionParentExpr("runs") + `), ''),
-		COALESCE(MAX(json_extract(runs.meta, '$."weft.session.parent_call"')), ''),
-		COALESCE((SELECT CASE WHEN r6.caller_run_id <> '' THEN r6.caller_run_id ELSE r6.parent_run_id END FROM runs r6
-		 WHERE r6.session_id = runs.session_id AND r6.session_id <> '' AND ` + ownTurn("r6") + statusScope6 + `
-		 ORDER BY r6.turn, r6.started_ns, r6.run_id LIMIT 1), '')
-		FROM runs WHERE ` + where + ` GROUP BY session_id` + havingSQL(having) + tail, args
+		COALESCE(MAX(json_extract(runs.meta, '$."weft.session.parent_call"')), '')
+		FROM runs WHERE ` + where + ` GROUP BY namespace, session_id` + havingSQL(having) + tail, args
 }
 
-func (d *DB) Session(ctx context.Context, id string) (_ obsdb.SessionDetail, err error) {
+func (d *DB) Session(ctx context.Context, key obsdb.SessionKey) (_ obsdb.SessionDetail, err error) {
 	if err := d.checkOpen(); err != nil {
 		return obsdb.SessionDetail{}, err
 	}
@@ -1785,22 +1783,22 @@ func (d *DB) Session(ctx context.Context, id string) (_ obsdb.SessionDetail, err
 	// The session's own grouped row, queried directly: the old read
 	// scanned the newest 500 sessions, so an older session 404'd here
 	// while the list still showed it (the audit's P2-1). Same shape as
-	// Sessions' select, scoped to the one session_id.
+	// Sessions' select, scoped to the one session.
 	now := time.Now()
 	rows, err := d.sessionRows(ctx, now.Add(-obsdb.InterruptedAfter).UnixNano(), turnScope{},
-		sessionScope+` AND session_id = ?`, []any{id}, nil, nil, ``)
+		sessionScope+` AND namespace = ? AND session_id = ?`, []any{key.Namespace, key.ID}, nil, nil, ``)
 	if err != nil {
 		return obsdb.SessionDetail{}, err
 	}
 	if len(rows) == 0 {
-		return obsdb.SessionDetail{}, fmt.Errorf("%w: session %s", obsdb.ErrNotFound, id)
+		return obsdb.SessionDetail{}, fmt.Errorf("%w: session %s", obsdb.ErrNotFound, key)
 	}
 	// Every turn: a cap here kept the oldest 500 and silently dropped
 	// the newest — the ones a session view is opened for. A caller that
-	// wants pages reads Runs with RunQuery.SessionID.
+	// wants pages reads Runs with RunQuery.Session.
 	runs, err := d.queryRunRows(ctx,
-		`session_id = ? AND session_id <> '' AND `+ownTurn("runs")+` ORDER BY turn, started_ns, run_id`,
-		[]any{id}, now)
+		`namespace = ? AND session_id = ? AND session_id <> '' AND `+ownTurn("runs")+` ORDER BY turn, started_ns, run_id`,
+		[]any{key.Namespace, key.ID}, now)
 	if err != nil {
 		return obsdb.SessionDetail{}, err
 	}
@@ -1808,22 +1806,21 @@ func (d *DB) Session(ctx context.Context, id string) (_ obsdb.SessionDetail, err
 	return obsdb.SessionDetail{SessionRow: rows[0], Runs: runs}, nil
 }
 
-func (d *DB) ResolvePublicID(ctx context.Context, publicID string) (_ string, err error) {
+func (d *DB) ResolvePublicID(ctx context.Context, publicID string) (key obsdb.SessionKey, err error) {
 	if err := d.checkOpen(); err != nil {
-		return "", err
+		return key, err
 	}
 	if publicID == "" { // "" is no public id: the runs without one are nobody's
-		return "", fmt.Errorf("%w: empty public id", obsdb.ErrNotFound)
+		return key, fmt.Errorf("%w: empty public id", obsdb.ErrNotFound)
 	}
 	defer d.closedErr(&err)
-	var sessionID string
 	err = d.reads.QueryRowContext(ctx,
-		`SELECT session_id FROM runs WHERE public_id = ? AND public_id <> '' AND session_id <> '' ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT 1`,
-		publicID).Scan(&sessionID)
+		`SELECT namespace, session_id FROM runs WHERE public_id = ? AND public_id <> '' AND session_id <> '' ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT 1`,
+		publicID).Scan(&key.Namespace, &key.ID)
 	if err == sql.ErrNoRows {
-		return "", fmt.Errorf("%w: public id %s", obsdb.ErrNotFound, publicID)
+		return key, fmt.Errorf("%w: public id %s", obsdb.ErrNotFound, publicID)
 	}
-	return sessionID, err
+	return key, err
 }
 
 // problemsOf folds runs.problems — a JSON array of obsdb.SpanProblems

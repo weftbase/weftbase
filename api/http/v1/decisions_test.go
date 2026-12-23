@@ -51,19 +51,15 @@ func TestRunDecisions(t *testing.T) {
 	out := map[string]json.RawMessage{}
 	den := decisionsServer(t, "approval_denied")
 	out["approval_denied_decided"], _ = runBlocks(t, den, waited, "srv")
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if s := string(out["approval_denied_decided"]); strings.Count(s, `"outcome":"denied"`) != 2 || !strings.Contains(s, `"reason":"over the limit"`) {
-			t.Errorf("approval_denied = %s, want two denied calls and the reason of the first", s)
-		}
-	})
+	if s := string(out["approval_denied_decided"]); strings.Count(s, `"outcome":"denied"`) != 2 || !strings.Contains(s, `"reason":"over the limit"`) {
+		t.Errorf("approval_denied = %s, want two denied calls and the reason of the first", s)
+	}
 	res := decisionsServer(t, "resumed")
 	out["resumed_decided"], _ = runBlocks(t, res, waited, "srv")
 	_, out["resumed_resumes"] = runBlocks(t, res, resume, "srv")
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if s := string(out["resumed_decided"]); !strings.Contains(s, `"actor":"op_42"`) || !strings.Contains(s, `"outcome":"resolved"`) {
-			t.Errorf("resumed = %s, want the actor and the resolve", s)
-		}
-	})
+	if s := string(out["resumed_decided"]); !strings.Contains(s, `"actor":"op_42"`) || !strings.Contains(s, `"outcome":"resolved"`) {
+		t.Errorf("resumed = %s, want the actor and the resolve", s)
+	}
 	if d, r := runBlocks(t, decisionsServer(t, "plain"), waited, "srv"); d != nil || r != nil {
 		t.Errorf("a run that never waited: decided %s, resumes %s", d, r)
 	}
@@ -162,7 +158,7 @@ func TestTimelineDecisionActorChained(t *testing.T) {
 	srv := &Server{}
 	mark := func(runID, body string) sessionEntry {
 		mb := srv.newMarkBuilder(det)
-		m, ok := mb.mark(obsdb.SessionEvent{SessionID: sess, RunID: runID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
+		m, ok := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: runID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
 		if !ok {
 			t.Fatalf("mark %s left out", runID)
 		}
@@ -189,7 +185,7 @@ func TestTimelineDecisionActorChained(t *testing.T) {
 	}
 	// Any other kind carries no actor.
 	mb := srv.newMarkBuilder(det)
-	if m, _ := mb.mark(obsdb.SessionEvent{SessionID: sess, RunID: t3.ID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.request", Body: json.RawMessage(plain)}); m.Actor != "" {
+	if m, _ := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: t3.ID, Kind: obsdb.RecordThread, Name: "weft.thread.approval.request", Body: json.RawMessage(plain)}); m.Actor != "" {
 		t.Errorf("a request mark carries actor %q", m.Actor)
 	}
 }
@@ -211,7 +207,7 @@ func TestTimelineDecisionActorBeforeResume(t *testing.T) {
 	{
 		mb := srv.newMarkBuilder(det)
 		for run, want := range map[string]string{t3.ID: "alice", t4.ID: ""} {
-			m, ok := mb.mark(obsdb.SessionEvent{SessionID: sess, RunID: run, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
+			m, ok := mb.mark(obsdb.SessionEvent{Session: obsdb.SessionKey{ID: sess}, RunID: run, Kind: obsdb.RecordThread, Name: "weft.thread.approval.decision", Body: json.RawMessage(body)})
 			if !ok {
 				t.Fatalf("mark %s left out", run)
 			}

@@ -366,7 +366,7 @@ func TestRunsInnerMetaFilter(t *testing.T) {
 	for _, want := range []string{
 		"JSONHas(Meta, ?)",
 		"JSONExtractString(Meta, ?) = ?",
-		"FROM weft_runs WHERE RunId IN (SELECT t.RunId FROM weft_runs AS t WHERE toJSONString(CAST(t.MetaKV, 'Map(String, String)')) LIKE ?) GROUP BY RunId) WHERE ParentRunID = '' AND CallerRunID = '' AND JSONHas(Meta, ?)",
+		"FROM weft_runs WHERE RunId IN (SELECT t.RunId FROM weft_runs AS t WHERE toJSONString(CAST(t.MetaKV, 'Map(String, String)')) LIKE ?) GROUP BY RunId HAVING max(IsRun) = 1) WHERE (ParentRunID = '' AND CallerRunID = '') AND JSONHas(Meta, ?)",
 	} {
 		if !strings.Contains(sql, want) {
 			t.Errorf("runsInner missing %q:\n%s", want, sql)
@@ -381,9 +381,9 @@ func TestRunsInnerMetaFilter(t *testing.T) {
 // row — in text order.
 func TestRunsInnerFiltersAfterGrouping(t *testing.T) {
 	sql, args := runsInner(obsdb.RunQuery{
-		Agent: "a", SessionID: "s", PublicID: "p", ParentRunID: "par",
+		Agent: "a", Session: obsdb.SessionKey{Namespace: "n", ID: "s"}, PublicID: "p", ParentRunID: "par",
 	}, runsCut{})
-	inner, outer, ok := strings.Cut(sql, " GROUP BY RunId) WHERE ")
+	inner, outer, ok := strings.Cut(sql, " GROUP BY RunId HAVING max(IsRun) = 1) WHERE ")
 	if !ok {
 		t.Fatalf("runsInner has no grouped subquery:\n%s", sql)
 	}
@@ -393,10 +393,10 @@ func TestRunsInnerFiltersAfterGrouping(t *testing.T) {
 			t.Errorf("row-level filter before GROUP BY: %q", cond)
 		}
 	}
-	if outer != "Agent = ? AND SessionID = ? AND PublicID = ? AND ParentRunID = ?" {
+	if outer != "Agent = ? AND SessionID = ? AND Namespace = ? AND PublicID = ? AND ParentRunID = ?" {
 		t.Errorf("grouped-row filter = %q", outer)
 	}
-	want := []any{"a", "s", "p", "par", "a", "s", "p", "par"}
+	want := []any{"a", "s", "p", "par", "a", "s", "n", "p", "par"}
 	if len(args) != len(want) {
 		t.Fatalf("args = %v, want %d binds", args, len(want))
 	}

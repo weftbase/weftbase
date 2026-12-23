@@ -59,7 +59,7 @@ func ExampleSessionQuery_states() {
 	defer func() { _ = db.Close() }()
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-time.Minute)
-	ident := map[string]any{"weft.run.id": "s_ex-t1", "weft.session.id": "s_ex", "weft.public_id": "pub_ex", "weft.turn": int64(1)}
+	ident := map[string]any{"weft.run.id": "s_ex-t1", "weft.session.id": "s_ex", "weft.session.public_id": "pub_ex", "weft.turn": int64(1)}
 	span := obsdb.Span{TraceID: "0102030405060708090a0b0c0d0e0f10", SpanID: "0a0b0c0d0e0f0102",
 		Name: "invoke_agent ex", Kind: 1, Start: at, End: at.Add(time.Second), StatusCode: 1, Service: "ex",
 		Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent"}}
@@ -81,7 +81,7 @@ func ExampleSessionQuery_states() {
 	for _, r := range page.Sessions {
 		fmt.Println(r.ID, r.Status)
 	}
-	evs, err := db.(obsdb.SessionEventReader).SessionEvents(ctx, obsdb.SessionEventQuery{SessionID: "s_ex", Kinds: []string{obsdb.RecordCompaction}})
+	evs, err := db.(obsdb.SessionEventReader).SessionEvents(ctx, obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_ex"}, Kinds: []string{obsdb.RecordCompaction}})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -333,7 +333,7 @@ func ExampleSessionEventReader() {
 	}}); err != nil {
 		log.Fatal(err)
 	}
-	page, err := db.(obsdb.SessionEventReader).SessionEvents(context.Background(), obsdb.SessionEventQuery{SessionID: "s_1"})
+	page, err := db.(obsdb.SessionEventReader).SessionEvents(context.Background(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_1"}})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func ExampleSessionEventReader() {
 	// RunIDs narrows the read to the named runs' events (one turn's
 	// decisions); the runless record is under none of them.
 	turn, err := db.(obsdb.SessionEventReader).SessionEvents(context.Background(),
-		obsdb.SessionEventQuery{SessionID: "s_1", RunIDs: []string{"s_1-t1"}})
+		obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_1"}, RunIDs: []string{"s_1-t1"}})
 	if err != nil {
 		log.Fatal(err)
 	}

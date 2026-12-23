@@ -217,10 +217,10 @@ func TestRunsCutOncePerCall(t *testing.T) {
 		t.Errorf("Sessions past the window = Total %d, %d rows; want none", page.Total, len(page.Sessions))
 	}
 	reads.Store(0)
-	if _, err := db.Session(ctx, "s_once"); err != nil {
+	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "s_once"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Runs(ctx, obsdb.RunQuery{SessionID: "s_once"}); err != nil {
+	if _, err := db.Runs(ctx, obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_once"}}); err != nil {
 		t.Fatal(err)
 	}
 	if n := reads.Load(); n != 2 {

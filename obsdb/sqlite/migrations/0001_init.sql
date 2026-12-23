@@ -16,6 +16,10 @@
 -- debugging, keyed by their own counter so they can never collide with
 -- the durable sequence.
 --
+-- A session is (namespace, session_id): both on every row that names one,
+-- and in every key and index that leads by session. turn_key names the
+-- turn of the session a row is of (obsdb.Weft.TurnKey).
+--
 -- obsdb_migrations is created by the runner before this body runs.
 
 CREATE TABLE spans (
@@ -26,7 +30,7 @@ CREATE TABLE spans (
   status_code INTEGER NOT NULL, status_message TEXT NOT NULL DEFAULT '',
   service TEXT NOT NULL DEFAULT '',
   run_id TEXT NOT NULL DEFAULT '', step INTEGER NOT NULL DEFAULT -1, tool_seq INTEGER NOT NULL DEFAULT -1,
-  session_id TEXT NOT NULL DEFAULT '',
+  namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '', turn_key TEXT NOT NULL DEFAULT '',
   attrs TEXT NOT NULL,      -- JSON object
   resource TEXT NOT NULL,   -- JSON object
   events TEXT NOT NULL DEFAULT '[]',
@@ -34,6 +38,7 @@ CREATE TABLE spans (
 ) WITHOUT ROWID;
 CREATE INDEX spans_key ON spans(trace_id, span_id);
 CREATE INDEX spans_run ON spans(run_id, start_ns) WHERE run_id <> '';
+CREATE INDEX spans_session ON spans(namespace, session_id) WHERE session_id <> '';
 CREATE INDEX spans_start ON spans(start_ns, trace_id);
 CREATE INDEX spans_trace_start ON spans(trace_id, start_ns, span_id);
 CREATE INDEX spans_attempt ON spans(trace_id, parent_span_id) WHERE name = 'attempt';
@@ -44,20 +49,27 @@ CREATE TABLE records (
   time_ns INTEGER NOT NULL,
   trace_id TEXT NOT NULL DEFAULT '', span_id TEXT NOT NULL DEFAULT '',
   event_type TEXT NOT NULL DEFAULT '', step INTEGER NOT NULL DEFAULT -1,
+  namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '', turn_key TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL,
   attrs TEXT NOT NULL,
-  PRIMARY KEY (project_id, env, tenant_id, run_id, kind, pos)   -- the dedup key: INSERT OR IGNORE
+  -- The dedup key: INSERT OR IGNORE. The session is in it because a fork
+  -- keeps its origin's open turn, and with it the turn id its thread
+  -- records carry as their run id.
+  PRIMARY KEY (project_id, env, tenant_id, run_id, kind, pos, namespace, session_id)
 ) WITHOUT ROWID;
 CREATE INDEX records_key ON records(run_id, kind, pos);
+CREATE INDEX records_session ON records(namespace, session_id) WHERE session_id <> '';
 
 -- Non-weft records (slog lines, other services). id is a surrogate the
 -- database assigns: no dedup key.
 CREATE TABLE other_logs (
   project_id TEXT NOT NULL DEFAULT 'prj_default', env TEXT NOT NULL DEFAULT 'test', tenant_id TEXT NOT NULL DEFAULT 'ten_project',
   id INTEGER PRIMARY KEY, time_ns INTEGER NOT NULL, trace_id TEXT, span_id TEXT,
-  severity INTEGER, event_name TEXT, body TEXT, service TEXT, attrs TEXT, resource TEXT
+  severity INTEGER, event_name TEXT, body TEXT, service TEXT, attrs TEXT, resource TEXT,
+  namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT ''   -- a line that names a session
 );
 CREATE INDEX other_logs_trace ON other_logs(trace_id);
+CREATE INDEX other_logs_session ON other_logs(namespace, session_id) WHERE session_id <> '';
 
 CREATE TABLE runs (
   project_id TEXT NOT NULL DEFAULT 'prj_default', env TEXT NOT NULL DEFAULT 'test', tenant_id TEXT NOT NULL DEFAULT 'ten_project',
@@ -66,7 +78,8 @@ CREATE TABLE runs (
   trace_id TEXT NOT NULL DEFAULT '',
   agent TEXT NOT NULL DEFAULT '', provider TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '',
   manifest_hash TEXT NOT NULL DEFAULT '', weft_version TEXT NOT NULL DEFAULT '', service TEXT NOT NULL DEFAULT '',
-  session_id TEXT NOT NULL DEFAULT '', public_id TEXT NOT NULL DEFAULT '', turn INTEGER NOT NULL DEFAULT 0,
+  namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT '',
+  public_id TEXT NOT NULL DEFAULT '', turn INTEGER NOT NULL DEFAULT 0,
   forked_from TEXT NOT NULL DEFAULT '',
   resumed_from TEXT NOT NULL DEFAULT '',   -- weft.resumed_from: the parked run this one resumes
   caller_run_id TEXT NOT NULL DEFAULT '', caller_call_id TEXT NOT NULL DEFAULT '',
@@ -89,10 +102,10 @@ CREATE TABLE runs (
   PRIMARY KEY (project_id, env, tenant_id, run_id)
 );
 CREATE INDEX runs_id ON runs(run_id);
-CREATE INDEX runs_session ON runs(session_id, turn) WHERE session_id <> '';
+CREATE INDEX runs_session ON runs(namespace, session_id, turn) WHERE session_id <> '';
 CREATE INDEX runs_agent ON runs(agent, started_ns DESC);
 CREATE INDEX runs_public ON runs(public_id, parent_run_id, started_ns DESC, run_id DESC) WHERE public_id <> '';
-CREATE INDEX runs_session_started ON runs(session_id, parent_run_id, started_ns DESC, run_id DESC) WHERE session_id <> '';
+CREATE INDEX runs_session_started ON runs(namespace, session_id, parent_run_id, started_ns DESC, run_id DESC) WHERE session_id <> '';
 CREATE INDEX runs_started ON runs(parent_run_id, started_ns DESC, run_id DESC);
 CREATE INDEX runs_all ON runs(started_ns DESC, run_id DESC);
 CREATE INDEX runs_last_seen ON runs(last_seen_ns);
@@ -100,9 +113,9 @@ CREATE INDEX runs_failed ON runs(parent_run_id, started_ns DESC, run_id DESC) WH
 CREATE INDEX runs_failed_all ON runs(started_ns DESC, run_id DESC) WHERE failed = 1;
 CREATE INDEX runs_resumed_from ON runs(resumed_from, run_id) WHERE resumed_from <> '';
 CREATE INDEX runs_caller ON runs(caller_run_id, started_ns) WHERE caller_run_id <> '';
-CREATE INDEX runs_session_parent ON runs(json_extract(meta, '$."weft.session.parent"'))
+CREATE INDEX runs_session_parent ON runs(namespace, json_extract(meta, '$."weft.session.parent"'))
   WHERE session_id <> '';
-CREATE INDEX runs_session_turns ON runs(session_id, started_ns DESC, run_id DESC)
+CREATE INDEX runs_session_turns ON runs(namespace, session_id, started_ns DESC, run_id DESC)
   WHERE session_id <> '';
 CREATE INDEX runs_derived_trace ON runs(trace_id) WHERE derived = 1;
 
@@ -147,8 +160,8 @@ CREATE INDEX manifests_hash ON manifests(hash);
 -- records carrying a weft.session.id, a runless one (run_id '') included.
 CREATE TABLE session_events (
   project_id TEXT NOT NULL DEFAULT 'prj_default', env TEXT NOT NULL DEFAULT 'test', tenant_id TEXT NOT NULL DEFAULT 'ten_project',
-  session_id TEXT NOT NULL,
-  run_id TEXT NOT NULL DEFAULT '',
+  namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL,
+  run_id TEXT NOT NULL DEFAULT '', turn_key TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL,
   pos INTEGER NOT NULL,
   time_ns INTEGER NOT NULL,
@@ -156,11 +169,11 @@ CREATE TABLE session_events (
   public_id TEXT NOT NULL DEFAULT '',
   content TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL,
-  PRIMARY KEY (project_id, env, tenant_id, session_id, run_id, kind, pos)
+  PRIMARY KEY (project_id, env, tenant_id, namespace, session_id, run_id, kind, pos)
 ) WITHOUT ROWID;
-CREATE INDEX session_events_time ON session_events(session_id, time_ns, run_id, kind, pos);
+CREATE INDEX session_events_time ON session_events(namespace, session_id, time_ns, run_id, kind, pos);
 CREATE INDEX session_events_run ON session_events(run_id) WHERE run_id <> '';
-CREATE INDEX session_events_runless ON session_events(time_ns) WHERE run_id = '';
+CREATE INDEX session_events_old ON session_events(time_ns);
 
 -- The stats rollup (Aggregator): one row per stored weft span of the
 -- three GenAI operations, written at ingest beside the span and

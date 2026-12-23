@@ -156,7 +156,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		inTrace := func(sp obsdb.Span, trace, pub string) obsdb.Span {
 			sp.TraceID = trace
 			if pub != "" {
-				sp.Attrs["weft.public_id"] = pub
+				sp.Attrs["weft.session.public_id"] = pub
 			}
 			if pub == "pub_t" {
 				sp.Attrs["tree.batch"] = "tb"
@@ -164,7 +164,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			return sp
 		}
 		deepStart := func(id, parent, pub string, pos int64) obsdb.Record {
-			attrs := map[string]any{"weft.session.id": "", "weft.public_id": pub}
+			attrs := map[string]any{"weft.session.id": "", "weft.session.public_id": pub}
 			if pub == "pub_t" {
 				attrs["tree.batch"] = "tb"
 			}
@@ -189,7 +189,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			Records: []obsdb.Record{deepStart(deep, "", "pub_t", 0), deepStart(far, nested, "pub_other", 1),
 				deepStart(bare, deep, "pub_t", 2), liveStart,
 				record(bare, "event", "run_finish", 3, `{"type":"run_finish","run_id":"`+bare+`","steps":1}`,
-					map[string]any{"weft.public_id": "pub_t"})},
+					map[string]any{"weft.session.public_id": "pub_t"})},
 		}); err != nil {
 			t.Fatal(err)
 		}

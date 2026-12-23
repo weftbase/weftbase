@@ -76,7 +76,7 @@ func publishDerived(t *testing.T, db obsdb.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := Traces(db, hub, always)
+	h := Traces(db, hub, nil, always)
 	const id = "otel-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7"
 	next := func() obsdb.RunRow {
 		t.Helper()

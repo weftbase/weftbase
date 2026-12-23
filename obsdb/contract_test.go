@@ -22,13 +22,13 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	otellog "go.opentelemetry.io/otel/log"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
@@ -112,8 +112,7 @@ type expectDoc struct {
 	// Comment says why an answer that is not obvious is right.
 	Comment string `json:"comment,omitempty"`
 	// Pending names, per section below (runs, sessions, turns, waits,
-	// traces, events), the plan item that makes the stores answer it:
-	// "S1", or "S1 in sqlite" when the other store answers already.
+	// traces, events), the plan item that makes the stores answer it.
 	Pending map[string]string `json:"pending,omitempty"`
 	Runs    []contractRun     `json:"runs"`
 	// Sessions, Turns and Waits are the case's sessions (by namespace and
@@ -433,8 +432,7 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 			}
 			section := func(name string, check func(t testing.TB)) {
 				t.Run(name, func(t *testing.T) {
-					item, only, one := strings.Cut(want.Pending[name], " in ")
-					if item != "" && (!one || only == backend) {
+					if item := want.Pending[name]; item != "" {
 						obsdbtest.Pending(t, item, check)
 						return
 					}
@@ -516,15 +514,23 @@ func readExpect(t *testing.T, dir string) expectDoc {
 // mapping, one Write per request.
 func ingestCase(t *testing.T, db obsdb.DB, dir string) {
 	t.Helper()
-	ctx := context.Background()
+	b := readCase(t, dir)
+	for _, part := range []obsdb.Batch{{Spans: b.Spans}, {Records: b.Records}} {
+		if err := db.Write(context.Background(), part); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// readCase is a case's input as the receiver maps it.
+func readCase(t testing.TB, dir string) (out obsdb.Batch) {
+	t.Helper()
 	if b, err := os.ReadFile(filepath.Join(dir, "traces.json")); err == nil {
 		var req coltracepb.ExportTraceServiceRequest
 		if err := protojson.Unmarshal(b, &req); err != nil {
 			t.Fatalf("%s/traces.json: %v", dir, err)
 		}
-		if err := db.Write(ctx, obsdb.Batch{Spans: obsdb.FromOTLPTraces(&req)}); err != nil {
-			t.Fatal(err)
-		}
+		out.Spans = obsdb.FromOTLPTraces(&req)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
@@ -533,12 +539,11 @@ func ingestCase(t *testing.T, db obsdb.DB, dir string) {
 		if err := protojson.Unmarshal(b, &req); err != nil {
 			t.Fatalf("%s/logs.json: %v", dir, err)
 		}
-		if err := db.Write(ctx, obsdb.Batch{Records: obsdb.FromOTLPLogs(&req)}); err != nil {
-			t.Fatal(err)
-		}
+		out.Records = obsdb.FromOTLPLogs(&req)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		t.Fatal(err)
 	}
+	return out
 }
 
 // observeRuns reads every run back (children included), oldest first,
@@ -563,7 +568,7 @@ func observeRuns(t testing.TB, db obsdb.DB) []contractRun {
 			ID: r.ID, Derived: r.Derived, ParentRunID: r.ParentRunID, ParentCallID: r.ParentCallID,
 			TraceID: r.TraceID, Service: r.Service,
 			Agent: r.Agent, Provider: r.Provider, Model: r.Model,
-			SessionID: r.SessionID, PublicID: r.PublicID, Turn: r.Turn,
+			SessionID: r.SessionID, Namespace: r.Namespace, PublicID: r.PublicID, Turn: r.Turn,
 			ForkedFrom:  r.ForkedFrom,
 			ResumedFrom: r.ResumedFrom, ResumedBy: r.ResumedBy,
 			CallerRunID: r.CallerRunID, CallerCallID: r.CallerCallID,
@@ -698,7 +703,7 @@ func treeOf(t testing.TB, db obsdb.DB, id string, own int) []string {
 	return out
 }
 
-// observeSessions reads every session row back, by id; nil when the
+// observeSessions reads every session row back, by namespace and id; nil when the
 // case has none.
 func observeSessions(t testing.TB, db obsdb.DB) []contractSession {
 	t.Helper()
@@ -708,7 +713,7 @@ func observeSessions(t testing.TB, db obsdb.DB) []contractSession {
 	}
 	var out []contractSession
 	for _, s := range page.Sessions {
-		cs := contractSession{ID: s.ID, PublicID: s.PublicID, Agent: s.Agent, Turns: s.Turns, Status: s.Status,
+		cs := contractSession{Namespace: s.Namespace, ID: s.ID, PublicID: s.PublicID, Agent: s.Agent, Turns: s.Turns, Status: s.Status,
 			Usage: contractUsage{InputTokens: s.Usage.InputTokens, OutputTokens: s.Usage.OutputTokens},
 			Title: s.Title, FirstPrompt: s.FirstPrompt, ContentOff: s.ContentOff,
 			ParentSession: s.ParentSession, ParentCall: s.ParentCall,
@@ -723,7 +728,7 @@ func observeSessions(t testing.TB, db obsdb.DB) []contractSession {
 		}
 		// The one session's read says the same (Session is the detail
 		// route's; both backends fill it alike).
-		if d, err := db.Session(context.Background(), s.ID); err != nil {
+		if d, err := db.Session(context.Background(), s.Key()); err != nil {
 			t.Fatalf("Session(%s): %v", s.ID, err)
 		} else if d.SummarizerUsage != s.SummarizerUsage || !slices.Equal(d.SummarizerModels, s.SummarizerModels) {
 			t.Errorf("Session(%s).SummarizerUsage = %+v %+v, the list's %+v %+v", s.ID, d.SummarizerUsage, d.SummarizerModels, s.SummarizerUsage, s.SummarizerModels)
@@ -735,7 +740,9 @@ func observeSessions(t testing.TB, db obsdb.DB) []contractSession {
 		}
 		out = append(out, cs)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	slices.SortFunc(out, func(a, b contractSession) int {
+		return cmp.Or(cmp.Compare(a.Namespace, b.Namespace), cmp.Compare(a.ID, b.ID))
+	})
 	return out
 }
 
@@ -1092,6 +1099,13 @@ func runHoles(t testing.TB, db obsdb.DB, r obsdb.RunRow, hasSpans bool) ([]obsdb
 // deleted at insert and merge time) would expire them on the calendar.
 // 30 years keeps LastSeen plus the window under DateTime's 2106 ceiling.
 func openFreshClickHouse(t *testing.T) obsdb.DB {
+	db, _ := freshClickHouse(t)
+	return db
+}
+
+// freshClickHouse is openFreshClickHouse with a connection of its own to
+// the new database, for a test that reads the tables themselves.
+func freshClickHouse(t *testing.T) (obsdb.DB, driver.Conn) {
 	t.Helper()
 	base := os.Getenv("WEFT_CLICKHOUSE_DSN")
 	u, err := url.Parse(base)
@@ -1128,7 +1142,14 @@ func openFreshClickHouse(t *testing.T) obsdb.DB {
 		}
 		_ = admin.Close()
 	})
-	return db
+	own := *opts
+	own.Auth.Database = name
+	conn, err := ch.Open(&own)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return db, conn
 }
 
 // --- the doc pin ---
@@ -1141,7 +1162,7 @@ func openFreshClickHouse(t *testing.T) obsdb.DB {
 // non-test sources), and every attribute name obsdb/model.go spells is
 // in the doc. Names are matched in any case and with hyphens, so a
 // misspelt `weft.forked-from` is caught, not skipped. A `weft.x.*`
-// family needs one name under it. notEmitted and notInDoc are the known
+// family needs one name under it. notEmitted is the known
 // differences, each with its reason; an entry that no longer holds fails.
 func TestRecordContractDocNames(t *testing.T) {
 	doc, err := os.ReadFile(weftsrc.Path(t, "docs/record-contract.md"))
@@ -1214,7 +1235,7 @@ func TestRecordContractDocNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range lit.FindAllSubmatch(model, -1) {
-		if k := string(m[1]); !inDoc[k] && notInDoc[k] == "" {
+		if k := string(m[1]); !inDoc[k] {
 			t.Errorf("obsdb/model.go spells %q, docs/record-contract.md does not name it", k)
 		}
 	}
@@ -1225,15 +1246,11 @@ func TestRecordContractDocNames(t *testing.T) {
 
 // notEmitted are the names the doc keeps for data stored by an older weft.
 var notEmitted = map[string]string{
-	"weft.turn.parent":          "session format 7 and before",
-	"weft.session.branch":       "session format 7 and before",
-	"weft.thread.pool.delegate": "before weft 0.27; now weft.thread.helper.call",
-	"weft.thread.pool.retire":   "before weft 0.27; now weft.thread.helper.result",
-}
-
-// notInDoc are the names obsdb still spells and weft dropped.
-var notInDoc = map[string]string{
-	"weft.override.model": "gone since weft 0.27; S1 removes it from model.go and both schemas (D11)",
+	"weft.thread.approval.refused": "session format 7 and before; now evidence on weft.thread.approval.decision",
+	"weft.turn.parent":             "session format 7 and before",
+	"weft.session.branch":          "session format 7 and before",
+	"weft.thread.pool.delegate":    "before weft 0.27; now weft.thread.helper.call",
+	"weft.thread.pool.retire":      "before weft 0.27; now weft.thread.helper.result",
 }
 
 // builtNames are the names weft's session engine puts together instead of
@@ -1293,21 +1310,11 @@ func docAttrNames(doc []byte) map[string]bool {
 	return inDoc
 }
 
-// migrationOnlyNames are attribute names a migration materialises that
-// no emitter writes and no reader reads, each with why it is not a
-// backticked contract name (TestRecordContractDocNames would refuse a
-// name no code spells). The doc must still mention each, in plain text.
-var migrationOnlyNames = map[string]string{
-	"weft.prompt.id":      "ClickHouse 0001's PromptId column, a leftover: §1 says no emitter writes it and no reader reads it",
-	"weft.prompt.version": "ClickHouse 0001's PromptVersion column, a leftover: §1 says no emitter writes it and no reader reads it",
-}
-
 // TestRecordContractMigrationNames pins the stores' schemas to
 // docs/record-contract.md (UX-E-55): every weft.* or gen_ai.* attribute
 // name a SQLite or ClickHouse migration spells in a string literal —
 // a materialised column, a backfill, a view's filter — is a name the doc
-// gives in backticks, or one migrationOnlyNames lists with its reason
-// and the doc mentions anyway. A prefix (a LIKE 'weft.thread.%' pattern,
+// gives in backticks. A prefix (a LIKE 'weft.thread.%' pattern,
 // spelt with its trailing dot) is not a name and is skipped.
 func TestRecordContractMigrationNames(t *testing.T) {
 	doc, err := os.ReadFile(weftsrc.Path(t, "docs/record-contract.md"))
@@ -1333,34 +1340,10 @@ func TestRecordContractMigrationNames(t *testing.T) {
 			for _, m := range lit.FindAllSubmatch(b, -1) {
 				k := string(m[1])
 				seen[k] = true
-				if inDoc[k] || notInDoc[k] != "" {
-					continue
+				if !inDoc[k] {
+					t.Errorf("obsdb/%s spells %q, which docs/record-contract.md does not name", f, k)
 				}
-				if why, ok := migrationOnlyNames[k]; ok {
-					if !bytes.Contains(doc, []byte(k)) {
-						t.Errorf("obsdb/%s spells %q (%s), and docs/record-contract.md does not mention it", f, k, why)
-					}
-					continue
-				}
-				t.Errorf("obsdb/%s spells %q, which docs/record-contract.md does not name", f, k)
 			}
-		}
-	}
-	for k := range migrationOnlyNames {
-		if !seen[k] {
-			t.Errorf("migrationOnlyNames lists %q, which no migration spells: drop it", k)
-		}
-		if inDoc[k] {
-			t.Errorf("migrationOnlyNames lists %q, which the doc names in backticks: drop it", k)
-		}
-	}
-	model, err := os.ReadFile("model.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, why := range notInDoc {
-		if inDoc[k] || !seen[k] && !bytes.Contains(model, []byte(strconv.Quote(k))) {
-			t.Errorf("notInDoc lists %q (%s), which obsdb no longer spells or the doc now names: drop it", k, why)
 		}
 	}
 	if len(seen) < 60 {

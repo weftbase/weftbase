@@ -46,8 +46,8 @@ func TestSessionPublicID(t *testing.T) {
 	decode(t, body, &doc)
 	if code != http.StatusOK || doc.SessionID != "s_nopub" || doc.PublicID == nil || *doc.PublicID != "" ||
 		doc.Badge != "not_recorded" || doc.Reason != reason || doc.Fix != fix ||
-		reason != "the session's turns carry no weft.public_id (the session was created without thread.PublicID)" ||
-		fix != "thread.Create(…, thread.PublicID(id)), or set weft.public_id on every turn" {
+		reason != "the session's runs carry no weft.session.public_id (the session was started without thread.PublicID)" ||
+		fix != "pass thread.PublicID(id) to Session.Start, or set weft.session.public_id in the metadata of every run" {
 		t.Errorf("s_nopub: %d %s, want 200, public_id \"\" and the not_recorded badge (%q, %q)", code, body, reason, fix)
 	}
 	golden(t, "session-public-id-not-recorded.golden.json", body)
@@ -97,12 +97,10 @@ func TestSessionPublicIDRealSession(t *testing.T) {
 		PublicID  string `json:"public_id"`
 		Badge     string `json:"badge"`
 	}
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		decode(t, fetchJSON(t, ts, "/v1/sessions/"+with+"/public_id", nil), &doc)
-		if doc.SessionID != with || doc.PublicID != "pub_x" || doc.Badge != "" {
-			t.Errorf("%s: %+v, want public id pub_x and no badge", with, doc)
-		}
-	})
+	decode(t, fetchJSON(t, ts, "/v1/sessions/"+with+"/public_id", nil), &doc)
+	if doc.SessionID != with || doc.PublicID != "pub_x" || doc.Badge != "" {
+		t.Errorf("%s: %+v, want public id pub_x and no badge", with, doc)
+	}
 	doc = struct {
 		SessionID string `json:"session_id"`
 		PublicID  string `json:"public_id"`
@@ -113,10 +111,8 @@ func TestSessionPublicIDRealSession(t *testing.T) {
 		t.Errorf("%s: %+v, want public id \"\" and the not_recorded badge", without, doc)
 	}
 	// The forward direction agrees: pub_x resolves to the same session.
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		var fwd publicResolution
-		if code, _, body := get(t, srv.Handler(), "/weftbase/v1/public/pub_x"); json.Unmarshal([]byte(body), &fwd) != nil || fwd.SessionID != with {
-			t.Errorf("public/pub_x = %d %s, want %s", code, body, with)
-		}
-	})
+	var fwd publicResolution
+	if code, _, body := get(t, srv.Handler(), "/weftbase/v1/public/pub_x"); json.Unmarshal([]byte(body), &fwd) != nil || fwd.SessionID != with {
+		t.Errorf("public/pub_x = %d %s, want %s", code, body, with)
+	}
 }

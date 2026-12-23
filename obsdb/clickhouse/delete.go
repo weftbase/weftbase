@@ -29,7 +29,7 @@ const deleteChunk = 400
 // runGroup is weft_runs as one row per run: the four columns deletion
 // and the sweep read.
 const runGroup = `(SELECT RunId, max(ParentRunID) AS P, max(LastSeen) AS L,
-	max(greatest(FinishedOK, RootEnded)) AS F, max(Failed) AS X FROM weft_runs GROUP BY RunId)`
+	max(greatest(FinishedOK, RootEnded)) AS F, max(Failed) AS X FROM weft_runs GROUP BY RunId HAVING max(IsRun) = 1)`
 
 // notRunning is the sweep's status test over runGroup (statusCase's
 // rows other than running); one bind: now - InterruptedAfter in ns.
@@ -48,58 +48,64 @@ func (d *DB) DeleteRun(ctx context.Context, id string) (err error) {
 	if err != nil {
 		return err
 	}
-	_, err = d.deleteRuns(ctx, ids)
+	_, err = d.deleteRuns(ctx, obsdb.SessionKey{}, ids)
 	return err
 }
 
-// DeleteSession removes every run of a session, children included
-// (obsdb.DB).
-func (d *DB) DeleteSession(ctx context.Context, id string) (err error) {
+// DeleteSession removes everything stored of a session (obsdb.DB; the
+// SQLite backend's rule): its runs and their children, and every row
+// that names it, run row or not.
+func (d *DB) DeleteSession(ctx context.Context, key obsdb.SessionKey) (err error) {
 	if err := d.checkOpen(); err != nil {
 		return err
 	}
 	defer d.closedErr(&err)
-	if id == "" {
-		return fmt.Errorf("%w: session %q", obsdb.ErrNotFound, id)
+	if key.IsZero() {
+		return fmt.Errorf("%w: session %q", obsdb.ErrNotFound, key.ID)
 	}
-	roots, err := d.queryIDs(ctx, `SELECT RunId FROM (SELECT RunId, max(SessionID) AS S FROM weft_runs GROUP BY RunId) WHERE S = ?`, id)
-	if err != nil {
+	var runs, spans, logs, events uint64
+	if err := d.conn.QueryRow(ctx, `SELECT (SELECT count() FROM weft_runs WHERE Namespace = ? AND SessionID = ?),
+		(SELECT count() FROM otel_traces WHERE `+spansOf+`), (SELECT count() FROM otel_logs WHERE `+logsOf+`),
+		(SELECT count() FROM weft_session_events WHERE Namespace = ? AND SessionId = ?)`,
+		key.Namespace, key.ID, key.Namespace, key.ID, key.Namespace, key.ID, key.Namespace, key.ID).Scan(&runs, &spans, &logs, &events); err != nil {
 		return err
 	}
-	// The session's events go whole, a record filed under no run (held
-	// at Close) included: weft_session_events is keyed by session.
-	evs, err := d.queryIDs(ctx, `SELECT DISTINCT RunId FROM weft_session_events WHERE SessionId = ?`, id)
+	if runs+spans+logs+events == 0 {
+		return fmt.Errorf("%w: session %s", obsdb.ErrNotFound, key)
+	}
+	// Its runs, and the Subagent children of its calls that name no
+	// session: a call answered by a later wake names a step as its run
+	// id, which is no run.
+	roots, err := d.queryIDs(ctx, `SELECT RunId FROM (SELECT RunId, max(Namespace) AS N, max(SessionID) AS S, max(ParentRunID) AS P
+			FROM weft_runs GROUP BY RunId HAVING max(IsRun) = 1)
+		WHERE (N = ? AND S = ?) OR (S = '' AND P != '' AND P IN (SELECT RunId FROM otel_traces WHERE `+spansOf+`))`,
+		key.Namespace, key.ID, key.Namespace, key.ID)
 	if err != nil {
 		return err
-	}
-	if len(roots) == 0 && len(evs) == 0 {
-		return fmt.Errorf("%w: session %s", obsdb.ErrNotFound, id)
 	}
 	ids, err := d.closure(ctx, roots, false)
 	if err != nil {
 		return err
 	}
-	if _, err = d.deleteRuns(ctx, ids); err != nil {
-		return err
-	}
-	sctx := ch.Context(ctx, ch.WithSettings(ch.Settings{"mutations_sync": 2}))
-	for _, stmt := range []string{
-		`DELETE FROM otel_logs WHERE LogAttributes['weft.run.id'] = '' AND LogAttributes['weft.session.id'] = ? AND LogAttributes['weft.record'] IN ('thread', 'compaction')`,
-		`DELETE FROM weft_session_events WHERE SessionId = ?`,
-	} {
-		if err := d.conn.Exec(sctx, stmt, id); err != nil {
-			return fmt.Errorf("clickhouse: delete session events: %w", err)
-		}
-	}
-	return nil
+	_, err = d.deleteRuns(ctx, key, ids)
+	return err
 }
+
+// spansOf and logsOf are otel_traces' and otel_logs' rows of one
+// session; two binds each, its key.
+const (
+	spansOf = `Namespace = ? AND SessionId = ?`
+	logsOf  = `LogAttributes['weft.session.namespace'] = ? AND LogAttributes['weft.session.id'] = ?`
+)
 
 // Sweep deletes the runs not running whose LastSeen is before the
 // cutoff, with their children that are not running (obsdb.DB): a
 // candidate whose parent is a candidate too is reached through it. The
 // candidates are read once (one row of two strings each); the deletion
 // goes in passes of obsdb.SweepBatch roots, so a large backlog is a
-// bounded round of mutations at a time rather than one storm.
+// bounded round of mutations at a time rather than one storm. Then what
+// no run row stands for goes by its own time: the calls' spans
+// (sweepRunlessSpans) and the sessions' records (sweepSessions).
 func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
 	if err := d.checkOpen(); err != nil {
 		return 0, err
@@ -143,62 +149,145 @@ func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
 		if err != nil {
 			return n, err
 		}
-		extra, err := d.deleteRuns(ctx, ids)
+		extra, err := d.deleteRuns(ctx, obsdb.SessionKey{}, ids)
 		if err != nil {
 			return n, err
 		}
 		n += len(ids) + extra
-		if err := d.sweepRunlessEvents(ctx, before); err != nil {
+	}
+	extra, err := d.sweepRunlessSpans(ctx, before)
+	if err != nil {
+		return n + extra, err
+	}
+	return n + extra, d.sweepSessions(ctx, before)
+}
+
+// sweepRunlessSpans deletes the spans filed under a run id that is no
+// run (weft_runs' IsRun), once every span under that id started before
+// the cutoff, with the non-weft spans and app log lines under them: the
+// calls a later wake of a session answered, and what landed after its
+// run was deleted (the SQLite backend's rule). It returns how many
+// derived runs went with them.
+func (d *DB) sweepRunlessSpans(ctx context.Context, before time.Time) (n int, err error) {
+	ids, err := d.queryIDs(ctx, `SELECT RunId FROM otel_traces WHERE RunId != ''
+		GROUP BY RunId HAVING max(toUnixTimestamp64Nano(Timestamp)) < ?
+		AND RunId NOT IN (SELECT RunId FROM weft_runs WHERE IsRun = 1)`, before.UnixNano())
+	if err != nil {
+		return 0, err
+	}
+	for start := 0; start < len(ids); start += caps.SweepBatch {
+		if err := ctx.Err(); err != nil {
 			return n, err
 		}
-	}
-	if len(roots) == 0 {
-		if err := d.sweepRunlessEvents(ctx, before); err != nil {
+		extra, err := d.deleteRuns(ctx, obsdb.SessionKey{}, ids[start:min(start+caps.SweepBatch, len(ids))])
+		n += extra
+		if err != nil {
 			return n, err
 		}
 	}
 	return n, nil
 }
 
-// sweepRunlessEvents deletes, after a sweep pass, the session events
-// filed under no run (a thread record held at Close) older than the
-// cutoff whose session has no run left — weft_session_events' rows and
-// their otel_logs records: the pass took the last turn they sat beside,
-// and no run delete names them (their run id is ""). A session that
-// still has a run keeps them, as DeleteSession would take them with
-// it. The sessions are read first, then deleted by id in chunks; a
-// sweep with no runless event older than the cutoff (the common case)
-// stops at one LIMIT 1 read, and the run check reads only the rows of
-// the candidate sessions (any row of a run carrying the session id:
-// a run whose rows were deleted reads none).
-func (d *DB) sweepRunlessEvents(ctx context.Context, before time.Time) error {
+// sweepSessions deletes the sessions' thread records and compaction
+// markers whose turn retention took — older than the cutoff and with no
+// run of their turn left (one trace names both), or, under no turn, no
+// run of their session — with the turn's app log lines and non-weft
+// spans: its trace is the turn's alone. No run delete names them. A log
+// line that names a session goes once it is older than the cutoff and
+// the session has nothing else left (the SQLite backend's rule). The
+// turns are read first, then deleted in chunks, so a sweep with none
+// mutates nothing.
+func (d *DB) sweepSessions(ctx context.Context, before time.Time) error {
 	cut := before.UnixNano()
-	probe, err := d.queryIDs(ctx, `SELECT SessionId FROM weft_session_events
-		WHERE RunId = '' AND toUnixTimestamp64Nano(Time) < ? LIMIT 1`, cut)
-	if err != nil || len(probe) == 0 {
-		return err
-	}
-	ids, err := d.queryIDs(ctx, `SELECT DISTINCT SessionId FROM weft_session_events
-		WHERE RunId = '' AND toUnixTimestamp64Nano(Time) < ?
-		AND SessionId NOT IN (SELECT DISTINCT SessionID FROM weft_runs WHERE SessionID IN (
-			SELECT DISTINCT SessionId FROM weft_session_events WHERE RunId = '' AND toUnixTimestamp64Nano(Time) < ?))`,
-		cut, cut)
-	if err != nil || len(ids) == 0 {
+	const runsLeft = `(SELECT Namespace, SessionID, TraceID FROM weft_runs WHERE IsRun = 1 AND SessionID != '')`
+	keys, err := d.queryTuples(ctx, 3, `SELECT DISTINCT Namespace, SessionId, TurnKey FROM weft_session_events
+		WHERE toUnixTimestamp64Nano(Time) < ?
+		AND if(TurnKey = '', (Namespace, SessionId) NOT IN (SELECT Namespace, SessionID FROM `+runsLeft+`),
+			(Namespace, SessionId, TurnKey) NOT IN `+runsLeft+`)`, cut)
+	if err != nil {
 		return err
 	}
 	sctx := ch.Context(ctx, ch.WithSettings(ch.Settings{"mutations_sync": 2}))
-	for _, stmt := range []string{
-		`DELETE FROM otel_logs WHERE LogAttributes['weft.run.id'] = '' AND LogAttributes['weft.record'] IN ('thread', 'compaction')
-			AND toUnixTimestamp64Nano(Timestamp) < ? AND LogAttributes['weft.session.id'] IN (%s)`,
-		`DELETE FROM weft_session_events WHERE RunId = '' AND toUnixTimestamp64Nano(Time) < ? AND SessionId IN (%s)`,
-	} {
-		if err := inChunks(ids, func(ph string, args []any) error {
-			return d.conn.Exec(sctx, fmt.Sprintf(stmt, ph), append([]any{before.UnixNano()}, args...)...)
-		}); err != nil {
-			return fmt.Errorf("clickhouse: sweep session events: %w", err)
+	for start := 0; start < len(keys); start += deleteChunk {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		chunk := keys[start:min(start+deleteChunk, len(keys))]
+		args := []any{cut}
+		var traces []any
+		for _, k := range chunk {
+			args = append(args, k[0], k[1], k[2])
+			if k[2] != "" {
+				traces = append(traces, k[2])
+			}
+		}
+		in := strings.TrimSuffix(strings.Repeat("(?,?,?),", len(chunk)), ",")
+		// The records in otel_logs are found through the index table,
+		// which goes last: a sweep cut short finds them again.
+		type stmt struct {
+			sql  string
+			args []any
+		}
+		stmts := []stmt{{`DELETE FROM otel_logs WHERE toUnixTimestamp64Nano(Timestamp) < ? AND LogAttributes['weft.record'] IN ('thread', 'compaction')
+			AND (LogAttributes['weft.session.namespace'], LogAttributes['weft.session.id'], ` + logTurnKey + `) IN (` + in + `)`, args}}
+		if len(traces) > 0 {
+			t := append([]any{cut}, traces...)
+			stmts = append(stmts, stmt{`DELETE FROM otel_logs WHERE toUnixTimestamp64Nano(Timestamp) < ? AND LogAttributes['weft.run.id'] = '' AND TraceId IN (` + placeholders(len(traces)) + `)`, t},
+				stmt{`DELETE FROM otel_traces WHERE toUnixTimestamp64Nano(Timestamp) < ? AND RunId = '' AND TraceId IN (` + placeholders(len(traces)) + `)`, t})
+		}
+		stmts = append(stmts, stmt{`DELETE FROM weft_session_events WHERE toUnixTimestamp64Nano(Time) < ? AND (Namespace, SessionId, TurnKey) IN (` + in + `)`, args})
+		for _, st := range stmts {
+			if err := d.conn.Exec(sctx, st.sql, st.args...); err != nil {
+				return fmt.Errorf("clickhouse: sweep session records: %w", err)
+			}
+		}
+	}
+	logs, err := d.queryTuples(ctx, 2, `SELECT DISTINCT LogAttributes['weft.session.namespace'] AS n, LogAttributes['weft.session.id'] AS s FROM otel_logs
+		WHERE s != '' AND LogAttributes['weft.record'] = '' AND toUnixTimestamp64Nano(Timestamp) < ?
+		AND (n, s) NOT IN (SELECT Namespace, SessionID FROM `+runsLeft+`)
+		AND (n, s) NOT IN (SELECT Namespace, SessionId FROM weft_session_events)`, cut)
+	if err != nil {
+		return err
+	}
+	for start := 0; start < len(logs); start += deleteChunk {
+		chunk := logs[start:min(start+deleteChunk, len(logs))]
+		args := []any{cut}
+		for _, k := range chunk {
+			args = append(args, k[0], k[1])
+		}
+		if err := d.conn.Exec(sctx, `DELETE FROM otel_logs WHERE toUnixTimestamp64Nano(Timestamp) < ? AND LogAttributes['weft.record'] = ''
+			AND (LogAttributes['weft.session.namespace'], LogAttributes['weft.session.id']) IN (`+
+			strings.TrimSuffix(strings.Repeat("(?,?),", len(chunk)), ",")+`)`, args...); err != nil {
+			return fmt.Errorf("clickhouse: sweep session logs: %w", err)
 		}
 	}
 	return nil
+}
+
+// logTurnKey is weft_session_events' TurnKey over an otel_logs row (the
+// view's expression).
+const logTurnKey = `if(LogAttributes['weft.run.id'] = '', '', lower(hex(substring(SHA256(concat('weft.turn', char(0),
+	LogAttributes['weft.session.namespace'], char(0), LogAttributes['weft.session.id'], char(0), LogAttributes['weft.run.id'])), 1, 16))))`
+
+// queryTuples reads rows of n string columns.
+func (d *DB) queryTuples(ctx context.Context, n int, q string, args ...any) ([][]string, error) {
+	rs, err := d.conn.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	var out [][]string
+	for rs.Next() {
+		row, dest := make([]string, n), make([]any, n)
+		for i := range row {
+			dest[i] = &row[i]
+		}
+		if err := rs.Scan(dest...); err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	return out, rs.Err()
 }
 
 func hasKey(m map[string]string, k string) bool { _, ok := m[k]; return ok }
@@ -273,9 +362,12 @@ func (d *DB) closure(ctx context.Context, roots []string, sweeping bool) ([]stri
 // up to seven synchronous lightweight DELETE mutations (clickhouse
 // README): a large sweep is many mutations. The rows of the derived
 // runs whose roots those spans take (obsdb.StockRunsOf) go too; extra
-// is how many there were.
-func (d *DB) deleteRuns(ctx context.Context, ids []string) (extra int, err error) {
-	if len(ids) == 0 {
+// is how many there were. With a session's key (zero for none) the rows
+// that name the session go too, whatever run id they carry — a run id
+// alone does not say whose they are, a fork repeating its origin's turn
+// and step ids — and everything of its turns' own traces no run owns.
+func (d *DB) deleteRuns(ctx context.Context, key obsdb.SessionKey, ids []string) (extra int, err error) {
+	if len(ids) == 0 && key.IsZero() {
 		return 0, nil
 	}
 	ctx = ch.Context(ctx, ch.WithSettings(ch.Settings{"mutations_sync": 2}))
@@ -292,18 +384,36 @@ func (d *DB) deleteRuns(ctx context.Context, ids []string) (extra int, err error
 		return 0, err
 	}
 	traces = append(traces, obsdb.StockTraces(ids)...) // derived runs: their spans carry no run id
+	var turns []string                                 // the session's turns' own traces
+	if !key.IsZero() {
+		got, err := d.queryIDs(ctx, `SELECT DISTINCT TraceId FROM otel_traces WHERE `+spansOf, key.Namespace, key.ID)
+		if err != nil {
+			return 0, err
+		}
+		traces = append(traces, got...)
+		if turns, err = d.queryIDs(ctx, `SELECT DISTINCT TurnKey FROM weft_session_events WHERE Namespace = ? AND SessionId = ? AND TurnKey != ''`, key.Namespace, key.ID); err != nil {
+			return 0, err
+		}
+		traces = append(traces, turns...)
+	}
+	turn := make(map[string]bool, len(turns))
+	for _, t := range turns {
+		turn[t] = true
+	}
 	var links []obsdb.SpanLink
 	if err := inChunks(dedup(traces), func(ph string, args []any) error {
-		rs, err := d.conn.Query(ctx, `SELECT DISTINCT TraceId, SpanId, ParentSpanId, RunId FROM otel_traces WHERE TraceId IN (`+ph+`)`, args...)
+		rs, err := d.conn.Query(ctx, `SELECT DISTINCT TraceId, SpanId, ParentSpanId, RunId, Namespace, SessionId FROM otel_traces WHERE TraceId IN (`+ph+`)`, args...)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = rs.Close() }()
 		for rs.Next() {
 			var l obsdb.SpanLink
-			if err := rs.Scan(&l.TraceID, &l.SpanID, &l.ParentSpanID, &l.RunID); err != nil {
+			var k obsdb.SessionKey
+			if err := rs.Scan(&l.TraceID, &l.SpanID, &l.ParentSpanID, &l.RunID, &k.Namespace, &k.ID); err != nil {
 				return err
 			}
+			l.Own = !key.IsZero() && (k == key || l.RunID == "" && turn[l.TraceID])
 			links = append(links, l)
 		}
 		return rs.Err()
@@ -334,6 +444,27 @@ func (d *DB) deleteRuns(ctx context.Context, ids []string) (extra int, err error
 			args, tuples := keyTuples(c.spans)
 			if err := d.conn.Exec(ctx, `DELETE FROM otel_traces WHERE (TraceId, SpanId) IN (`+tuples+`)`, args...); err != nil {
 				return 0, fmt.Errorf("clickhouse: delete spans: %w", err)
+			}
+		}
+	}
+	if !key.IsZero() {
+		if err := inChunks(turns, func(ph string, args []any) error {
+			return d.conn.Exec(ctx, `DELETE FROM otel_logs WHERE LogAttributes['weft.run.id'] = '' AND TraceId IN (`+ph+`)`, args...)
+		}); err != nil {
+			return 0, fmt.Errorf("clickhouse: delete session logs: %w", err)
+		}
+		// weft_session_events last: it names the turns' traces, which a
+		// retry reads again. The call rows of weft_runs (IsRun 0) go by
+		// the session, their run ids being no runs.
+		for _, stmt := range []string{
+			`DELETE FROM otel_logs WHERE ` + logsOf,
+			`DELETE FROM weft_records WHERE Namespace = ? AND SessionId = ?`,
+			`DELETE FROM weft_runs WHERE Namespace = ? AND SessionID = ? AND IsRun = 0`,
+			`DELETE FROM otel_traces WHERE ` + spansOf,
+			`DELETE FROM weft_session_events WHERE Namespace = ? AND SessionId = ?`,
+		} {
+			if err := d.conn.Exec(ctx, stmt, key.Namespace, key.ID); err != nil {
+				return 0, fmt.Errorf("clickhouse: delete session: %w", err)
 			}
 		}
 	}

@@ -31,8 +31,8 @@ func otherLogs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			app    = "1000000000000003" // the app's own span inside the tool
 			child  = "1000000000000004" // a subagent's invoke span, below the tool
 		)
-		span := func(id, parent, runID string, start time.Duration) obsdb.Span {
-			attrs := map[string]any{"gen_ai.operation.name": "execute_tool"}
+		span := func(id, parent, op, runID string, start time.Duration) obsdb.Span {
+			attrs := map[string]any{"gen_ai.operation.name": op}
 			if runID != "" {
 				attrs["weft.run.id"] = runID
 			} else {
@@ -54,8 +54,8 @@ func otherLogs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		warn := appLog(tool, 2*time.Second, 13, "slow lookup", map[string]any{"order": "42"})
 		batch := obsdb.Batch{
-			Spans: []obsdb.Span{inv, span(tool, invoke, "r_logs", time.Second), span(app, tool, "", 2*time.Second),
-				span(child, tool, "r_logs/0/c1", 2*time.Second)},
+			Spans: []obsdb.Span{inv, span(tool, invoke, "execute_tool", "r_logs", time.Second), span(app, tool, "", "", 2*time.Second),
+				span(child, tool, "invoke_agent", "r_logs/0/c1", 2*time.Second)},
 			Records: append(finishedRun("r_logs"),
 				appLog(invoke, time.Second, 9, "starting", map[string]any{"user": "u1"}),
 				warn,
@@ -66,9 +66,9 @@ func otherLogs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				appLog("dead00000000beef", 2*time.Second, 9, "orphan line", nil),
 				obsdb.Record{Time: at(2 * time.Second), TraceID: "ff" + trace[2:], SpanID: tool, Severity: 17, Body: "another trace"},
 				// Runless session records under the run's spans: an
-				// approval.refused (WARN) and a compaction marker.
-				obsdb.Record{Time: at(2 * time.Second), TraceID: trace, SpanID: tool, Severity: 13, EventName: "weft.thread.approval.refused",
-					Body: `{"kind":"approval.refused","session":"s_logs","entry":"e2","reason":"bad_signature"}`, Service: "conf-svc",
+				// approval.decision (WARN) and a compaction marker.
+				obsdb.Record{Time: at(2 * time.Second), TraceID: trace, SpanID: tool, Severity: 13, EventName: "weft.thread.approval.decision",
+					Body: `{"kind":"approval.decision","session":"s_logs","entry":"e2","outcome":"approve","via":"signed","refused":"bad_signature"}`, Service: "conf-svc",
 					Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": "", "weft.session.id": "s_logs", "weft.content": "none"}},
 				obsdb.Record{Time: at(3 * time.Second), TraceID: trace, SpanID: invoke, Severity: 9, EventName: "weft.compaction",
 					Body: `{"scope":"session","hash":"sha256:logs"}`, Service: "conf-svc",
@@ -282,7 +282,7 @@ func otherLogs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			if err := db.DeleteRun(ctx(), "r_logs"); err != nil {
 				t.Fatal(err)
 			}
-			if p, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: "s_logs"}); err != nil || p.Total != 2 {
+			if p, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_logs"}}); err != nil || p.Total != 2 {
 				t.Errorf("s_logs' events after DeleteRun(r_logs) = %d (%v), want its 2 runless records", p.Total, err)
 			}
 		}

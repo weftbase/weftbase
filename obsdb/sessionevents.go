@@ -10,9 +10,9 @@ import (
 // SessionEventReader is the session timeline's read (U12.2, D6), an
 // optional capability of a DB: a session's state log — the thread
 // records (RecordThread) and compaction markers (RecordCompaction) its
-// records carry — in time order, from the session_events index (SQLite
-// migration 0022's table, ClickHouse 0025's weft_session_events, both
-// keyed by session id and time). Both first-party backends implement it
+// records carry — in time order, from the session_events index (SQLite's
+// session_events, ClickHouse's weft_session_events, both keyed by the
+// session's key and time). Both first-party backends implement it
 // and the obsdbtest conformance table holds them to the same answers; a
 // backend that does not is a database without the timeline — the
 // server then leaves its timeline capability off and says why.
@@ -38,7 +38,7 @@ type SessionEventReader interface {
 
 // SessionEventQuery selects one session's events for SessionEvents.
 // PublicID, when set, keeps only the events carrying that
-// weft.public_id (a filter): the page, the offsets and
+// weft.session.public_id (a filter): the page, the offsets and
 // Total all count those alone. Offset is the number of events skipped
 // (pass the previous offset plus the page's length to continue); Limit:
 // 0 = 100, max MaxSessionEventLimit. RunIDs, when set, keeps only the
@@ -50,12 +50,12 @@ type SessionEventReader interface {
 // few kinds pages those alone (a session's turn marks, U16-fix); the page,
 // the offsets and Total count those alone, as under RunIDs.
 type SessionEventQuery struct {
-	SessionID string
-	PublicID  string
-	RunIDs    []string
-	Kinds     []string
-	Offset    int
-	Limit     int
+	Session  SessionKey
+	PublicID string
+	RunIDs   []string
+	Kinds    []string
+	Offset   int
+	Limit    int
 }
 
 // MaxSessionEventLimit bounds one SessionEvents page.
@@ -78,17 +78,17 @@ func (q SessionEventQuery) PageLimit() int {
 // ("" for a record held at Close: a session-level fact); Kind its
 // weft.record; Name its event name (weft.thread.<kind> or
 // weft.compaction — derived from the body's kind when the record
-// carried none); PublicID its weft.public_id; Content its weft.content;
+// carried none); PublicID its weft.session.public_id; Content its weft.content;
 // Body the record's body verbatim.
 type SessionEvent struct {
-	SessionID string
-	RunID     string
-	Kind      string
-	Name      string
-	PublicID  string
-	Content   string
-	Time      time.Time
-	Body      json.RawMessage
+	Session  SessionKey
+	RunID    string
+	Kind     string
+	Name     string
+	PublicID string
+	Content  string
+	Time     time.Time
+	Body     json.RawMessage
 }
 
 // SessionEventPage is one SessionEvents result: Events in order, Total

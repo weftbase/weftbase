@@ -34,7 +34,8 @@ const (
 // hub-wide rather than per run. All is the explicit every-run scope
 // (a Live page): it must be asked for, never implied.
 type Selector struct {
-	RunID, SessionID, PublicID, Agent string
+	RunID, PublicID, Agent string
+	Session                SessionKey
 	// All matches every run's frames (subagent children included; a
 	// record that names no run is no run's, and is not matched). It is
 	// a scope of its own: set with any other field, the selector is
@@ -48,7 +49,7 @@ type Selector struct {
 // is the one way to ask for everything.
 func (s Selector) matches(w Weft) bool {
 	set := 0
-	for _, v := range []string{s.RunID, s.SessionID, s.PublicID, s.Agent} {
+	for _, v := range []string{s.RunID, s.Session.ID, s.PublicID, s.Agent} {
 		if v != "" {
 			set++
 		}
@@ -64,8 +65,8 @@ func (s Selector) matches(w Weft) bool {
 		return w.RunID != ""
 	case s.RunID != "":
 		return w.RunID == s.RunID
-	case s.SessionID != "":
-		return w.SessionID == s.SessionID
+	case !s.Session.IsZero():
+		return w.Session() == s.Session
 	case s.PublicID != "":
 		return w.PublicID == s.PublicID
 	default:
@@ -197,7 +198,7 @@ func RecordFrame(r Record) Frame {
 func RunFrame(r RunRow) Frame {
 	w := Weft{
 		RunID: r.ID, ParentRunID: r.ParentRunID, ParentCallID: r.ParentCallID,
-		SessionID: r.SessionID, PublicID: r.PublicID, Turn: r.Turn, Agent: r.Agent,
+		Namespace: r.Namespace, SessionID: r.SessionID, PublicID: r.PublicID, Turn: r.Turn, Agent: r.Agent,
 		ForkedFrom:  r.ForkedFrom,
 		ResumedFrom: r.ResumedFrom, CallerRunID: r.CallerRunID, CallerCallID: r.CallerCallID,
 	}

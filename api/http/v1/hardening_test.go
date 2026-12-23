@@ -42,7 +42,7 @@ func seedRunAs(t *testing.T, db obsdb.DB, service, runID, publicID, sessionID, f
 			"weft.record": kind, "weft.run.id": runID, "gen_ai.agent.name": "acme-support",
 		}
 		if publicID != "" {
-			attrs["weft.public_id"] = publicID
+			attrs["weft.session.public_id"] = publicID
 		}
 		if sessionID != "" {
 			attrs["weft.session.id"] = sessionID
@@ -497,7 +497,7 @@ func TestListCursorsWalkALongTie(t *testing.T) {
 	for i := 0; i < big; i++ {
 		run := fmt.Sprintf("r_exp_%04d", i)
 		rec := fxRecord(run, "event", "run_start", 0, at.Add(time.Hour), `{"type":"run_start","id":"`+run+`"}`)
-		rec.Attrs["weft.public_id"] = "pub_tie"
+		rec.Attrs["weft.session.public_id"] = "pub_tie"
 		exp = append(exp, rec)
 	}
 	if err := db.Write(context.Background(), obsdb.Batch{Records: exp}); err != nil {

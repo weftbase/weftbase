@@ -238,22 +238,22 @@ func (s *Server) sessionEventsFor(w http.ResponseWriter, r *http.Request) (obsdb
 // A session no turn of which is stored still answers when it has events
 // (a session of session-level records alone, every one held at Close);
 // otherwise 404.
-func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request, er obsdb.SessionEventReader, id string) (obsdb.SessionDetail, bool) {
-	det, err := s.db.Session(r.Context(), id)
+func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request, er obsdb.SessionEventReader, key obsdb.SessionKey) (obsdb.SessionDetail, bool) {
+	det, err := s.db.Session(r.Context(), key)
 	switch {
 	case errors.Is(err, obsdb.ErrNotFound):
-		page, perr := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{SessionID: id, Limit: 1})
+		page, perr := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{Session: key, Limit: 1})
 		if perr != nil {
-			dbError(w, r, "session events", id, perr)
+			dbError(w, r, "session events", key.ID, perr)
 			return obsdb.SessionDetail{}, false
 		}
 		if page.Total == 0 {
-			dbError(w, r, "session", id, err)
+			dbError(w, r, "session", key.ID, err)
 			return obsdb.SessionDetail{}, false
 		}
-		det = obsdb.SessionDetail{SessionRow: obsdb.SessionRow{ID: id}}
+		det = obsdb.SessionDetail{SessionRow: obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID}}
 	case err != nil:
-		dbError(w, r, "session", id, err)
+		dbError(w, r, "session", key.ID, err)
 		return obsdb.SessionDetail{}, false
 	}
 	return det, true
@@ -262,18 +262,18 @@ func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request, er obsdb.Ses
 // markBuilder turns stored events into marks for one request: the
 // turns' numbers and the decision actors, counting the stripped marks.
 type markBuilder struct {
-	sessionID string
-	turns     map[string]int
-	actors    map[string]string // run id → its weft.approval.actor, else its resumer's
-	runIDs    []string          // /entries?run=: counts and holes over these runs' marks alone
-	stripped  int               // marks read that a content-off destination stripped
+	session  obsdb.SessionKey
+	turns    map[string]int
+	actors   map[string]string // run id → its weft.approval.actor, else its resumer's
+	runIDs   []string          // /entries?run=: counts and holes over these runs' marks alone
+	stripped int               // marks read that a content-off destination stripped
 }
 
 // count is the session's mark count (under runIDs, those runs' marks
 // alone) — from the backend, so a page's paging and both routes'
 // totals agree.
 func (mb *markBuilder) count(r *http.Request, er obsdb.SessionEventReader) (int, error) {
-	page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{SessionID: mb.sessionID, Limit: 1}))
+	page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{Session: mb.session, Limit: 1}))
 	if err != nil {
 		return 0, err
 	}
@@ -287,7 +287,7 @@ func (mb *markBuilder) query(q obsdb.SessionEventQuery) obsdb.SessionEventQuery 
 }
 
 func (s *Server) newMarkBuilder(det obsdb.SessionDetail) *markBuilder {
-	mb := &markBuilder{sessionID: det.ID, turns: map[string]int{}, actors: map[string]string{}}
+	mb := &markBuilder{session: det.Key(), turns: map[string]int{}, actors: map[string]string{}}
 	// thread files approval.decision under the parked run, and the
 	// decider is its resume's actor: a run's own weft.approval.actor
 	// names who decided the run before it (a chained park: t4 resumes
@@ -317,8 +317,6 @@ func (mb *markBuilder) mark(e obsdb.SessionEvent) (sessionEntry, bool) {
 		id := e.RunID
 		out.RunID = &id
 		if n, ok := mb.turns[id]; ok {
-			out.Turn = &n
-		} else if n := turnOf(mb.sessionID, id); n > 0 {
 			out.Turn = &n
 		}
 	}
@@ -455,7 +453,7 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 	if !ok {
 		return
 	}
-	det, ok := s.sessionFor(w, r, er, id)
+	det, ok := s.sessionFor(w, r, er, sessionOf(r, id))
 	if !ok {
 		return
 	}
@@ -472,7 +470,7 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 	lanes := map[string]int{}
 	read, truncatedAt := 0, 0
 	for read < timelineMarkCap && read < visible {
-		page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{SessionID: id, Offset: read,
+		page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{Session: mb.session, Offset: read,
 			Limit: min(obsdb.MaxSessionEventLimit, timelineMarkCap-read)}))
 		if err != nil {
 			dbError(w, r, "session events", id, err)
@@ -511,7 +509,7 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 		doc.Turns = append(doc.Turns, t)
 	}
 	s.priceSummarizer(&doc, det)
-	s.lookUpForks(r, &doc)
+	s.lookUpForks(r, det.Namespace, &doc)
 	for _, l := range timelineLanes {
 		doc.Lanes = append(doc.Lanes, timelineLane{Lane: l, Marks: lanes[l]})
 	}
@@ -526,11 +524,11 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 // session's stored turns and status (UX-B-07: a fork that ran no turn
 // yet is said so, never a link to a page that cannot open). The
 // distinct forked sessions — the first timelineForkCap of them, the
-// rest Unknown — are read in one Sessions query (SessionQuery.IDs): a
+// rest Unknown — are read in one Sessions query (SessionQuery.Keys): a
 // live page refetches the timeline on every run frame, so the lookup
 // is one grouped read, never a session document per fork.
-func (s *Server) lookUpForks(r *http.Request, doc *timelineDoc) {
-	var ids []string
+func (s *Server) lookUpForks(r *http.Request, namespace string, doc *timelineDoc) {
+	var forks []obsdb.SessionKey // a fork is in its origin's namespace
 	seen := map[string]bool{}
 	for _, m := range doc.Marks {
 		if m.Kind != "fork" {
@@ -541,9 +539,9 @@ func (s *Server) lookUpForks(r *http.Request, doc *timelineDoc) {
 			continue
 		}
 		doc.Forks = append(doc.Forks, timelineFork{SessionID: id, Entry: m.Entry, RunID: m.RunID})
-		if !seen[id] && len(ids) < timelineForkCap {
+		if !seen[id] && len(forks) < timelineForkCap {
 			seen[id] = true
-			ids = append(ids, id)
+			forks = append(forks, obsdb.SessionKey{Namespace: namespace, ID: id})
 		}
 	}
 	if len(doc.Forks) == 0 {
@@ -551,8 +549,8 @@ func (s *Server) lookUpForks(r *http.Request, doc *timelineDoc) {
 	}
 	var rows map[string]obsdb.SessionRow
 	failed := false
-	if len(ids) > 0 {
-		page, err := s.db.Sessions(r.Context(), obsdb.SessionQuery{IDs: ids, Limit: len(ids)})
+	if len(forks) > 0 {
+		page, err := s.db.Sessions(r.Context(), obsdb.SessionQuery{Keys: forks, Limit: len(forks)})
 		if err != nil {
 			failed = true
 		} else {
@@ -594,7 +592,7 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 			*dst = n
 		}
 	}
-	det, ok := s.sessionFor(w, r, er, id)
+	det, ok := s.sessionFor(w, r, er, sessionOf(r, id))
 	if !ok {
 		return
 	}
@@ -612,7 +610,7 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 		dbError(w, r, "session events", id, err)
 		return
 	}
-	eq := mb.query(obsdb.SessionEventQuery{SessionID: id, Offset: offset, Limit: limit})
+	eq := mb.query(obsdb.SessionEventQuery{Session: mb.session, Offset: offset, Limit: limit})
 	page, err := er.SessionEvents(r.Context(), eq)
 	if err != nil {
 		dbError(w, r, "session events", id, err)
@@ -717,9 +715,9 @@ func (s *Server) markCost(u core.Usage, mi, at core.ModelInfo) cost {
 // markCost: at its summarizer_model's rates, else at its turn's model's
 // (the newest turn's for a session-level mark) — an estimate, said so.
 // The session's whole figure is the marks' plus
-// what of SummarizerUsage no mark names (a call past the cap, a summary
-// without a marker), each model's part of it at that model's rates —
-// a part whose spans named no model at the newest turn's, an estimate.
+// what of SummarizerUsage no mark read names (a marker past the cap),
+// each model's part of it at that model's rates — a part whose markers
+// named no model at the newest turn's, an estimate.
 func (s *Server) priceSummarizer(doc *timelineDoc, det obsdb.SessionDetail) {
 	models := map[string]core.ModelInfo{}
 	var newest core.ModelInfo
@@ -730,12 +728,9 @@ func (s *Server) priceSummarizer(doc *timelineDoc, det obsdb.SessionDetail) {
 			newest = mi
 		}
 	}
-	// The spans' parts: what is left of each once the marks priced
-	// theirs. Usage the spans counted under no model is its own part.
+	// The markers' parts: what is left of each once the marks priced
+	// theirs. Usage of a marker naming no model is its own part.
 	parts := slices.Clone(det.SummarizerModels)
-	if len(parts) == 0 && det.SummarizerUsage != (core.Usage{}) {
-		parts = []obsdb.ModelUsage{{Usage: det.SummarizerUsage}}
-	}
 	take := func(mi core.ModelInfo, u core.Usage) {
 		for i := range parts {
 			if parts[i].Provider == mi.Provider && parts[i].Model == mi.Name {
@@ -775,8 +770,9 @@ func (s *Server) priceSummarizer(doc *timelineDoc, det obsdb.SessionDetail) {
 			doc.Turns[i].Summarizer = f.figure()
 		}
 	}
-	// The rest, bounded by what the session's spans counted beyond the
-	// marks' (a mark whose model no span names takes from no part).
+	// The rest, bounded by what the session's markers counted beyond the
+	// marks' (a branch summary's mark is no marker: it takes from no
+	// part of another model).
 	rest := sub(det.SummarizerUsage, marked.u)
 	for _, p := range parts {
 		u := core.Usage{

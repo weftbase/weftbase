@@ -2,7 +2,6 @@
   "case": "session_namespaces",
   "description": "one session id in two namespaces: two sessions",
   "pending": {
-    "runs": "S1",
     "sessions": "S2a",
     "turns": "S2a",
     "waits": "S3"

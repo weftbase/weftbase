@@ -533,18 +533,18 @@ const threadDecisionPages = 5
 func (s *Server) threadDecisions(ctx context.Context, parked, resume obsdb.RunRow) (map[string]threadDecision, string) {
 	out := map[string]threadDecision{}
 	er, ok := s.db.(obsdb.SessionEventReader)
-	sid := parked.SessionID
-	if sid == "" {
-		sid = resume.SessionID
+	key := parked.Session()
+	if key.IsZero() {
+		key = resume.Session()
 	}
-	if !ok || sid == "" {
+	if !ok || key.IsZero() {
 		return out, ""
 	}
 	runs := []string{resume.ID}
 	if parked.ID != "" && parked.ID != resume.ID {
 		runs = append(runs, parked.ID)
 	}
-	q := obsdb.SessionEventQuery{SessionID: sid, RunIDs: runs, Limit: obsdb.MaxSessionEventLimit}
+	q := obsdb.SessionEventQuery{Session: key, RunIDs: runs, Limit: obsdb.MaxSessionEventLimit}
 	byCall := map[string][]rawDecision{}
 	quorum := map[string]int{}
 	var order []string

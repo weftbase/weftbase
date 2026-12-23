@@ -36,7 +36,7 @@ func textMsg(role, text string) string {
 }
 
 func (s searchRun) attrs(kind string) map[string]any {
-	a := map[string]any{"weft.record": kind, "weft.run.id": s.id, "gen_ai.agent.name": "search", "weft.public_id": s.public}
+	a := map[string]any{"weft.record": kind, "weft.run.id": s.id, "gen_ai.agent.name": "search", "weft.session.public_id": s.public}
 	if s.parent != "" {
 		a["weft.parent.run.id"] = s.parent
 		a["weft.parent.call.id"] = "call_1"

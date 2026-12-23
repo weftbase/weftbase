@@ -823,7 +823,8 @@ func (x *runExport) identityAttrs() map[string]any {
 	}
 	set("gen_ai.agent.name", r.Agent)
 	set("weft.session.id", r.SessionID)
-	set("weft.public_id", r.PublicID)
+	set("weft.session.namespace", r.Namespace)
+	set("weft.session.public_id", r.PublicID)
 	set("weft.forked_from", r.ForkedFrom)
 	set("weft.resumed_from", r.ResumedFrom)
 	if r.Turn != 0 {

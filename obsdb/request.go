@@ -68,8 +68,8 @@ const (
 	// lines may be missing (truncated: no destination setting changes
 	// it).
 	CauseLogCap HoleCause = "log_cap"
-	// CauseNoPublicID: the session's turns carry no weft.public_id —
-	// a thread session created without thread.PublicID, or an app that
+	// CauseNoPublicID: the session's runs carry no weft.session.public_id —
+	// a thread session started without thread.PublicID, or an app that
 	// never stamped one (not_recorded: the session-to-public-id
 	// lookup).
 	CauseNoPublicID HoleCause = "no_public_id"
@@ -159,8 +159,8 @@ var causeNotes = map[Hole]map[HoleCause]holeNote{
 			"install a tracer (otel.Install records spans)",
 		},
 		CauseNoPublicID: {
-			"the session's turns carry no weft.public_id (the session was created without thread.PublicID)",
-			"thread.Create(…, thread.PublicID(id)), or set weft.public_id on every turn",
+			"the session's runs carry no weft.session.public_id (the session was started without thread.PublicID)",
+			"pass thread.PublicID(id) to Session.Start, or set weft.session.public_id in the metadata of every run",
 		},
 		CauseRawOff: {
 			"no wire bodies recorded for this attempt: otel.RawBodies is off (the default; refused outside WEFT_ENV=dev or otel.DevMode()) or the adapter does not report them",

@@ -114,9 +114,8 @@ type conversationTurn struct {
 	// compaction (fields tokens_before / tokens_after), branch and fork,
 	// delegation — each with its lane, time, fields and actor.
 	Marks []sessionEntry `json:"marks"`
-	// Compactions and DelegatedSessions count two of those kinds.
-	Compactions       int `json:"compactions,omitempty"`
-	DelegatedSessions int `json:"delegated_sessions,omitempty"`
+	// Compactions counts the compaction marks.
+	Compactions int `json:"compactions,omitempty"`
 }
 
 // conversationMarkCap bounds the marks one conversation answer reads.
@@ -148,7 +147,8 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		}
 		tail = b
 	}
-	det, err := s.db.Session(r.Context(), id)
+	key := sessionOf(r, id)
+	det, err := s.db.Session(r.Context(), key)
 	if err != nil {
 		dbError(w, r, "session", id, err)
 		return
@@ -182,13 +182,13 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		offset = max(len(turns)-limit, 0)
 	}
 	sr := sessRow(det.SessionRow)
-	total, _, all := s.sessionCost(r.Context(), id)
+	total, _, all := s.sessionCost(r.Context(), key)
 	sr.costFields, sr.Derived = total.fields(), allDerived(all)
 	one := []sessionRow{sr}
 	ctl.sessionDisplays(one)
 	sr = one[0]
 	var sd sessionDoc
-	s.delegatedSessions(r.Context(), id, &sd)
+	s.delegatedSessions(r.Context(), key, &sd)
 	doc := conversationDoc{SessionID: id, PublicID: det.PublicID, Agent: det.Agent, Title: sr.Title, Status: sr.Status,
 		Session: sr, Delegated: sd.Delegated,
 		Turns: []conversationTurn{}, TotalTurns: len(turns), Offset: offset, SessionMarks: []sessionEntry{}}
@@ -198,7 +198,7 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 	if er, ok := s.db.(obsdb.SessionEventReader); ok {
 		mb := s.newMarkBuilder(det)
 		for read := 0; ; {
-			page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{SessionID: id, Offset: read,
+			page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{Session: key, Offset: read,
 				Limit: min(obsdb.MaxSessionEventLimit, conversationMarkCap-read)}))
 			if err != nil || len(page.Events) == 0 {
 				break
@@ -254,7 +254,6 @@ func (s *Server) conversationTurn(r *http.Request, ctl *control, cost *coster, r
 		t.Usage = t.Usage.Add(run.Usage)
 		t.Marks = append(t.Marks, marks[run.ID]...)
 		t.Compactions += run.SessionCompactions
-		t.DelegatedSessions += run.DelegatedSessions
 		if run.EndedBy != "" {
 			t.EndedBy, t.EndedByTurn, t.EndedKind = run.EndedBy, run.EndedByTurn, run.EndedKind
 			t.OffPath = run.EndedKind == "rollback"

@@ -53,10 +53,10 @@ func TestGuardRefusesOtherRuns(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			body := fixture(t, c.file)
 			send := func(db obsdb.DB, g *fakeGate) *http.Response {
-				var h http.Handler = Traces(db, nil, always)
+				var h http.Handler = Traces(db, nil, nil, always)
 				poster := postTraces
 				if c.logs {
-					h, poster = Logs(db, nil, always), post
+					h, poster = Logs(db, nil, nil, always), post
 				}
 				return poster(t, Guard(h, g, c.logs).ServeHTTP, body, map[string]string{"Content-Type": c.ct})
 			}

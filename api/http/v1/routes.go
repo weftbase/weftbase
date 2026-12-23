@@ -78,10 +78,10 @@ func (s *Server) Routes() []Route {
 func (s *Server) IngestRoutes() []Route {
 	authorized := func(*http.Request) bool { return true }
 	return []Route{
-		{"POST", "/otlp/v1/traces", authz.IngestWrite, ingest.Traces(s.db, s.live, authorized)},
+		{"POST", "/otlp/v1/traces", authz.IngestWrite, ingest.Traces(s.db, s.live, &s.ingestHealth, authorized)},
 		// The logs receiver publishes through the health hub: heartbeats'
 		// drop counts feed meta's ingest health (observe/ingest).
-		{"POST", "/otlp/v1/logs", authz.IngestWrite, ingest.Logs(s.db, s.ingestHealth.Hub(s.live), authorized)},
+		{"POST", "/otlp/v1/logs", authz.IngestWrite, ingest.Logs(s.db, s.ingestHealth.Hub(s.live), &s.ingestHealth, authorized)},
 	}
 }
 

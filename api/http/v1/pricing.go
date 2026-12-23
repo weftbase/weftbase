@@ -725,9 +725,9 @@ func tooManyRuns() cost {
 // The coster it returns is primed with that tree for the turn rows. The
 // runs it read come back too: nil when the walk failed or passed its
 // bound, non-nil and maybe empty when it read the whole set.
-func (s *Server) sessionCost(ctx context.Context, id string) (cost, *coster, []obsdb.RunRow) {
+func (s *Server) sessionCost(ctx context.Context, key obsdb.SessionKey) (cost, *coster, []obsdb.RunRow) {
 	c := s.coster(ctx)
-	q := obsdb.RunQuery{SessionID: id, ParentRunID: "*", Limit: 500}
+	q := obsdb.RunQuery{Session: key, ParentRunID: "*", Limit: 500}
 	runs := []obsdb.RunRow{} // non-nil: a whole walk, even of no run
 	total := 0
 	for pages := 0; ; pages++ {
@@ -743,7 +743,7 @@ func (s *Server) sessionCost(ctx context.Context, id string) (cost, *coster, []o
 		}
 		page, err := s.db.Runs(ctx, q)
 		if err != nil {
-			slog.DebugContext(ctx, "weftbase: a session's runs could not be read to price it", "session", id, "err", err)
+			slog.DebugContext(ctx, "weftbase: a session's runs could not be read to price it", "session", key.String(), "err", err)
 			return cost{badge: costUnknown, reason: "the session's runs could not be read"}, c, nil
 		}
 		if pages == 0 && page.Total > sessionCostPages*500 {
@@ -765,7 +765,7 @@ func (s *Server) sessionCost(ctx context.Context, id string) (cost, *coster, []o
 const sessionCostBatch = 50
 
 // sessionCosts is sessionCost for several sessions at once: their runs
-// in batched paged reads (RunQuery.SessionIDs), each session's set priced by setCost on a coster of
+// in batched paged reads (RunQuery.Sessions), each session's set priced by setCost on a coster of
 // its own — what sessionCost answers per session, a read per page of a
 // batch rather than per session. A batch holds sessionCostBatch
 // sessions; one whose runs pass sessionCostPages × 500 (its first
@@ -779,14 +779,14 @@ const sessionCostBatch = 50
 // alone past the bound, or one whose read fails, is unknown with
 // sessionCost's reason; once the budget is spent the sessions not yet
 // priced are unknown with costReadBudget's.
-func (s *Server) sessionCosts(ctx context.Context, ids []string) map[string]cost {
-	out := make(map[string]cost, len(ids))
-	n := sessionCostReads(len(ids))
+func (s *Server) sessionCosts(ctx context.Context, keys []obsdb.SessionKey) map[obsdb.SessionKey]cost {
+	out := make(map[obsdb.SessionKey]cost, len(keys))
+	n := sessionCostReads(len(keys))
 	budget := &readBudget{left: n, total: n}
-	for len(ids) > 0 {
-		n := min(sessionCostBatch, len(ids))
-		s.priceSessionBatch(ctx, ids[:n], out, budget)
-		ids = ids[n:]
+	for len(keys) > 0 {
+		n := min(sessionCostBatch, len(keys))
+		s.priceSessionBatch(ctx, keys[:n], out, budget)
+		keys = keys[n:]
 	}
 	return out
 }
@@ -811,9 +811,9 @@ func costReadBudget(reads int) cost {
 // priceSessionBatch prices one batch of sessionCosts into out, halving
 // it when its runs pass sessionCost's bound, each read taken from
 // budget; with the budget spent the batch's sessions are unknown.
-func (s *Server) priceSessionBatch(ctx context.Context, ids []string, out map[string]cost, budget *readBudget) {
-	q := obsdb.RunQuery{SessionIDs: ids, ParentRunID: "*", Limit: 500}
-	bySession := make(map[string][]obsdb.RunRow, len(ids))
+func (s *Server) priceSessionBatch(ctx context.Context, keys []obsdb.SessionKey, out map[obsdb.SessionKey]cost, budget *readBudget) {
+	q := obsdb.RunQuery{Sessions: keys, ParentRunID: "*", Limit: 500}
+	bySession := make(map[obsdb.SessionKey][]obsdb.RunRow, len(keys))
 	read, total := 0, 0
 	for pages := 0; ; pages++ {
 		if pages == sessionCostPages {
@@ -825,30 +825,30 @@ func (s *Server) priceSessionBatch(ctx context.Context, ids []string, out map[st
 			if read >= total {
 				break
 			}
-			s.splitSessionBatch(ctx, ids, out, budget)
+			s.splitSessionBatch(ctx, keys, out, budget)
 			return
 		}
 		if budget.left <= 0 {
-			for _, id := range ids {
-				out[id] = costReadBudget(budget.total)
+			for _, k := range keys {
+				out[k] = costReadBudget(budget.total)
 			}
 			return
 		}
 		budget.left--
 		page, err := s.db.Runs(ctx, q)
 		if err != nil {
-			slog.DebugContext(ctx, "weftbase: delegated sessions' runs could not be read to price them", "sessions", len(ids), "err", err)
-			for _, id := range ids {
-				out[id] = cost{badge: costUnknown, reason: "the session's runs could not be read"}
+			slog.DebugContext(ctx, "weftbase: delegated sessions' runs could not be read to price them", "sessions", len(keys), "err", err)
+			for _, k := range keys {
+				out[k] = cost{badge: costUnknown, reason: "the session's runs could not be read"}
 			}
 			return
 		}
 		if pages == 0 && page.Total > sessionCostPages*500 {
-			s.splitSessionBatch(ctx, ids, out, budget)
+			s.splitSessionBatch(ctx, keys, out, budget)
 			return
 		}
 		for _, r := range page.Runs {
-			bySession[r.SessionID] = append(bySession[r.SessionID], r)
+			bySession[r.Session()] = append(bySession[r.Session()], r)
 		}
 		read, total = read+len(page.Runs), page.Total
 		// The last page: no cursor, or an empty page.
@@ -857,25 +857,25 @@ func (s *Server) priceSessionBatch(ctx context.Context, ids []string, out map[st
 		}
 		q.Before, q.BeforeID = *page.NextBefore, page.NextBeforeID
 	}
-	for _, id := range ids {
-		runs := bySession[id]
+	for _, k := range keys {
+		runs := bySession[k]
 		if runs == nil {
 			runs = []obsdb.RunRow{}
 		}
-		out[id] = s.coster(ctx).setCost(runs, "turn")
+		out[k] = s.coster(ctx).setCost(runs, "turn")
 	}
 }
 
 // splitSessionBatch is priceSessionBatch past the bound: two halves
 // read again, or one session's tooManyRuns.
-func (s *Server) splitSessionBatch(ctx context.Context, ids []string, out map[string]cost, budget *readBudget) {
-	if len(ids) == 1 {
-		out[ids[0]] = tooManyRuns()
+func (s *Server) splitSessionBatch(ctx context.Context, keys []obsdb.SessionKey, out map[obsdb.SessionKey]cost, budget *readBudget) {
+	if len(keys) == 1 {
+		out[keys[0]] = tooManyRuns()
 		return
 	}
-	half := len(ids) / 2
-	s.priceSessionBatch(ctx, ids[:half], out, budget)
-	s.priceSessionBatch(ctx, ids[half:], out, budget)
+	half := len(keys) / 2
+	s.priceSessionBatch(ctx, keys[:half], out, budget)
+	s.priceSessionBatch(ctx, keys[half:], out, budget)
 }
 
 // setCost is the bill of a set of runs read whole — a session's, an

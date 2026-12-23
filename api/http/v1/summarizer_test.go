@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -15,10 +14,9 @@ import (
 // TestTimelineSummarizerCost (U15.1, UX-B-13): the session timeline
 // prices thread's summarizer calls — never in a turn's usage — each
 // mark's at its summarizer_model's rates when recorded, else at its
-// turn's model's — an estimate, said so; the session's figure adds what of SummarizerUsage no mark names
-// (a call past the cap, a summary without a marker) at each span
-// model's rates (the newest turn's, an estimate, when the spans named
-// none); an unpriced part makes the figure not known, its reason and
+// turn's model's — an estimate, said so; the session's figure adds what of SummarizerUsage no mark read names
+// (a marker past the cap) at each marker model's rates (the newest
+// turn's, an estimate, when the markers named none); an unpriced part makes the figure not known, its reason and
 // model kept.
 func TestTimelineSummarizerCost(t *testing.T) {
 	s := New(DB(fixtureDB(t)))
@@ -32,8 +30,9 @@ func TestTimelineSummarizerCost(t *testing.T) {
 	}
 	usage := map[string]any{"input_tokens": float64(1_000_000), "output_tokens": float64(0)}
 	det := obsdb.SessionDetail{
-		SessionRow: obsdb.SessionRow{ID: "s", SummarizerUsage: core.Usage{InputTokens: 3_000_000}},
-		Runs:       []obsdb.RunRow{run("s-t1", "openai", "gpt-4o-mini"), run("s-t2", "openai", "gpt-4o")},
+		SessionRow: obsdb.SessionRow{ID: "s", SummarizerUsage: core.Usage{InputTokens: 3_000_000},
+			SummarizerModels: []obsdb.ModelUsage{{Usage: core.Usage{InputTokens: 3_000_000}}}},
+		Runs: []obsdb.RunRow{run("s-t1", "openai", "gpt-4o-mini"), run("s-t2", "openai", "gpt-4o")},
 	}
 	doc := timelineDoc{
 		Turns: []timelineTurn{{RunID: "s-t1"}, {RunID: "s-t2"}},
@@ -77,25 +76,24 @@ func TestTimelineSummarizerCost(t *testing.T) {
 		t.Errorf("session summarizer = %+v, want an estimate (parts at a stand-in model)", doc.Summarizer)
 	}
 
-	// The spans carry the model (obsdb.SessionRow.SummarizerModels): a
-	// mark that recorded none stays an estimate at its turn's model, and
-	// the rest no mark names is priced at each span model's own rates.
-	spans := det
-	// Two span models: an unmarked remainder priced per model — 1M at
+	// The markers carry the model (obsdb.SessionRow.SummarizerModels): the
+	// rest no mark read names is priced at each one's own rates.
+	markers := det
+	// Two models: an unmarked remainder priced per model — 1M at
 	// gpt-4o-mini (0.15) and 2M at gpt-4o (5.00) beside t1's marked 1M.
-	spans.SummarizerModels = []obsdb.ModelUsage{
+	markers.SummarizerModels = []obsdb.ModelUsage{
 		{Provider: "openai", Model: "gpt-4o", Usage: core.Usage{InputTokens: 2_000_000}},
 		{Provider: "openai", Model: "gpt-4o-mini", Usage: core.Usage{InputTokens: 2_000_000}},
 	}
-	spans.SummarizerUsage = core.Usage{InputTokens: 4_000_000}
+	markers.SummarizerUsage = core.Usage{InputTokens: 4_000_000}
 	doc = timelineDoc{
 		Turns: []timelineTurn{{RunID: "s-t1"}, {RunID: "s-t2"}},
 		Marks: []sessionEntry{mark(str("s-t1"), map[string]any{"summarizer_usage": usage,
 			"summarizer_model": map[string]any{"provider": "openai", "name": "gpt-4o-mini"}})},
 	}
-	s.priceSummarizer(&doc, spans)
+	s.priceSummarizer(&doc, markers)
 	if f := doc.Summarizer; f == nil || f.Usage.InputTokens != 4_000_000 || *f.CostUSD != 0.15+0.15+5 || f.CostBadge != "" {
-		t.Errorf("session summarizer per span model = %+v, want 5.30 exact", f)
+		t.Errorf("session summarizer per marker model = %+v, want 5.30 exact", f)
 	}
 
 	// An unpriced summarizer model: the turn's and the session's figure
@@ -147,21 +145,20 @@ func TestRunDocSummarizer(t *testing.T) {
 	}
 }
 
-// TestSummarizerPricedAtTheSpansModel (P9-pre-go-fix): a session one of
+// TestSummarizerPricedAtTheMarkersModel (P9-pre-go-fix): a session one of
 // whose turns another public id shares (a colliding run) prices its
-// summarizer at the span's model's rates, not as one unattributed part.
-func TestSummarizerPricedAtTheSpansModel(t *testing.T) {
+// summarizer at the marker's model's rates, not as one unattributed part.
+func TestSummarizerPricedAtTheMarkersModel(t *testing.T) {
 	db := timelineDB(t)
 	at := fixtureT0.Add(45 * time.Second)
 	foreign := obsdb.Record{Time: at, EventName: "weft.event", Severity: 9, Service: "svc", Body: `{"type":"run_start","id":"s_acme-t9"}`,
 		Attrs: map[string]any{"weft.record": "event", "weft.event.type": "run_start", "weft.event.pos": int64(0), "weft.run.id": "s_acme-t9",
-			"weft.session.id": "s_acme", "weft.public_id": "pub_else", "weft.turn": int64(9)}}
-	span := obsdb.Span{TraceID: strings.Repeat("ab", 16), SpanID: strings.Repeat("cd", 8), Name: "chat gpt-4o", Kind: 1,
-		Start: at, End: at.Add(time.Second), Service: "svc",
-		Attrs: map[string]any{"weft.run.id": "s_acme-t4", "weft.session.id": "s_acme", "weft.public_id": "pub_acme",
-			"gen_ai.operation.name": "chat", "weft.chat.role": "summarizer", "gen_ai.provider.name": "openai", "gen_ai.request.model": "gpt-4o",
-			"gen_ai.usage.input_tokens": int64(1_000_000), "gen_ai.usage.output_tokens": int64(0)}}
-	if err := db.Write(context.Background(), obsdb.Batch{Records: []obsdb.Record{foreign}, Spans: []obsdb.Span{span}}); err != nil {
+			"weft.session.id": "s_acme", "weft.session.public_id": "pub_else", "weft.turn": int64(9)}}
+	marker := obsdb.Record{Time: at, EventName: "weft.compaction", Severity: 9, Service: "svc",
+		Body: `{"scope":"session","hash":"ab","reason":"manual","summarizer_model":{"provider":"openai","name":"gpt-4o"},"summarizer_usage":{"input_tokens":1000000,"output_tokens":0}}`,
+		Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": "t:04", "weft.content": "none",
+			"weft.compaction.scope": "session", "weft.compaction.hash": "ab", "weft.session.id": "s_acme", "weft.session.public_id": "pub_acme"}}
+	if err := db.Write(context.Background(), obsdb.Batch{Records: []obsdb.Record{foreign, marker}}); err != nil {
 		t.Fatal(err)
 	}
 	h := Handler(DB(db))
@@ -187,8 +184,8 @@ func TestSummarizerPricedAtTheSpansModel(t *testing.T) {
 	if err := json.Unmarshal([]byte(dev), &f); err != nil {
 		t.Fatal(err)
 	}
-	// The span's part at gpt-4o's own rates: known, no stand-in estimate.
+	// The marker's part at gpt-4o's own rates: known, no stand-in estimate.
 	if f.CostUSD == nil || !f.CostKnown || f.CostBadge != "" || f.Usage.InputTokens < 1_000_000 {
-		t.Errorf("figure = %s, want the span's 1M priced at gpt-4o, known, no estimate badge", dev)
+		t.Errorf("figure = %s, want the marker's 1M priced at gpt-4o, known, no estimate badge", dev)
 	}
 }

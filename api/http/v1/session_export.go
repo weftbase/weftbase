@@ -154,7 +154,8 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 		return
 	}
 	ctx := r.Context()
-	det, err := s.db.Session(ctx, id)
+	key := sessionOf(r, id)
+	det, err := s.db.Session(ctx, key)
 	if err != nil {
 		dbError(w, r, "session", id, err)
 		return
@@ -176,11 +177,12 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	head, err := sessionLine("session", struct {
 		Format    string `json:"format"`
 		SessionID string `json:"session_id"`
+		Namespace string `json:"namespace,omitempty"`
 		PublicID  string `json:"public_id,omitempty"`
 		Agent     string `json:"agent"`
 		Turns     int    `json:"turns"`
 		Marks     int    `json:"marks"`
-	}{sessionExportVersion, det.ID, det.PublicID, det.Agent, len(det.Runs), visible})
+	}{sessionExportVersion, det.ID, det.Namespace, det.PublicID, det.Agent, len(det.Runs), visible})
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "internal", "export session "+id+": "+err.Error())
 		return
@@ -244,7 +246,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 		read, stopped := 0, false
 	pages:
 		for read < timelineMarkCap && read < visible {
-			page, err := er.SessionEvents(ctx, mb.query(obsdb.SessionEventQuery{SessionID: id, Offset: read,
+			page, err := er.SessionEvents(ctx, mb.query(obsdb.SessionEventQuery{Session: key, Offset: read,
 				Limit: min(obsdb.MaxSessionEventLimit, timelineMarkCap-read)}))
 			if err != nil {
 				holes = append(holes, readFailedHole("session events", err))

@@ -34,7 +34,7 @@ func costUsage(t *testing.T, db obsdb.DB, id, parent, session, provider, model s
 	costUsagePub(t, db, id, parent, session, "", provider, model, at, total, steps...)
 }
 
-// costUsagePub is costUsage with the run's public id (weft.public_id).
+// costUsagePub is costUsage with the run's public id (weft.session.public_id).
 func costUsagePub(t *testing.T, db obsdb.DB, id, parent, session, pub, provider, model string, at time.Time, total core.Usage, steps ...core.Usage) {
 	t.Helper()
 	var recs []obsdb.Record
@@ -53,7 +53,7 @@ func costUsagePub(t *testing.T, db obsdb.DB, id, parent, session, pub, provider,
 			attrs["weft.parent.call.id"] = "call_" + id[len(id)-1:]
 		}
 		if pub != "" {
-			attrs["weft.public_id"] = pub
+			attrs["weft.session.public_id"] = pub
 		}
 		if session != "" {
 			attrs["weft.session.id"] = session

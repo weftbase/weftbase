@@ -36,7 +36,7 @@ func BenchmarkSessionsTurnFacts(b *testing.B) {
 			id := fmt.Sprintf("%s-t%d", sid, n)
 			attrs := map[string]any{
 				"gen_ai.operation.name": "invoke_agent", "weft.run.id": id, "gen_ai.agent.name": "bench",
-				"weft.session.id": sid, "weft.public_id": "pub_" + sid, "weft.turn": int64(n),
+				"weft.session.id": sid, "weft.session.public_id": "pub_" + sid, "weft.turn": int64(n),
 			}
 			status := 1
 			if n%100 == 50 {

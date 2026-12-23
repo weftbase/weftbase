@@ -242,7 +242,7 @@ func deleteRun(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			}
 		}
 		kept(t, db, other)
-		if _, err := db.Session(ctx(), "s_del"); !errors.Is(err, obsdb.ErrNotFound) {
+		if _, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_del"}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("Session(s_del) after its runs went = %v, want ErrNotFound", err)
 		}
 
@@ -271,19 +271,19 @@ func deleteSession(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		writeDel(t, db, "ds_t1", t1, t1kid)
 		writeDel(t, db, "ds_t2", t2)
 		writeDel(t, db, "ds_keep", keep)
-		if err := db.DeleteSession(ctx(), "s_gone"); err != nil {
+		if err := db.DeleteSession(ctx(), obsdb.SessionKey{ID: "s_gone"}); err != nil {
 			t.Fatal(err)
 		}
 		gone(t, db, t1.id, t1kid.id, t2.id)
 		kept(t, db, keep)
-		if _, err := db.Session(ctx(), "s_gone"); !errors.Is(err, obsdb.ErrNotFound) {
+		if _, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_gone"}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("Session after DeleteSession = %v, want ErrNotFound", err)
 		}
-		if _, err := db.Session(ctx(), "s_stays"); err != nil {
+		if _, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_stays"}); err != nil {
 			t.Errorf("the other session = %v", err)
 		}
 		for _, id := range []string{"s_gone", "no_such_session", ""} {
-			if err := db.DeleteSession(ctx(), id); !errors.Is(err, obsdb.ErrNotFound) {
+			if err := db.DeleteSession(ctx(), obsdb.SessionKey{ID: id}); !errors.Is(err, obsdb.ErrNotFound) {
 				t.Errorf("DeleteSession(%q) = %v, want ErrNotFound", id, err)
 			}
 		}

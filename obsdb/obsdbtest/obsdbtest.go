@@ -38,7 +38,7 @@ func Run(t *testing.T, open func(t *testing.T) obsdb.DB) {
 	t.Run("ResumeLink", resumeLink(open))
 	t.Run("StatusWords", statusWords(open))
 	t.Run("Sessions", sessions(open))
-	t.Run("PoolChild", poolChild(open))
+	t.Run("ChildSession", childSession(open))
 	t.Run("RemoteCaller", remoteCaller(open))
 	t.Run("Children", children(open))
 	t.Run("IDPrefix", idPrefix(open))
@@ -95,7 +95,7 @@ func Run(t *testing.T, open func(t *testing.T) obsdb.DB) {
 	t.Run("RunTree", runTree(open))
 	t.Run("SessionEvents", sessionEvents(open))
 	t.Run("ThreadRecordsAreNotRunFacts", threadRecordsAreNotRunFacts(open))
-	t.Run("SummarizerSpanIsNotRunFact", summarizerSpanIsNotRunFact(open))
+	t.Run("LateMarkerIsNotRunFact", lateMarkerIsNotRunFact(open))
 	t.Run("SessionIDsFilter", sessionIDsFilter(open))
 	t.Run("SessionsOldDated", sessionsOldDated(open))
 	t.Run("SessionsPartlyExpired", sessionsPartlyExpired(open))
@@ -140,7 +140,7 @@ func record(runID, kind, eventType string, pos int64, body string, extra map[str
 	if eventType == "run_start" {
 		attrs["gen_ai.agent.name"] = "conf"
 		attrs["weft.session.id"] = "s_conf"
-		attrs["weft.public_id"] = "pub_conf"
+		attrs["weft.session.public_id"] = "pub_conf"
 		attrs["weft.turn"] = int64(1)
 		attrs["weft.manifest.hash"] = "sha256:conf"
 		attrs["weft.version"] = "v0.6.0"
@@ -163,7 +163,7 @@ func invokeSpan(runID string, status int, extra map[string]any) obsdb.Span {
 		"weft.run.id":                runID,
 		"gen_ai.agent.name":          "conf",
 		"weft.session.id":            "s_conf",
-		"weft.public_id":             "pub_conf",
+		"weft.session.public_id":     "pub_conf",
 		"weft.turn":                  int64(1),
 		"gen_ai.usage.input_tokens":  int64(100),
 		"gen_ai.usage.output_tokens": int64(20),
@@ -430,7 +430,7 @@ func rootSpanEndsTheRun(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
 		now := time.Now().UTC()
-		session := map[string]any{"weft.session.id": "s_root", "weft.public_id": "pub_root"}
+		session := map[string]any{"weft.session.id": "s_root", "weft.session.public_id": "pub_root"}
 		// A tracer-only run: the root alone, Ok, the version on the
 		// resource only (otel.Install's), fresh.
 		tracer := invokeSpan("r_tracer", 1, map[string]any{"weft.manifest.hash": "sha256:span"})
@@ -1189,7 +1189,7 @@ func sessions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		write("s_conf-t1", 1, true, nil)
 		write("s_conf-t2", 2, true, nil)
-		write("s2-t1", 1, true, map[string]any{"weft.session.id": "s2", "weft.public_id": "pub2"})
+		write("s2-t1", 1, true, map[string]any{"weft.session.id": "s2", "weft.session.public_id": "pub2"})
 		page, err := db.Sessions(ctx(), obsdb.SessionQuery{})
 		if err != nil {
 			t.Fatal(err)
@@ -1212,19 +1212,19 @@ func sessions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if s1.Status != obsdb.StatusSucceeded {
 			t.Errorf("s_conf status = %q, want the newest turn's", s1.Status)
 		}
-		det, err := db.Session(ctx(), "s_conf")
+		det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_conf"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(det.Runs) != 2 || det.Runs[0].ID != "s_conf-t1" || det.Runs[1].ID != "s_conf-t2" {
 			t.Errorf("s_conf turns = %+v (ordered by turn)", det.Runs)
 		}
-		if _, err := db.Session(ctx(), "nope"); !errors.Is(err, obsdb.ErrNotFound) {
+		if _, err := db.Session(ctx(), obsdb.SessionKey{ID: "nope"}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("unknown session err = %v", err)
 		}
-		sid, err := db.ResolvePublicID(ctx(), "pub_conf")
-		if err != nil || sid != "s_conf" {
-			t.Errorf("resolve pub_conf = %q, %v", sid, err)
+		key, err := db.ResolvePublicID(ctx(), "pub_conf")
+		if err != nil || key != (obsdb.SessionKey{ID: "s_conf"}) {
+			t.Errorf("resolve pub_conf = %v, %v", key, err)
 		}
 		if _, err := db.ResolvePublicID(ctx(), "nope"); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("unknown public id err = %v", err)
@@ -1373,14 +1373,14 @@ func turnBounds(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			want  string
 			total int
 		}{
-			{obsdb.RunQuery{SessionID: "s_conf", TurnBelow: 4, Limit: 1}, "s_conf-t2", 2},
-			{obsdb.RunQuery{SessionID: "s_conf", TurnAbove: 2, Oldest: true, Limit: 1}, "s_conf-t4", 2},
-			{obsdb.RunQuery{SessionID: "s_conf", TurnAbove: 4, Oldest: true, Limit: 1}, "s_conf-t5", 1},
-			{obsdb.RunQuery{SessionID: "s_conf", TurnBelow: 1, Limit: 1}, "", 0},
-			{obsdb.RunQuery{SessionID: "s_conf", TurnAbove: 5, Oldest: true, Limit: 1}, "", 0},
-			{obsdb.RunQuery{SessionID: "s_conf", TurnBelow: 5, TurnAbove: 1}, "s_conf-t4 s_conf-t2", 2},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, TurnBelow: 4, Limit: 1}, "s_conf-t2", 2},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, TurnAbove: 2, Oldest: true, Limit: 1}, "s_conf-t4", 2},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, TurnAbove: 4, Oldest: true, Limit: 1}, "s_conf-t5", 1},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, TurnBelow: 1, Limit: 1}, "", 0},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, TurnAbove: 5, Oldest: true, Limit: 1}, "", 0},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, TurnBelow: 5, TurnAbove: 1}, "s_conf-t4 s_conf-t2", 2},
 			// The child counts under ParentRunID "*" only.
-			{obsdb.RunQuery{SessionID: "s_conf", ParentRunID: "*", TurnAbove: 2, Oldest: true}, "s_conf-t4 s_conf-t5 s_conf-t4/1/c1", 3},
+			{obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}, ParentRunID: "*", TurnAbove: 2, Oldest: true}, "s_conf-t4 s_conf-t5 s_conf-t4/1/c1", 3},
 		} {
 			if got, total := read(c.q); got != c.want || total != c.total {
 				t.Errorf("%+v = %q (total %d), want %q (total %d)", c.q, got, total, c.want, c.total)
@@ -1606,7 +1606,7 @@ func pipelineSpellings(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if turn.Turn != 2 {
 			t.Errorf("turn row = turn %d, want 2", turn.Turn)
 		}
-		det, err := db.Session(ctx(), "s_conf")
+		det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_conf"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -1677,10 +1677,10 @@ func sessionPaging(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		for i := 0; i < n; i++ {
 			id := "sess-" + string(rune('a'+i))
 			recs = append(recs, record(id+"-t1", "event", "run_start", 0, `{"type":"run_start","id":"`+id+`-t1"}`,
-				map[string]any{"weft.session.id": id, "weft.public_id": "pub_" + id})) // all at(0)
+				map[string]any{"weft.session.id": id, "weft.session.public_id": "pub_" + id})) // all at(0)
 		}
 		old := record("sess-old-t1", "event", "run_start", 0, `{"type":"run_start","id":"sess-old-t1"}`,
-			map[string]any{"weft.session.id": "sess-old", "weft.public_id": "pub_old"})
+			map[string]any{"weft.session.id": "sess-old", "weft.session.public_id": "pub_old"})
 		old.Time = at(-time.Minute)
 		if err := db.Write(ctx(), obsdb.Batch{Records: append(recs, old)}); err != nil {
 			t.Fatal(err)
@@ -2405,7 +2405,7 @@ func sessionUncapped(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err := db.Write(ctx(), obsdb.Batch{Records: recs}); err != nil {
 			t.Fatal(err)
 		}
-		det, err := db.Session(ctx(), "big")
+		det, err := db.Session(ctx(), obsdb.SessionKey{ID: "big"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2440,7 +2440,7 @@ func readErrorIsNotNotFound(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		check("Transcript", err)
 		_, err = db.RunSpans(dead, "c1")
 		check("RunSpans", err)
-		_, err = db.Session(dead, "s_conf")
+		_, err = db.Session(dead, obsdb.SessionKey{ID: "s_conf"})
 		check("Session", err)
 		_, err = db.ResolvePublicID(dead, "pub_conf")
 		check("ResolvePublicID", err)
@@ -2466,7 +2466,7 @@ func filterCombinations(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		write("f-top-done", true, nil)
 		write("f-top-live", false, map[string]any{"gen_ai.agent.name": "other"})
-		write("f-pub", true, map[string]any{"weft.public_id": "pub_two"})
+		write("f-pub", true, map[string]any{"weft.session.public_id": "pub_two"})
 		write("f-kid", true, map[string]any{"weft.parent.run.id": "f-top-done", "weft.session.id": ""})
 		if err := db.Write(ctx(), obsdb.Batch{Spans: []obsdb.Span{invokeSpan("f-bad", 2, map[string]any{"weft.session.id": "s_other"})}}); err != nil {
 			t.Fatal(err)
@@ -2486,11 +2486,11 @@ func filterCombinations(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{"interrupted", obsdb.RunQuery{Status: obsdb.StatusInterrupted}, nil},
 			{"agent", obsdb.RunQuery{Agent: "conf", ParentRunID: "*"}, []string{"f-bad", "f-kid", "f-pub", "f-top-done"}},
 			{"agent other", obsdb.RunQuery{Agent: "other"}, []string{"f-top-live"}},
-			{"session", obsdb.RunQuery{SessionID: "s_conf"}, []string{"f-pub", "f-top-done", "f-top-live"}},
-			{"session other", obsdb.RunQuery{SessionID: "s_other", Status: obsdb.StatusFailed}, []string{"f-bad"}},
+			{"session", obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_conf"}}, []string{"f-pub", "f-top-done", "f-top-live"}},
+			{"session other", obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_other"}, Status: obsdb.StatusFailed}, []string{"f-bad"}},
 			{"public", obsdb.RunQuery{PublicID: "pub_conf"}, []string{"f-bad", "f-top-done", "f-top-live"}},
 			{"meta", obsdb.RunQuery{Meta: map[string]string{"tenant": "conftest"}, Agent: "conf"}, []string{"f-pub", "f-top-done"}},
-			{"everything", obsdb.RunQuery{Agent: "conf", SessionID: "s_conf", PublicID: "pub_conf", ParentRunID: "*",
+			{"everything", obsdb.RunQuery{Agent: "conf", Session: obsdb.SessionKey{ID: "s_conf"}, PublicID: "pub_conf", ParentRunID: "*",
 				Status: obsdb.StatusSucceeded, Meta: map[string]string{"tenant": "conftest"}}, []string{"f-top-done"}},
 		} {
 			page, err := db.Runs(ctx(), c.q)
@@ -2592,7 +2592,7 @@ func pagingBigTie(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			if page.NextBefore == nil {
 				break
 			}
-			sq.Before, sq.BeforeID = *page.NextBefore, page.NextBeforeID
+			sq.Before, sq.BeforeKey = *page.NextBefore, page.NextBeforeKey
 		}
 		if len(sessions) != n+1 {
 			t.Errorf("session walk saw %d of %d sessions", len(sessions), n+1)

@@ -3,8 +3,6 @@ package v1
 import (
 	"strings"
 	"testing"
-
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // The record contract's resumed fixture through server's own ingest
@@ -38,11 +36,9 @@ func TestResumeLinkFixtures(t *testing.T) {
 		t.Fatalf("runs = %s, want the parked run and its resume", runs)
 	}
 	resume, parked := list.Runs[0], list.Runs[1] // newest first
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if parked.Pending != 2 || parked.ResumedBy != resume.ID || parked.ResumedFrom != "" {
-			t.Errorf("parked row = %+v, want pending 2, resumed_by %s", parked, resume.ID)
-		}
-	})
+	if parked.Pending != 2 || parked.ResumedBy != resume.ID || parked.ResumedFrom != "" {
+		t.Errorf("parked row = %+v, want pending 2, resumed_by %s", parked, resume.ID)
+	}
 	if resume.ResumedFrom != parked.ID || resume.ResumedBy != "" || resume.Meta["weft.approval.actor"] != "op_42" {
 		t.Errorf("resume row = %+v, want resumed_from %s and the actor in meta", resume, parked.ID)
 	}

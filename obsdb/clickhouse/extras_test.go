@@ -115,7 +115,7 @@ func TestErrNewerSchema(t *testing.T) {
 	}
 	conn := openRaw(t, dsn)
 	if err := conn.Exec(ctx(),
-		"INSERT INTO obsdb_migrations (version, name) VALUES (999, 'from_the_future')"); err != nil {
+		"INSERT INTO obsdb_migrations (version, name, epoch) SELECT 999, 'from_the_future', epoch FROM obsdb_migrations"); err != nil {
 		t.Fatal(err)
 	}
 	_ = conn.Close()

@@ -1,6 +1,7 @@
 package ingest
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -27,10 +28,34 @@ import (
 // heartbeats into the database directly, and never overflows (it has no
 // queue).
 
+// Beside it, the weft producers whose rows this server does not store,
+// their weft.record.v being another than it reads (obsdb.Readable): an
+// app on an older weft looks silent here, and this says why.
+
 // Health is the per-service drop table. The zero value is ready.
 type Health struct {
-	mu   sync.Mutex
-	byID map[string]drop
+	mu      sync.Mutex
+	byID    map[string]drop
+	skipped map[obsdb.Skipped]drop // Rows 0 in the key
+}
+
+// readable is obsdb.Readable, what it leaves out counted.
+func (h *Health) readable(b obsdb.Batch) obsdb.Batch {
+	kept, skipped := obsdb.Readable(b)
+	if len(skipped) == 0 {
+		return kept
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.skipped == nil {
+		h.skipped = map[obsdb.Skipped]drop{}
+	}
+	for _, s := range skipped {
+		n := s.Rows
+		s.Rows = 0
+		h.skipped[s] = drop{records: h.skipped[s].records + n, heard: time.Now().UTC()}
+	}
+	return kept
 }
 
 type drop struct {
@@ -82,11 +107,27 @@ type Drop struct {
 	LastHeard time.Time `json:"last_heard"`
 }
 
+// Skip is one weft producer's line in api/meta's ingest.skipped.
+type Skip struct {
+	Service     string `json:"service"`
+	WeftVersion string `json:"weft_version"`
+	// Reason is "older format" or "newer format": the producer's
+	// weft.record.v against the one this server reads.
+	Reason string `json:"reason"`
+	// Rows is how many of its spans and records were not stored since
+	// the server started; a batch the exporter sent twice counts twice.
+	Rows      int64     `json:"rows"`
+	LastHeard time.Time `json:"last_heard"`
+}
+
 // Report is api/meta's ingest health block.
 type Report struct {
 	// Dropped lists the services that reported lost records, most
 	// first; never null.
 	Dropped []Drop `json:"dropped"`
+	// Skipped lists the weft producers whose rows are of a format this
+	// server does not read, most first; never null.
+	Skipped []Skip `json:"skipped"`
 	// Accepted and Refused count the OTLP batches (POSTs under /otlp/)
 	// this server answered 2xx and 4xx/5xx since it started; LastError
 	// is the last refusal — "<status> <code>: <reason>", the reason its
@@ -108,11 +149,21 @@ func (m Report) WithCounts(c reqlog.IngestCounts) Report {
 	return m
 }
 
-// Snapshot is the drop table as a Report (no counters: WithCounts).
+// Snapshot is the two tables as a Report (no counters: WithCounts).
 func (h *Health) Snapshot() Report {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	out := Report{Dropped: []Drop{}}
+	out := Report{Dropped: []Drop{}, Skipped: []Skip{}}
+	for k, d := range h.skipped {
+		reason := "newer format"
+		if k.Older {
+			reason = "older format"
+		}
+		out.Skipped = append(out.Skipped, Skip{Service: k.Service, WeftVersion: k.WeftVersion, Reason: reason, Rows: d.records, LastHeard: d.heard})
+	}
+	slices.SortFunc(out.Skipped, func(a, b Skip) int {
+		return cmp.Or(cmp.Compare(b.Rows, a.Rows), cmp.Compare(a.Service, b.Service), cmp.Compare(a.WeftVersion, b.WeftVersion), cmp.Compare(a.Reason, b.Reason))
+	})
 	for svc, d := range h.byID {
 		out.Dropped = append(out.Dropped, Drop{Service: svc, Records: d.records, LastHeard: d.heard})
 	}

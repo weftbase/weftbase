@@ -25,8 +25,8 @@ DateTime64(9)". CI pins 25.8 (the recipe below).
 
 `Open` creates and versions the schema in `obsdb_migrations` (the
 SQLite backend's numbering rule; one `0001_init.sql` holds the whole
-schema, and a database written before that squash is refused with
-`ErrPredatesRebuild`), writes go through async inserts
+schema, and a database an earlier Weftbase wrote is refused with
+`ErrOlderSchema`), writes go through async inserts
 (`async_insert=1, wait_for_async_insert=1`), and the weft tables are
 maintained by materialized views:
 

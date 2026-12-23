@@ -138,11 +138,11 @@ func fxSpanRec(run string, start, end time.Time, status int, statusMsg string, i
 	}
 }
 
-// sessionOf maps each fixture run onto its thread identity: r_ok,
+// fixtureSession maps each fixture run onto its thread identity: r_ok,
 // r_fail and r_stale are turns 1..3 of one session (pub_orders);
 // r_sub is a session of its own (pub_research); the subagent child
 // runs under its parent, not a session.
-var sessionOf = map[string]struct {
+var fixtureSession = map[string]struct {
 	session, public, agent string
 	turn                   int
 }{
@@ -155,19 +155,19 @@ var sessionOf = map[string]struct {
 // stampSession writes a run's thread identity onto its records and
 // spans (what thread's runMetadata puts there).
 func stampSession(recs []obsdb.Record, spans []obsdb.Span, run string) ([]obsdb.Record, []obsdb.Span) {
-	id, ok := sessionOf[run]
+	id, ok := fixtureSession[run]
 	if !ok {
 		return recs, spans
 	}
 	for i := range recs {
 		recs[i].Attrs["weft.session.id"] = id.session
-		recs[i].Attrs["weft.public_id"] = id.public
+		recs[i].Attrs["weft.session.public_id"] = id.public
 		recs[i].Attrs["weft.turn"] = id.turn
 		recs[i].Attrs["gen_ai.agent.name"] = id.agent
 	}
 	for i := range spans {
 		spans[i].Attrs["weft.session.id"] = id.session
-		spans[i].Attrs["weft.public_id"] = id.public
+		spans[i].Attrs["weft.session.public_id"] = id.public
 		spans[i].Attrs["weft.turn"] = id.turn
 		spans[i].Attrs["gen_ai.agent.name"] = id.agent
 		// The span's name as the core writes it: "<operation> <agent>".
@@ -262,24 +262,17 @@ func fixtureDB(t *testing.T) obsdb.DB {
 	}
 	failEvents, failSpans := stampSession(failEvents, []obsdb.Span{
 		fxSpanRec("r_fail", failAt(0), failAt(2*time.Second), 2, "wefttest: injected provider 500", 8, 2)}, "r_fail")
-	// A thread summarizer call filed under r_fail (record contract §3):
-	// its usage is the session row's summarizer_usage (§6), never r_fail's.
-	failSpans = append(failSpans, obsdb.Span{
-		TraceID: fxTrace, SpanID: "0203040506070810", ParentSpanID: "0203040506070809",
-		Name: "chat summary-mini", Kind: 3,
-		Start: failAt(1500 * time.Millisecond), End: failAt(1600 * time.Millisecond), StatusCode: 1,
-		Service: "weftbase-test",
-		Attrs: map[string]any{
-			"gen_ai.operation.name":      "chat",
-			obsdb.AttrChatRole:           obsdb.ChatRoleSummarizer,
-			"weft.run.id":                "r_fail",
-			"gen_ai.provider.name":       "xai",
-			"gen_ai.request.model":       "summary-mini",
-			"gen_ai.usage.input_tokens":  int64(120),
-			"gen_ai.usage.output_tokens": int64(7),
-		},
-		Resource: map[string]any{"service.name": "weftbase-test"},
-	})
+	// The session compacted: a marker filed under a turn of thread's own
+	// (record contract §4), its summary's usage the session row's
+	// summarizer_usage (§6), never a run's.
+	failEvents = append(failEvents, obsdb.Record{Time: failAt(1600 * time.Millisecond), TraceID: fxTrace, Severity: 9,
+		EventName: "weft.compaction", Service: "weftbase-test",
+		Body: `{"scope":"session","hash":"5ba0","entry":"e5","reason":"manual","replaced":2,"entries":1,"messages_before":3,"messages_after":2,` +
+			`"tokens_before":90,"tokens_after":30,"summarizer_model":{"provider":"xai","name":"summary-mini"},"summarizer_usage":{"input_tokens":120,"output_tokens":7}}`,
+		Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": "t:0a", "weft.content": "none",
+			"weft.compaction.scope": "session", "weft.compaction.hash": "5ba0", "gen_ai.agent.name": "orders",
+			"weft.session.id": "s_orders", "weft.session.public_id": "pub_orders", "weft.turn": "2"},
+		Resource: map[string]any{"service.name": "weftbase-test"}})
 	if err := db.Write(ctx, obsdb.Batch{Records: failEvents, Spans: failSpans}); err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +524,7 @@ func TestRunsGolden(t *testing.T) {
 		t.Error("runs list includes a child run")
 	}
 	// The row's metadata (what the store era called tags).
-	if !strings.Contains(body, `"meta":{"cwd":"/tmp/demo"}`) {
+	if !strings.Contains(body, `"meta":{"cwd":"/tmp/demo","weft.session.public_id":"pub_orders"}`) {
 		t.Errorf("runs list missing metadata: %s", body)
 	}
 	golden(t, "runs.golden.json", body)

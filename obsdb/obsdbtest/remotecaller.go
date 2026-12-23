@@ -15,10 +15,9 @@ import (
 // itself. Readers never place a run by it. The remote-linked run r_rem
 // names a local run (r_local) and its call as its caller — a spoof as
 // far as this database can tell — and stays top-level, off r_local's
-// caller-linked runs, its session's own turn (its id is not
-// <session>-tN), its session with no parent run; its row's caller
+// caller-linked runs, its session's own turn; its row's caller
 // columns are empty and the remote key is no metadata. A local caller
-// link (r_pool, the U14 rule) behaves as before.
+// link (r_pool) is kept.
 func remoteCaller(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -77,7 +76,7 @@ func remoteCaller(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if ids := idsOf(cl.Runs); len(ids) != 1 || ids[0] != "r_pool" {
 			t.Errorf("caller-linked runs of r_local = %v, want [r_pool]: a stated remote caller id never lands there", ids)
 		}
-		own, err := db.Runs(ctx(), obsdb.RunQuery{SessionID: "s_rem"})
+		own, err := db.Runs(ctx(), obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_rem"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,8 +93,8 @@ func remoteCaller(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				continue
 			}
 			found = true
-			if s.Turns != 1 || s.ParentRun != "" {
-				t.Errorf("s_rem = %+v, want 1 turn and no parent run", s)
+			if s.Turns != 1 || s.ParentSession != "" {
+				t.Errorf("s_rem = %+v, want 1 turn and no parent session", s)
 			}
 		}
 		if !found {

@@ -168,7 +168,7 @@ type RunTree struct {
 }
 
 // TreeRun names one run of a tree: its id, its parent, its public id
-// (weft.public_id, "" when none — what a scoped reader filters by),
+// (weft.session.public_id, "" when none — what a scoped reader filters by),
 // its metadata (RunRow.Meta: TreeQuery.Meta's scope reads it), when it
 // started (RunRow.Started, the order Missing lists runs in) and its
 // derived status (DeriveStatus with the read's clock: a running run is

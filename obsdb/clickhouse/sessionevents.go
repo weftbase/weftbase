@@ -8,11 +8,11 @@ import (
 )
 
 // SessionEvents pages a session's thread records and compaction markers
-// from weft_session_events (obsdb.SessionEventReader; migration 0025):
+// from weft_session_events (obsdb.SessionEventReader):
 // one session (its public id's under q.PublicID), FINAL and one row
 // per (run, kind, BodyHash) so a retried batch's duplicate reads once, in (time, run, kind, body) order — the
 // SQLite reader's order, body the tie-break two records of one time,
-// run and kind need; the table's key (SessionId first) makes the scan a
+// run and kind need; the table's key (the session's first) makes the scan a
 // range read of the session's prefix.
 func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ obsdb.SessionEventPage, err error) {
 	if err := d.checkOpen(); err != nil {
@@ -20,11 +20,11 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	}
 	defer d.closedErr(&err)
 	page := obsdb.SessionEventPage{Events: []obsdb.SessionEvent{}}
-	if q.SessionID == "" {
+	if q.Session.IsZero() {
 		return page, nil
 	}
-	where := `SessionId = ? AND (? = '' OR PublicId = ?)`
-	args := []any{q.SessionID, q.PublicID, q.PublicID}
+	where := `Namespace = ? AND SessionId = ? AND (? = '' OR PublicId = ?)`
+	args := []any{q.Session.Namespace, q.Session.ID, q.PublicID, q.PublicID}
 	if len(q.RunIDs) > 0 {
 		// q.RunIDs: the runs' events alone (a runless one is none of them).
 		where += ` AND RunId IN (?)`
@@ -60,7 +60,7 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	}
 	defer func() { _ = rs.Close() }()
 	for rs.Next() {
-		e := obsdb.SessionEvent{SessionID: q.SessionID}
+		e := obsdb.SessionEvent{Session: q.Session}
 		var body string
 		if err := rs.Scan(&e.RunID, &e.Kind, &e.Name, &e.PublicID, &e.Content, &e.Time, &body); err != nil {
 			return obsdb.SessionEventPage{}, err

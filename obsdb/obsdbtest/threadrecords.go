@@ -31,7 +31,7 @@ func threadRecordsAreNotRunFacts(open func(t *testing.T) obsdb.DB) func(*testing
 		const sid = "s_trf"
 		pairs := map[string]any{"arena.batch": "b_trf", "tenant": "acme"}
 		ident := func(turn int64) map[string]any {
-			m := map[string]any{"weft.session.id": sid, "weft.public_id": "pub_trf", "weft.turn": turn, "gen_ai.agent.name": "trf"}
+			m := map[string]any{"weft.session.id": sid, "weft.session.public_id": "pub_trf", "weft.turn": turn, "gen_ai.agent.name": "trf"}
 			for k, v := range pairs {
 				m[k] = v
 			}
@@ -43,7 +43,7 @@ func threadRecordsAreNotRunFacts(open func(t *testing.T) obsdb.DB) func(*testing
 		}
 		thread := func(runID string, when time.Time, entry string, attrs map[string]any) obsdb.Record {
 			a := map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": runID, "weft.content": "none",
-				"weft.session.id": sid, "weft.public_id": "pub_trf", "gen_ai.agent.name": "trf"}
+				"weft.session.id": sid, "weft.session.public_id": "pub_trf", "gen_ai.agent.name": "trf"}
 			for k, v := range attrs {
 				a[k] = v
 			}
@@ -82,7 +82,7 @@ func threadRecordsAreNotRunFacts(open func(t *testing.T) obsdb.DB) func(*testing
 		marker := func(when time.Time, body string) obsdb.Record {
 			return obsdb.Record{Time: when, EventName: "weft.compaction", Severity: 9, Service: "conf-svc", Body: body,
 				Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": t1, "weft.compaction.hash": "sha256:trf",
-					"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.public_id": "pub_trf",
+					"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.session.public_id": "pub_trf",
 					"tenant": "acme"}}
 		}
 		late := []obsdb.Record{
@@ -147,7 +147,7 @@ func threadRecordsAreNotRunFacts(open func(t *testing.T) obsdb.DB) func(*testing
 			t.Errorf("SessionQuery.Meta arena.batch = %+v, want %s", sp.Sessions, sid)
 		}
 		if er, ok := db.(obsdb.SessionEventReader); ok {
-			ev, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: sid})
+			ev, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -195,7 +195,7 @@ func sessionIDsFilter(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		for _, r := range []struct{ id, sid, pub string }{
 			{"sa-t1", "sa", "pub_x"}, {"sa-t2", "sa", "pub_x"}, {"sb-t1", "sb", "pub_y"}, {"sc-t1", "sc", "pub_x"}, {"lone", "", "pub_x"},
 		} {
-			extra := map[string]any{"weft.session.id": r.sid, "weft.public_id": r.pub}
+			extra := map[string]any{"weft.session.id": r.sid, "weft.session.public_id": r.pub}
 			recs = append(recs, record(r.id, "event", "run_start", 0, `{"type":"run_start","id":"`+r.id+`"}`, extra))
 		}
 		if err := db.Write(ctx(), obsdb.Batch{Records: recs}); err != nil {
@@ -215,10 +215,10 @@ func sessionIDsFilter(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			slices.Sort(out)
 			return out
 		}
-		if got := ids(obsdb.RunQuery{SessionIDs: []string{"sa", "sb"}}); !slices.Equal(got, []string{"sa-t1", "sa-t2", "sb-t1"}) {
+		if got := ids(obsdb.RunQuery{Sessions: []obsdb.SessionKey{{ID: "sa"}, {ID: "sb"}}}); !slices.Equal(got, []string{"sa-t1", "sa-t2", "sb-t1"}) {
 			t.Errorf("SessionIDs [sa sb] = %v", got)
 		}
-		if got := ids(obsdb.RunQuery{SessionIDs: []string{"sa", "sb", "sc"}, PublicID: "pub_x"}); !slices.Equal(got, []string{"sa-t1", "sa-t2", "sc-t1"}) {
+		if got := ids(obsdb.RunQuery{Sessions: []obsdb.SessionKey{{ID: "sa"}, {ID: "sb"}, {ID: "sc"}}, PublicID: "pub_x"}); !slices.Equal(got, []string{"sa-t1", "sa-t2", "sc-t1"}) {
 			t.Errorf("SessionIDs [sa sb sc] under pub_x = %v", got)
 		}
 		// RunQuery.IDs: one read for a set of runs, other filters beside.

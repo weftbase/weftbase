@@ -26,6 +26,7 @@ type deleteDoc struct {
 	Deleted   string `json:"deleted"` // "run" | "session"
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
+	Namespace string `json:"namespace,omitempty"`
 	// RunIDs are the runs removed: the run's whole chain (a parked run
 	// and its resumes), or the session's runs. LedgerRuns and Approvals
 	// count the control-store rows that went with them.
@@ -125,15 +126,17 @@ func deleteRefused(w http.ResponseWriter, r *http.Request, err error) bool {
 	return false
 }
 
-// serveDeleteSession answers DELETE /v1/sessions/{id}: every run of the
-// session, the queued ones no trace names yet included, ledger first
-// (one transaction: refused with 409 run_active while a run of it is in
-// hand, so no turn admitted meanwhile is left half-deleted; audited
-// session.deleted), then the trace store's rows.
+// serveDeleteSession answers DELETE /v1/sessions/{id}, in ?namespace=
+// (absent: none): every run of the session, the queued ones no trace
+// names yet included, ledger first (one transaction: refused with 409
+// run_active while a run of it is in hand, so no turn admitted meanwhile
+// is left half-deleted), then the trace store's rows, those no run
+// stands for included. Audited session.deleted. The ledger's sessions
+// are the empty namespace's: a delete in another touches none of them.
 func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id string) {
+	key := sessionOf(r, id)
 	ctl := s.control(r)
-	det, err := s.db.Session(r.Context(), id)
-	traced := err == nil
+	det, err := s.db.Session(r.Context(), key)
 	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
 		deleteError(w, r, "session", id, err)
 		return
@@ -145,22 +148,37 @@ func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id s
 	if !s.owns(w, r, ctl, ids) {
 		return
 	}
-	doc := deleteDoc{Deleted: "session", SessionID: id, Note: deleteSessionNote}
-	if ctl.controlled() {
+	doc := deleteDoc{Deleted: "session", SessionID: id, Namespace: key.Namespace, Note: deleteSessionNote}
+	audited := false
+	if ctl.controlled() && key.Namespace == "" {
 		all, runs, approvals, err := s.ledger.DeleteSession(r.Context(), ctl.sc, actor(r), id, ids)
 		if !deleteRefused(w, r, err) {
 			return
 		}
 		ids, doc.LedgerRuns, doc.Approvals = all, runs, approvals
+		audited = len(ids) > 0
 	}
-	if len(ids) == 0 {
-		notFound(w, r, "no session "+id)
+	if len(ids) == 0 && ctl.controlled() && !ctl.sc.ProjectLevel() {
+		// Rows of no run name no owner the ledger could check: only a
+		// project-level caller may take them.
+		notFound(w, r, "no session "+key.String())
 		return
 	}
 	doc.RunIDs = ids
-	if traced {
-		if err := s.db.DeleteSession(r.Context(), id); err != nil && !errors.Is(err, obsdb.ErrNotFound) {
-			deleteError(w, r, "session", id, err)
+	switch err := s.db.DeleteSession(r.Context(), key); {
+	case errors.Is(err, obsdb.ErrNotFound):
+		if len(ids) == 0 {
+			notFound(w, r, "no session "+key.String())
+			return
+		}
+	case err != nil:
+		deleteError(w, r, "session", id, err)
+		return
+	}
+	if ctl.controlled() && !audited {
+		// Only the trace store knew it: another namespace's session, or
+		// one with no run.
+		if !deleteRefused(w, r, s.ledger.TraceSessionDeleted(r.Context(), ctl.sc, actor(r), key.Namespace, id, ids)) {
 			return
 		}
 	}

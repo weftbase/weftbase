@@ -32,6 +32,7 @@
   },
   "ingest": {
     "dropped": [],
+    "skipped": [],
     "accepted": 0,
     "refused": 0
   },

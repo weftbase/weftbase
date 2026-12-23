@@ -74,7 +74,7 @@ func mcpSeed(t *testing.T) *seededServer {
 		wefttest.Say("Order 42 shipped."),
 	), prov...)
 	if _, err := ok.Generate(ctx, core.RunID("r_ok"), core.Prompt("where is order 42?"),
-		core.Metadata(map[string]string{"weft.session.id": "s_mcp", "weft.public_id": "pub_mcp", "weft.turn": "1"})); err != nil {
+		core.Metadata(map[string]string{"weft.session.id": "s_mcp", "weft.session.public_id": "pub_mcp", "weft.turn": "1"})); err != nil {
 		t.Fatal(err)
 	}
 	fail := core.New(wefttest.Script(wefttest.Fail(errors.New("upstream down"))),

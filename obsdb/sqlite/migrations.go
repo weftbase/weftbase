@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,9 +16,8 @@ import (
 // obsdb_migrations — the schema's own table, so one SQLite file can also
 // hold thread's sessions (each module owns its migrations table). A file
 // whose recorded version is ahead of this binary's highest fails Open
-// with ErrNewerSchema: never run nothing and say nothing. A file written
-// before the schema was squashed into 0001 (its obsdb_migrations has no
-// epoch column) fails Open with ErrPredatesRebuild.
+// with ErrNewerSchema: never run nothing and say nothing. A file whose
+// epoch is an older one fails Open with ErrOlderSchema.
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
@@ -44,10 +44,14 @@ var migrations = func() map[int]string {
 	return out
 }()
 
-// schemaEpoch marks the obsdb_migrations rows of the squashed history
-// (0001 holds the whole schema): a file whose table lacks the column was
-// written by the history before it.
-const schemaEpoch = "rebuild"
+// schemaEpoch names the history 0001 starts, stored on every
+// obsdb_migrations row. 0001 is edited in place and the epoch changed
+// when a schema cannot be reached from the one before: this one stores
+// weft 0.28's records.
+const schemaEpoch = "weft-0.28"
+
+// olderEpochs are the ones before it; "" is a table without the column.
+var olderEpochs = []string{"", "rebuild"}
 
 func highestMigration() int {
 	versions := sortedVersions()
@@ -72,26 +76,29 @@ func sortedVersions() []int {
 // not know.
 var ErrNewerSchema = errors.New("sqlite: database schema is newer than this obsdb")
 
-// ErrPredatesRebuild is returned by Open for a file written before the
-// schema was squashed (an obsdb_migrations without the epoch column):
-// there is no upgrade path from it.
-var ErrPredatesRebuild = errors.New("sqlite: this database predates the rebuild; start a fresh data dir")
+// ErrOlderSchema is returned by Open for a trace database an earlier
+// Weftbase wrote: there is no migration from it. The file is not
+// touched, and the error says what to do with it.
+var ErrOlderSchema = errors.New("this trace database was written by an earlier Weftbase and this one cannot read it")
+
+// olderSchema is ErrOlderSchema for the file at path.
+func olderSchema(path string) error {
+	return fmt.Errorf("sqlite: %s: %w: move or delete that file, and Weftbase starts a new one (the runs and sessions recorded in it are not carried over)", path, ErrOlderSchema)
+}
 
 // migrate applies pending migrations, each in its own transaction, and
-// refuses a schema ahead of this binary or from before the rebuild.
-func migrate(db *sql.DB) error {
-	var hasTable, hasEpoch int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'obsdb_migrations'`).Scan(&hasTable); err != nil {
+// refuses a schema ahead of this binary or of an older epoch.
+func migrate(db *sql.DB, path string) error {
+	epoch, versioned, err := readEpoch(db)
+	switch {
+	case err != nil:
 		return err
+	case versioned && slices.Contains(olderEpochs, epoch):
+		return olderSchema(path)
+	case versioned && epoch != schemaEpoch:
+		return fmt.Errorf("%w: file is of schema %q, this binary's is %q", ErrNewerSchema, epoch, schemaEpoch)
 	}
-	if hasTable == 1 {
-		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('obsdb_migrations') WHERE name = 'epoch'`).Scan(&hasEpoch); err != nil {
-			return err
-		}
-		if hasEpoch == 0 {
-			return ErrPredatesRebuild
-		}
-	} else if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS obsdb_migrations (
+	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS obsdb_migrations (
 			version INTEGER PRIMARY KEY, epoch TEXT NOT NULL, applied_at TEXT NOT NULL)`); err != nil {
 		return err
 	}
@@ -142,4 +149,21 @@ func migrate(db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// readEpoch is the epoch of a file's applied migrations; versioned is
+// false for a file with none (a fresh one, or thread's alone).
+func readEpoch(db *sql.DB) (epoch string, versioned bool, err error) {
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('obsdb_migrations') WHERE name IN ('version', 'epoch')`).Scan(&n); err != nil || n == 0 {
+		return "", false, err
+	}
+	if n == 1 { // no epoch column
+		return "", true, nil
+	}
+	err = db.QueryRow(`SELECT epoch FROM obsdb_migrations ORDER BY version DESC LIMIT 1`).Scan(&epoch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	return epoch, err == nil, err
 }

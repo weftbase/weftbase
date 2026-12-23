@@ -1,9 +1,6 @@
 {
   "case": "resumed",
   "description": "rw.support-desk's shape: a RequireApproval refund and a note parked (pending 2), then a second run resumes them, one approved and one resolved (tool_approval_decided for each), and weft.approval.actor metadata: the approved call's execute_tool span carries weft.tool.approved, the resolved one has no span; the resume's root carries weft.resume.calls (approved, resolved) and weft.resumed_from; the actor lands in the resume's meta; the parked run reads resumed_by the resume",
-  "pending": {
-    "runs": "S1 in sqlite"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

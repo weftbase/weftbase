@@ -26,7 +26,7 @@ func TestOTLPJSONAsSendersSpellIt(t *testing.T) {
 	  "startTimeUnixNano":"1790000000000000000","endTimeUnixNano":"1790000001000000000",
 	  "attributes":[{"key":"gen_ai.operation.name","value":{"stringValue":"chat"}}],
 	  "status":{"code":1}}]}]}]}`
-	resp := postTraces(t, Traces(db, nil, always), []byte(traces), map[string]string{"Content-Type": "application/json"})
+	resp := postTraces(t, Traces(db, nil, nil, always), []byte(traces), map[string]string{"Content-Type": "application/json"})
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("traces: %d %s", resp.StatusCode, b)
@@ -51,7 +51,7 @@ func TestOTLPJSONAsSendersSpellIt(t *testing.T) {
 	    {"key":"weft.run.id","value":{"stringValue":"run_hex"}},
 	    {"key":"weft.event.type","value":{"stringValue":"run_start"}},
 	    {"key":"weft.event.pos","value":{"intValue":"0"}}]}]}]}]}`
-	resp = post(t, Logs(db, nil, always), []byte(logs), map[string]string{"Content-Type": "application/json"})
+	resp = post(t, Logs(db, nil, nil, always), []byte(logs), map[string]string{"Content-Type": "application/json"})
 	if resp.StatusCode != http.StatusOK {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("logs: %d %s", resp.StatusCode, b)
@@ -72,7 +72,7 @@ func TestOTLPJSONAsSendersSpellIt(t *testing.T) {
 // A refusal echoes at most 64 bytes of the client's Content-Encoding.
 func TestContentEncodingEchoCapped(t *testing.T) {
 	long := strings.Repeat("x", 10_000)
-	resp := post(t, Logs(openDB(t), nil, always), []byte("x"), map[string]string{
+	resp := post(t, Logs(openDB(t), nil, nil, always), []byte("x"), map[string]string{
 		"Content-Type": "application/json", "Content-Encoding": long,
 	})
 	b, _ := io.ReadAll(resp.Body)
@@ -83,7 +83,7 @@ func TestContentEncodingEchoCapped(t *testing.T) {
 }
 
 func TestErrorBodyIsAlwaysJSON(t *testing.T) {
-	resp := post(t, Logs(openDB(t), nil, always), []byte("x"), map[string]string{
+	resp := post(t, Logs(openDB(t), nil, nil, always), []byte("x"), map[string]string{
 		"Content-Type": "application/json", "Content-Encoding": "br\xff\x00\"zip",
 	})
 	if resp.StatusCode != http.StatusUnsupportedMediaType {

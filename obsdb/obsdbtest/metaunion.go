@@ -22,7 +22,7 @@ func metaUnion(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		db := open(t)
 		const id, other = "r_mu", "r_mu_other"
 		ident := func(session, tenant string) map[string]any {
-			return map[string]any{"weft.session.id": session, "weft.public_id": "pub_" + session, "tenant": tenant}
+			return map[string]any{"weft.session.id": session, "weft.session.public_id": "pub_" + session, "tenant": tenant}
 		}
 		recs := []obsdb.Record{
 			record(id, "event", "run_start", 0, `{"type":"run_start","id":"`+id+`"}`, ident("s_mu", "t1")),

@@ -1,9 +1,6 @@
 {
   "case": "parked",
   "description": "a run parked at the approval boundary: a RequireApproval tool's call is pending, the run succeeds with run_finish.tool_approvals and weft.run.pending = 1, the execute_tool span marked weft.tool.pending",
-  "pending": {
-    "runs": "S1 in sqlite"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

@@ -20,7 +20,7 @@ func seedRawRun(t *testing.T, db obsdb.DB) {
 	t.Helper()
 	at := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	rec := func(n int, kind, event, body string, attrs map[string]any) obsdb.Record {
-		a := map[string]any{"weft.record": kind, "weft.run.id": "run_raw", "weft.public_id": "pub_a"}
+		a := map[string]any{"weft.record": kind, "weft.run.id": "run_raw", "weft.session.public_id": "pub_a"}
 		for k, v := range attrs {
 			a[k] = v
 		}
@@ -92,7 +92,7 @@ func seedRawGoldenRun(t *testing.T, db obsdb.DB) {
 	at := time.Date(2026, 10, 10, 12, 0, 0, 0, time.UTC)
 	n := 0
 	rec := func(kind, event, body string, attrs map[string]any) obsdb.Record {
-		a := map[string]any{"weft.record": kind, "weft.run.id": "run_rawg", "weft.public_id": "pub_a"}
+		a := map[string]any{"weft.record": kind, "weft.run.id": "run_rawg", "weft.session.public_id": "pub_a"}
 		for k, v := range attrs {
 			a[k] = v
 		}

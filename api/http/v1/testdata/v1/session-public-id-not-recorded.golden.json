@@ -2,7 +2,7 @@
   "session_id": "s_nopub",
   "public_id": "",
   "badge": "not_recorded",
-  "reason": "the session's turns carry no weft.public_id (the session was created without thread.PublicID)",
-  "fix": "thread.Create(…, thread.PublicID(id)), or set weft.public_id on every turn"
+  "reason": "the session's runs carry no weft.session.public_id (the session was started without thread.PublicID)",
+  "fix": "pass thread.PublicID(id) to Session.Start, or set weft.session.public_id in the metadata of every run"
 }
 

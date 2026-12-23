@@ -21,7 +21,7 @@ import (
 //	since      RFC 3339: the trace started at or after (its earliest span)
 //	until      RFC 3339: the trace started before
 //	service    a resource service name, exact: traces holding a span of it
-//	public_id  traces every span of which carries this weft.public_id
+//	public_id  traces every span of which carries this weft.session.public_id
 //	not_run    1: the GenAI traces that make no run — a GenAI span, no
 //	           weft run, no derived run (obsdb.TraceQuery.NotRun; the
 //	           runs page's count of them, UX-H-02)

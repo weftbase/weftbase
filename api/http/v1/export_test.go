@@ -19,7 +19,6 @@ import (
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
 	"github.com/weftbase/weftbase/obsdb"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // exportGet GETs one export until it answers 200 (ingest lands
@@ -350,14 +349,11 @@ func TestExportOTLPRoundTrip(t *testing.T) {
 			} else if strings.Contains(string(got), `"attrs":{"weft.content":`) {
 				t.Error("the content-on copy badges events the source did not")
 			}
-			// The run's pending count follows the order of arrival today.
-			obsdbtest.Pending(t, "S1", func(t testing.TB) {
-				for _, doc := range [][]byte{got, other} {
-					if a, b := withoutChildren(t, want), withoutChildren(t, doc); a != b {
-						t.Errorf("re-ingested export differs from the source:\n got %s\nwant %s", b, a)
-					}
+			for _, doc := range [][]byte{got, other} {
+				if a, b := withoutChildren(t, want), withoutChildren(t, doc); a != b {
+					t.Errorf("re-ingested export differs from the source:\n got %s\nwant %s", b, a)
 				}
-			})
+			}
 		})
 	}
 }

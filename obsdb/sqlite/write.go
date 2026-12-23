@@ -44,6 +44,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 		return err
 	}
 	defer d.closedErr(&err)
+	b, _ = obsdb.Readable(b)
 	if len(b.Spans) == 0 && len(b.Records) == 0 {
 		return nil
 	}
@@ -74,15 +75,10 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			}
 		}
 		if w.RunID != "" {
-			// A summarizer span (weft/thread's compaction or branch-summary
-			// call, weft.chat.role) is stored — the summarizer usage reads
-			// sum the spans table — but is never the run's own fact: filed
-			// under the last run, it must not move that run's last_seen
-			// (a finished run stays as it ended, an interrupted one stays
-			// interrupted, Retain's clock does not restart), nor recreate a
-			// deleted run's row. ClickHouse's 0024 traces view skips it alike.
-			if attrString(s.Attrs, obsdb.AttrChatRole) == "" {
-				runIDs.touch(w.RunID).applySpan(s, w)
+			u := runIDs.touch(w.RunID)
+			u.applySpan(s, w)
+			if !obsdb.CallSpan(s) {
+				u.isRun = true
 			}
 		} else if obsdb.StockCandidate(s) && !seenTrace[s.TraceID] {
 			seenTrace[s.TraceID] = true
@@ -107,7 +103,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 				}
 				continue
 			}
-			if err := insertOtherLog(ctx, tx, r); err != nil {
+			if err := insertOtherLog(ctx, tx, r, w); err != nil {
 				return err
 			}
 			continue
@@ -132,6 +128,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			continue
 		}
 		u := runIDs.touch(w.RunID)
+		u.isRun = true
 		u.applyIdentity(w, r)
 		switch w.Record {
 		case "event", "messages":
@@ -384,13 +381,13 @@ func insertSpan(ctx context.Context, tx *sql.Tx, s obsdb.Span, w obsdb.Weft) (bo
 	}
 	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO spans
 		(trace_id, span_id, parent_span_id, name, kind, start_ns, end_ns,
-		 status_code, status_message, service, run_id, step, tool_seq, session_id,
+		 status_code, status_message, service, run_id, step, tool_seq, namespace, session_id, turn_key,
 		 attrs, resource, events)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		s.TraceID, s.SpanID, s.ParentSpanID, s.Name, s.Kind,
 		unixNS(s.Start), unixNS(s.End),
 		s.StatusCode, s.StatusMessage, s.Service,
-		w.RunID, w.Step, w.ToolSeq, w.SessionID,
+		w.RunID, w.Step, w.ToolSeq, w.Namespace, w.SessionID, w.TurnKey,
 		string(attrs), string(resource), events)
 	if err != nil {
 		return false, err
@@ -405,10 +402,10 @@ func insertRecord(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft)
 		return false, err
 	}
 	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO records
-		(run_id, kind, pos, time_ns, trace_id, span_id, event_type, step, body, attrs)
-		VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		(run_id, kind, pos, time_ns, trace_id, span_id, event_type, step, namespace, session_id, turn_key, body, attrs)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		w.RunID, w.Record, w.Pos, unixNS(r.Time), r.TraceID, r.SpanID,
-		w.EventType, w.Step, r.Body, string(attrs))
+		w.EventType, w.Step, w.Namespace, w.SessionID, w.TurnKey, r.Body, string(attrs))
 	if err != nil {
 		return false, err
 	}
@@ -417,19 +414,19 @@ func insertRecord(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft)
 }
 
 // insertSessionEvent indexes a thread record or compaction marker by
-// its session (migration 0022), idempotent on (session, run, kind,
+// its session, idempotent on (session key, run, kind,
 // pos) like the records table.
 func insertSessionEvent(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft) error {
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO session_events
-		(session_id, run_id, kind, pos, time_ns, event_name, public_id, content, body)
-		VALUES (?,?,?,?,?,?,?,?,?)`,
-		w.SessionID, w.RunID, w.Record, w.Pos, unixNS(r.Time),
+		(namespace, session_id, run_id, turn_key, kind, pos, time_ns, event_name, public_id, content, body)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+		w.Namespace, w.SessionID, w.RunID, w.TurnKey, w.Record, w.Pos, unixNS(r.Time),
 		obsdb.SessionEventName(w.Record, r.EventName, []byte(r.Body)), w.PublicID,
 		attrString(r.Attrs, "weft.content"), r.Body)
 	return err
 }
 
-func insertOtherLog(ctx context.Context, tx *sql.Tx, r obsdb.Record) error {
+func insertOtherLog(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft) error {
 	attrs, err := marshalColumn(r.Attrs)
 	if err != nil {
 		return err
@@ -439,10 +436,10 @@ func insertOtherLog(ctx context.Context, tx *sql.Tx, r obsdb.Record) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO other_logs
-		(time_ns, trace_id, span_id, severity, event_name, body, service, attrs, resource)
-		VALUES (?,?,?,?,?,?,?,?,?)`,
+		(time_ns, trace_id, span_id, severity, event_name, body, service, attrs, resource, namespace, session_id)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
 		unixNS(r.Time), r.TraceID, r.SpanID, r.Severity, r.EventName,
-		r.Body, r.Service, string(attrs), string(resource))
+		r.Body, r.Service, string(attrs), string(resource), w.Namespace, w.SessionID)
 	return err
 }
 
@@ -538,6 +535,9 @@ func (ru *runUpdates) touch(runID string) *runUpdate {
 // with fill-if-empty for identity, min for started, max for last-seen
 // and finished.
 type runUpdate struct {
+	// isRun: something of a run itself arrived. Call spans alone
+	// (obsdb.CallSpan) name a step, not a run: no row is made of them.
+	isRun        bool
 	lastSeen     int64
 	earliest     int64 // the earliest time seen, 0 for none
 	finished     int64
@@ -555,6 +555,7 @@ type runUpdate struct {
 	manifestHash string
 	weftVersion  string
 	service      string
+	namespace    string // of sessionID
 	sessionID    string
 	publicID     string
 	turn         int
@@ -568,8 +569,7 @@ type runUpdate struct {
 	setUsage     bool
 	steps        int
 	setSteps     bool
-	pending      int
-	setPending   bool
+	pending      int // the larger of the two that say it, the root span and run_finish
 	stopReason   string
 	// stoppedBy and cancelCause (contract §6, U3.2): what ended the run,
 	// from the invoke_agent span or run_finish — the larger when they
@@ -656,8 +656,6 @@ func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 	u.applyIdentity(w, obsdb.Record{})
 	u.seeStart(s.Start)
 	u.seeTime(s.End)
-	// A summarizer span never reaches here (Write skips it): every span
-	// folded is the run's own.
 	for k, v := range obsdb.MetaOf(s.Attrs) {
 		u.mergeMeta(k, v)
 	}
@@ -716,7 +714,7 @@ func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 		u.steps, u.setSteps = int(v), true
 	}
 	if v, ok := attrInt64(s.Attrs, "weft.run.pending"); ok {
-		u.pending, u.setPending = int(v), true
+		u.pending = max(u.pending, int(v))
 	}
 	if v, ok := s.Attrs["weft.run.stop_reason"].(string); ok {
 		u.stopReason = v
@@ -758,7 +756,7 @@ func (u *runUpdate) applyIdentity(w obsdb.Weft, r obsdb.Record) {
 		u.agent = w.Agent
 	}
 	if w.SessionID != "" {
-		u.sessionID = w.SessionID
+		u.namespace, u.sessionID = w.Namespace, w.SessionID
 	}
 	if w.PublicID != "" {
 		u.publicID = w.PublicID
@@ -869,13 +867,13 @@ func (u *runUpdate) applyDurable(ctx context.Context, tx *sql.Tx, r obsdb.Record
 		var body struct {
 			Usage     core.Usage `json:"usage"`
 			Steps     int        `json:"steps"`
-			Pending   []struct{} `json:"pending"`
+			Approvals []struct{} `json:"tool_approvals"`
 			StoppedBy string     `json:"stopped_by"`
 		}
 		if err := json.Unmarshal([]byte(r.Body), &body); err == nil {
 			u.usage, u.setUsage = body.Usage, true
 			u.steps, u.setSteps = body.Steps, true
-			u.pending, u.setPending = len(body.Pending), true
+			u.pending = max(u.pending, len(body.Approvals))
 			u.stoppedBy = maxString(u.stoppedBy, body.StoppedBy)
 		}
 	}
@@ -933,6 +931,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		parentRun, parentC, traceID string
 		agent, provider, model      string
 		manifest, version, service  string
+		namespace                   string
 		sessionID, publicID         string
 		turn                        int
 		forked, meta                string
@@ -948,19 +947,33 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 	}
 	err := tx.QueryRowContext(ctx, `SELECT started_ns, last_seen_ns, finished_ns, finished_ok, failed, root_ended,
 		parent_run_id, parent_call_id, trace_id, agent, provider, model, manifest_hash, weft_version,
-		service, session_id, public_id, turn, forked_from, resumed_from, caller_run_id, caller_call_id, meta, err,
+		service, namespace, session_id, public_id, turn, forked_from, resumed_from, caller_run_id, caller_call_id, meta, err,
 		steps, pending, stop_reason, stopped_by, cancel_cause, error_type, problems,
 		input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens
 		FROM runs WHERE run_id = ?`, runID).
 		Scan(&ex.started, &ex.lastSeen, &ex.finished, &ex.finishedOK, &ex.failed, &ex.rootEnded,
 			&ex.parentRun, &ex.parentC, &ex.traceID, &ex.agent, &ex.provider, &ex.model,
-			&ex.manifest, &ex.version, &ex.service, &ex.sessionID, &ex.publicID, &ex.turn,
+			&ex.manifest, &ex.version, &ex.service, &ex.namespace, &ex.sessionID, &ex.publicID, &ex.turn,
 			&ex.forked, &ex.resumedFrom, &ex.callerRun, &ex.callerC, &ex.meta, &ex.err,
 			&ex.steps, &ex.pending, &ex.stopReason, &ex.stoppedBy, &ex.cancelCause,
 			&ex.errorType, &ex.problems,
 			&ex.inTok, &ex.outTok, &ex.cachedTok, &ex.cacheWrite, &ex.reasoningTok)
 	switch {
 	case err == sql.ErrNoRows:
+		if !u.isRun {
+			return nil
+		}
+		// The call spans that came before the run: their times, problems
+		// and pairs are its as if they had come after.
+		calls, err := querySpansOn(ctx, tx, runSpansWhere, runID)
+		if err != nil {
+			return err
+		}
+		for _, s := range calls {
+			if obsdb.CallSpan(s) {
+				u.applySpan(s, obsdb.DeriveSpan(s))
+			}
+		}
 		// The earliest time seen; a reordered batch's provisional start
 		// is corrected by the min below when earlier records land.
 		started := u.earliest
@@ -975,9 +988,9 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		if u.setFinished {
 			finished = sql.NullInt64{Int64: u.finished, Valid: true}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO runs
+		_, err = tx.ExecContext(ctx, `INSERT INTO runs
 			(run_id, parent_run_id, parent_call_id, trace_id, agent, provider, model,
-			 manifest_hash, weft_version, service, session_id, public_id, turn,
+			 manifest_hash, weft_version, service, namespace, session_id, public_id, turn,
 			 forked_from, resumed_from, caller_run_id, caller_call_id, meta,
 			 started_ns, finished_ns, last_seen_ns, finished_ok, failed, root_ended, err,
 			 steps, pending, stop_reason, stopped_by, cancel_cause,
@@ -985,9 +998,9 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 			 event_count, delta_count, message_count,
 			 instructions_hash, catalog_hash, request_count, events_emitted, messages_emitted,
 			 error_type, problems)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			runID, u.parentRunID, u.parentCallID, u.traceID, u.agent, u.provider, u.model,
-			u.manifestHash, u.weftVersion, u.service, u.sessionID, u.publicID, u.turn,
+			u.manifestHash, u.weftVersion, u.service, u.namespace, u.sessionID, u.publicID, u.turn,
 			u.forkedFrom, u.resumedFrom, u.callerRunID, u.callerCallID, meta,
 			started, finished, lastSeen, boolInt(u.finishedOK), boolInt(u.failed), boolInt(u.rootEnded), u.errText,
 			u.steps, u.pending, u.stopReason, u.stoppedBy, u.cancelCause,
@@ -1001,6 +1014,10 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		return err
 	}
 
+	sess := obsdb.SessionKey{Namespace: ex.namespace, ID: ex.sessionID}
+	if sess.IsZero() {
+		sess = obsdb.SessionKey{Namespace: u.namespace, ID: u.sessionID}
+	}
 	// UPDATE: merge the update into what the row holds.
 	started := ex.started.Int64
 	if u.earliest != 0 && (started == 0 || u.earliest < started) {
@@ -1022,19 +1039,16 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 	if u.setUsage {
 		usage = u.usage
 	}
-	steps, pending, stopReason := ex.steps, ex.pending, ex.stopReason
+	steps, pending, stopReason := ex.steps, max(ex.pending, u.pending), ex.stopReason
 	if u.setSteps {
 		steps = u.steps
-	}
-	if u.setPending {
-		pending = u.pending
 	}
 	if u.stopReason != "" {
 		stopReason = u.stopReason
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE runs SET
 		parent_run_id = ?, parent_call_id = ?, trace_id = ?, agent = ?, provider = ?, model = ?,
-		manifest_hash = ?, weft_version = ?, service = ?, session_id = ?, public_id = ?, turn = ?,
+		manifest_hash = ?, weft_version = ?, service = ?, namespace = ?, session_id = ?, public_id = ?, turn = ?,
 		forked_from = ?, resumed_from = ?,
 		caller_run_id = ?, caller_call_id = ?, meta = ?,
 		started_ns = ?, finished_ns = ?, last_seen_ns = ?, finished_ok = ?, failed = ?, root_ended = ?, err = ?,
@@ -1051,7 +1065,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		coalesce(ex.traceID, u.traceID), coalesce(ex.agent, u.agent),
 		coalesce(ex.provider, u.provider), coalesce(ex.model, u.model),
 		coalesce(ex.manifest, u.manifestHash), maxString(ex.version, u.weftVersion),
-		coalesce(ex.service, u.service), coalesce(ex.sessionID, u.sessionID),
+		coalesce(ex.service, u.service), sess.Namespace, sess.ID,
 		coalesce(ex.publicID, u.publicID), turnOr(ex.turn, u.turn, u.setTurn),
 		coalesce(ex.forked, u.forkedFrom),
 		maxString(ex.resumedFrom, u.resumedFrom),

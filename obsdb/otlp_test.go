@@ -131,7 +131,7 @@ func TestFromOTLPLogsGolden(t *testing.T) {
 		"weft.event.type": "run_start", "weft.event.pos": int64(0),
 		"weft.content": "full", "weft.manifest.hash": "sha256:0f2c9a",
 		"weft.version": "v0.6.0", "weft.session.id": "s_01M3",
-		"weft.turn": int64(3), "weft.public_id": "pub_7Hk2", "tenant": "acme",
+		"weft.turn": int64(3), "weft.session.public_id": "pub_7Hk2", "tenant": "acme",
 	} {
 		if got := runStart.Attrs[k]; got != want {
 			t.Errorf("attr %s = %#v, want %#v", k, got, want)

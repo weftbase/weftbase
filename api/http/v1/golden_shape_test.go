@@ -107,7 +107,7 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		}))
 	// The keys thread stamps on a session's turns (block 8).
 	res, err := agent.Generate(ctx, core.Prompt("where is order 42?"),
-		core.Metadata(map[string]string{"weft.public_id": "pub_x", "weft.session.id": "s_x", "weft.turn": "1"}))
+		core.Metadata(map[string]string{"weft.session.public_id": "pub_x", "weft.session.id": "s_x", "weft.turn": "1"}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,8 @@
   "turn": 1,
   "forked_from": "",
   "meta": {
-    "cwd": "/tmp/demo"
+    "cwd": "/tmp/demo",
+    "weft.session.public_id": "pub_research"
   },
   "started": "2020-01-01T09:02:00.123Z",
   "finished": "2020-01-01T09:02:05.123Z",

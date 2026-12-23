@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -17,9 +18,8 @@ import (
 // SQLite backend (S3.6), so one ClickHouse database's schema is
 // versioned exactly like one SQLite file's. A database whose recorded
 // version is ahead of this binary's highest fails Open with
-// ErrNewerSchema: never run nothing and say nothing. A database written
-// before the schema was squashed into 0001 (its obsdb_migrations has no
-// epoch column) fails Open with ErrPredatesRebuild.
+// ErrNewerSchema: never run nothing and say nothing. A database whose
+// epoch is an older one fails Open with ErrOlderSchema.
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
@@ -63,10 +63,12 @@ func highestMigration() int {
 	return v[len(v)-1]
 }
 
-// schemaEpoch marks the obsdb_migrations rows of the squashed history
-// (0001 holds the whole schema): a database whose table lacks the
-// column was written by the history before it.
-const schemaEpoch = "rebuild"
+// schemaEpoch names the history 0001 starts, stored on every
+// obsdb_migrations row (obsdb/sqlite's rule and value).
+const schemaEpoch = "weft-0.28"
+
+// olderEpochs are the ones before it; "" is a table without the column.
+var olderEpochs = []string{"", "rebuild"}
 
 // ErrNewerSchema is returned by Open when the database's
 // obsdb_migrations is ahead of this binary's highest migration: a
@@ -74,30 +76,30 @@ const schemaEpoch = "rebuild"
 // ignoring tables it does not know.
 var ErrNewerSchema = errors.New("clickhouse: database schema is newer than this obsdb")
 
-// ErrPredatesRebuild is returned by Open for a database written before
-// the schema was squashed (an obsdb_migrations without the epoch
-// column): there is no upgrade path from it.
-var ErrPredatesRebuild = errors.New("clickhouse: this database predates the rebuild; start a fresh data dir")
+// ErrOlderSchema is returned by Open for a trace database an earlier
+// Weftbase wrote: there is no migration from it. The database is not
+// touched, and the error says what to do with it.
+var ErrOlderSchema = errors.New("this trace database was written by an earlier Weftbase and this one cannot read it")
+
+// olderSchema is ErrOlderSchema for the named database.
+func olderSchema(name string) error {
+	return fmt.Errorf("clickhouse: %s: %w: drop that database, or name another in the DSN, and Weftbase starts a new one (the runs and sessions recorded in it are not carried over)", name, ErrOlderSchema)
+}
 
 // migrate creates obsdb_migrations when missing, refuses a schema ahead
-// of this binary or from before the rebuild, and applies pending
+// of this binary or of an older epoch, and applies pending
 // migrations in order. ClickHouse DDL is idempotent by construction
 // here (every statement is CREATE ... IF NOT EXISTS), so two racing
 // Opens converge without the re-read dance the SQLite runner needs.
 func migrate(ctx context.Context, conn ch.Conn) error {
-	var tables, epochs uint64
-	if err := conn.QueryRow(ctx, `SELECT count() FROM system.tables
-		WHERE database = currentDatabase() AND name = 'obsdb_migrations'`).Scan(&tables); err != nil {
+	name, epoch, versioned, err := readEpoch(ctx, conn)
+	switch {
+	case err != nil:
 		return err
-	}
-	if tables > 0 {
-		if err := conn.QueryRow(ctx, `SELECT count() FROM system.columns
-			WHERE database = currentDatabase() AND table = 'obsdb_migrations' AND name = 'epoch'`).Scan(&epochs); err != nil {
-			return err
-		}
-		if epochs == 0 {
-			return ErrPredatesRebuild
-		}
+	case versioned && slices.Contains(olderEpochs, epoch):
+		return olderSchema(name)
+	case versioned && epoch != schemaEpoch:
+		return fmt.Errorf("%w: database %s is of schema %q, this binary's is %q", ErrNewerSchema, name, epoch, schemaEpoch)
 	}
 	if err := conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS obsdb_migrations (
 		version UInt32,
@@ -134,6 +136,22 @@ func migrate(ctx context.Context, conn ch.Conn) error {
 		}
 	}
 	return nil
+}
+
+// readEpoch is the connection's database and the epoch of its applied
+// migrations; versioned is false for a database with none.
+func readEpoch(ctx context.Context, conn ch.Conn) (name, epoch string, versioned bool, err error) {
+	var tables, epochs uint64
+	if err := conn.QueryRow(ctx, `SELECT currentDatabase(), countIf(name = 'version'), countIf(name = 'epoch') FROM system.columns
+		WHERE database = currentDatabase() AND table = 'obsdb_migrations'`).Scan(&name, &tables, &epochs); err != nil || tables == 0 {
+		return name, "", false, err
+	}
+	if epochs == 0 {
+		return name, "", true, nil
+	}
+	var rows uint64
+	err = conn.QueryRow(ctx, `SELECT argMax(epoch, version), count() FROM obsdb_migrations`).Scan(&epoch, &rows)
+	return name, epoch, rows > 0, err
 }
 
 // splitStatements splits a migration body into single statements: the

@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
@@ -59,32 +58,26 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	// The row's status is the newest turn's outcome — ?status='s rule,
 	// so a parked newest turn reads parked, never succeeded, and
 	// ?status=succeeded (below) leaves it out (P9-pre-web-fix2 11).
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if p := byID["s_park"]; p.Status != "parked" || p.Pending != 1 || !slices.Equal(p.Outcomes, []string{"parked"}) {
-			t.Errorf("s_park = %+v; want parked, pending 1, outcomes [parked]", p)
-		}
-	})
+	if p := byID["s_park"]; p.Status != "parked" || p.Pending != 1 || !slices.Equal(p.Outcomes, []string{"parked"}) {
+		t.Errorf("s_park = %+v; want parked, pending 1, outcomes [parked]", p)
+	}
 	if p := byID["s_plain"]; p.Status != "succeeded" {
 		t.Errorf("s_plain status = %q; want succeeded", p.Status)
 	}
 	if p := byID["s_plain"]; p.Pending != 0 || !slices.Equal(p.Outcomes, []string{"succeeded"}) {
 		t.Errorf("s_plain = %+v; want no pending, outcomes [succeeded]", p)
 	}
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if got := list("/v1/sessions?awaiting=1"); len(got) != 1 || got[0].ID != "s_park" {
-			t.Errorf("awaiting=1 = %+v; want s_park alone", got)
-		}
-	})
+	if got := list("/v1/sessions?awaiting=1"); len(got) != 1 || got[0].ID != "s_park" {
+		t.Errorf("awaiting=1 = %+v; want s_park alone", got)
+	}
 	if got := list("/v1/sessions?failed=true"); len(got) != 0 {
 		t.Errorf("failed=true = %+v; want none", got)
 	}
 	// status= is the newest turn's outcome, the session page's word: a
 	// parked newest turn is not succeeded (P9-pre-web-fix).
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		if got := list("/v1/sessions?status=succeeded"); len(got) != 1 || got[0].ID != "s_plain" {
-			t.Errorf("status=succeeded = %+v; want s_plain alone", got)
-		}
-	})
+	if got := list("/v1/sessions?status=succeeded"); len(got) != 1 || got[0].ID != "s_plain" {
+		t.Errorf("status=succeeded = %+v; want s_plain alone", got)
+	}
 	if got := list("/v1/sessions?status=failed"); len(got) != 0 {
 		t.Errorf("status=failed = %+v; want none", got)
 	}
@@ -100,13 +93,11 @@ func TestSessionStatesAndFilters(t *testing.T) {
 		}
 	}
 	// The session document carries the same facts.
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		code, out := b4Do(t, http.MethodGet, ts.URL+"/v1/sessions/s_park", serverTok, "")
-		var doc row
-		if code != http.StatusOK || json.Unmarshal([]byte(out), &doc) != nil || doc.Pending != 1 {
-			t.Errorf("GET /v1/sessions/s_park = %d %s; want pending 1", code, out)
-		}
-	})
+	code, out := b4Do(t, http.MethodGet, ts.URL+"/v1/sessions/s_park", serverTok, "")
+	var doc row
+	if code != http.StatusOK || json.Unmarshal([]byte(out), &doc) != nil || doc.Pending != 1 {
+		t.Errorf("GET /v1/sessions/s_park = %d %s; want pending 1", code, out)
+	}
 }
 
 // TestSessionRowStatus (P9-pre-web-fix2 11): a session row's status is

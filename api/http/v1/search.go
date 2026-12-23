@@ -160,7 +160,7 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 	query := obsdb.SearchQuery{
 		RunQuery: obsdb.RunQuery{
 			Agent:       q.Get("agent"),
-			SessionID:   q.Get("session"),
+			Session:     sessionParam(q),
 			PublicID:    q.Get("public_id"),
 			StoppedBy:   q.Get("stopped_by"),
 			ErrorType:   q.Get("error_type"),

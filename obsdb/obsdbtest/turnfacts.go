@@ -36,7 +36,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		add := func(tr turn) {
 			k++
 			id := fmt.Sprintf("%s-t%d", tr.sid, tr.n)
-			ident := map[string]any{"weft.session.id": tr.sid, "weft.public_id": tr.pub, "weft.turn": tr.n}
+			ident := map[string]any{"weft.session.id": tr.sid, "weft.session.public_id": tr.pub, "weft.turn": tr.n}
 			attrs := map[string]any{}
 			for kk, v := range ident {
 				attrs[kk] = v
@@ -148,7 +148,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatalf("Sessions listed %d of the %d sessions: %+v", seen, len(want), page.Sessions)
 		}
 		for id := range want {
-			det, err := db.Session(ctx(), id)
+			det, err := db.Session(ctx(), obsdb.SessionKey{ID: id})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -222,7 +222,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 // FailedTurns > 0, and its Status filter those whose newest outcome is
 // the word. Every read sees one view of the session's turns —
 // the same retention cut (ClickHouse's weft_runs TTL) on each: the
-// list's Turns is the Session's, its len(Runs) and Runs{SessionID}'s
+// list's Turns is the Session's, its len(Runs) and Runs{Session}'s
 // Total, so a read that kept a turn another cut is caught.
 func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 	t.Helper()
@@ -233,36 +233,36 @@ func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 	var awaiting, failed []string
 	byStatus := map[obsdb.Status][]string{}
 	for _, r := range all.Sessions {
-		det, err := db.Session(ctx(), r.ID)
+		det, err := db.Session(ctx(), r.Key())
 		if err != nil {
-			t.Fatalf("Session(%s): %v", r.ID, err)
+			t.Fatalf("Session(%s): %v", r.Key(), err)
 		}
-		turns, err := db.Runs(ctx(), obsdb.RunQuery{SessionID: r.ID, Limit: 1})
+		turns, err := db.Runs(ctx(), obsdb.RunQuery{Session: r.Key(), Limit: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if r.Turns != det.Turns || det.Turns != len(det.Runs) || turns.Total != len(det.Runs) {
-			t.Errorf("session %s: the list's %d turns, Session's %d over %d runs, Runs{SessionID}'s Total %d: one view of its turns on every read",
-				r.ID, r.Turns, det.Turns, len(det.Runs), turns.Total)
+			t.Errorf("session %s: the list's %d turns, Session's %d over %d runs, Runs{Session}'s Total %d: one view of its turns on every read",
+				r.Key(), r.Turns, det.Turns, len(det.Runs), turns.Total)
 		}
 		var g obsdb.SessionRow
 		obsdb.SessionTurnFacts(&g, det.Runs)
 		if g.Pending != r.Pending || g.FailedTurns != r.FailedTurns || g.EndedTurns != r.EndedTurns ||
 			g.CancelledTurns != r.CancelledTurns || g.Resumes != r.Resumes || g.ForkedFrom != r.ForkedFrom ||
 			!slices.Equal(g.Outcomes, r.Outcomes) {
-			t.Errorf("session %s: the list's facts %d/%d/%d/%d/%d %q %v, Go's over its runs %d/%d/%d/%d/%d %q %v", r.ID,
+			t.Errorf("session %s: the list's facts %d/%d/%d/%d/%d %q %v, Go's over its runs %d/%d/%d/%d/%d %q %v", r.Key(),
 				r.Pending, r.FailedTurns, r.EndedTurns, r.CancelledTurns, r.Resumes, r.ForkedFrom, r.Outcomes,
 				g.Pending, g.FailedTurns, g.EndedTurns, g.CancelledTurns, g.Resumes, g.ForkedFrom, g.Outcomes)
 		}
 		if g.Pending > 0 {
-			awaiting = append(awaiting, r.ID)
+			awaiting = append(awaiting, r.Key().String())
 		}
 		if g.FailedTurns > 0 {
-			failed = append(failed, r.ID)
+			failed = append(failed, r.Key().String())
 		}
 		if n := len(g.Outcomes); n > 0 {
 			o := obsdb.Status(g.Outcomes[n-1])
-			byStatus[o] = append(byStatus[o], r.ID)
+			byStatus[o] = append(byStatus[o], r.Key().String())
 		}
 	}
 	for _, c := range []struct {
@@ -283,7 +283,7 @@ func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 		}
 		var got []string
 		for _, r := range p.Sessions {
-			got = append(got, r.ID)
+			got = append(got, r.Key().String())
 		}
 		slices.Sort(got)
 		want := slices.Sorted(slices.Values(c.want))

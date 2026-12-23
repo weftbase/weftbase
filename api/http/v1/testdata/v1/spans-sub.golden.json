@@ -20,10 +20,10 @@
         "gen_ai.usage.input_tokens": 12,
         "gen_ai.usage.output_tokens": 6,
         "weft.manifest.hash": "sha256:demo-fleet",
-        "weft.public_id": "pub_research",
         "weft.run.id": "r_sub",
         "weft.run.steps": 1,
         "weft.session.id": "s_research",
+        "weft.session.public_id": "pub_research",
         "weft.turn": 1,
         "weft.version": "v0.6.0"
       },

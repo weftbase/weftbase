@@ -155,6 +155,19 @@ func TestCollectorShapeInserts(t *testing.T) {
 	); err != nil {
 		t.Fatalf("append: %v", err)
 	}
+	// The same span as weft 0.25 wrote it: a format this schema does not
+	// read, so the views make no run of it.
+	if err := spanBatch.Append(
+		at, "0102030405060708090a0b0c0d0e0f11", "0a0b0c0d0e0f0103", "", "",
+		"invoke_agent conf", "Internal", "conf-svc",
+		map[string]string{"service.name": "conf-svc", "weft.record.v": "1"}, "", "",
+		map[string]string{"gen_ai.operation.name": "invoke_agent", "weft.run.id": "older", "weft.session.id": "s_older"},
+		uint64(9000000000), "Ok", "",
+		[]time.Time{}, []string{}, []map[string]string{},
+		[]string{}, []string{}, []string{}, []map[string]string{},
+	); err != nil {
+		t.Fatalf("append: %v", err)
+	}
 	if err := spanBatch.Send(); err != nil {
 		t.Fatalf("collector-shaped traces insert failed: %v", err)
 	}
@@ -182,6 +195,18 @@ func TestCollectorShapeInserts(t *testing.T) {
 	); err != nil {
 		t.Fatalf("append: %v", err)
 	}
+	for _, kind := range []string{"event", "thread"} {
+		if err := logBatch.Append(
+			at, "", "", uint8(0), "INFO", uint8(9), "conf-svc", `{"type":"run_start","id":"older","kind":"receipt"}`, "",
+			map[string]string{"service.name": "conf-svc", "weft.record.v": "1"},
+			"", "", "", map[string]string{},
+			map[string]string{"weft.record": kind, "weft.run.id": "older", "weft.event.type": "run_start", "weft.event.pos": "0",
+				"weft.session.id": "s_older"},
+			"weft."+kind,
+		); err != nil {
+			t.Fatalf("append: %v", err)
+		}
+	}
 	if err := logBatch.Send(); err != nil {
 		t.Fatalf("collector-shaped logs insert failed: %v", err)
 	}
@@ -190,11 +215,17 @@ func TestCollectorShapeInserts(t *testing.T) {
 	// collector-shaped rows into the weft tables' rows — a stock
 	// collector feeds weftbase.
 	var spans, logs uint64
-	if err := conn.QueryRow(ctx, "SELECT count() FROM otel_traces").Scan(&spans); err != nil || spans != 1 {
+	if err := conn.QueryRow(ctx, "SELECT count() FROM otel_traces").Scan(&spans); err != nil || spans != 2 {
 		t.Fatalf("otel_traces rows = %d, err %v", spans, err)
 	}
-	if err := conn.QueryRow(ctx, "SELECT count() FROM otel_logs").Scan(&logs); err != nil || logs != 1 {
+	if err := conn.QueryRow(ctx, "SELECT count() FROM otel_logs").Scan(&logs); err != nil || logs != 3 {
 		t.Fatalf("otel_logs rows = %d, err %v", logs, err)
+	}
+	for table, col := range map[string]string{"weft_runs": "RunId", "weft_records": "RunId", "weft_session_events": "SessionId"} {
+		var n uint64
+		if err := conn.QueryRow(ctx, "SELECT count() FROM "+table+" WHERE "+col+" IN ('older', 's_older')").Scan(&n); err != nil || n != 0 {
+			t.Errorf("%s holds %d rows of weft.record.v 1 (%v), want none", table, n, err)
+		}
 	}
 	var started time.Time
 	var inputTokens int64

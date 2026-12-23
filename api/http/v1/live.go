@@ -135,6 +135,7 @@ func (sw *sseWriter) deadline() {
 type recordFrameDTO struct {
 	RunID     string          `json:"run_id"`
 	SessionID string          `json:"session_id"`
+	Namespace string          `json:"namespace,omitempty"` // the session's; absent for none
 	PublicID  string          `json:"public_id"`
 	Kind      string          `json:"kind"` // event | delta | messages
 	Pos       int64           `json:"pos"`
@@ -165,6 +166,7 @@ type recordFrameDTO struct {
 type attemptFrameDTO struct {
 	RunID     string    `json:"run_id"`
 	SessionID string    `json:"session_id"`
+	Namespace string    `json:"namespace,omitempty"` // the session's; absent for none
 	PublicID  string    `json:"public_id"`
 	Step      int       `json:"step"`
 	Attempt   int64     `json:"attempt"`
@@ -231,7 +233,7 @@ func liveSelector(q map[string][]string) (obsdb.Selector, error) {
 		dst  *string
 	}{
 		{"run", &sel.RunID},
-		{"session", &sel.SessionID},
+		{"session", &sel.Session.ID},
 		{"public_id", &sel.PublicID},
 	} {
 		vs, ok := q[f.name]
@@ -239,6 +241,9 @@ func liveSelector(q map[string][]string) (obsdb.Selector, error) {
 			continue
 		}
 		*f.dst, set = vs[0], set+1
+	}
+	if !sel.Session.IsZero() {
+		sel.Session.Namespace = first(q, "namespace")
 	}
 	// agent= is the selector alone; beside another it narrows it
 	// (liveAgent: a filter over run frames, U22-fix).
@@ -551,6 +556,7 @@ type removedRunDTO struct {
 	TraceID   string `json:"trace_id"`
 	Agent     string `json:"agent"`
 	SessionID string `json:"session_id"`
+	Namespace string `json:"namespace,omitempty"` // the session's; absent for none
 	Derived   bool   `json:"derived"`
 	Removed   bool   `json:"removed"`
 }
@@ -568,6 +574,7 @@ func writeFrame(sw *sseWriter, f obsdb.Frame, c *coster, ctl *control) {
 		dto := recordFrameDTO{
 			RunID:     f.Weft.RunID,
 			SessionID: f.Weft.SessionID,
+			Namespace: f.Weft.Namespace,
 			PublicID:  f.Weft.PublicID,
 			Kind:      f.Weft.Record,
 			Pos:       f.Weft.Pos,
@@ -590,7 +597,7 @@ func writeFrame(sw *sseWriter, f obsdb.Frame, c *coster, ctl *control) {
 			// A derived row folded away (§9): its id and removed, so an
 			// open list drops it — no row to price.
 			gone, _ := json.Marshal(removedRunDTO{ID: f.Run.ID, TraceID: f.Run.TraceID, Agent: f.Run.Agent,
-				SessionID: f.Run.SessionID, Derived: true, Removed: true})
+				SessionID: f.Run.SessionID, Namespace: f.Run.Namespace, Derived: true, Removed: true})
 			data, _ := json.Marshal(runFrameDTO{Run: gone})
 			sw.frame("id: %d\nevent: run\ndata: %s\n\n", f.Seq, data)
 			break
@@ -616,7 +623,7 @@ func writeFrame(sw *sseWriter, f obsdb.Frame, c *coster, ctl *control) {
 			return
 		}
 		a := attemptOf(*f.Span)
-		a.SessionID, a.PublicID = f.Weft.SessionID, f.Weft.PublicID
+		a.SessionID, a.Namespace, a.PublicID = f.Weft.SessionID, f.Weft.Namespace, f.Weft.PublicID
 		data, err := json.Marshal(a)
 		if err != nil {
 			return
@@ -675,8 +682,8 @@ func (s *Server) backfill(
 		}
 		backfillRun(det.RunRow)
 		return
-	case sel.SessionID != "":
-		query.SessionID = sel.SessionID
+	case !sel.Session.IsZero():
+		query.Session = sel.Session
 	case sel.PublicID != "":
 		query.PublicID = sel.PublicID
 	case sel.Agent != "":
@@ -744,7 +751,7 @@ func (s *Server) backfillRun(
 						continue
 					}
 					dto := recordFrameDTO{
-						RunID: rec.ID, SessionID: rec.SessionID, PublicID: rec.PublicID,
+						RunID: rec.ID, SessionID: rec.SessionID, Namespace: rec.Namespace, PublicID: rec.PublicID,
 						Kind: "event", Pos: pe.Pos, Time: pe.Time,
 						TraceID: rec.TraceID,
 						Event:   rawOrNull(string(pe.Event)),
@@ -782,7 +789,7 @@ func (s *Server) backfillRun(
 					continue
 				}
 				dto := recordFrameDTO{
-					RunID: rec.ID, SessionID: rec.SessionID, PublicID: rec.PublicID,
+					RunID: rec.ID, SessionID: rec.SessionID, Namespace: rec.Namespace, PublicID: rec.PublicID,
 					Kind: "messages", Pos: b.Index,
 					Event: rawOrNull(string(b.Messages)),
 				}

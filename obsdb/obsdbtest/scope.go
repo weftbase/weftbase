@@ -10,16 +10,16 @@ import (
 )
 
 // emptyIdentity: an identity key carried with an empty value is no
-// value (core.Metadata's rule — a session stamps its own weft.public_id
-// and pool lineage, "" when it has none). A run whose records and spans
-// say weft.public_id = "" has no public id: no public id filter lists it,
+// value (core.Metadata's rule — a session stamps its own weft.session.public_id
+// and lineage, "" when it has none). A run whose records and spans
+// say weft.session.public_id = "" has no public id: no public id filter lists it,
 // its session row has none, and ResolvePublicID("") resolves nothing; a
 // weft.session.parent = "" is not in the row's meta.
 func emptyIdentity(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
 		empty := map[string]any{
-			"weft.session.id": "s_noid", "weft.public_id": "",
+			"weft.session.id": "s_noid", "weft.session.public_id": "",
 			"weft.session.parent": "", "weft.session.parent_call": "", "weft.session.forked_from": "",
 			// On the span too, as the core stamps it (a run's meta is
 			// the union of its rows' on every backend: MetaUnion).
@@ -39,7 +39,7 @@ func emptyIdentity(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if run.PublicID != "" || run.SessionID != "s_noid" {
 			t.Errorf("run identity = (session %q, public %q), want s_noid and no public id", run.SessionID, run.PublicID)
 		}
-		for _, k := range []string{"weft.session.parent", "weft.session.parent_call", "weft.session.forked_from", "weft.public_id"} {
+		for _, k := range []string{"weft.session.parent", "weft.session.parent_call", "weft.session.forked_from", "weft.session.public_id"} {
 			if v, ok := run.Meta[k]; ok {
 				t.Errorf("meta[%s] = %q, want absent: an empty value names nothing", k, v)
 			}
@@ -70,7 +70,7 @@ func sessionsFiltered(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
 		weftRun := func(id, session, pub string, shift time.Duration) []obsdb.Record {
-			ex := map[string]any{"weft.session.id": session, "weft.public_id": pub}
+			ex := map[string]any{"weft.session.id": session, "weft.session.public_id": pub}
 			recs := []obsdb.Record{
 				record(id, "event", "run_start", 0, `{"type":"run_start","id":"`+id+`"}`, ex),
 				record(id, "event", "run_finish", 1, `{"type":"run_finish","run_id":"`+id+`","usage":{"input_tokens":10,"output_tokens":2},"steps":1}`, ex),
@@ -146,10 +146,10 @@ func sessionsFiltered(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if first.Total != 2 || len(first.Sessions) != 1 || first.Sessions[0].ID != "s_a2" || first.NextBefore == nil {
 			t.Fatalf("filtered first page = %+v (total %d), want s_a2 and a cursor", first.Sessions, first.Total)
 		}
-		if !first.NextBefore.Equal(at(5*time.Second)) || first.NextBeforeID != "s_a2" {
-			t.Errorf("cursor = (%v, %s), want s_a2's at(5s)", first.NextBefore, first.NextBeforeID)
+		if !first.NextBefore.Equal(at(5*time.Second)) || first.NextBeforeKey.ID != "s_a2" {
+			t.Errorf("cursor = (%v, %v), want s_a2's at(5s)", first.NextBefore, first.NextBeforeKey)
 		}
-		second, err := db.Sessions(ctx(), obsdb.SessionQuery{PublicID: "pub_a", Limit: 1, Before: *first.NextBefore, BeforeID: first.NextBeforeID})
+		second, err := db.Sessions(ctx(), obsdb.SessionQuery{PublicID: "pub_a", Limit: 1, Before: *first.NextBefore, BeforeKey: first.NextBeforeKey})
 		if err != nil {
 			t.Fatal(err)
 		}

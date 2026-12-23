@@ -53,23 +53,36 @@ type Batch struct {
 // as indexed columns. Zero values mean absent.
 type Weft struct {
 	RunID, ParentRunID, ParentCallID string
-	SessionID, PublicID              string
-	Turn                             int
-	Agent                            string
-	Record                           string // event | delta | messages | heartbeat | "" (non-weft)
-	EventType                        string
-	Pos                              int64 // event pos, messages index, delta pos, or request/prompt/tools index
-	Step                             int   // -1 when absent
-	ToolSeq                          int64 // -1 when absent
-	ForkedFrom                       string
+	// Namespace is the session's (weft.session.namespace): "" for none,
+	// and on a row that names no session. Session is the pair.
+	Namespace, SessionID, PublicID string
+	Turn                           int
+	// TurnKey names the turn of a session a span or record belongs to,
+	// from the row alone, so it is stored as the row arrives: for a
+	// weft/thread session the turn's trace id — a span's and a run
+	// record's own, a thread record's worked out of its turn id
+	// (TurnTrace). A run an app or the ledger numbers itself (weft.turn
+	// from its metadata) has its own trace, so its key is that run's; a
+	// resume of it has another, joined by ResumedFrom. With no weft.turn
+	// (or no trace) it is the run id: each run its own turn. "" outside
+	// a session and on a session record under no turn. Two keys may
+	// carry one Turn (a session deleted and started again): two turns.
+	TurnKey    string
+	Agent      string
+	Record     string // event | delta | messages | heartbeat | "" (non-weft)
+	EventType  string
+	Pos        int64 // event pos, messages index, delta pos, or request/prompt/tools index
+	Step       int   // -1 when absent
+	ToolSeq    int64 // -1 when absent
+	ForkedFrom string
 	// ResumedFrom is a resuming run's weft.resumed_from (core.ResumeOf,
 	// UX-E-17): the parked run it resumes. On its invoke_agent span and
 	// run_start record only.
 	ResumedFrom string
 	// CallerRunID / CallerCallID are a run's weft.caller.run.id /
 	// weft.caller.call.id (O11, U14): the tool call another run was
-	// started from when it is no core Subagent child — a thread/pool
-	// child session's turn, a Generate inside a handler. A link, never
+	// started from when it is no core Subagent child — a
+	// Generate inside a handler. A link, never
 	// parenthood (ParentRunID is the Subagent child's alone). On the
 	// invoke_agent span and run_start record only.
 	CallerRunID, CallerCallID string
@@ -84,6 +97,9 @@ type Weft struct {
 	Input bool
 }
 
+// Session is the session the row belongs to, zero for none.
+func (w Weft) Session() SessionKey { return SessionKey{Namespace: w.Namespace, ID: w.SessionID} }
+
 // The identity-chain and record attribute names (ADR 0024's record
 // contract and §5's chain). Pinned by tests; changing one is a schema
 // change, versioned by obsdb_migrations.
@@ -92,7 +108,8 @@ const (
 	attrParentRunID  = "weft.parent.run.id"
 	attrParentCallID = "weft.parent.call.id"
 	attrSessionID    = "weft.session.id"
-	attrPublicID     = "weft.public_id"
+	attrNamespace    = "weft.session.namespace"
+	attrPublicID     = "weft.session.public_id"
 	attrTurn         = "weft.turn"
 	attrAgentName    = "gen_ai.agent.name"
 	attrRecord       = "weft.record"
@@ -126,7 +143,7 @@ const (
 // attributes. A span with no weft.run.id is non-weft (a stock OTel
 // application's span): every field reads absent.
 func DeriveSpan(s Span) Weft {
-	return Weft{
+	w := Weft{
 		RunID:        attr(s.Attrs, attrRunID),
 		ParentRunID:  attr(s.Attrs, attrParentRunID),
 		ParentCallID: attr(s.Attrs, attrParentCallID),
@@ -141,6 +158,28 @@ func DeriveSpan(s Span) Weft {
 		CallerRunID:  localCaller(s.Attrs, attrCallerRunID),
 		CallerCallID: localCaller(s.Attrs, attrCallerCallID),
 	}
+	w.Namespace = namespaceOf(s.Attrs)
+	w.TurnKey = turnKey(w, s.TraceID)
+	return w
+}
+
+// CallSpan reports whether s is a tool call's: its execute_tool span or
+// a tool layer's. In a weft session such a span names the step that
+// asked for the call as its run id, and that step is a run only when
+// the call ran in it: no call span makes a run on its own (it is
+// stored, and joins the run if one arrives). The ClickHouse schema
+// states the same rule (weft_runs_traces_mv).
+func CallSpan(s Span) bool {
+	return attr(s.Attrs, "gen_ai.operation.name") == "execute_tool" || attr(s.Attrs, "weft.layer.kind") == "tool"
+}
+
+// namespaceOf is the namespace of the session a row names: "" when it
+// names none.
+func namespaceOf(m map[string]any) string {
+	if attr(m, attrSessionID) == "" {
+		return ""
+	}
+	return attr(m, attrNamespace)
 }
 
 // localCaller reads a caller link key — "" when the link is remote
@@ -181,7 +220,9 @@ func DeriveRecord(r Record) Weft {
 		CallerCallID: localCaller(r.Attrs, attrCallerCallID),
 		Reason:       attrReason(r.Attrs),
 		Input:        attrBool(r.Attrs, attrMessagesInput),
+		Namespace:    namespaceOf(r.Attrs),
 	}
+	w.TurnKey = turnKey(w, r.TraceID)
 	switch {
 	case hasIndex(r.Attrs, attrEventPos):
 		w.Pos = int64(attrInt(r.Attrs, attrEventPos))
@@ -327,9 +368,11 @@ func attrBool(m map[string]any, k string) bool {
 // column. Mirrors (session.id, user.id, gen_ai.conversation.id) are
 // excluded because their originals (weft.session.id, enduser.id) are
 // identity or metadata already.
+// The list is the contract's closed one (§2, "What lands in meta"),
+// keys only an older weft sends included.
 var nonMetaAttr = map[string]struct{}{
 	attrRunID: {}, attrParentRunID: {}, attrParentCallID: {},
-	attrSessionID: {}, attrPublicID: {}, attrTurn: {}, attrAgentName: {},
+	attrSessionID: {}, "weft.public_id": {}, attrTurn: {}, attrAgentName: {},
 	attrRecord: {}, attrEventType: {}, attrEventPos: {}, attrDeltaPos: {},
 	attrMessagesIdx: {}, attrStepIndex: {}, attrToolSeq: {},
 	attrForkedFrom:                 {},
@@ -376,12 +419,11 @@ var nonMetaAttr = map[string]struct{}{
 	// type name (UX-S1-06).
 	"weft.attempt.giveup_reason": {},
 	"weft.output.type":           {},
-	// U12.1 (audit O15): weft/thread's summarizer chat spans' role.
-	"weft.chat.role": {},
 	// UX-B-14: an approved call's provenance on its execute_tool span
 	// (core.ApproveBy).
 	"weft.tool.approved_by":  {},
 	"weft.grant.id":          {},
+	"weft.chat.role":         {},
 	"weft.tap.panics":        {}, // U32.1: the run's contained observer panics (Problems)
 	"weft.stop.raw":          {},
 	"weft.model.tool_calls":  {},
@@ -417,7 +459,6 @@ var nonMetaAttr = map[string]struct{}{
 	"weft.attempt.retry_after_ms":   {},
 	"weft.override.instructions":    {},
 	"weft.override.max_steps":       {},
-	"weft.override.model":           {},
 	"weft.override.parallelism":     {},
 	"weft.override.params":          {},
 	"weft.override.park_all_except": {},

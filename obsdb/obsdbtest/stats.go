@@ -37,7 +37,7 @@ func (r statRun) attrs(op string) map[string]any {
 		a["gen_ai.operation.name"] = op
 	}
 	if r.public != "" {
-		a["weft.public_id"] = r.public
+		a["weft.session.public_id"] = r.public
 	}
 	for k, v := range r.meta {
 		a[k] = v
@@ -127,8 +127,7 @@ const (
 //     lookup twice (200 ms ok, 100 ms tool_error), tool pay DENIED by a
 //     policy (10 ms).
 //   - st-a2 (alpha, team=x, +10m, 3 s, failed usage_limit): one m-big
-//     call (30/15, TTFT 500, 2 s) and a summarizer call (weft.chat.role:
-//     never counted).
+//     call (30/15, TTFT 500, 2 s).
 //   - st-b1 (beta, +20m, 2 s, failed usage_limit, two calls a resume
 //     denied: weft.run.denied 2): one m-small call (40/9, no TTFT,
 //     800 ms) and the zero-length weft.tool.denied span (never counted).
@@ -157,10 +156,7 @@ func statsFixture() []statRun {
 		{id: "st-a2", agent: "alpha", meta: team, start: 10 * time.Minute, dur: 3 * time.Second,
 			err: statsUsageA2, errType: "usage_limit",
 			spans: func(r statRun) []obsdb.Span {
-				sum := r.chat("sum", 0, "m-sum", 2500*time.Millisecond, 100*time.Millisecond, 1000, 100, 20, 1)
-				sum.Attrs["weft.chat.role"] = "summarizer"
-				delete(sum.Attrs, "weft.step.index")
-				return []obsdb.Span{r.chat("c0", 0, "m-big", 100*time.Millisecond, 2*time.Second, 30, 15, 500, 1), sum, r.root()}
+				return []obsdb.Span{r.chat("c0", 0, "m-big", 100*time.Millisecond, 2*time.Second, 30, 15, 500, 1), r.root()}
 			}},
 		{id: "st-b1", agent: "beta", start: 20 * time.Minute, dur: 2 * time.Second, err: statsUsageB1, errType: "usage_limit", denied: 2,
 			spans: func(r statRun) []obsdb.Span {

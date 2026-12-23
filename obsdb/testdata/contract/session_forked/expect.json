@@ -2,7 +2,6 @@
   "case": "session_forked",
   "description": "a session forked after its first turn, both carried on: the fork's own turns only, numbered on from the point",
   "pending": {
-    "runs": "S1",
     "sessions": "S2a",
     "turns": "S2a",
     "waits": "S3"

@@ -125,7 +125,7 @@ func TestFromSDKRecordsMatchesOTLPFixture(t *testing.T) {
 			attribute.String("gen_ai.conversation.id", "s_01M3"),
 			attribute.String("session.id", "s_01M3"),
 			attribute.Int("weft.turn", 3),
-			attribute.String("weft.public_id", "pub_7Hk2"),
+			attribute.String("weft.session.public_id", "pub_7Hk2"),
 			attribute.String("tenant", "acme"),
 			// The OTLP fixture also carries kvlist/bytes values
 			// (weft.limit, weft.token), which the Go attribute API
@@ -251,7 +251,7 @@ func TestFromSDKSpansMatchesOTLPFixture(t *testing.T) {
 				attribute.String("gen_ai.conversation.id", "s_01M3"),
 				attribute.String("session.id", "s_01M3"),
 				attribute.Int("weft.turn", 3),
-				attribute.String("weft.public_id", "pub_7Hk2"),
+				attribute.String("weft.session.public_id", "pub_7Hk2"),
 				attribute.String("tenant", "acme"),
 				attribute.String("enduser.id", "user_77"),
 				attribute.String("user.id", "user_77"),

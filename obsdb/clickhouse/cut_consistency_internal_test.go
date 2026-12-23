@@ -75,7 +75,7 @@ func TestCutConsistency(t *testing.T) {
 			Attrs: attrs, Resource: map[string]any{"service.name": "cc-svc"}}
 	}
 	spans := []obsdb.Span{
-		span(cutRoot, old, map[string]any{"weft.public_id": "pub_cut"}),
+		span(cutRoot, old, map[string]any{"weft.session.public_id": "pub_cut"}),
 		span(root, fresh, nil),
 		span(cutChild, old, map[string]any{"weft.parent.run.id": root}),
 		span(byRow, fresh, map[string]any{"weft.parent.run.id": cutChild}),
@@ -87,7 +87,7 @@ func TestCutConsistency(t *testing.T) {
 		span(resume, old, map[string]any{"weft.resumed_from": parked}),
 		// The parked turn has its root span, as weft exports one: the store
 		// takes a run's pending count from there.
-		span("s_pk-t1", fresh, map[string]any{"weft.run.pending": 1, "weft.session.id": "s_pk", "weft.turn": 1, "weft.public_id": "pub_pk"}),
+		span("s_pk-t1", fresh, map[string]any{"weft.run.pending": 1, "weft.session.id": "s_pk", "weft.turn": 1, "weft.session.public_id": "pub_pk"}),
 		{TraceID: stockTr, SpanID: stockSp, Name: "invoke_agent stock", Kind: 1, Start: old, End: old.Add(time.Second),
 			StatusCode: 1, Service: "py-cc", Resource: map[string]any{"service.name": "py-cc"},
 			Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "stock-cc", "gen_ai.conversation.id": "conv_cc_cut"}},
@@ -98,7 +98,7 @@ func TestCutConsistency(t *testing.T) {
 		id := sid + "-t" + string(rune('0'+n))
 		attrs := func(ev string, pos int64) map[string]any {
 			a := map[string]any{"weft.record": "event", "weft.run.id": id, "weft.session.id": sid, "weft.turn": n,
-				"weft.public_id": pub, "gen_ai.agent.name": "cc-agent", "weft.event.type": ev, "weft.event.pos": pos}
+				"weft.session.public_id": pub, "gen_ai.agent.name": "cc-agent", "weft.event.type": ev, "weft.event.pos": pos}
 			if from != "" {
 				a["weft.resumed_from"] = from
 			}
@@ -237,8 +237,8 @@ func TestCutConsistency(t *testing.T) {
 	// is one by its row (the id rule is the tree's, not the list's).
 	listed("top-level", obsdb.RunQuery{}, topLevel...)
 	listed("all", obsdb.RunQuery{ParentRunID: "*"}, kept...)
-	listed("SessionID s_cc", obsdb.RunQuery{SessionID: "s_cc", ParentRunID: "*"}, "s_cc-t2")
-	listed("SessionID s_gone", obsdb.RunQuery{SessionID: "s_gone", ParentRunID: "*"})
+	listed("SessionID s_cc", obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_cc"}, ParentRunID: "*"}, "s_cc-t2")
+	listed("SessionID s_gone", obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_gone"}, ParentRunID: "*"})
 	listed("CallerRunID cc_e", obsdb.RunQuery{CallerRunID: root, ParentRunID: "*"}, callKept)
 	listed("IDPrefix cc_e/1/", obsdb.RunQuery{IDPrefix: "cc_e/1/", ParentRunID: "*"}, byRow, byID)
 	listed("IDPrefix otel-", obsdb.RunQuery{IDPrefix: "otel-", ParentRunID: "*"})
@@ -287,11 +287,11 @@ func TestCutConsistency(t *testing.T) {
 	if !slices.Equal(sids, []string{"s_cc", "s_pk"}) || sp.Total != 2 {
 		t.Errorf("Sessions = %v (Total %d), want [s_cc s_pk]: s_gone and the derived run's conversation cut", sids, sp.Total)
 	}
-	if sd, err := db.Session(ctx, "s_cc"); err != nil || !slices.Equal(rowIDs(sd.Runs), []string{"s_cc-t2"}) {
+	if sd, err := db.Session(ctx, obsdb.SessionKey{ID: "s_cc"}); err != nil || !slices.Equal(rowIDs(sd.Runs), []string{"s_cc-t2"}) {
 		t.Errorf("Session(s_cc) = %v, %v; want the kept turn alone", rowIDs(sd.Runs), err)
 	}
 	// s_pk's newest kept turn is the open park: it awaits a decision.
-	if sd, err := db.Session(ctx, "s_pk"); err != nil || !slices.Equal(rowIDs(sd.Runs), []string{"s_pk-t1"}) {
+	if sd, err := db.Session(ctx, obsdb.SessionKey{ID: "s_pk"}); err != nil || !slices.Equal(rowIDs(sd.Runs), []string{"s_pk-t1"}) {
 		t.Errorf("Session(s_pk) = %v, %v; want the parked turn alone", rowIDs(sd.Runs), err)
 	} else {
 		awaits(t, "Session(s_pk)", sd.SessionRow)
@@ -318,12 +318,12 @@ func TestCutConsistency(t *testing.T) {
 	sessionsOf("Awaiting, pub_pk", obsdb.SessionQuery{Awaiting: true, PublicID: "pub_pk"}, "s_pk")
 	sessionsOf("Status succeeded", obsdb.SessionQuery{Status: obsdb.StatusSucceeded}, "s_cc")
 	for _, sid := range []string{"s_gone", "conv_cc_cut"} {
-		if _, err := db.Session(ctx, sid); !errors.Is(err, obsdb.ErrNotFound) {
+		if _, err := db.Session(ctx, obsdb.SessionKey{ID: sid}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("Session(%s) = %v, want not found (every turn cut)", sid, err)
 		}
 	}
-	if sid, err := db.ResolvePublicID(ctx, "pub_s"); err != nil || sid != "s_cc" {
-		t.Errorf("ResolvePublicID(pub_s) = %q, %v; want s_cc", sid, err)
+	if key, err := db.ResolvePublicID(ctx, "pub_s"); err != nil || key.ID != "s_cc" {
+		t.Errorf("ResolvePublicID(pub_s) = %v, %v; want s_cc", key, err)
 	}
 	if _, err := db.ResolvePublicID(ctx, "pub_gone"); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("ResolvePublicID(pub_gone) = %v, want not found", err)

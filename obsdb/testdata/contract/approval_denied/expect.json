@@ -1,9 +1,6 @@
 {
   "case": "approval_denied",
   "description": "a run waits on two approvals; the second run is told no for both, one with a reason: tool_approval_decided for each, execute_tool spans with weft.tool.denied",
-  "pending": {
-    "runs": "S1 in sqlite"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

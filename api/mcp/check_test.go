@@ -225,7 +225,7 @@ func TestMCPLiveCheck(t *testing.T) {
 	}
 
 	call(cs, "meta", nil, `"capabilities"`)
-	later("S1", call(cs, "runs", map[string]any{"limit": 20}, failedID, parkedID, interrID, toolsID, derivedID, turnID), "runs: 9 runs of 9")
+	call(cs, "runs", map[string]any{"limit": 20}, "runs: 9 runs of 9", failedID, parkedID, interrID, toolsID, derivedID, turnID)
 	ex := explained(call(cs, "explain_failure", map[string]any{"id": failedID},
 		"run "+failedID+" (support): failed before step 1 started (step 0, its last recorded step, finished): ",
 		"maximum number of steps", base+"/runs/"+failedID))
@@ -297,9 +297,9 @@ func TestMCPLiveCheck(t *testing.T) {
 		"SUBAGENT_FAILED", "provider maintenance window", // the IP reviewer's provider is down
 		"did not answer within 150ms", // the tax reviewer ran past its Timeout (weft 0.23: OUTCOME_UNKNOWN)
 		"SUBAGENT_PENDING",            // the NDA signer parked inside the delegation
-		"ocr engine: nil page")        // the litigation reviewer's tool panicked, the reviewer recovered
+		"parked: 1 call awaiting a decision",
+		"ocr engine: nil page") // the litigation reviewer's tool panicked, the reviewer recovered
 	fmt.Printf("digest:\n  %s\n", strings.Join(explained(got).Digest, "\n  "))
-	later("S2b", got, "parked: 1 call awaiting a decision")
 	asked, answered := opsRuns[0], opsRuns[1]
 	ex = explained(call(cs, "explain_failure", map[string]any{"id": asked}, "no assistant text this run"))
 	if ex.LastAssistantText != nil || strings.Contains(strings.Join(ex.Digest, " "), "awaiting") {
@@ -321,7 +321,10 @@ func TestMCPLiveCheck(t *testing.T) {
 		"first error: step 0 lookup_order: order service timed out after 5s looking up A-1003")
 	call(cs, "explain_failure", map[string]any{"id": answerOf(3)}, `last assistant text "Turn 3: I could not reach`)
 	got = call(cs, "session", map[string]any{"id": chkChatSess}, "session "+chkChatSess+" (support-desk): succeeded, ",
-		`"cost_reasons":[`, `"tool_errors":1`)
+		`"cost_reasons":[`)
+	// The failed call was answered by a later wake: its span names a step
+	// and no run, and the turn it belongs to is S2a's to join.
+	later("S2a", got, `"tool_errors":1`)
 	size := len(strings.Join(got, "\n"))
 	full := call(cs, "session", map[string]any{"id": chkChatSess, "full": true})
 	fmt.Printf("session %s: %d bytes compact (%d as served)\n", chkChatSess, size, len(strings.Join(full, "\n")))
@@ -335,7 +338,7 @@ func TestMCPLiveCheck(t *testing.T) {
 	call(cs, "spans", map[string]any{"id": chkSubFailed, "tree": true}, "run "+chkSubFailed+" spans (tree): ", `"run_id":"`+child+`"`)
 	call(cs, "logs", map[string]any{"id": chkSubFailed}, "run "+chkSubFailed+" logs: ")
 	call(cs, "transcript", map[string]any{"id": answered}, "run "+answered+" transcript: ")
-	later("S1", call(cs, "live", nil), "live: running now: 0 runs")
+	call(cs, "live", nil, "live: running now: 0 runs")
 	_ = cs.Close()
 	if strings.Contains(mcpErr.String(), token) || !strings.Contains(mcpErr.String(), "token from WEFTBASE_TOKEN") {
 		t.Errorf("weftbase mcp stderr %q: want the start line naming WEFTBASE_TOKEN, never the token", mcpErr.String())

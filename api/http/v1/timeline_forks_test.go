@@ -33,9 +33,9 @@ func (c *sessionCountDB) Sessions(ctx context.Context, q obsdb.SessionQuery) (ob
 	return c.DB.Sessions(ctx, q)
 }
 
-func (c *sessionCountDB) Session(ctx context.Context, id string) (obsdb.SessionDetail, error) {
+func (c *sessionCountDB) Session(ctx context.Context, key obsdb.SessionKey) (obsdb.SessionDetail, error) {
 	c.session.Add(1)
-	return c.DB.Session(ctx, id)
+	return c.DB.Session(ctx, key)
 }
 
 // TestSessionTimelineForks pins the timeline's forks (U15.2, UX-B-07;
@@ -72,7 +72,7 @@ func timelineForks(t *testing.T, base obsdb.DB) {
 	at := func(d time.Duration) time.Time { return t0.Add(d) }
 	turn := func(sid, id string, n int, start time.Duration, meta map[string]any) []obsdb.Record {
 		attrs := func(ev string, pos int64) map[string]any {
-			m := map[string]any{"weft.record": "event", "weft.run.id": id, "weft.session.id": sid, "weft.public_id": "pub_trip",
+			m := map[string]any{"weft.record": "event", "weft.run.id": id, "weft.session.id": sid, "weft.session.public_id": "pub_trip",
 				"weft.turn": int64(n), "gen_ai.agent.name": "trip-planner", "weft.event.type": ev, "weft.event.pos": pos}
 			for k, v := range meta {
 				m[k] = v
@@ -90,7 +90,7 @@ func timelineForks(t *testing.T, base obsdb.DB) {
 		b, _ := json.Marshal(map[string]any{"kind": "fork", "session": "s_trip", "at": at(d).Format(time.RFC3339Nano), "entry": entry, "new_session": to})
 		return obsdb.Record{Time: at(d), EventName: "weft.thread.fork", Body: string(b), Severity: 9, Service: "svc",
 			Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": "s_trip-t1", "weft.content": "none",
-				"weft.session.id": "s_trip", "weft.public_id": "pub_trip", "gen_ai.agent.name": "trip-planner"}}
+				"weft.session.id": "s_trip", "weft.session.public_id": "pub_trip", "gen_ai.agent.name": "trip-planner"}}
 	}
 	var recs []obsdb.Record
 	recs = append(recs, turn("s_trip", "s_trip-t1", 1, 0, nil)...)

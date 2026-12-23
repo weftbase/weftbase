@@ -21,7 +21,6 @@ import (
 
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/clickhouse"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
@@ -90,30 +89,22 @@ func TestStatusFilterWords(t *testing.T) {
 			for _, c := range []struct {
 				fixture, status string
 				want            []string
-				pending         string // the item that makes SQLite answer it; ClickHouse does
 			}{
-				{"parked", "parked", []string{run}, "S1"},
-				{"parked", "succeeded", []string{run}, ""},
-				{"resumed", "parked", nil, ""},
-				{"canceled", "cancelled", []string{run}, ""},
-				{"canceled", "failed", []string{run}, ""},
-				{"failed", "cancelled", nil, ""},
+				{"parked", "parked", []string{run}},
+				{"parked", "succeeded", []string{run}},
+				{"resumed", "parked", nil},
+				{"canceled", "cancelled", []string{run}},
+				{"canceled", "failed", []string{run}},
+				{"failed", "cancelled", nil},
 			} {
 				t.Run(c.fixture+"/"+c.status, func(t *testing.T) {
 					ts := serve(t, c.fixture)
-					check := func(t testing.TB) {
-						for _, route := range []string{"/v1/runs?all=1&status=", "/v1/runs?sort=started&all=1&status="} {
-							got, total := ids(t, ts, route+c.status)
-							if strings.Join(got, ",") != strings.Join(c.want, ",") || total != len(c.want) {
-								t.Errorf("%s%s on %s = %v (total %d), want %v", route, c.status, c.fixture, got, total, c.want)
-							}
+					for _, route := range []string{"/v1/runs?all=1&status=", "/v1/runs?sort=started&all=1&status="} {
+						got, total := ids(t, ts, route+c.status)
+						if strings.Join(got, ",") != strings.Join(c.want, ",") || total != len(c.want) {
+							t.Errorf("%s%s on %s = %v (total %d), want %v", route, c.status, c.fixture, got, total, c.want)
 						}
 					}
-					if c.pending != "" && name == "sqlite" {
-						obsdbtest.Pending(t, c.pending, check)
-						return
-					}
-					check(t)
 				})
 			}
 			t.Run("bogus", func(t *testing.T) {

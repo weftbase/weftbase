@@ -147,9 +147,8 @@ func New(opts ...Option) (_ *App, err error) {
 		}
 	}
 	ctx := context.Background()
-	if a.control, err = sqlite.Open(ctx, controlPath); err != nil {
-		return nil, fmt.Errorf("weftbase: %w", err)
-	}
+	// The trace store first: one an earlier Weftbase wrote is refused
+	// before the control store is opened.
 	switch {
 	case c.traces != nil:
 		a.traces = c.traces
@@ -159,10 +158,15 @@ func New(opts ...Option) (_ *App, err error) {
 		}
 		a.ownsTraces = true
 	default:
-		if a.traces, err = obsqlite.Open(tracePath); err != nil {
+		if a.traces, err = obsqlite.Open(tracePath); errors.Is(err, obsqlite.ErrOlderSchema) {
+			return nil, fmt.Errorf("weftbase: %w", err) // it names the file and says what to do
+		} else if err != nil {
 			return nil, fmt.Errorf("weftbase: trace database %s: %w", tracePath, err)
 		}
 		a.ownsTraces = true
+	}
+	if a.control, err = sqlite.Open(ctx, controlPath); err != nil {
+		return nil, fmt.Errorf("weftbase: %w", err)
 	}
 
 	a.events = events.New(a.control)

@@ -164,8 +164,8 @@ type StatsPage struct {
 //     those of them whose run failed (RunRow.Status failed).
 //   - Calls: model calls (chat spans) — the group's runs' for agent and
 //     error_type, the group's own for model and step — or tool calls
-//     (execute_tool spans) for tool; a summarizer's call (weft.chat.role)
-//     and a call a resume denied (weft.tool.denied, never run) are none.
+//     (execute_tool spans) for tool; a call a resume denied
+//     (weft.tool.denied, never run) is none.
 //     FailedCalls: those that failed — status Error; for a tool call
 //     the record contract's tool_errors rule (DENIED, RETRY and the
 //     context errors are no failure).

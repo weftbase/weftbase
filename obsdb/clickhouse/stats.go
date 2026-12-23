@@ -65,8 +65,7 @@ func statsChatInt(key string) string {
 // statsSpans is SQLite's span_stats derivation over otel_traces, for
 // the spans of the runs runs selects: one row per (trace, span) — a
 // retried batch's duplicate read once — of each invoke_agent, chat and
-// execute_tool span with a run id, never a summarizer's call
-// (weft.chat.role) nor a call a resume denied (weft.tool.denied); a
+// execute_tool span with a run id, never a call a resume denied (weft.tool.denied); a
 // chat span's attempts its attempt children's highest
 // weft.attempt.index (1 without; obsdb.AttemptIndex's rule: decimal
 // digits, anything else no index). Binds: runs' twice, then the window's
@@ -94,7 +93,6 @@ func statsSpans(runs string) string {
 		FROM otel_traces
 		WHERE RunId != '' AND RunId IN (SELECT rid FROM (` + runs + `))
 			AND sOp IN ('invoke_agent', 'chat', 'execute_tool')
-			AND SpanAttributes['weft.chat.role'] = ''
 			AND NOT (sOp = 'execute_tool' AND SpanAttributes['weft.tool.denied'] = 'true')
 			AND NOT (sOp = 'execute_tool' AND SpanAttributes['weft.tool.pending'] = 'true')
 			AND Timestamp >= fromUnixTimestamp64Nano(?)
@@ -166,7 +164,7 @@ func statsBelow(runs, pub string, meta map[string]string) string {
 			arrayMap(i -> arrayStringConcat(arraySlice(splitByChar('/', dRun), 1, i), '/'),
 				range(1, length(splitByChar('/', dRun)), 2)) AS dAnc
 		FROM otel_traces
-		WHERE position(RunId, '/') > 0 AND (` + statsOp + `) = 'chat' AND SpanAttributes['weft.chat.role'] = ''
+		WHERE position(RunId, '/') > 0 AND (` + statsOp + `) = 'chat'
 			AND Timestamp >= fromUnixTimestamp64Nano(?)` + scope + `
 			AND splitByChar('/', RunId)[1] IN (SELECT splitByChar('/', rid)[1] FROM (` + runs + `))
 		LIMIT 1 BY TraceId, SpanId) ARRAY JOIN dAnc AS dParent) AS d

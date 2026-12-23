@@ -7,6 +7,10 @@ import "sort"
 // non-weft span).
 type SpanLink struct {
 	TraceID, SpanID, ParentSpanID, RunID string
+	// Own marks a span of the session being deleted, whose run id may
+	// name no run (a call answered by a later wake names its step) and
+	// may repeat in a fork: DeleteSession's seed beside the run ids.
+	Own bool
 }
 
 // SpanKey names one span.
@@ -15,7 +19,8 @@ type SpanKey struct {
 }
 
 // DeletedSpans is the rule both backends delete spans by (DB.DeleteRun,
-// DeleteSession, Sweep): the deleted runs' own spans and, transitively,
+// DeleteSession, Sweep): the deleted runs' own spans, a deleted
+// session's (SpanLink.Own) and, transitively,
 // the non-weft spans below them — a span carrying a run id stops the
 // walk, so a run that is kept keeps its spans. A derived run (§9 of
 // the record contract: no run id on any span) is named by its id: its
@@ -40,7 +45,7 @@ func DeletedSpans(all []SpanLink, deleted map[string]bool) []SpanKey {
 	for _, s := range all {
 		// A derived run's root carries no run id (docs/record-contract.md
 		// §9): it is named by its derived id, otel-<trace>-<span>.
-		if (s.RunID != "" && deleted[s.RunID]) || (s.RunID == "" && deleted[StockRunID(s.TraceID, s.SpanID)]) {
+		if s.Own || (s.RunID != "" && deleted[s.RunID]) || (s.RunID == "" && deleted[StockRunID(s.TraceID, s.SpanID)]) {
 			k := SpanKey{s.TraceID, s.SpanID}
 			if !set[k] {
 				set[k] = true

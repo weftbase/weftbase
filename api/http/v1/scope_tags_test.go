@@ -36,7 +36,7 @@ func writeBatchRuns(t *testing.T, db obsdb.DB, t0 time.Time, runs []batchRun) {
 		attrs := func() map[string]any {
 			a := map[string]any{"weft.run.id": r.id, "gen_ai.agent.name": r.agent}
 			if r.pub != "" {
-				a["weft.public_id"] = r.pub
+				a["weft.session.public_id"] = r.pub
 			}
 			for k, v := range r.meta {
 				a[k] = v

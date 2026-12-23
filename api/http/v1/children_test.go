@@ -107,10 +107,8 @@ func TestChildrenPrimeCapped(t *testing.T) {
 }
 
 // TestSessionTurnChildren (P8-fix-b #8): /v1/sessions/{id}'s turn rows
-// count every parent-linked run, as the runs list's do — a run under a
-// turn that carries another session id (a thread/pool child session's
-// run as weft recorded it before 0.18, linked by weft.parent.run.id)
-// included, which the session's own walk does not hold.
+// count every parent-linked run, as the runs list's do — one that carries another
+// session id included, which the session's own walk does not hold.
 func TestSessionTurnChildren(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -133,7 +131,7 @@ func TestSessionTurnChildren(t *testing.T) {
 	for _, r := range doc.Runs {
 		if r.ID == "s_a-t1" {
 			if r.ChildrenCount != 2 {
-				t.Errorf("s_a-t1 children_count = %d, want 2 (its Subagent child and the pool child session's run): %s", r.ChildrenCount, body)
+				t.Errorf("s_a-t1 children_count = %d, want 2 (its Subagent child and the one of another session): %s", r.ChildrenCount, body)
 			}
 			return
 		}

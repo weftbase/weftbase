@@ -33,7 +33,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		const sid = "s_acme"
 		ident := func(turn int, tagged bool) map[string]any {
-			m := map[string]any{"weft.session.id": sid, "weft.public_id": "pub_acme", "weft.turn": int64(turn), "gen_ai.agent.name": "acme-support"}
+			m := map[string]any{"weft.session.id": sid, "weft.session.public_id": "pub_acme", "weft.turn": int64(turn), "gen_ai.agent.name": "acme-support"}
 			if tagged {
 				m["arena.batch"] = "b_u122"
 			}
@@ -58,7 +58,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			}
 			b, _ := json.Marshal(body)
 			attrs := map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": runID, "weft.content": content,
-				"weft.session.id": sid, "weft.public_id": "pub_acme", "gen_ai.agent.name": "acme-support"}
+				"weft.session.id": sid, "weft.session.public_id": "pub_acme", "gen_ai.agent.name": "acme-support"}
 			return obsdb.Record{Time: at(d), EventName: "weft.thread." + kind, Body: string(b), Attrs: attrs, Service: "conf-svc", Severity: 9}
 		}
 		marks := []obsdb.Record{
@@ -78,7 +78,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		marker := obsdb.Record{Time: at(41 * time.Second), EventName: "weft.compaction",
 			Body: `{"scope":"session","hash":"sha256:acme","entry":"e24","reason":"threshold","replaced":8,"entries":1,"messages_before":9,"messages_after":2,"tokens_before":900,"tokens_after":300}`,
 			Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": sid + "-t4", "weft.compaction.hash": "sha256:acme",
-				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.public_id": "pub_acme"},
+				"weft.compaction.scope": "session", "weft.content": "none", "weft.session.id": sid, "weft.session.public_id": "pub_acme"},
 			Service: "conf-svc", Severity: 9}
 		other := thread("s_other-t1", 15*time.Second, "label", "none", map[string]any{"entry": "x1", "target": "x0", "name": "elsewhere"})
 		other.Attrs["weft.session.id"] = "s_other"
@@ -102,7 +102,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			"s_acme-t6 label",
 			" grant.revoke",
 		}
-		page, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: sid})
+		page, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +115,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		deny := page.Events[1]
 		if deny.Kind != obsdb.RecordThread || deny.Name != "weft.thread.approval.decision" || deny.Content != "full" ||
-			deny.PublicID != "pub_acme" || deny.SessionID != sid || !deny.Time.Equal(at(12*time.Second)) {
+			deny.PublicID != "pub_acme" || deny.Session != (obsdb.SessionKey{ID: sid}) || !deny.Time.Equal(at(12*time.Second)) {
 			t.Errorf("the deny's event = %+v, want kind thread, its event name, content full, pub_acme at +12s", deny)
 		}
 		var body map[string]any
@@ -126,14 +126,14 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("the marker's event = %+v, want kind compaction, weft.compaction", m)
 		}
 		// Paging by offset; an unknown session is empty.
-		p2, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: sid, Offset: 8, Limit: 5})
+		p2, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Offset: 8, Limit: 5})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(p2.Events) != 2 || line(p2.Events[0]) != want[8] || p2.Total != len(want) {
 			t.Errorf("SessionEvents offset 8 = %d events (total %d), want the last two", len(p2.Events), p2.Total)
 		}
-		if none, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: "s_none"}); err != nil || len(none.Events) != 0 || none.Total != 0 {
+		if none, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_none"}}); err != nil || len(none.Events) != 0 || none.Total != 0 {
 			t.Errorf("SessionEvents(s_none) = %+v, %v; want empty, no error", none, err)
 		}
 		// RunIDs: the named runs' events alone — Total and offsets count
@@ -151,32 +151,32 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			}
 			return out, p.Total
 		}
-		if got, n := turns(obsdb.SessionEventQuery{SessionID: sid, RunIDs: []string{sid + "-t1", sid + "-t2", sid + "-t5"}}); !slices.Equal(got, []string{
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, RunIDs: []string{sid + "-t1", sid + "-t2", sid + "-t5"}}); !slices.Equal(got, []string{
 			"s_acme-t1 approval.request", "s_acme-t1 approval.decision",
 			"s_acme-t5 approval.request", "s_acme-t5 approval.decision", "s_acme-t5 grant.mint",
 		}) || n != 5 {
 			t.Errorf("SessionEvents(RunIDs t1, t2, t5) = %q (total %d), want t1's and t5's five", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{SessionID: sid, RunIDs: []string{sid + "-t5"}, Offset: 1, Limit: 1}); !slices.Equal(got, []string{"s_acme-t5 approval.decision"}) || n != 3 {
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, RunIDs: []string{sid + "-t5"}, Offset: 1, Limit: 1}); !slices.Equal(got, []string{"s_acme-t5 approval.decision"}) || n != 3 {
 			t.Errorf("SessionEvents(RunIDs t5, offset 1, limit 1) = %q (total %d), want its decision of 3", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{SessionID: sid, RunIDs: []string{"s_nope-t1"}}); len(got) != 0 || n != 0 {
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, RunIDs: []string{"s_nope-t1"}}); len(got) != 0 || n != 0 {
 			t.Errorf("SessionEvents(RunIDs unknown) = %q (total %d), want none", got, n)
 		}
 		// Kinds (U16-fix): SessionEventKind's values alone — the marker by
 		// its record kind, a thread record by its event name's kind — with
 		// RunIDs and paging alike; Total counts them alone.
-		if got, n := turns(obsdb.SessionEventQuery{SessionID: sid, Kinds: []string{"compaction", "grant.mint", "grant.revoke"}}); !slices.Equal(got, []string{
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"compaction", "grant.mint", "grant.revoke"}}); !slices.Equal(got, []string{
 			"s_acme-t4 compaction", "s_acme-t5 grant.mint", " grant.revoke",
 		}) || n != 3 {
 			t.Errorf("SessionEvents(Kinds compaction, grant.*) = %q (total %d), want the marker, the mint and the revoke", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{SessionID: sid, Kinds: []string{"approval.decision"}, RunIDs: []string{sid + "-t3", sid + "-t5"}, Offset: 1}); !slices.Equal(got, []string{
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"approval.decision"}, RunIDs: []string{sid + "-t3", sid + "-t5"}, Offset: 1}); !slices.Equal(got, []string{
 			"s_acme-t5 approval.decision",
 		}) || n != 2 {
 			t.Errorf("SessionEvents(Kinds approval.decision, RunIDs t3 t5, offset 1) = %q (total %d), want t5's of 2", got, n)
 		}
-		if got, n := turns(obsdb.SessionEventQuery{SessionID: sid, Kinds: []string{"interrupt"}}); len(got) != 0 || n != 0 {
+		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"interrupt"}}); len(got) != 0 || n != 0 {
 			t.Errorf("SessionEvents(Kinds interrupt) = %q (total %d), want none", got, n)
 		}
 		// SessionQuery.Compacted keeps the sessions with a marker.
@@ -194,7 +194,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		whole, err := db.Sessions(ctx(), obsdb.SessionQuery{IDs: []string{sid}})
+		whole, err := db.Sessions(ctx(), obsdb.SessionQuery{Keys: []obsdb.SessionKey{{ID: sid}}})
 		if err != nil || len(whole.Sessions) != 1 || whole.Sessions[0].Turns != 6 {
 			t.Fatalf("Sessions(IDs s_acme) = %+v, %v; want its 6 turns", whole.Sessions, err)
 		}
@@ -231,27 +231,27 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err := db.DeleteRun(ctx(), sid+"-t1"); err != nil {
 			t.Fatal(err)
 		}
-		after, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: sid})
+		after, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if after.Total != len(want)-2 || line(after.Events[0]) != want[2] {
 			t.Errorf("after DeleteRun(t1): %d events, first %v; want %d, t3's request first", after.Total, after.Events, len(want)-2)
 		}
-		if err := db.DeleteSession(ctx(), sid); err != nil {
+		if err := db.DeleteSession(ctx(), obsdb.SessionKey{ID: sid}); err != nil {
 			t.Fatal(err)
 		}
-		gone, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: sid})
+		gone, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if gone.Total != 0 || len(gone.Events) != 0 {
 			t.Errorf("after DeleteSession: %d events (%v), want none — the runless record included", gone.Total, gone.Events)
 		}
-		if err := db.DeleteSession(ctx(), sid); !errors.Is(err, obsdb.ErrNotFound) {
+		if err := db.DeleteSession(ctx(), obsdb.SessionKey{ID: sid}); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("DeleteSession again = %v, want ErrNotFound", err)
 		}
-		if o, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{SessionID: "s_other"}); err != nil || o.Total != 1 {
+		if o, err := er.SessionEvents(ctx(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: "s_other"}}); err != nil || o.Total != 1 {
 			t.Errorf("s_other's events after deleting s_acme = %+v, %v; want its one label", o, err)
 		}
 
@@ -263,7 +263,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		tied := func(runID, pub, entry string) obsdb.Record {
 			r := thread(runID, 90*time.Second, "label", "none", map[string]any{"entry": entry, "target": "e0", "name": "n"})
 			r.Body = `{"kind":"label","session":"s_tie","at":"` + at(90*time.Second).Format(time.RFC3339Nano) + `","entry":"` + entry + `"}`
-			r.Attrs["weft.session.id"], r.Attrs["weft.public_id"] = tie, pub
+			r.Attrs["weft.session.id"], r.Attrs["weft.session.public_id"] = tie, pub
 			return r
 		}
 		if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
@@ -288,10 +288,10 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			}
 			return out, p.Total
 		}
-		if got, n := entries(obsdb.SessionEventQuery{SessionID: tie}); !slices.Equal(got, []string{":e9", "s_tie-t0:e8", "s_tie-t1:e1", "s_tie-t1:e2", "s_tie-t1:e3"}) || n != 5 {
+		if got, n := entries(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: tie}}); !slices.Equal(got, []string{":e9", "s_tie-t0:e8", "s_tie-t1:e1", "s_tie-t1:e2", "s_tie-t1:e3"}) || n != 5 {
 			t.Errorf("tied events = %q (total %d), want (time, run, kind, body) order: the runless one, t0, then t1's by body", got, n)
 		}
-		if got, n := entries(obsdb.SessionEventQuery{SessionID: tie, PublicID: "pub_a", Offset: 1}); !slices.Equal(got, []string{"s_tie-t1:e1", "s_tie-t1:e2"}) || n != 3 {
+		if got, n := entries(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: tie}, PublicID: "pub_a", Offset: 1}); !slices.Equal(got, []string{"s_tie-t1:e1", "s_tie-t1:e2"}) || n != 3 {
 			t.Errorf("pub_a's tied events from offset 1 = %q (total %d), want e1, e2 of its 3", got, n)
 		}
 
@@ -326,7 +326,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatal(err)
 		}
 		for sid, want := range map[string]int{"s_sw": 0, "s_keep": 1, "s_young": 1} {
-			if _, n := entries(obsdb.SessionEventQuery{SessionID: sid}); n != want {
+			if _, n := entries(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}}); n != want {
 				t.Errorf("after Sweep: %s has %d events, want %d (s_sw's runless one goes with its last run; a session with a running turn, or an event past the cutoff, keeps it)", sid, n, want)
 			}
 		}

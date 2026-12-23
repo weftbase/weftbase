@@ -90,8 +90,8 @@ type DB interface {
 	Traces(ctx context.Context, q TraceQuery) (TracePage, error)
 
 	Sessions(ctx context.Context, q SessionQuery) (SessionPage, error)
-	Session(ctx context.Context, id string) (SessionDetail, error)
-	ResolvePublicID(ctx context.Context, publicID string) (sessionID string, err error)
+	Session(ctx context.Context, key SessionKey) (SessionDetail, error)
+	ResolvePublicID(ctx context.Context, publicID string) (SessionKey, error)
 
 	// Deletion and retention (plan A7, §13.13). Every one touches the
 	// observability tables alone — never another module's tables
@@ -112,11 +112,22 @@ type DB interface {
 	// A run still being written is deleted as it stands: a later write
 	// for it starts a new run row from what that write carries.
 	DeleteRun(ctx context.Context, id string) error
-	// DeleteSession is DeleteRun for every run carrying the session id
-	// (weft.session.id), children included. The app's own conversation
-	// store is not obsdb's and is never touched. ErrNotFound when no
-	// run carries the id.
-	DeleteSession(ctx context.Context, id string) error
+	// DeleteSession removes everything stored of one session: its runs
+	// as DeleteRun does, children included, its thread records and
+	// compaction markers, and the spans and records of it no run row
+	// stands for (a call answered by a later wake, whose span names a
+	// step and no run) with the app log records under them. Another
+	// session is never touched: not one of the same id in another
+	// namespace, not a fork that shares a turn id, not a helper child
+	// (a session of its own). Stored agent configurations (ManifestStore)
+	// are shared content and stay. The app's own conversation store is
+	// not obsdb's and is never touched. ErrNotFound when nothing carries
+	// the key.
+	// What arrives of the session after the delete is stored as it
+	// comes, as after DeleteRun: a late run is a session of what that
+	// batch carries, and a late call span or thread record alone lists
+	// no session. A second DeleteSession removes either.
+	DeleteSession(ctx context.Context, key SessionKey) error
 	// Sweep deletes, as DeleteRun does, the runs whose LastSeen is
 	// before the cutoff and whose status is not running (succeeded,
 	// failed or interrupted — a run silent past InterruptedAfter is
@@ -130,7 +141,10 @@ type DB interface {
 	// writer for the whole sweep; ctx is checked between passes. It
 	// returns how many runs it deleted, children and the derived runs
 	// DeleteRun takes beside them counted, over every pass — on an
-	// error, the passes before it stay deleted.
+	// error, the passes before it stay deleted. What no run row stands
+	// for (DeleteSession) goes by its own time: a call's spans once the
+	// newest is older than the cutoff, a session's thread records once
+	// they are and no run of the session is left.
 	Sweep(ctx context.Context, before time.Time) (int, error)
 	// Vacuum gives the space deletions freed back: SQLite runs VACUUM
 	// (the whole file is rewritten, other modules' tables with their
@@ -192,10 +206,11 @@ func DedupBatches(batches []TranscriptBatch) []TranscriptBatch {
 // RunQuery selects runs for Runs. The zero value lists top-level runs,
 // newest first, 50 at a time.
 type RunQuery struct {
-	Agent, SessionID, PublicID, ParentRunID string            // ParentRunID: "" top-level only (no parent, no caller link), "*" all
-	Status                                  Status            // "" any; a StatusWords word (parked, cancelled read time)
-	Meta                                    map[string]string // subset match on metadata
-	Before                                  time.Time         // cursor on Started; zero = newest
+	Agent, PublicID, ParentRunID string            // ParentRunID: "" top-level only (no parent, no caller link), "*" all
+	Session                      SessionKey        // zero any; else that session's runs
+	Status                       Status            // "" any; a StatusWords word (parked, cancelled read time)
+	Meta                         map[string]string // subset match on metadata
+	Before                       time.Time         // cursor on Started; zero = newest
 	// LastSeenAfter keeps the runs last seen at or after it (zero = no
 	// bound). A running run is always among them once the bound is
 	// older than InterruptedAfter: running means seen that recently.
@@ -222,21 +237,20 @@ type RunQuery struct {
 	IDPrefix string
 	// CallerRunID keeps the runs started from one of that run's tool
 	// calls without being its Subagent children (RunRow.CallerRunID;
-	// "" any): a delegating turn's thread/pool child turns, its nested
-	// Generates. Pair it with ParentRunID "*" — a caller-linked run is
+	// "" any): the nested Generates of its tools' handlers. Pair it with ParentRunID "*" — a caller-linked run is
 	// top-level by ParentRunID.
 	CallerRunID string
-	// SessionIDs keeps the runs of any of these sessions (nil any; with
-	// SessionID both apply): one read for a set of sessions — a reader
+	// Sessions keeps the runs of any of these sessions (nil any; with
+	// Session both apply): one read for a set of sessions — a reader
 	// prices a level of delegated sessions with one.
-	SessionIDs []string
+	Sessions []SessionKey
 	// IDs keeps the runs whose id is one of these (nil any; an empty
 	// non-nil slice none): one read for a set of runs — a page resolves
 	// the other runs of its park-and-resume chains with one per link.
 	// Pair it with ParentRunID "*" to read children too.
 	IDs []string
 	// TurnBelow and TurnAbove keep the runs whose RunRow.Turn is below
-	// / above them (0 = no bound): with SessionID, a turn's neighbours —
+	// / above them (0 = no bound): with Session, a turn's neighbours —
 	// TurnBelow N, Limit 1 the newest-started turn before N, and the
 	// page's Total how many there are; TurnAbove N with Oldest the
 	// first after it (U15.1-fix: a turn page's stepper reads O(1) rows,
@@ -258,7 +272,7 @@ type TraceQuery struct {
 	// service name is exactly this ("" any).
 	Service string
 	// PublicID keeps the traces every span of which carries
-	// weft.public_id = PublicID (a non-weft span or another public id's
+	// weft.session.public_id = PublicID (a non-weft span or another public id's
 	// run in the trace excludes it).
 	PublicID string
 	// Meta keeps the traces holding, for each pair, a span whose
@@ -397,7 +411,7 @@ func (s Status) Stored() Status {
 type RunRow struct {
 	ID, ParentRunID, ParentCallID, TraceID                     string
 	Agent, Provider, Model, ManifestHash, WeftVersion, Service string
-	SessionID, PublicID                                        string
+	Namespace, SessionID, PublicID                             string // Session is the pair
 	Turn                                                       int
 	ForkedFrom                                                 string
 	// ResumedFrom is the run this one resumes — its weft.resumed_from
@@ -410,12 +424,12 @@ type RunRow struct {
 	ResumedFrom, ResumedBy string
 	// CallerRunID / CallerCallID are the tool call this run was started
 	// from when it is no core Subagent child (weft.caller.run.id /
-	// weft.caller.call.id, O11; record contract §2): a thread/pool child
-	// session's turn, another agent's Generate inside a handler. A link,
-	// never parenthood: ParentRunID names a Subagent's parent alone, the
-	// run whose usage includes this one's (rule 13). "" when none, and
-	// on every run recorded before weft 0.18 (which named such a run's
-	// caller in ParentRunID instead).
+	// weft.caller.call.id, O11; record contract §2): another
+	// agent's Generate inside a handler. A link, never parenthood:
+	// ParentRunID names a Subagent's parent alone, the run whose usage
+	// includes this one's (rule 13). "" when none, a helper's child
+	// session's runs included: they name their caller by session
+	// (weft.session.parent and weft.session.parent_call).
 	CallerRunID, CallerCallID string
 	Meta                      map[string]string
 	Started                   time.Time
@@ -521,6 +535,9 @@ type RunRow struct {
 	Problems Problems
 }
 
+// Session is the session the run belongs to, zero for none.
+func (r RunRow) Session() SessionKey { return SessionKey{Namespace: r.Namespace, ID: r.SessionID} }
+
 // RunPage is one Runs result, newest Started first (ties by ID,
 // descending). NextBefore and NextBeforeID are the next page's
 // RunQuery.Before and BeforeID, nil and "" on the last page. A page
@@ -605,7 +622,7 @@ const MaxGaps = 1000
 // (positionCaseInsensitiveUTF8).
 //
 // Parents keeps the sessions delegated by any of those sessions
-// (SessionRow's ParentSession: thread/pool child sessions, ADR 0022),
+// (SessionRow's ParentSession; a child is in its parent's namespace),
 // empty any: one read lists a whole level of a delegation tree.
 //
 // Meta scopes the runs a session is grouped over as PublicID does
@@ -617,7 +634,7 @@ const MaxGaps = 1000
 // (a tag filter's session lists its tagged turns, never the rest). Compacted still reads the session's compaction markers,
 // which carry no metadata.
 //
-// IDs keeps the sessions whose id is one of them, empty any: one read
+// Keys keeps the sessions whose key is one of them, empty any: one read
 // gives a known set of sessions their rows (a timeline reads the
 // sessions a session forked so, U15.2-fix) — every aggregate still over
 // all of each one's turns.
@@ -641,8 +658,11 @@ const MaxGaps = 1000
 type SessionQuery struct {
 	Agent, PublicID string
 	Q               string
-	Parents         []string
-	IDs             []string
+	Parents         []SessionKey
+	Keys            []SessionKey
+	// Namespace keeps one namespace's sessions: nil any, "" those of
+	// none alone.
+	Namespace *string
 	// IDPrefix keeps the sessions whose id starts with it, byte for
 	// byte (RunQuery.IDPrefix's rule: no wildcard, no case folding) —
 	// the ⌘K palette's lookup of a pasted short session id (U30.2). ""
@@ -652,44 +672,37 @@ type SessionQuery struct {
 	Awaiting  bool
 	Failed    bool
 	Compacted bool
-	Status    Status    // "" any; running, succeeded, failed or interrupted
-	Lineage   string    // "", LineageChild or LineageFork
-	Since     time.Time // zero = any
-	Before    time.Time // cursor on LastSeen; zero = newest
-	BeforeID  string    // with Before: the (LastSeen, ID) pair, as RunQuery.BeforeID
-	Limit     int       // 0 = 50, max 500
+	Status    Status     // "" any; running, succeeded, failed or interrupted
+	Lineage   string     // "", LineageChild or LineageFork
+	Since     time.Time  // zero = any
+	Before    time.Time  // cursor on LastSeen; zero = newest
+	BeforeKey SessionKey // with Before: the (LastSeen, key) pair, as RunQuery.BeforeID
+	Limit     int        // 0 = 50, max 500
 }
 
-// SessionRow is one session: a GROUP BY over its own turns (D3; record
-// contract §6) — the runs carrying its weft.session.id
-// that are turns of it: a run whose id is <session>-t<turn> (thread's
-// own id rule, a turn started inside a tool handler included), or one
-// linked to no run at all (neither ParentRunID nor CallerRunID: a run
-// that set weft.session.id itself). A Subagent child or a Generate
-// inside a handler inherits the session id through ctx metadata and is
-// no turn; a thread/pool child session is a session of its own, its
-// lineage on ParentSession.
+// SessionRow is one session: a GROUP BY over its own runs (record
+// contract §6), those carrying its key that no run started (neither
+// ParentRunID nor CallerRunID). A Subagent child or a Generate inside a
+// handler inherits the session through ctx metadata and is in no count
+// of it; a helper's child session is a session of its own, its lineage
+// on ParentSession.
 type SessionRow struct {
-	ID, PublicID, Agent string
-	Turns               int
-	FirstSeen, LastSeen time.Time
-	Status              Status // the newest turn's
-	Usage               core.Usage
-	// SummarizerUsage is what weft/thread's summarizer model calls — a
-	// compaction's summary, a SummarizeLeft branch summary — cost the
-	// session: the summed usage of the chat spans marked weft.chat.role
-	// summarizer under its runs (audit O15, record contract §6). A
-	// separate, labelled figure, never part of Usage (the turns' own)
+	Namespace, ID, PublicID, Agent string // Key is the pair
+	Turns                          int
+	FirstSeen, LastSeen            time.Time
+	Status                         Status // the newest turn's
+	Usage                          core.Usage
+	// SummarizerUsage is what the session's summaries cost: the summed
+	// summarizer_usage of its compaction markers (record contract §4).
+	// A separate, labelled figure, never part of Usage (the turns' own)
 	// nor of any run's usage: a reader adds it for the session's whole
-	// cost. Zero when the session summarized nothing (or before weft
-	// recorded the spans).
+	// cost. Zero when the session summarized nothing.
 	SummarizerUsage core.Usage
 	// SummarizerModels is SummarizerUsage split by the model that
-	// summarized — each summarizer span's gen_ai.provider.name and
-	// gen_ai.request.model (Provider and Model "" when the span named
-	// none) — sorted by provider, then model: what a reader prices each
-	// part at (U15.1-fix, UX-B-13). Its parts sum to SummarizerUsage;
-	// nil when the session summarized nothing.
+	// summarized (each marker's summarizer_model; Provider and Model ""
+	// when it named none), sorted by provider, then model: what a reader
+	// prices each part at. Its parts sum to SummarizerUsage; nil when
+	// the session summarized nothing.
 	SummarizerModels []ModelUsage
 	// Title is the newest turn's (by turn, then start) non-empty
 	// SessionTitleKey — thread's Title as that turn started, a label
@@ -706,14 +719,11 @@ type SessionRow struct {
 	// (SessionContentOff). The list says "(content not captured)" for it
 	// instead of the id.
 	ContentOff bool
-	// ParentSession, ParentCall and ParentRun are a delegated session's
-	// lineage (thread/pool, ADR 0022): the session that delegated it
-	// (its turns' weft.session.parent), the delegating tool call
-	// (weft.session.parent_call) and the parent's run that call
-	// belonged to (its first turn's CallerRunID, else — recorded before
-	// weft 0.18 — its ParentRunID). "" for a session nothing delegated,
-	// and ParentRun "" for a child submitted outside a run (p.Submit).
-	ParentSession, ParentCall, ParentRun string
+	// ParentSession and ParentCall are a child session's lineage: the
+	// session that started it, in the same namespace
+	// (weft.session.parent), and that session's step that did
+	// (weft.session.parent_call). "" for a session no other started.
+	ParentSession, ParentCall string
 	// The turns' state over time (U16; UX-B-15, UX-B-16), read by
 	// SessionTurnFacts over the same turns as every aggregate: Pending
 	// is the newest turn's pending calls when it is an open park
@@ -734,6 +744,18 @@ type SessionRow struct {
 	Pending, FailedTurns, EndedTurns, CancelledTurns, Resumes int
 	Outcomes                                                  []TurnOutcome
 	ForkedFrom                                                string
+}
+
+// Key is the session's identity.
+func (r SessionRow) Key() SessionKey { return SessionKey{Namespace: r.Namespace, ID: r.ID} }
+
+// Parent is the session that delegated this one, zero for none: a child
+// is in its parent's namespace.
+func (r SessionRow) Parent() SessionKey {
+	if r.ParentSession == "" {
+		return SessionKey{}
+	}
+	return SessionKey{Namespace: r.Namespace, ID: r.ParentSession}
 }
 
 // SessionQuery.Lineage's values.
@@ -839,23 +861,29 @@ type ModelUsage struct {
 	Usage           core.Usage
 }
 
-// SumModelUsage is parts' total and the parts sorted by provider, then
-// model (nil when there are none): the backends' one rule for a
-// SessionRow's SummarizerUsage and SummarizerModels.
+// SumModelUsage is parts' total and one part per model, sorted by
+// provider, then model (nil when there are none): the backends' one rule
+// for a SessionRow's SummarizerUsage and SummarizerModels.
 func SumModelUsage(parts []ModelUsage) (core.Usage, []ModelUsage) {
 	if len(parts) == 0 {
 		return core.Usage{}, nil
 	}
-	out := slices.Clone(parts)
-	slices.SortFunc(out, func(a, b ModelUsage) int {
+	parts = slices.Clone(parts)
+	slices.SortStableFunc(parts, func(a, b ModelUsage) int {
 		if c := strings.Compare(a.Provider, b.Provider); c != 0 {
 			return c
 		}
 		return strings.Compare(a.Model, b.Model)
 	})
 	var sum core.Usage
-	for _, p := range out {
+	var out []ModelUsage
+	for _, p := range parts {
 		sum = sum.Add(p.Usage)
+		if n := len(out); n > 0 && out[n-1].Provider == p.Provider && out[n-1].Model == p.Model {
+			out[n-1].Usage = out[n-1].Usage.Add(p.Usage)
+			continue
+		}
+		out = append(out, p)
 	}
 	return sum, out
 }
@@ -877,15 +905,16 @@ func SessionContentOff(first RunRow) bool {
 const SessionTitleKey = "weft.session.title"
 
 // SessionPage is one Sessions result, paged as RunPage is: newest
-// LastSeen first (ties by ID, descending), NextBefore/NextBeforeID are
-// the next SessionQuery.Before/BeforeID, sessions sharing the last
+// LastSeen first (ties by key, descending: SessionKey.Compare),
+// NextBefore/NextBeforeKey are the next SessionQuery.Before/BeforeKey,
+// sessions sharing the last
 // row's LastSeen ride along up to MaxTies, and Total counts the whole
 // match.
 type SessionPage struct {
-	Sessions     []SessionRow
-	Total        int
-	NextBefore   *time.Time
-	NextBeforeID string
+	Sessions      []SessionRow
+	Total         int
+	NextBefore    *time.Time
+	NextBeforeKey SessionKey
 }
 
 // SessionDetail is one session with its turns — all of them: top-level

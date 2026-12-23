@@ -11,7 +11,7 @@ import (
 // span's identity — matched by a run selector like any frame — and any
 // other span, or an attempt span naming no run, is none.
 func TestAttemptFrame(t *testing.T) {
-	sp := Span{Name: "attempt", Attrs: map[string]any{"weft.run.id": "r1", "weft.public_id": "pub", "weft.step.index": int64(2)}}
+	sp := Span{Name: "attempt", Attrs: map[string]any{"weft.run.id": "r1", "weft.session.public_id": "pub", "weft.step.index": int64(2)}}
 	f, ok := AttemptFrame(sp)
 	if !ok || f.Kind != FrameAttempt || f.Span == nil || f.Weft.RunID != "r1" || f.Weft.PublicID != "pub" || f.Weft.Step != 2 {
 		t.Fatalf("AttemptFrame = %+v, %v", f, ok)
@@ -43,7 +43,7 @@ func TestHubSeqMonotonicAcrossSelectors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bySess, err := h.Subscribe(ctx, Selector{SessionID: "s1"}, 0)
+	bySess, err := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestHubSelectorScoping(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	byRun, _ := h.Subscribe(ctx, Selector{RunID: "r1"}, 0)
-	bySess, _ := h.Subscribe(ctx, Selector{SessionID: "s1"}, 0)
+	bySess, _ := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, 0)
 	byNone, _ := h.Subscribe(ctx, Selector{}, 0)
 	byAll, _ := h.Subscribe(ctx, Selector{All: true}, 0)
 	byOverSet, _ := h.Subscribe(ctx, Selector{All: true, RunID: "r1"}, 0)
@@ -132,11 +132,11 @@ func TestHubOverflowDropsSubscriber(t *testing.T) {
 	h := NewHub(QueueSize(3))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	slow, err := h.Subscribe(ctx, Selector{SessionID: "s1"}, 0)
+	slow, err := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	fresh, _ := h.Subscribe(ctx, Selector{SessionID: "s1"}, 0)
+	fresh, _ := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, 0)
 	for i := 0; i < 3; i++ { // fill slow's queue; keep fresh drained
 		h.Publish(ctx, recFrame("r1", "s1", "event"))
 		if drain(fresh) != 1 {
@@ -165,10 +165,10 @@ func TestHubAfterCursor(t *testing.T) {
 	h := NewHub()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	first, _ := h.Subscribe(ctx, Selector{SessionID: "s1"}, 0)
+	first, _ := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, 0)
 	h.Publish(ctx, recFrame("r1", "s1", "event"))
 	f := <-first
-	late, _ := h.Subscribe(ctx, Selector{SessionID: "s1"}, f.Seq)
+	late, _ := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, f.Seq)
 	h.Publish(ctx, recFrame("r1", "s1", "event"))
 	if n := drain(late); n != 1 {
 		t.Fatalf("resumed subscription saw %d frames, want 1 (the pre-cursor frame not repeated)", n)
@@ -230,7 +230,7 @@ func TestHubStaleCursorStillDelivers(t *testing.T) {
 	h := NewHub()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch, err := h.Subscribe(ctx, Selector{SessionID: "s1"}, 5000) // from the previous process
+	ch, err := h.Subscribe(ctx, Selector{Session: SessionKey{ID: "s1"}}, 5000) // from the previous process
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -62,10 +62,10 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 	if page.Total != 1 || len(page.Sessions) != 1 || page.Sessions[0].ID != "s_new" {
 		t.Errorf("Sessions = Total %d, rows %+v; want Total 1 and s_new alone (s_old past the TTL, %d rows on disk)", page.Total, page.Sessions, onDisk)
 	}
-	if _, err := db.Session(ctx, "s_old"); !errors.Is(err, obsdb.ErrNotFound) {
+	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "s_old"}); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("Session(s_old) = %v, want not found (past the TTL)", err)
 	}
-	if _, err := db.Session(ctx, "s_new"); err != nil {
+	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "s_new"}); err != nil {
 		t.Errorf("Session(s_new) = %v", err)
 	}
 
@@ -100,7 +100,7 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("s_mix-t1: %d expired rows on disk", onDisk)
-	mix, err := db.Sessions(ctx, obsdb.SessionQuery{IDs: []string{"s_mix"}})
+	mix, err := db.Sessions(ctx, obsdb.SessionQuery{Keys: []obsdb.SessionKey{{ID: "s_mix"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,21 +117,21 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 	if failedPage.Total != 0 {
 		t.Errorf("Sessions{Failed} Total = %d, want 0", failedPage.Total)
 	}
-	det, err := db.Session(ctx, "s_mix")
+	det, err := db.Session(ctx, obsdb.SessionKey{ID: "s_mix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if det.Turns != 1 || len(det.Runs) != 1 {
 		t.Errorf("Session(s_mix) = turns %d over %d runs, want 1 over 1", det.Turns, len(det.Runs))
 	}
-	runs, err := db.Runs(ctx, obsdb.RunQuery{SessionID: "s_mix"})
+	runs, err := db.Runs(ctx, obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_mix"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if runs.Total != 1 || len(runs.Runs) != 1 {
 		t.Errorf("Runs{SessionID s_mix} = Total %d, %d rows; want 1", runs.Total, len(runs.Runs))
 	}
-	below, err := db.Runs(ctx, obsdb.RunQuery{SessionID: "s_mix", TurnBelow: 2, Limit: 1})
+	below, err := db.Runs(ctx, obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_mix"}, TurnBelow: 2, Limit: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,9 +141,9 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 	if _, err := db.Run(ctx, "s_mix-t1"); !errors.Is(err, obsdb.ErrNotFound) {
 		t.Errorf("Run(s_mix-t1) = %v, want not found (past the TTL)", err)
 	}
-	if _, err := db.Search(ctx, obsdb.SearchQuery{RunQuery: obsdb.RunQuery{SessionID: "s_mix"}}); err != nil {
+	if _, err := db.Search(ctx, obsdb.SearchQuery{RunQuery: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_mix"}}}); err != nil {
 		t.Errorf("Search: %v", err)
-	} else if sp, _ := db.Search(ctx, obsdb.SearchQuery{RunQuery: obsdb.RunQuery{SessionID: "s_mix"}}); sp.Total != 1 {
+	} else if sp, _ := db.Search(ctx, obsdb.SearchQuery{RunQuery: obsdb.RunQuery{Session: obsdb.SessionKey{ID: "s_mix"}}}); sp.Total != 1 {
 		t.Errorf("Search{SessionID s_mix} Total = %d, want 1", sp.Total)
 	}
 }

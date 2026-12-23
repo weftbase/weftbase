@@ -148,9 +148,9 @@ func TestCutRunTree(t *testing.T) {
 	}
 	mixed := []obsdb.Span{treeTestSpan("m0", "", map[string]any{"weft.run.id": "root"})}
 	for i := range obsdb.TreeSpanCap {
-		mixed = append(mixed, treeTestSpan(fmt.Sprintf("t%05d", i), "", map[string]any{"weft.run.id": "root/0/theirs", "weft.public_id": "other"}))
+		mixed = append(mixed, treeTestSpan(fmt.Sprintf("t%05d", i), "", map[string]any{"weft.run.id": "root/0/theirs", "weft.session.public_id": "other"}))
 	}
-	mixed = append(mixed, treeTestSpan("z1", "", map[string]any{"weft.run.id": "root/0/mine", "weft.public_id": "pub"}))
+	mixed = append(mixed, treeTestSpan("z1", "", map[string]any{"weft.run.id": "root/0/mine", "weft.session.public_id": "pub"}))
 	sc := obsdb.CapTree(mixed, false, scoped, scopeParents, scopeRows)
 	if sc.Truncated || len(sc.Spans) != 2 || sc.Spans[1].RunID != "root/0/mine" || !sc.Hidden || sc.MissingCount != 0 {
 		t.Errorf("CapTree(scoped) = truncated %v, %d spans, hidden %v, missing %d; want root's and mine's 2 spans, hidden, none missing",

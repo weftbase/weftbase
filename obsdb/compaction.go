@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+
+	"github.com/weftbase/weft/core"
 )
 
 // Compaction is one compaction a run's records name (ADR 0028 §8),
@@ -58,13 +60,25 @@ const (
 	// state log's family, event names weft.thread.<kind>; record
 	// contract §4). Stored as plain records under the run they concern.
 	RecordThread = "thread"
-	// AttrChatRole is the chat span attribute naming a model call that
-	// is not the run's own step (record contract §3); ChatRoleSummarizer
-	// is weft/thread's summarizer call — its usage the session row's
-	// SummarizerUsage, never the run's.
-	AttrChatRole       = "weft.chat.role"
-	ChatRoleSummarizer = "summarizer"
 )
+
+// MarkerUsage is what a session compaction marker's summary cost and the
+// model that made it, from the marker's body; ok is false for a trim,
+// which called no model.
+func MarkerUsage(body []byte) (u ModelUsage, ok bool) {
+	var b struct {
+		Model *core.ModelInfo `json:"summarizer_model"`
+		Usage *core.Usage     `json:"summarizer_usage"`
+	}
+	if json.Unmarshal(body, &b) != nil || b.Usage == nil {
+		return ModelUsage{}, false
+	}
+	u.Usage = *b.Usage
+	if b.Model != nil {
+		u.Provider, u.Model = b.Model.Provider, b.Model.Name
+	}
+	return u, true
+}
 
 // CompactionOf reads one stored record as a Compaction, so every
 // backend parses alike. kind is the record's weft.record, index its

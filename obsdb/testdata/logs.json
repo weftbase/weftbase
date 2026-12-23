@@ -32,7 +32,7 @@
                 { "key": "gen_ai.conversation.id", "value": { "stringValue": "s_01M3" } },
                 { "key": "session.id", "value": { "stringValue": "s_01M3" } },
                 { "key": "weft.turn", "value": { "intValue": "3" } },
-                { "key": "weft.public_id", "value": { "stringValue": "pub_7Hk2" } },
+                { "key": "weft.session.public_id", "value": { "stringValue": "pub_7Hk2" } },
                 { "key": "tenant", "value": { "stringValue": "acme" } },
                 { "key": "weft.roles", "value": { "arrayValue": { "values": [ { "stringValue": "support" }, { "stringValue": "billing" } ] } } },
                 { "key": "weft.limit", "value": { "kvlistValue": { "values": [ { "key": "rpm", "value": { "intValue": "60" } } ] } } },

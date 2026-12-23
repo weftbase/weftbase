@@ -76,12 +76,12 @@ var always = func(*http.Request) bool { return true }
 func TestRoundTripIdenticalRows(t *testing.T) {
 	pbDB, jsDB := openDB(t), openDB(t)
 
-	resp := post(t, Logs(pbDB, nil, always), fixture(t, "logs.pb"),
+	resp := post(t, Logs(pbDB, nil, nil, always), fixture(t, "logs.pb"),
 		map[string]string{"Content-Type": "application/x-protobuf"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("pb logs: %d", resp.StatusCode)
 	}
-	resp = post(t, Logs(jsDB, nil, always), fixture(t, "logs.json"),
+	resp = post(t, Logs(jsDB, nil, nil, always), fixture(t, "logs.json"),
 		map[string]string{"Content-Type": "application/json"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("json logs: %d", resp.StatusCode)
@@ -89,12 +89,12 @@ func TestRoundTripIdenticalRows(t *testing.T) {
 	assertSameRows(t, pbDB, jsDB)
 
 	pbDB2, jsDB2 := openDB(t), openDB(t)
-	resp = postTraces(t, Traces(pbDB2, nil, always), fixture(t, "traces.pb"),
+	resp = postTraces(t, Traces(pbDB2, nil, nil, always), fixture(t, "traces.pb"),
 		map[string]string{"Content-Type": "application/x-protobuf"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("pb traces: %d", resp.StatusCode)
 	}
-	resp = postTraces(t, Traces(jsDB2, nil, always), fixture(t, "traces.json"),
+	resp = postTraces(t, Traces(jsDB2, nil, nil, always), fixture(t, "traces.json"),
 		map[string]string{"Content-Type": "application/json"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("json traces: %d", resp.StatusCode)
@@ -157,7 +157,7 @@ func assertSameRows(t *testing.T, a, b obsdb.DB) {
 // malformed body a 400.
 func TestFormats(t *testing.T) {
 	db := openDB(t)
-	h := Logs(db, nil, always)
+	h := Logs(db, nil, nil, always)
 
 	// JSON in: the empty response marshals as {}.
 	resp := post(t, h, fixture(t, "logs.json"),
@@ -227,7 +227,7 @@ func TestFormats(t *testing.T) {
 // 413, below it a 200 (S4.4).
 func TestBodyLimit(t *testing.T) {
 	db := openDB(t)
-	h := Logs(db, nil, always)
+	h := Logs(db, nil, nil, always)
 
 	// A valid OTLP/JSON body whose one attribute value blows past the
 	// limit once decompressed: gzip keeps the wire small, so the gate
@@ -273,7 +273,7 @@ func (failingDB) Write(context.Context, obsdb.Batch) error {
 }
 
 func TestWriteFailure503(t *testing.T) {
-	h := Logs(failingDB{}, nil, always)
+	h := Logs(failingDB{}, nil, nil, always)
 	resp := post(t, h, fixture(t, "logs.pb"),
 		map[string]string{"Content-Type": "application/x-protobuf"})
 	if resp.StatusCode != http.StatusServiceUnavailable {
@@ -303,7 +303,7 @@ func TestWriteBeforeFrames(t *testing.T) {
 	inner := openDB(t)
 	db := &slowDB{DB: inner, release: make(chan struct{})}
 	hub := obsdb.NewHub()
-	h := Logs(db, hub, always)
+	h := Logs(db, hub, nil, always)
 
 	sawFrame := make(chan obsdb.Frame, 64)
 	subCtx, cancel := context.WithCancel(context.Background())
@@ -358,7 +358,7 @@ func TestWriteFailurePublishesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := post(t, Logs(failingDB{}, hub, always), fixture(t, "logs.pb"),
+	resp := post(t, Logs(failingDB{}, hub, nil, always), fixture(t, "logs.pb"),
 		map[string]string{"Content-Type": "application/x-protobuf"})
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("write failure: %d, want 503", resp.StatusCode)

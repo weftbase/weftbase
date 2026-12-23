@@ -62,8 +62,6 @@ func statSpans(run string, t0 time.Time) (first, late []obsdb.Span) {
 		}
 		return span(id, "r000000000000001", "execute_tool "+name, 300*time.Millisecond, 350*time.Millisecond, status, a)
 	}
-	sum := base("chat")
-	sum["weft.chat.role"], sum["gen_ai.usage.input_tokens"] = "summarizer", int64(500)
 	first = []obsdb.Span{
 		att(1, 2),
 		span("c000000000000001", "r000000000000001", "chat m", 5*time.Millisecond, 250*time.Millisecond, 1, chat),
@@ -71,7 +69,6 @@ func statSpans(run string, t0 time.Time) (first, late []obsdb.Span) {
 		tool("t000000000000002", "pay", "DENIED", nil),
 		tool("t000000000000003", "pay", "DENIED", map[string]any{"weft.tool.denied": true}),
 		tool("t000000000000004", "retry_me", "RETRY", nil),
-		span("s000000000000001", "r000000000000001", "chat summary", 400*time.Millisecond, 450*time.Millisecond, 1, sum),
 		span("r000000000000001", "", "invoke_agent alpha", 0, time.Second, 1, root),
 	}
 	late = []obsdb.Span{att(3, 1)}
@@ -114,7 +111,7 @@ func spanStatRows(t *testing.T, db *sql.DB, where string, args ...any) []string 
 // (migration 0023's rules): the root, the chat call with its attempts
 // raised by an attempt stored after it, the failed and the DENIED tool
 // calls — a RETRY result is no failure — and no row for the resume's
-// denied call, the summarizer call or an attempt.
+// denied call or an attempt.
 func TestSpanStatsAtIngest(t *testing.T) {
 	d, err := Open(filepath.Join(t.TempDir(), "ingest.db"))
 	if err != nil {

@@ -26,7 +26,7 @@ func sessionsOldDated(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}{{"s_old", 1}, {"s_old", 2}, {"s_older", 1}}
 		for n, tr := range turns {
 			id := tr.sid + "-t" + string(rune('0'+tr.turn))
-			extra := map[string]any{"weft.session.id": tr.sid, "weft.public_id": "pub_old", "weft.turn": tr.turn}
+			extra := map[string]any{"weft.session.id": tr.sid, "weft.session.public_id": "pub_old", "weft.turn": tr.turn}
 			recs := []obsdb.Record{
 				record(id, "event", "run_start", 0, `{"type":"run_start","id":"`+id+`"}`, extra),
 				record(id, "event", "run_finish", 1, `{"type":"run_finish","run_id":"`+id+`","usage":{"input_tokens":2,"output_tokens":1},"steps":1}`, extra),

@@ -102,20 +102,18 @@ func firstOf(a, _ json.RawMessage) json.RawMessage { return a }
 // fixture without its actor (decisions_support_desk.golden.json, read
 // by parity.test.ts: "✓ approved → <run>").
 func TestDecisionsSupportDesk(t *testing.T) {
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		h := ingestEdited(t, "resumed", true, dropKeys("weft.approval.actor"))
-		decided, _ := runBlocks(t, h, "a1100000000000000000000000000001", "srv")
-		_, resumes := runBlocks(t, h, "a1100000000000000000000000000002", "srv")
-		d := readDoc(t, decided)
-		if d.Actor != "" || callLines(d) != "call_1=approved call_2=resolved" || d.Calls[0].Who != "" {
-			t.Errorf("support-desk decided = %s, want approved + resolved, no actor, no who", decided)
-		}
-		b, err := json.Marshal(map[string]json.RawMessage{"support_desk_decided": decided, "support_desk_resumes": resumes})
-		if err != nil {
-			t.Fatal(err)
-		}
-		golden(t, "decisions_support_desk.golden.json", string(b))
-	})
+	h := ingestEdited(t, "resumed", true, dropKeys("weft.approval.actor"))
+	decided, _ := runBlocks(t, h, "a1100000000000000000000000000001", "srv")
+	_, resumes := runBlocks(t, h, "a1100000000000000000000000000002", "srv")
+	d := readDoc(t, decided)
+	if d.Actor != "" || callLines(d) != "call_1=approved call_2=resolved" || d.Calls[0].Who != "" {
+		t.Errorf("support-desk decided = %s, want approved + resolved, no actor, no who", decided)
+	}
+	b, err := json.Marshal(map[string]json.RawMessage{"support_desk_decided": decided, "support_desk_resumes": resumes})
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "decisions_support_desk.golden.json", string(b))
 }
 
 // TestDecisionsWithoutResumeCalls (U13.2-fix 1, 4a, 5): a resume
@@ -275,17 +273,15 @@ func TestDecisionsNoModelCall(t *testing.T) {
 // policy: not_recorded with no transcript.
 func TestDecisionsResolvedResult(t *testing.T) {
 	res := decisionsServer(t, "resumed")
-	obsdbtest.Pending(t, "S1", func(t testing.TB) {
-		d := readDoc(t, firstOf(runBlocks(t, res, "a1100000000000000000000000000001", "srv")))
-		if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "noted by hand" || c.ResultBadge != "" {
-			t.Errorf("resumed call_2 = %+v, want resolved with the result noted by hand", c)
-		}
-		if c := d.Calls[0]; c.Result != "" || c.ResultBadge != "" {
-			t.Errorf("an approved call carries its result in the fold, not here: %+v", c)
-		}
-	})
+	d := readDoc(t, firstOf(runBlocks(t, res, "a1100000000000000000000000000001", "srv")))
+	if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "noted by hand" || c.ResultBadge != "" {
+		t.Errorf("resumed call_2 = %+v, want resolved with the result noted by hand", c)
+	}
+	if c := d.Calls[0]; c.Result != "" || c.ResultBadge != "" {
+		t.Errorf("an approved call carries its result in the fold, not here: %+v", c)
+	}
 	spans := ingestEdited(t, "resumed", false, func(map[string]any) bool { return true })
-	d := readDoc(t, firstOf(runBlocks(t, spans, "a1100000000000000000000000000001", "srv")))
+	d = readDoc(t, firstOf(runBlocks(t, spans, "a1100000000000000000000000000001", "srv")))
 	if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "" || c.ResultBadge != "not_recorded" {
 		t.Errorf("spans alone: call_2 = %+v, want resolved, result not_recorded", c)
 	}

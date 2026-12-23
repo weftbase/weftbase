@@ -48,7 +48,7 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := time.Now().UTC().Add(-10 * time.Second)
-	session := map[string]any{"weft.session.id": "s_1", "weft.public_id": "pub_1", "weft.turn": "1"}
+	session := map[string]any{"weft.session.id": "s_1", "weft.session.public_id": "pub_1", "weft.turn": "1"}
 	child := map[string]any{"weft.parent.run.id": "parent", "weft.parent.call.id": "call_1"}
 	for k, v := range session {
 		child[k] = v
@@ -110,7 +110,7 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 		t.Errorf("session = %d turns, usage %+v — want 1 turn, 10/2 (the subagent run is not a turn; its usage is already in the parent's)",
 			s.Turns, s.Usage)
 	}
-	det, err := db.Session(ctx(), "s_1")
+	det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +236,7 @@ func TestResolvePublicIDOrder(t *testing.T) {
 	db, _ := openFresh(t)
 	base := time.Now().UTC().Add(-time.Minute)
 	meta := func(session string) map[string]any {
-		return map[string]any{"weft.session.id": session, "weft.public_id": "pub_shared", "weft.turn": "1"}
+		return map[string]any{"weft.session.id": session, "weft.session.public_id": "pub_shared", "weft.turn": "1"}
 	}
 	if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
 		eventRec("a-t1", "run_start", 0, base, `{"type":"run_start","id":"a-t1"}`, meta("s_a")),
@@ -245,12 +245,12 @@ func TestResolvePublicIDOrder(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	sid, err := db.ResolvePublicID(ctx(), "pub_shared")
+	key, err := db.ResolvePublicID(ctx(), "pub_shared")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sid != "s_b" {
-		t.Errorf("resolve = %q, want s_b (the later-started turn, sqlite's turn DESC, started DESC)", sid)
+	if key.ID != "s_b" {
+		t.Errorf("resolve = %v, want s_b (the later-started turn, sqlite's turn DESC, started DESC)", key)
 	}
 }
 
@@ -294,7 +294,7 @@ func TestSessionReturnsEveryTurn(t *testing.T) {
 	if err := db.Write(ctx(), obsdb.Batch{Records: recs}); err != nil {
 		t.Fatal(err)
 	}
-	det, err := db.Session(ctx(), "s_long")
+	det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_long"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestSessionCountsBeyondQuerySize(t *testing.T) {
 	if err := db.Write(ctx(), obsdb.Batch{Records: recs}); err != nil {
 		t.Fatal(err)
 	}
-	det, err := db.Session(ctx(), "s_huge")
+	det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_huge"})
 	if err != nil {
 		t.Fatalf("a %d-turn session: %v", turns, err)
 	}

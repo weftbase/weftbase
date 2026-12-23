@@ -3,6 +3,7 @@ package v1
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,7 +40,7 @@ func TestSessionTitlesAndQuery(t *testing.T) {
 			Time: now.Add(time.Duration(i) * time.Millisecond), EventName: "weft.event", Severity: 9, Body: ev[1], Service: "svc",
 			Attrs: map[string]any{
 				"weft.record": "event", "weft.run.id": "conv_o-t1", "gen_ai.agent.name": "acme-support",
-				"weft.public_id": "pub_o", "weft.session.id": "conv_o", "weft.turn": "1",
+				"weft.session.public_id": "pub_o", "weft.session.id": "conv_o", "weft.turn": "1",
 				"weft.event.type": ev[0], "weft.event.pos": int64(i),
 			},
 			Resource: map[string]any{"service.name": "svc"},
@@ -121,21 +122,16 @@ func TestSessionSummarizerUsage(t *testing.T) {
 	seedRun(t, db, "conv_u-t1", "pub_a", "conv_u", "", nil)
 	seedRun(t, db, "conv_n-t1", "pub_a", "conv_n", "", nil) // summarized nothing
 	now := time.Now().UTC()
-	summ := func(run, spanID string, in, out int64) obsdb.Span {
-		return obsdb.Span{
-			TraceID: "0102030405060708090a0b0c0d0e0f99", SpanID: spanID, Name: "chat summary-mini", Kind: 3,
-			Start: now, End: now.Add(time.Millisecond), StatusCode: 1, Service: "svc",
-			Attrs: map[string]any{
-				"gen_ai.operation.name": "chat", obsdb.AttrChatRole: obsdb.ChatRoleSummarizer,
-				"weft.run.id": run, "gen_ai.usage.input_tokens": in, "gen_ai.usage.output_tokens": out,
-			},
-			Resource: map[string]any{"service.name": "svc"},
-		}
+	summ := func(session, public, hash string, in, out int64) obsdb.Record {
+		return obsdb.Record{Time: now, Severity: 9, EventName: "weft.compaction", Service: "svc",
+			Body: fmt.Sprintf(`{"scope":"session","hash":%q,"reason":"manual","summarizer_usage":{"input_tokens":%d,"output_tokens":%d}}`, hash, in, out),
+			Attrs: map[string]any{"weft.record": obsdb.RecordCompaction, "weft.run.id": "t:" + hash, "weft.content": "none",
+				"weft.compaction.scope": "session", "weft.compaction.hash": hash, "weft.session.id": session, "weft.session.public_id": public}}
 	}
-	if err := db.Write(context.Background(), obsdb.Batch{Spans: []obsdb.Span{
-		summ("conv_s-t1", "00000000000000a1", 100, 5),
-		summ("conv_s-t2", "00000000000000a2", 40, 2),
-		summ("conv_u-t1", "00000000000000a3", 30, 3),
+	if err := db.Write(context.Background(), obsdb.Batch{Records: []obsdb.Record{
+		summ("conv_s", "pub_a", "a1", 100, 5),
+		summ("conv_s", "pub_b", "a2", 40, 2),
+		summ("conv_u", "pub_a", "a3", 30, 3),
 	}}); err != nil {
 		t.Fatal(err)
 	}

@@ -83,7 +83,6 @@ func spanStatsInsert(filter string) string {
 		` + spanStatsOp + ` AS op, COALESCE(json_extract(attrs, '$."error.type"'), '') AS et
 		FROM spans WHERE ` + filter + `) AS x
 	WHERE run_id <> '' AND op IN ('invoke_agent', 'chat', 'execute_tool')
-		AND COALESCE(json_extract(attrs, '$."weft.chat.role"'), '') = ''
 		AND NOT (op = 'execute_tool' AND COALESCE(json_extract(attrs, '$."weft.tool.denied"'), 0) IN (1, 'true'))
 		AND NOT (op = 'execute_tool' AND COALESCE(json_extract(attrs, '$."weft.tool.pending"'), 0) IN (1, 'true'))`
 }

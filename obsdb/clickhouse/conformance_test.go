@@ -134,7 +134,7 @@ func TestTurnStringAttrDerives(t *testing.T) {
 	db, _ := openFresh(t)
 	runID := "s_conf-t3"
 	turn := map[string]any{
-		"weft.session.id": "s_conf", "weft.public_id": "pub_conf",
+		"weft.session.id": "s_conf", "weft.session.public_id": "pub_conf",
 		"gen_ai.agent.name": "conf", "weft.turn": "3",
 	}
 	recs := []obsdb.Record{}
@@ -291,14 +291,14 @@ func TestSessionBeyondNewestPage(t *testing.T) {
 	if list.Total != 502 {
 		t.Fatalf("sessions total = %d, want 502", list.Total)
 	}
-	det, err := db.Session(ctx, target)
+	det, err := db.Session(ctx, obsdb.SessionKey{ID: target})
 	if err != nil {
 		t.Fatalf("Session(%s): %v (a session older than the newest page must still resolve)", target, err)
 	}
 	if det.ID != target || det.Turns != 1 {
 		t.Errorf("detail = %+v", det.SessionRow)
 	}
-	if _, err := db.Session(ctx, "nope"); err == nil {
+	if _, err := db.Session(ctx, obsdb.SessionKey{ID: "nope"}); err == nil {
 		t.Error("unknown session resolved")
 	}
 }
