@@ -14,14 +14,20 @@
 //   - "crash" calls crash, which exits the process.
 //
 // The refund tool appends "<build> <order>" to $REFUND_LOG.
+//
+// With $REFUNDS_WEFT the build registers as one made with that weft
+// version, which the server is to refuse: it appends "<build> refused"
+// to $REFUND_LOG and exits as Serve does.
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"iter"
 	"log"
 	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"strings"
@@ -31,6 +37,7 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 
+	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/client/worker"
 )
 
@@ -73,17 +80,56 @@ func (model) Stream(ctx context.Context, req core.ModelRequest) iter.Seq2[core.M
 	return wefttest.Script(turn).Stream(ctx, req)
 }
 
+func logLine(line string) error {
+	p := os.Getenv("REFUND_LOG")
+	if p == "" {
+		return nil
+	}
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	_, err = fmt.Fprintln(f, line)
+	return err
+}
+
+// registerAs registers the build as made with weft version v and returns
+// the server's refusal.
+func registerAs(v string, agent *core.Agent) error {
+	r, err := worker.NewRunner(wire.Build{Digest: os.Getenv(worker.EnvBuildDigest), WeftVersion: v}, []worker.AgentSpec{worker.Spec(agent)})
+	if err != nil {
+		return err
+	}
+	conn, err := net.Dial("unix", os.Getenv(worker.EnvSocket))
+	if err != nil {
+		return err
+	}
+	hello, err := wire.NewFrame(wire.EventRegister, "", wire.Hello{Token: os.Getenv(worker.EnvWorkerToken), Registration: r.Registration(wire.PlacementLocal)})
+	if err != nil {
+		return err
+	}
+	if err := wire.WriteFrame(conn, hello); err != nil {
+		return err
+	}
+	f, err := wire.NewFrameReader(conn).Read()
+	if err != nil {
+		return err
+	}
+	var w wire.Welcome
+	if err := f.Decode(&w); err != nil || w.Error == "" {
+		return fmt.Errorf("weft %s was not refused: %+v, %v", v, w, err)
+	}
+	if err := logLine(build + " refused"); err != nil {
+		return err
+	}
+	return errors.New(w.Error)
+}
+
 func main() {
 	refund := core.Tool("refund", "Refund an order.", func(_ context.Context, in orderIn) (string, error) {
-		if p := os.Getenv("REFUND_LOG"); p != "" {
-			f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-			if err != nil {
-				return "", err
-			}
-			defer func() { _ = f.Close() }()
-			if _, err := fmt.Fprintf(f, "%s %d\n", build, in.Order); err != nil {
-				return "", err
-			}
+		if err := logLine(fmt.Sprintf("%s %d", build, in.Order)); err != nil {
+			return "", err
 		}
 		return fmt.Sprintf("refunded %d", in.Order), nil
 	}, core.RequireApproval())
@@ -110,6 +156,9 @@ func main() {
 			fmt.Fprintf(os.Stderr, "refunds %s (pid %d, ppid %d): got %v\n", build, os.Getpid(), os.Getppid(), s)
 		}
 	}()
+	if v := os.Getenv("REFUNDS_WEFT"); v != "" {
+		log.Fatal(registerAs(v, agent))
+	}
 	err := worker.Serve(worker.FromEnv(), worker.Agent(agent), worker.Heartbeat(200*time.Millisecond))
 	fmt.Fprintf(os.Stderr, "refunds %s (pid %d): serve returned %v\n", build, os.Getpid(), err)
 	if err != nil {

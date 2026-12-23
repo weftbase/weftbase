@@ -177,6 +177,18 @@ type Run struct {
 	decisions  []wire.Decision
 }
 
+// NeverRan reports whether the ledger knows that the run ended before
+// anything of it ran: no worker was ever given it, or the worker it was
+// given to answered that it did not run it. A run handed to a worker that
+// was canceled or lost before the worker reported its start may have run:
+// false.
+func (r Run) NeverRan() bool {
+	if !Terminal(r.Status) || r.StartedAt != nil {
+		return false
+	}
+	return r.commandID == "" || r.Status == StatusFailed && !strings.HasPrefix(r.Error, ErrWorkerLost)
+}
+
 // Canceler delivers a cancel to whoever holds a running run (the
 // worker hub; the kernel wires it).
 type Canceler interface {
@@ -278,6 +290,10 @@ func (l *Ledger) Admit(ctx context.Context, s tenant.Scope, actor events.Actor, 
 	}
 	if req.Input.Prompt == "" && len(req.Input.Messages) == 0 {
 		return Run{}, fmt.Errorf("%w: a run needs input.prompt or input.messages", ErrInvalid)
+	}
+	if _, ok := req.Metadata[metaSessionNamespace]; ok {
+		return Run{}, fmt.Errorf("%w: the metadata key %s is reserved: a run started here is a turn of the server's own sessions, which have no namespace; leave the key out",
+			ErrInvalid, metaSessionNamespace)
 	}
 	var run Run
 	err := l.db.InTx(ctx, func(tx store.Tx) error {
@@ -764,9 +780,19 @@ func undecidable(pending []wire.PendingCall) string {
 	return ""
 }
 
-// Rejected fails a run its worker refused before running it.
+// Rejected fails a run its worker refused before running it. The error
+// of a resume says that the decided calls did not run: whoever approved
+// them must know.
 func (l *Ledger) Rejected(tx store.Tx, s tenant.Scope, runID, reason string) error {
-	return l.Finished(tx, s, runID, wire.Ack{Status: wire.StatusFailed, Error: "rejected: " + reason})
+	run, err := l.get(tx, s, runID)
+	if err != nil {
+		return err
+	}
+	why := "rejected: " + reason
+	if run.ResumeOf != "" {
+		why += " (none of the decided calls ran)"
+	}
+	return l.Finished(tx, s, runID, wire.Ack{Status: wire.StatusFailed, Error: why})
 }
 
 // Lost fails a run whose worker stopped answering (error worker_lost).
@@ -1174,6 +1200,11 @@ const (
 	MetaTurn      = "weft.turn"
 )
 
+// metaSessionNamespace is weft's key for the namespace of a session an
+// app keeps itself. The ledger's sessions are the empty namespace, so
+// Admit refuses a run that carries it.
+const metaSessionNamespace = "weft.session.namespace"
+
 // sessionIdle refuses (ErrSessionBusy) a turn of a session the ledger
 // holds a run of that is queued, running, or parked and not resumed.
 func (l *Ledger) sessionIdle(tx store.Tx, s tenant.Scope, sessionID string) error {
@@ -1204,17 +1235,17 @@ func (l *Ledger) lastTurn(tx store.Tx, s tenant.Scope, sessionID string) (int, e
 	return n, err
 }
 
-// SessionLast is the session's newest run the ledger holds (s's own
-// tenant), ok false when it holds none: what the next turn's history
-// waits on.
-func (l *Ledger) SessionLast(ctx context.Context, s tenant.Scope, sessionID string) (run Run, ok bool, err error) {
+// SessionLast is the newest run of the session the ledger holds (s's own
+// tenant) once the skip newest are passed over, ok false when there is
+// none: what the next turn's history waits on.
+func (l *Ledger) SessionLast(ctx context.Context, s tenant.Scope, sessionID string, skip int) (run Run, ok bool, err error) {
 	if s.IsZero() {
 		return Run{}, false, tenant.ErrZeroScope
 	}
 	err = l.db.Read(ctx, func(tx store.Tx) error {
 		where, args := exact(s)
-		run, err = scanRun(store.QueryRow(tx, selectRun+` WHERE `+where+` AND session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1`,
-			append(args, sessionID)...))
+		run, err = scanRun(store.QueryRow(tx, selectRun+` WHERE `+where+` AND session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1 OFFSET ?`,
+			append(args, sessionID, skip)...))
 		if errors.Is(err, store.ErrNotFound) {
 			return nil
 		}

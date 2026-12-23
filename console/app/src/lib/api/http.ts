@@ -221,7 +221,8 @@ export const api = {
       })
     ).runs,
   /** Start a run; answers its ledger row (queued). 409 session_busy /
-   * session_settling: the session's previous turn has not ended. */
+   * session_settling: the session's previous turn has not ended;
+   * session_history_missing: its earlier transcript is not whole. */
   admit: (body: AdmitRequest) => post<LedgerRun>("/v1/runs", body),
   run: (id: string) => get<RunDetail>(run(id)),
   /** The timeline of a logical run: the spans of every run of its chain

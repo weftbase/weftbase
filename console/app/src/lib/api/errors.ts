@@ -45,6 +45,8 @@ const CONFLICTS: Record<string, string> = {
     "The session already has a turn going (queued, running or waiting on a person): start the next one when it has ended.",
   session_settling:
     "The session's previous turn is still being recorded: try again in a moment.",
+  session_history_missing:
+    "Part of this session's earlier conversation is missing from the trace store, so the agent would answer without it: start a new session, or try again if the store was down.",
 }
 
 /** actionError: a failed action in a sentence. A known 409 reads as what

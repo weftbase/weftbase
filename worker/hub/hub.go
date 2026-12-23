@@ -120,7 +120,8 @@ func (h *Hub) Router() *worker.Router { return &h.router }
 
 // Attach registers ex in scope s — its build and agents, creating the
 // AgentVersions it serves — and starts consuming its acks. It returns
-// the worker with its versions.
+// the worker with its versions. A build on a weft this server no longer
+// reads is refused (worker.CheckWeft).
 func (h *Hub) Attach(ctx context.Context, s tenant.Scope, ex worker.Executor) (*worker.Worker, []registry.Version, error) {
 	reg, err := ex.Register(ctx)
 	if err != nil {
@@ -128,6 +129,9 @@ func (h *Hub) Attach(ctx context.Context, s tenant.Scope, ex worker.Executor) (*
 	}
 	if err := reg.Validate(); err != nil {
 		return nil, nil, err
+	}
+	if _, err := worker.CheckWeft(reg.Build.WeftVersion); err != nil {
+		return nil, nil, fmt.Errorf("hub: register: %w", err)
 	}
 	specs := make([]registry.AgentSpec, len(reg.Agents))
 	for i, a := range reg.Agents {

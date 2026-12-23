@@ -296,9 +296,7 @@ func (s *Server) serveSteer(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 // settleWait is how long after a turn ended the next turn waits for its
-// trace before taking the history from the turn before it: a turn that
-// ended with no trace at all (lost before its worker wrote one) has
-// nothing to wait for.
+// trace: past it, what has not arrived is taken to be missing.
 const settleWait = 30 * time.Second
 
 // sessionContext reads what the next turn of a session needs from the
@@ -307,17 +305,32 @@ const settleWait = 30 * time.Second
 // conversation so far — everything the session's newest run was given
 // and answered. It answers the request itself (false) when the session
 // is busy (409 session_busy), when the newest turn's trace has not all
-// arrived (409 session_settling: building on half a turn would lose it),
-// or when a store cannot be read (503 unavailable): never a guess.
+// arrived (409 session_settling), when it will not (409
+// session_history_missing: the agent would answer without knowing what
+// was said), or when a store cannot be read (503 unavailable): never a
+// guess.
+//
+// A session's first turn has no history, and neither has one whose
+// earlier turns never ran (sessions.Run.NeverRan). A turn that ran, or
+// may have, must have its transcript.
 func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sessions.AdmitRequest) (turn int, history []json.RawMessage, ok bool) {
 	_, sc, _ := authz.From(r.Context())
 	unavailable := func(err error) (int, []json.RawMessage, bool) {
-		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "the session could not be read: "+err.Error())
+		writeError(w, r, http.StatusServiceUnavailable, "unavailable",
+			"the session could not be read, so nothing was started: try again when the store is back: "+err.Error())
 		return 0, nil, false
 	}
-	settling := func(id string) (int, []json.RawMessage, bool) {
-		writeError(w, r, http.StatusConflict, "session_settling",
-			"the session's newest turn ("+id+") has ended but its trace has not all arrived: retry in a moment")
+	// absent answers for the run id, whose transcript is not whole;
+	// ended is when it was last heard of.
+	absent := func(id string, ended time.Time, why string) (int, []json.RawMessage, bool) {
+		if s.now().Sub(ended) < settleWait {
+			writeError(w, r, http.StatusConflict, "session_settling",
+				"the session's newest turn ("+id+") has ended but its trace has not all arrived: retry in a moment")
+		} else {
+			writeError(w, r, http.StatusConflict, "session_history_missing",
+				"an earlier turn of the session (run "+id+") "+why+", so the agent would answer without knowing all that was said and done: "+
+					"start a new session, or send the whole conversation in input.messages; if the trace store was down or is being restored, try again when it is back")
+		}
 		return 0, nil, false
 	}
 	det, err := s.db.Session(r.Context(), req.SessionID)
@@ -325,14 +338,16 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 		return unavailable(err)
 	}
 	var newest *obsdb.RunRow
+	traced := map[string]*obsdb.RunRow{}
 	for i := range det.Runs {
 		rr := &det.Runs[i]
+		traced[rr.ID] = rr
 		turn = max(turn, rr.Turn)
 		if newest == nil || rr.Started.After(newest.Started) {
 			newest = rr
 		}
 	}
-	last, held, err := s.ledger.SessionLast(r.Context(), sc, req.SessionID)
+	last, held, err := s.ledger.SessionLast(r.Context(), sc, req.SessionID, 0)
 	if err != nil {
 		return unavailable(err)
 	}
@@ -355,39 +370,61 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 	if req.Input.Prompt == "" || len(req.Input.Messages) > 0 {
 		return turn, nil, true
 	}
-	// The run the history comes from: the ledger's newest turn when the
-	// trace store has all of it, else wait for it (session_settling) —
-	// unless it ended long enough ago with no trace at all.
-	source := newest
-	if held && (newest == nil || !last.CreatedAt.Before(newest.Started)) {
-		var traced *obsdb.RunRow
-		for i := range det.Runs {
-			if det.Runs[i].ID == last.ID {
-				traced = &det.Runs[i]
-			}
+	// The run the history comes from: the newest the trace store has,
+	// which must not leave out the ledger's newest that ran.
+	for skip := 1; held && traced[last.ID] == nil && last.NeverRan(); skip++ {
+		if last, held, err = s.ledger.SessionLast(r.Context(), sc, req.SessionID, skip); err != nil {
+			return unavailable(err)
 		}
-		switch {
-		case traced != nil:
-			source = traced
-		case last.StartedAt != nil && last.FinishedAt != nil && s.now().Sub(*last.FinishedAt) < settleWait:
-			return settling(last.ID)
+	}
+	source := newest
+	if held {
+		own := traced[last.ID]
+		if own == nil {
+			return absent(last.ID, endOf(last), "has no trace in the trace store")
+		}
+		if !last.CreatedAt.Before(newest.Started) {
+			source = own
 		}
 	}
 	if source == nil {
 		return turn, nil, true
 	}
+	heard := source.LastSeen
+	if held && source.ID == last.ID && endOf(last).After(heard) {
+		heard = endOf(last)
+	}
 	if source.Settling || source.Finished == nil {
-		return settling(source.ID)
+		return absent(source.ID, heard, "has a trace that stops before its end")
+	}
+	if h, _ := obsdb.MessagesLostHole(*source); h != "" {
+		return absent(source.ID, heard, "has a transcript with a part missing")
 	}
 	batches, err := s.db.TranscriptBatches(r.Context(), source.ID)
 	if err != nil {
 		return unavailable(err)
 	}
+	if len(batches) == 0 || batches[0].Index != 0 { // a run records its input first
+		return absent(source.ID, heard, "has no transcript in the trace store (lost, or recorded without content)")
+	}
 	for _, b := range batches {
 		var msgs []json.RawMessage
-		if json.Unmarshal(b.Messages, &msgs) == nil {
-			history = append(history, msgs...)
+		if json.Unmarshal(b.Messages, &msgs) != nil {
+			return absent(source.ID, heard, "has a transcript that cannot be read")
 		}
+		history = append(history, msgs...)
 	}
 	return turn, history, true
+}
+
+// endOf is when a run that is over ended: finished, or parked (its
+// resume is a run of its own).
+func endOf(run sessions.Run) time.Time {
+	switch {
+	case run.FinishedAt != nil:
+		return *run.FinishedAt
+	case run.ParkedAt != nil:
+		return *run.ParkedAt
+	}
+	return run.CreatedAt
 }

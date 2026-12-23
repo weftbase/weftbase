@@ -86,8 +86,8 @@ partly priced sum).
 - Errors: `ErrorState` reads a 503 (`isUnavailable`) as a store that is
   down, with a retry. A refused action reads through `actionError(e)`
   (`errors.ts`): the 409 codes (`already_finished`, `already_resumed`,
-  `not_parked`, `not_running`, `session_busy`, `session_settling`) in
-  words, else the server's message.
+  `not_parked`, `not_running`, `session_busy`, `session_settling`,
+  `session_history_missing`) in words, else the server's message.
 - `status.ts`: `displayStatus(run)` is the only mapping from server
   fields to a status (queued, running, waiting, succeeded, failed,
   cancelled, interrupted). It prefers the server's `display_status`.

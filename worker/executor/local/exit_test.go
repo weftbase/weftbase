@@ -3,6 +3,7 @@ package local
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"strings"
@@ -24,14 +25,20 @@ const fakeChildEnv = "WB_LOCAL_FAKE_CHILD"
 //   - "finish-exit": accepted, many heartbeats, finished, then exit at
 //     once (frames still in the socket when the process is gone);
 //   - "env": finished with Error = the WEFTBASE_TOKEN|WEFTBASE_URL it
-//     was started with, then waits for the next command.
+//     was started with, then waits for the next command;
+//   - "old-weft": registers as a build made with weft 0.24.2, and stops
+//     with the server's words when it is refused (client/worker.Serve).
 func fakeChild(mode string) {
 	conn, err := net.Dial("unix", os.Getenv(buildworker.EnvSocket))
 	if err != nil {
 		os.Exit(10)
 	}
+	weft := "v0.28.0"
+	if mode == "old-weft" {
+		weft = "v0.24.2"
+	}
 	hello := wire.Hello{Token: os.Getenv(buildworker.EnvWorkerToken), Registration: wire.Registration{
-		Build:  wire.Build{Digest: os.Getenv(buildworker.EnvBuildDigest)},
+		Build:  wire.Build{Digest: os.Getenv(buildworker.EnvBuildDigest), WeftVersion: weft},
 		Agents: []wire.AgentRegistration{{Name: "fake", Manifest: json.RawMessage(`{"name":"fake"}`), ManifestHash: "h1"}},
 	}}
 	f, _ := wire.NewFrame(wire.EventRegister, "", hello)
@@ -51,6 +58,11 @@ func fakeChild(mode string) {
 		}
 		if f.Event == wire.EventDrain {
 			os.Exit(0)
+		}
+		var w wire.Welcome
+		if f.Event == wire.EventWelcome && f.Decode(&w) == nil && w.Error != "" {
+			fmt.Fprintln(os.Stderr, "refused:", w.Error)
+			os.Exit(1)
 		}
 		if f.Event != wire.EventRun {
 			continue

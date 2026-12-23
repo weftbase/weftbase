@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
@@ -19,6 +20,7 @@ import (
 	"github.com/weftbase/weftbase/registry"
 	"github.com/weftbase/weftbase/sessions"
 	"github.com/weftbase/weftbase/store"
+	"github.com/weftbase/weftbase/tenant"
 )
 
 // The Phase 1 gate with the local placement (plan §9 step 6, NEXT-STEPS
@@ -227,5 +229,90 @@ func assertEveryRunHasAVersion(t *testing.T, app *App) {
 			WHERE v.id IS NULL OR r.resolved_via = ''`).Scan(&bare)
 	}); err != nil || bare != 0 {
 		t.Errorf("runs without an AgentVersion: %d (%v)", bare, err)
+	}
+}
+
+// TestAnUpgradeRefusesStoredOldBuilds: a node is upgraded over runs
+// pinned to a stored build made with weft before 0.27. The build is
+// started once, refused, and never again. A queued run and a decided one
+// end failed, before anything of them ran, with what to do; a run that
+// still waits moves to the rebuilt, promoted version at its maximum pin
+// age and resumes there.
+func TestAnUpgradeRefusesStoredOldBuilds(t *testing.T) {
+	dir := t.TempDir()
+	log := filepath.Join(t.TempDir(), "refunds.log")
+	t.Setenv("REFUND_LOG", log)
+	quiet := LocalOutput(io.Discard)
+	app, ts, stop := startApp(t, dir)
+	if _, err := app.Local(fixture(t, "A"), quiet); err != nil {
+		t.Fatal(err)
+	}
+	admit := func(prompt string) string {
+		t.Helper()
+		code, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": prompt}})
+		if code != 202 {
+			t.Fatalf("admit: %d %v", code, run)
+		}
+		return run["id"].(string)
+	}
+	decided, waits := admit("refund 1"), admit("refund 2")
+	waitRun(t, app, decided, sessions.StatusParked)
+	waitRun(t, app, waits, sessions.StatusParked)
+	stop()
+	_, ts, stop = startApp(t, dir, Roles(RoleAPI))
+	queued := admit("hello")
+	stop()
+
+	// The upgraded node: A's stored build now counts as one on an old weft.
+	t.Setenv("REFUNDS_WEFT", "v0.24.2")
+	app, ts, _ = startApp(t, dir, TimerPoll(20*time.Millisecond))
+	refused := func(id string) sessions.Run {
+		t.Helper()
+		r := waitRun(t, app, id, sessions.StatusFailed, sessions.StatusSucceeded)
+		if !strings.HasPrefix(r.Error, "rejected: ") || !strings.Contains(r.Error, "weft v0.24.2") ||
+			!strings.Contains(r.Error, "rebuild it") || !strings.Contains(r.Error, "promote") || r.StartedAt != nil {
+			t.Errorf("run %s = %s %q, want it rejected with what to do", id, r.Status, r.Error)
+		}
+		return r
+	}
+	refused(queued)
+	resume := decide(t, ts.URL, decided, "approve")["id"].(string)
+	if r := refused(resume); !strings.Contains(r.Error, "none of the decided calls ran") {
+		t.Errorf("the decided run's error = %q, want it to say that its calls did not run", r.Error)
+	}
+
+	// Rebuilt and promoted: the run that still waits moves at its
+	// maximum pin age.
+	vs, err := app.Local(fixture(t, "B"), quiet, LocalEnv("REFUNDS_WEFT="))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, doc := postJSON(t, ts.URL+"/v1/agents/refunds/labels/prod", map[string]any{"version": vs[0].ID}); code != 200 {
+		t.Fatalf("promote: %d %v", code, doc)
+	}
+	if err := app.control.InTx(context.Background(), func(tx store.Tx) error {
+		_, err := store.Exec(tx, `UPDATE timers SET due_at = created_at WHERE kind = ? AND ref = ?`, sessions.TimerMaxPinAge, waits)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		r, err := app.Ledger().Get(context.Background(), tenant.Default(), waits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.MigratedTo == vs[0].ID && r.Status == sessions.StatusParked {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the waiting run never moved: %+v", r)
+		}
+	}
+	moved := decide(t, ts.URL, waits, "approve")
+	if r := waitRun(t, app, moved["id"].(string), sessions.StatusSucceeded, sessions.StatusFailed); r.Status != sessions.StatusSucceeded || r.AgentVersion != vs[0].ID {
+		t.Fatalf("the moved run's resume = %+v", r)
+	}
+	if got := refundLog(t, log); !slices.Equal(got, []string{"A", "refused", "B", "2"}) {
+		t.Errorf("log = %v, want the old build refused once and only the moved run's refund, on B", got)
 	}
 }

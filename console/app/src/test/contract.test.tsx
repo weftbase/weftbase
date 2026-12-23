@@ -92,6 +92,7 @@ describe("409 codes in words", () => {
     ["not_running", /not running/],
     ["session_busy", /session.*(going|turn)/],
     ["session_settling", /previous turn/],
+    ["session_history_missing", /missing.*start a new session/],
   ])("%s", (code, re) => {
     expect(actionError(e(code))).toMatch(re)
   })

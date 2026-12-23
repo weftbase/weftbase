@@ -375,7 +375,7 @@ type stubExec struct {
 
 func newStub(name string) *stubExec {
 	body := []byte(`{"weft":1,"agents":[{"name":"` + name + `"}]}`)
-	return &stubExec{reg: wire.Registration{Placement: wire.PlacementRemote, Build: wire.Build{Digest: "sha256:5ab"},
+	return &stubExec{reg: wire.Registration{Placement: wire.PlacementRemote, Build: wire.Build{Digest: "sha256:5ab", WeftVersion: "v0.28.0"},
 		Agents: []wire.AgentRegistration{{Name: name, Manifest: body, ManifestHash: registry.ManifestHash(body)}}}}
 }
 

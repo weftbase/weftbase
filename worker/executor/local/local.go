@@ -14,7 +14,9 @@
 // nothing until a command arrives), restarted with backoff when it
 // crashes, and drained on Retire — a newer build of the same agents
 // took over — after which it starts again only when a run pinned to
-// this build needs it. A crash ends the runs the child held: Events
+// this build needs it. A build made with a weft this server no longer
+// reads (worker.CheckWeft) is refused when it registers, and never
+// started again. A crash ends the runs the child held: Events
 // yields a disconnected frame with lost set, and the hub marks them
 // worker_lost.
 //
@@ -122,8 +124,9 @@ type Executor struct {
 	exitErr    error
 	restarts   int
 	restartAt  time.Time
-	draining   bool // shutting down: never restart
-	retired    bool // drained for a newer build: restart on demand only
+	draining   bool  // shutting down: never restart
+	retired    bool  // drained for a newer build: restart on demand only
+	refused    error // the build can never serve here: never start it again
 	waiters    map[string]chan wire.Ack
 	expectExit bool
 	wg         sync.WaitGroup
@@ -270,6 +273,10 @@ func (e *Executor) ensure(ctx context.Context) (*link, error) {
 		e.mu.Unlock()
 		return nil, ErrClosed
 	}
+	if e.refused != nil {
+		e.mu.Unlock()
+		return nil, e.refused
+	}
 	if e.link != nil {
 		l := e.link
 		e.mu.Unlock()
@@ -297,8 +304,11 @@ func (e *Executor) ensure(ctx context.Context) (*link, error) {
 	case <-up:
 	case <-done:
 		e.mu.Lock()
-		err := e.exitErr
+		err, refused := e.exitErr, e.refused
 		e.mu.Unlock()
+		if refused != nil {
+			return nil, refused
+		}
 		return nil, fmt.Errorf("local: the build exited before it registered: %v", err)
 	case <-t.C:
 		return nil, fmt.Errorf("local: the build did not register within %s", e.c.RegisterTimeout)
@@ -393,7 +403,7 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	if upFor >= healthy {
 		e.restarts = 0
 	}
-	restart := !expected && !e.retired
+	restart := !expected && !e.retired && e.refused == nil
 	if !expected {
 		d := backoff(e.restarts)
 		e.restarts++
@@ -401,6 +411,7 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	}
 	l = e.link
 	e.link = nil
+	refused := e.refused
 	e.failWaitersLocked()
 	e.mu.Unlock()
 	if l != nil {
@@ -413,7 +424,11 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	if expected {
 		reason = "the build drained and exited"
 	}
-	e.emit(wire.EventDisconnected, wire.Disconnected{Reason: reason, Lost: true})
+	if refused != nil {
+		reason = "the build was refused: " + refused.Error()
+	}
+	// A refused child was never sent a run, so it takes none with it.
+	e.emit(wire.EventDisconnected, wire.Disconnected{Reason: reason, Lost: refused == nil})
 	if restart {
 		e.c.Logger.Warn("local: the build exited; restarting", "digest", e.c.Digest, "err", err, "after", time.Until(e.restartAt).Round(time.Millisecond))
 		e.wg.Add(1)
@@ -521,6 +536,28 @@ func (e *Executor) refuse(conn net.Conn, why string) {
 	e.c.Logger.Warn("local: a registration was refused", "digest", e.c.Digest, "why", why)
 }
 
+// refuseBuild refuses the build for good: the bytes behind a digest never
+// change, so starting it again would end the same way. Its child is told
+// why, logs it and stops (one that does not is killed); then whoever
+// waits for its link gets why (ensure), and so does every run dispatched
+// to it from now on.
+func (e *Executor) refuseBuild(conn net.Conn, why error) {
+	e.mu.Lock()
+	e.refused = why
+	proc, done := e.proc, e.procDone
+	e.mu.Unlock()
+	e.refuse(conn, why.Error())
+	if proc == nil {
+		return
+	}
+	select {
+	case <-done:
+	case <-time.After(killGrace):
+		_ = proc.Process.Kill()
+	case <-e.base.Done():
+	}
+}
+
 func (e *Executor) serve(conn net.Conn) {
 	fr := wire.NewFrameReader(conn)
 	_ = conn.SetReadDeadline(time.Now().Add(e.c.RegisterTimeout))
@@ -546,6 +583,15 @@ func (e *Executor) serve(conn net.Conn) {
 	if reg.Build.Digest != e.c.Digest {
 		e.refuse(conn, fmt.Sprintf("this socket serves build %s, not %s", e.c.Digest, reg.Build.Digest))
 		return
+	}
+	known, err := worker.CheckWeft(reg.Build.WeftVersion)
+	if err != nil {
+		e.refuseBuild(conn, err)
+		return
+	}
+	if !known {
+		e.c.Logger.Warn("local: the build does not name the weft release it was made with, so it was not checked: a weft before "+
+			worker.OldestWeft+" records what this server does not read", "digest", e.c.Digest, "weft_version", reg.Build.WeftVersion)
 	}
 	e.mu.Lock()
 	if e.reg != nil && !sameAgents(*e.reg, reg) {
@@ -716,13 +762,20 @@ func (e *Executor) roundTrip(ctx context.Context, l *link, f wire.Frame, id stri
 // Dispatch sends cmd to the child, starting it when it is not up, and
 // returns its answer. A command that could not be sent (the child is
 // not up and will not start now) is answered busy: it is requeued, not
-// lost. A command sent and not answered is an error: the hub marks it
-// lost (at most once).
+// lost. A command for a build that was refused is rejected: it would
+// wait for ever. A command sent and not answered is an error: the hub
+// marks it lost (at most once).
 func (e *Executor) Dispatch(ctx context.Context, cmd wire.Command) (wire.Ack, error) {
 	busy := wire.Ack{CommandID: cmd.CommandID, State: wire.AckBusy}
 	l, err := e.ensure(ctx)
 	if errors.Is(err, ErrClosed) {
 		return wire.Ack{}, err
+	}
+	e.mu.Lock()
+	refused := e.refused
+	e.mu.Unlock()
+	if refused != nil {
+		return wire.Ack{CommandID: cmd.CommandID, State: wire.AckRejected, Error: refused.Error()}, nil
 	}
 	if err != nil {
 		e.c.Logger.Debug("local: dispatch deferred", "digest", e.c.Digest, "err", err)

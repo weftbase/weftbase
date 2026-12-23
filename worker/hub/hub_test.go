@@ -14,6 +14,7 @@ import (
 	"github.com/weftbase/weftbase/queue"
 	"github.com/weftbase/weftbase/registry"
 	"github.com/weftbase/weftbase/sessions"
+	"github.com/weftbase/weftbase/store"
 	"github.com/weftbase/weftbase/store/sqlite"
 	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/worker/hub"
@@ -34,7 +35,7 @@ type fake struct {
 func newFake(agent string) *fake {
 	body := []byte(`{"weft":1,"agents":[{"name":"` + agent + `"}]}`)
 	return &fake{events: make(chan wire.Frame, 64), reg: wire.Registration{Placement: wire.PlacementLocal,
-		Build:  wire.Build{Digest: "sha256:f0"},
+		Build:  wire.Build{Digest: "sha256:f0", WeftVersion: "v0.28.0"},
 		Agents: []wire.AgentRegistration{{Name: agent, Manifest: body, ManifestHash: registry.ManifestHash(body)}}}}
 }
 
@@ -278,5 +279,21 @@ func TestUnreadableFinishedAckEndsTheRun(t *testing.T) {
 	run := e.wait(t, id, status(sessions.StatusFailed))
 	if !strings.HasPrefix(run.Error, sessions.ErrWorkerLost) || !strings.Contains(run.Error, "could not be read") {
 		t.Errorf("run = %+v", run)
+	}
+}
+
+// TestABuildOnAnOldWeftIsRefused: what a build on weft before 0.27
+// records, this server cannot read. It is refused before anything of it
+// is registered, whatever its placement.
+func TestABuildOnAnOldWeftIsRefused(t *testing.T) {
+	e := setup(t, time.Second, newFake("a"))
+	old := newFake("old")
+	old.reg.Build = wire.Build{Digest: "sha256:01d", WeftVersion: "v0.24.2"}
+	_, _, err := e.h.Attach(context.Background(), e.s, old)
+	if err == nil || !strings.Contains(err.Error(), "v0.24.2") || !strings.Contains(err.Error(), "rebuild it") {
+		t.Fatalf("Attach = %v, want a refusal that names the version and says to rebuild", err)
+	}
+	if _, err := e.l.Admit(context.Background(), e.s, events.System, sessions.AdmitRequest{Agent: "old", Input: wire.Input{Prompt: "x"}}); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the refused build's agent: %v, want it unknown", err)
 	}
 }

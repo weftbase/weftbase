@@ -442,7 +442,11 @@ paths:
         session is queued, running or waiting on a person (checked in
         the admitting transaction); 409 session_settling while the
         newest turn has ended but its trace has not all arrived (retry);
-        503 unavailable when a store cannot be read.
+        409 session_history_missing when only input.prompt was sent and
+        the transcript of an earlier turn that ran, or may have, is not
+        whole in the trace store: start a new session, or send the whole
+        conversation in input.messages; 503 unavailable when a store
+        cannot be read (retry).
       x-weftbase-action: runs.create
       parameters:
         - $ref: "#/components/parameters/CSRF"
@@ -1320,7 +1324,10 @@ components:
           properties:
             prompt: { type: string }
             messages: { type: array, items: { type: object, additionalProperties: true } }
-        metadata: { type: object, additionalProperties: { type: string } }
+        metadata:
+          type: object
+          additionalProperties: { type: string }
+          description: weft.session.namespace is reserved and refused (400 bad_request).
         session_id: { type: string, description: "Makes the run the next turn of this session." }
         priority: { type: integer }
     Approval:
