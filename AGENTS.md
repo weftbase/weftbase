@@ -1,9 +1,8 @@
 # weftbase: guide for coding agents and contributors
 
 The short map. The words (run, turn, session, status, cost) and the design
-are in `docs/architecture.md`; what the rebuild did and left open is in
-`REBUILD-TODO.md`. Weftbase is built on weft
-v0.28.1.
+are in `docs/architecture.md`; what is not in this version is in
+`CHANGELOG.md`. Weftbase is built on weft v0.28.1.
 weft's own `AGENTS.md` maps the framework.
 
 ## Modules

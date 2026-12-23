@@ -67,4 +67,4 @@ client-allow github.com/weftbase/weft go.opentelemetry.io google.golang.org/prot
 # The Console app runs its own audit (console/app/scripts).
 vocab (?i)studio (?i)playground (?i)devtools (?i)\bpanel
 vocab-ext .go .sql .md .yml .yaml .json .txt .html .mod
-vocab-skip .git scripts/layering CHANGELOG.md docs/adr console/app console/dist REBUILD-TODO.md
+vocab-skip .git scripts/layering CHANGELOG.md docs/adr console/app console/dist

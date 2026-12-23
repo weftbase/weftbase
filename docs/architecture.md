@@ -8,8 +8,7 @@ product. It is not a database-as-a-service: the store exists to serve
 agents, their runs, sessions and approvals.
 
 This page has the words Weftbase uses, its rules and how it is built.
-What the rebuild did and left open is in
-[`REBUILD-TODO.md`](../REBUILD-TODO.md).
+What is not in this version is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ## The words
 
