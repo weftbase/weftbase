@@ -29,15 +29,9 @@ const SeenSize = 4096
 const DefaultHeartbeat = 60 * time.Second
 
 // Metadata keys a Runner puts on every run it starts, so the run's
-// spans and records name the AgentVersion and build it ran on.
-//
-// TODO(weft#13): weft gains an agent_version key on its session
-// entries (prompt entry, TurnEntry, ApprovalRequestEntry,
-// PoolReceiptEntry, the pool child header). Pass the AgentVersion
-// through that option once it lands; the metadata stays for the
-// trace store.
-// TODO(weft#14): weft puts the build identity (weft.build.digest) on
-// the OTel resource; drop MetaBuildDigest from the run metadata then.
+// spans and records name the AgentVersion and build it ran on. weft
+// itself records only the build's source revision
+// (weft.build.vcs.revision, on the OTel resource).
 const (
 	MetaAgentVersion = "weftbase.agent_version"
 	MetaBuildDigest  = "weftbase.build_digest"
@@ -353,11 +347,50 @@ func (r *Runner) send(a wire.Ack) {
 	}
 }
 
-// checkpoint is a parked run's state: opaque to the server, sent back
-// on the run's resume to a worker of the same AgentVersion.
-type checkpoint struct {
-	Messages []core.Message `json:"messages"`
-	Park     *core.ParkRule `json:"park,omitempty"`
+// checkpointOf encodes the parked run res as its checkpoint: opaque to
+// the server, sent back on the run's resume. It is the core.RunResult as
+// JSON, without what a resume does not read (Steps, and ToolApprovals:
+// the waiting calls are the transcript's unanswered ones).
+//
+// The worker that reads it may serve another AgentVersion than the one
+// that wrote it (a run past its maximum pin age migrates), so it may be
+// built with another weft. A build on weft 0.24 wrote the transcript
+// alone, as "messages", which decodes into the same field.
+func checkpointOf(res *core.RunResult) (json.RawMessage, error) {
+	cp := *res
+	cp.Steps, cp.ToolApprovals = nil, nil
+	b, err := json.Marshal(cp)
+	if err != nil {
+		return nil, fmt.Errorf("worker: checkpoint: %w", err)
+	}
+	return b, nil
+}
+
+// resumeOption is the run option that continues rs's parked run under
+// its decisions.
+func resumeOption(rs *wire.Resume) (core.RunOption, error) {
+	if len(rs.Checkpoint) == 0 {
+		return nil, errors.New("worker: a resume command carries no checkpoint")
+	}
+	var parked core.RunResult
+	if err := json.Unmarshal(rs.Checkpoint, &parked); err != nil {
+		return nil, fmt.Errorf("worker: checkpoint: %w", err)
+	}
+	parked.ID = rs.ResumeOf // a weft 0.24 checkpoint names no run
+	ds := make([]core.Decision, len(rs.Decisions))
+	for i, d := range rs.Decisions {
+		switch d.Decision {
+		case "approve":
+			ds[i] = core.ApproveToolCall(d.CallID)
+		case "deny":
+			ds[i] = core.DenyToolCall(d.CallID, d.Reason)
+		case "resolve":
+			ds[i] = core.ResolveToolCall(d.CallID, d.Content)
+		default:
+			return nil, fmt.Errorf("worker: unknown decision %q", d.Decision)
+		}
+	}
+	return parked.Resume(ds...), nil
 }
 
 func (r *Runner) run(ctx context.Context, run *running, cmd wire.Command) {
@@ -404,12 +437,16 @@ func (r *Runner) run(ctx context.Context, run *running, cmd wire.Command) {
 			ack.Status, ack.Cause = wire.StatusCanceled, causeOf(ctx)
 		case err != nil:
 			ack.Status, ack.Error = wire.StatusFailed, err.Error()
-		case len(res.Pending) > 0:
-			ack.Status = wire.StatusParked
-			for _, p := range res.Pending {
-				ack.Pending = append(ack.Pending, wire.PendingCall{CallID: p.ID, Tool: p.Name, Args: p.Args})
+		case len(res.ToolApprovals) > 0:
+			cp, err := checkpointOf(res)
+			if err != nil {
+				ack.Status, ack.Error = wire.StatusFailed, err.Error()
+				return
 			}
-			ack.Checkpoint, _ = json.Marshal(checkpoint{Messages: res.Messages, Park: res.Park})
+			ack.Status, ack.Checkpoint = wire.StatusParked, cp
+			for _, a := range res.ToolApprovals {
+				ack.Pending = append(ack.Pending, wire.PendingCall{CallID: a.Call.ID, Tool: a.Call.Name, Args: a.Call.Args})
+			}
 		default:
 			ack.Status = wire.StatusSucceeded
 		}
@@ -438,27 +475,11 @@ func (r *Runner) runOptions(cmd wire.Command) ([]core.RunOption, error) {
 	opts := []core.RunOption{core.RunID(cmd.RunID), core.Metadata(md), core.Steering(r.steering(cmd.RunID))}
 	switch cmd.Kind {
 	case wire.KindResume:
-		var cp checkpoint
-		if len(cmd.Resume.Checkpoint) == 0 {
-			return nil, errors.New("worker: a resume command carries no checkpoint")
+		o, err := resumeOption(cmd.Resume)
+		if err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal(cmd.Resume.Checkpoint, &cp); err != nil {
-			return nil, fmt.Errorf("worker: checkpoint: %w", err)
-		}
-		opts = append(opts, core.Messages(cp.Messages...), core.ResumeOf(cmd.Resume.ResumeOf))
-		opts = append(opts, cp.Park.Options()...)
-		for _, d := range cmd.Resume.Decisions {
-			switch d.Decision {
-			case "approve":
-				opts = append(opts, core.Approve(d.CallID))
-			case "deny":
-				opts = append(opts, core.Deny(d.CallID, d.Reason))
-			case "resolve":
-				opts = append(opts, core.Resolve(d.CallID, d.Content))
-			default:
-				return nil, fmt.Errorf("worker: unknown decision %q", d.Decision)
-			}
-		}
+		opts = append(opts, o)
 	default:
 		if cmd.Input == nil {
 			return nil, errors.New("worker: a start command carries no input")

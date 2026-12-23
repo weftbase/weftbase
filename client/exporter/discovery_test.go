@@ -17,6 +17,7 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/client/discovery"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -101,7 +102,7 @@ func TestDiscoveryJoinsTheRunningServer(t *testing.T) {
 	discoveryFile(t, srv.URL, "disc-token", os.Getpid(), time.Now())
 	logs := captureLog(t)
 
-	p, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0))
+	p, err := Start(testCtx(t), otel.NoGlobal())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +129,7 @@ func TestDiscoveryInstallJoins(t *testing.T) {
 	discoveryFile(t, srv.URL, "disc-token", os.Getpid(), time.Now())
 	logs := captureLog(t)
 	stop := Install()
-	u, tok := remoteOf(otel.Installed())
+	u, tok := remoteOf(platform.Installed())
 	stop()
 	if u != srv.URL || tok != "disc-token" {
 		t.Errorf("remote endpoint = %q, %q; want %q", u, tok, srv.URL)
@@ -152,7 +153,7 @@ func TestDiscoveryEscapes(t *testing.T) {
 		discoveryFile(t, fileURL, "disc", os.Getpid(), time.Now())
 		t.Setenv("WEFTBASE_URL", "http://127.0.0.1:2")
 		logs := captureLog(t)
-		p, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0))
+		p, err := Start(testCtx(t), otel.NoGlobal())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,14 +169,14 @@ func TestDiscoveryEscapes(t *testing.T) {
 		discoveryFile(t, fileURL, "disc", os.Getpid(), time.Now())
 		t.Setenv("WEFTBASE_URL", "")
 		t.Setenv("WEFTBASE_DISCOVERY", "off")
-		if _, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0)); err != otel.ErrNoDestinations {
+		if _, err := Start(testCtx(t), otel.NoGlobal()); err != otel.ErrNoDestinations {
 			t.Errorf("Start = %v, want no destinations (the file ignored)", err)
 		}
 	})
 	t.Run("NoEnv", func(t *testing.T) {
 		discoveryFile(t, fileURL, "disc", os.Getpid(), time.Now())
 		t.Setenv("WEFTBASE_URL", "")
-		if _, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0)); err != otel.ErrNoDestinations {
+		if _, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv()); err != otel.ErrNoDestinations {
 			t.Errorf("Start = %v, want no destinations (the file ignored)", err)
 		}
 	})
@@ -190,7 +191,7 @@ func TestDiscoveryEscapes(t *testing.T) {
 			discoveryFile(t, fileURL, "disc", f.pid, f.started)
 			t.Setenv("WEFTBASE_URL", "")
 			logs := captureLog(t)
-			if _, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0)); err != otel.ErrNoDestinations {
+			if _, err := Start(testCtx(t), otel.NoGlobal()); err != otel.ErrNoDestinations {
 				t.Errorf("Start = %v, want no destinations (the stale file ignored)", err)
 			}
 			for _, lvl := range []string{"INFO", "WARN", "ERROR"} {
@@ -227,7 +228,7 @@ func TestDiscoveryExplicitRemoteWins(t *testing.T) {
 	discoveryFile(t, discovered.URL, "disc-token", os.Getpid(), time.Now())
 	logs := captureLog(t)
 
-	p, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0), Remote(explicit.URL, "explicit-token"))
+	p, err := Start(testCtx(t), otel.NoGlobal(), Remote(explicit.URL, "explicit-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,8 +380,8 @@ func TestDiscoveryNamedOnlyWritesOnlyNamed(t *testing.T) {
 	logs := captureLog(t)
 	sink := &namedSink{}
 
-	stop := Install(sink.option(), otel.Heartbeat(0))
-	if u, _ := remoteOf(otel.Installed()); u != "" {
+	stop := Install(sink.option())
+	if u, _ := remoteOf(platform.Installed()); u != "" {
 		t.Errorf("remote endpoint = %q, want none (the file is not read)", u)
 	}
 	id := generateOne(t, nil)
@@ -407,7 +408,7 @@ func TestDiscoveryNoDiscoveryKeepsEnv(t *testing.T) {
 	runtimeDirDiscoveryFile(t, server.URL, "disc-token")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector.URL)
 
-	control, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0))
+	control, err := Start(testCtx(t), otel.NoGlobal())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +419,7 @@ func TestDiscoveryNoDiscoveryKeepsEnv(t *testing.T) {
 	before := server.hits()
 
 	logs := captureLog(t)
-	p, err := Start(testCtx(t), otel.NoGlobal(), NoDiscovery(), otel.Heartbeat(0))
+	p, err := Start(testCtx(t), otel.NoGlobal(), NoDiscovery())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +453,7 @@ func TestDiscoveryNamedPlusRemote(t *testing.T) {
 	runtimeDirDiscoveryFile(t, discovered.URL, "disc-token")
 	sink := &namedSink{}
 
-	p, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0), sink.option(), Remote(explicit.URL, "tok"))
+	p, err := Start(testCtx(t), otel.NoGlobal(), sink.option(), Remote(explicit.URL, "tok"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +487,7 @@ func TestDiscoveryWeftDevShape(t *testing.T) {
 	t.Setenv("WEFTBASE_TOKEN", "dev-token")
 	sink := &namedSink{}
 
-	p, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0), sink.option())
+	p, err := Start(testCtx(t), otel.NoGlobal(), sink.option())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -533,7 +534,7 @@ func TestDiscoveryNoDiscoveryExporters(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			spans := tracetest.NewInMemoryExporter()
 			before := server.hits()
-			p, err := Start(testCtx(t), append([]otel.Option{otel.NoGlobal(), otel.Heartbeat(0), otel.Exporters(spans, nil)}, tc.opts...)...)
+			p, err := Start(testCtx(t), append([]otel.Option{otel.NoGlobal(), otel.Exporters(spans, nil)}, tc.opts...)...)
 			if err != nil {
 				t.Fatal(err)
 			}

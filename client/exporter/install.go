@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/client/discovery"
 )
 
@@ -25,10 +26,10 @@ const (
 )
 
 // marker is what this package knows of an option it handed out: each
-// Named, Remote, NoDiscovery and WithFallback option is an otel.Tag
+// Named, Remote, NoDiscovery and WithFallback option is a platform.Tag
 // carrying its marker, so Install and Start recognise them among the
-// options they are given (otel.TagOf), and any pipeline that built one
-// of their destinations lists it (Pipeline.Tags) — a plain
+// options they are given (platform.TagOf), and any pipeline that built one
+// of their destinations lists it (platform.Tags) — a plain
 // otel.Install included. Nothing is registered: a marker lives as long
 // as its option.
 type marker struct {
@@ -40,7 +41,7 @@ type marker struct {
 // find returns the marker of an option this package handed out, else
 // nil.
 func find(o otel.Option) *marker {
-	m, _ := otel.TagOf(o).(*marker)
+	m, _ := platform.TagOf(o).(*marker)
 	return m
 }
 
@@ -51,7 +52,7 @@ func markersOf(p *otel.Pipeline) []*marker {
 		return nil
 	}
 	var out []*marker
-	for _, t := range p.Tags() {
+	for _, t := range platform.Tags(p) {
 		if m, ok := t.(*marker); ok {
 			out = append(out, m)
 		}
@@ -67,7 +68,7 @@ func markersOf(p *otel.Pipeline) []*marker {
 // destination needs no NoDiscovery: either turns the read off on its
 // own.
 func NoDiscovery() otel.Option {
-	return otel.Tag(&marker{kind: kindNoDiscovery})
+	return platform.Tag(&marker{kind: kindNoDiscovery})
 }
 
 // Named marks opts as destinations the caller named in code, the way a
@@ -77,7 +78,7 @@ func NoDiscovery() otel.Option {
 // outside this module (the server's in-process store) wraps itself in
 // Named.
 func Named(opts ...otel.Option) otel.Option {
-	return otel.Tag(&marker{kind: kindNamed}, opts...)
+	return platform.Tag(&marker{kind: kindNamed}, opts...)
 }
 
 // WithFallback is Install's zero-config rule: with no destination
@@ -89,7 +90,7 @@ func Named(opts ...otel.Option) otel.Option {
 // module's embedded sink is the usual one
 // (exporter.WithFallback(local.Local(""))).
 func WithFallback(opts ...otel.Option) otel.Option {
-	return otel.Tag(&marker{kind: kindFallback, fallback: append([]otel.Option(nil), opts...)})
+	return platform.Tag(&marker{kind: kindFallback, fallback: append([]otel.Option(nil), opts...)})
 }
 
 // Start is otel.Start with the platform's environment: WEFTBASE_URL
@@ -110,16 +111,19 @@ func Start(ctx context.Context, opts ...otel.Option) (*otel.Pipeline, error) {
 }
 
 // Install is otel.Install with Start's environment, plus the
-// WithFallback rule. Like otel.Install it never fails the program; the
-// returned function flushes and shuts everything down.
+// WithFallback rule. Like otel.Install it never fails the program over
+// its environment (a destination that cannot be built is logged and
+// skipped), and it panics on a negative number or duration in an option,
+// a bug in the program that Start returns as an error. The returned
+// function flushes and shuts everything down.
 func Install(opts ...otel.Option) func() {
 	all, joined := plan(opts, true)
 	stop := otel.Install(all...)
 	// The INFO line only for the pipeline this call built: the
 	// environment Remote's marker is this call's own, so a previous
-	// pipeline otel.Installed still reports (this Install recorded
+	// pipeline platform.Installed still reports (this Install recorded
 	// nothing) never carries it.
-	joined.log(otel.Installed())
+	joined.log(platform.Installed())
 	return stop
 }
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/otel"
@@ -16,7 +17,7 @@ import (
 // and calls tool calls.
 func stormAgent(steps, deltas, calls int, opts ...core.Option) *core.Agent {
 	echo := core.Tool("echo", "Echoes.", func(context.Context, struct{}) (string, error) { return "ok", nil })
-	turns := make([]wefttest.Turn, 0, steps+1)
+	turns := make([]wefttest.Step, 0, steps+1)
 	for s := range steps {
 		evs := make([]core.ModelEvent, 0, deltas+calls+1)
 		for range deltas {
@@ -38,7 +39,7 @@ func stormAgent(steps, deltas, calls int, opts ...core.Option) *core.Agent {
 // it time, never records: every event the root reports emitted is
 // stored, and nothing is counted lost.
 func TestLocalFloodLosesNothing(t *testing.T) {
-	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0),
+	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(time.Hour),
 		Local(filepath.Join(t.TempDir(), "weft.db")))
 	if err != nil {
 		t.Fatal(err)

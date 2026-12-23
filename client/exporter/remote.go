@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 )
 
 // The remote destination's batch defaults: records reach a live viewer
@@ -34,7 +35,7 @@ func Remote(url, key string, opts ...otel.DestOption) otel.Option {
 	if key != "" {
 		base = append(base, otel.Headers(map[string]string{"Authorization": "Bearer " + key}))
 	}
-	return otel.Tag(m, otel.OTLP(otlpEndpoint(url), append(base, opts...)...))
+	return platform.Tag(m, otel.OTLP(otlpEndpoint(url), append(base, opts...)...))
 }
 
 // otlpEndpoint is the OTLP base a server URL serves ingest under: the

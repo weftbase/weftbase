@@ -4,60 +4,46 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-// The example's output is pinned: the model is scripted, every printed
-// value is deterministic (the challenge's nonce is never printed), so
-// every line is known.
+// The example's output is pinned: the model is scripted and every
+// printed value is deterministic, so every line is known.
 func TestRunOutput(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "sessions")
 	var buf bytes.Buffer
 	if err := run(&buf, dir); err != nil {
 		t.Fatal(err)
 	}
-	want := `== a session parks a gated call
-parked: deploy as call_1
-== the process restarts; the pending request survived
-pending after reopen: 1
-unsigned: true
-== the UI asks for a challenge and signs a decision
-challenge: call call_1 key k1
-resumed: Deployed. The change is live.
-== a redelivered signature is a no-op; a replayed nonce fails closed
+	want := `== a session's gated call waits for a person
+waiting: deploy as call_1
+== the process restarts; the waiting approval survived
+unsigned refused: true
+== the UI signs a decision
+answered: Deployed. The change is live.
+== a redelivered decision is a no-op; another one comes too late
 redelivered: ok
-replay: thread: decision signature replayed: nonce already decided call "call_1"
+too late: true
 == the audit trail
-request call_1 on deploy
-audit park parked
-decision call_1 approve via signed
-audit resume started (1 call(s) to resolve)
-audit dispatch (never)
-audit resume completed
-audit signed refused (replayed)
+requested: deploy
+decision: approve by k1 signed true
+closed: approve
 `
 	if buf.String() != want {
-		t.Errorf("output =\n%q\nwant\n%q", buf.String(), want)
+		t.Errorf("output =\n%s\nwant\n%s", buf.String(), want)
 	}
-	// The session file holds the request and the decision as entries,
-	// and never the key bytes.
-	b, err := os.ReadFile(filepath.Join(dir, sessionFile(dir)))
-	if err != nil || !strings.Contains(string(b), `"type":"approval_request"`) {
-		t.Errorf("session file: %v", err)
+	// Nothing on disk holds the approver's secret.
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) == 0 {
+		t.Fatalf("session files: %v, %v", files, err)
 	}
-	if strings.Contains(string(b), "example-keyring-secret") {
-		t.Error("the session file leaks key bytes")
-	}
-}
-
-// sessionFile finds the one session file the example wrote.
-func sessionFile(dir string) string {
-	entries, _ := os.ReadDir(dir)
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".jsonl") {
-			return e.Name()
+	for _, f := range files {
+		b, err := os.ReadFile(filepath.Join(dir, f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(b, approver.Secret) {
+			t.Errorf("%s leaks the approver's secret", f.Name())
 		}
 	}
-	return ""
 }

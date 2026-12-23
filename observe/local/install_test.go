@@ -9,6 +9,7 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 )
 
 // TestInstallFallsBackToLocalWhenEnvDestinationsFail: Install with only
@@ -21,7 +22,7 @@ func TestInstallFallsBackToLocalWhenEnvDestinationsFail(t *testing.T) {
 	t.Setenv("WEFTBASE_DB", db)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "ftp://collector.internal:4318")
 
-	shutdown := Install(otel.Heartbeat(0))
+	shutdown := Install()
 	defer shutdown()
 	local := DB()
 	if local == nil {
@@ -45,12 +46,12 @@ func TestInstallFallsBackToLocalWhenEnvDestinationsFail(t *testing.T) {
 	}
 
 	// A named destination that fails gets no fallback.
-	shutdown2 := Install(otel.NoEnv(), otel.Heartbeat(0), otel.OTLP("http://otel-collector:4318"))
+	shutdown2 := Install(otel.NoEnv(), otel.OTLP("http://otel-collector:4318"))
 	defer shutdown2()
 	if DB() != nil {
 		t.Error("Install handed a program that named its destinations an unrequested Local")
 	}
-	if p := otel.Installed(); p != nil && strings.Contains(strings.Join(p.Destinations(), ","), "local") {
+	if p := platform.Installed(); p != nil && strings.Contains(strings.Join(p.Destinations(), ","), "local") {
 		t.Errorf("destinations %v carry a Local", p.Destinations())
 	}
 }

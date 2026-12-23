@@ -3,8 +3,8 @@ module github.com/weftbase/weftbase/client
 go 1.26.0
 
 require (
-	github.com/weftbase/weft v0.24.2
-	github.com/weftbase/weft/core v0.24.2
+	github.com/weftbase/weft v0.28.0
+	github.com/weftbase/weft/core v0.28.0
 	go.opentelemetry.io/otel v1.46.0
 	go.opentelemetry.io/otel/log v0.22.0
 	go.opentelemetry.io/otel/sdk v1.46.0

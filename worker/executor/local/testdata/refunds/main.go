@@ -53,7 +53,7 @@ func (model) Stream(ctx context.Context, req core.ModelRequest) iter.Seq2[core.M
 		}
 	}
 	first := req.Messages[0].Text()
-	var turn wefttest.Turn
+	var turn wefttest.Step
 	switch {
 	case last.Role == core.RoleTool && strings.HasPrefix(first, "refund"):
 		turn = wefttest.Say("refunded on " + build)

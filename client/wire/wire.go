@@ -173,7 +173,8 @@ type Resume struct {
 	// ResumeOf is the parked run.
 	ResumeOf string `json:"resume_of"`
 	// Checkpoint is what the parked run's finished ack carried: opaque
-	// to the server, read back by the worker that wrote it.
+	// to the server, read back by the worker the resume runs on (maybe
+	// one of another AgentVersion).
 	Checkpoint json.RawMessage `json:"checkpoint,omitempty"`
 	Decisions  []Decision      `json:"decisions,omitempty"`
 }

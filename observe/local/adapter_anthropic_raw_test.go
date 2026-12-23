@@ -2,7 +2,7 @@ package local_test
 
 // Moved from weft/anthropic: plan A6's Done line for the anthropic
 // adapter, store side: under
-// otel.RawBodies(true) and WEFT_ENV=dev, a step's wire pair round-trips
+// platform.RawBodies(true) and WEFT_ENV=dev, a step's wire pair round-trips
 // through the local sink byte for byte, and no credential the SDK (or
 // a gateway in front of it) sent reaches any stored byte.
 
@@ -29,6 +29,7 @@ import (
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/obsdb"
 )
 
@@ -81,7 +82,7 @@ func anthropicRawRound(t *testing.T, c antsdk.Client) (obsdb.RequestRecord, []by
 	ctx := context.Background()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "weft.db")
-	p, err := exporter.Start(ctx, otel.NoGlobal(), local.Local(path), otel.RawBodies(true))
+	p, err := exporter.Start(ctx, otel.NoGlobal(), local.Local(path), platform.RawBodies(true))
 	if err != nil {
 		t.Fatal(err)
 	}

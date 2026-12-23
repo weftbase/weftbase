@@ -48,7 +48,6 @@ func TestRemoteTransportEndToEnd(t *testing.T) {
 
 	p, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(),
 		Remote(srv.URL, "wb-key"),
-		otel.Heartbeat(0), // the tracker's records are not this test's subject
 	)
 	if err != nil {
 		t.Fatal(err)

@@ -13,9 +13,10 @@
 // weft/otel knows nothing of weftbase: it emits, and reads only the
 // standard OpenTelemetry variables. This package builds on its public
 // seams — otel.OTLP with otel.FirstParty (Remote), otel.Fallback
-// (WithFallback), otel.Environment (WEFTBASE_URL's Remote) and otel.Tag
-// (so Install and Start know a Remote or a Named destination among
-// their options) — and adds what the platform reads:
+// (WithFallback), otel.Environment (WEFTBASE_URL's Remote) and
+// platform.Tag of weft/otel/platform (so Install and Start know a Remote
+// or a Named destination among their options) — and adds what the
+// platform reads:
 //
 //	WEFTBASE_URL, WEFTBASE_TOKEN          → a Remote destination (content on)
 //	(neither, nor WEFTBASE_DISCOVERY=off) → the discovery file a running `weftbase dev` wrote

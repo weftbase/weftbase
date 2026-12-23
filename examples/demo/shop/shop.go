@@ -76,7 +76,7 @@ const fallback = "Is there anything else I can help you with?"
 // it answers.
 type Beat struct {
 	wait   time.Duration
-	turn   wefttest.Turn
+	turn   wefttest.Step
 	text   string // the turn's text, when it is a final answer
 	denied string // said instead when the last tool result is an error
 	flaky  bool   // the call's first attempt fails with a 503 (a retry answers)

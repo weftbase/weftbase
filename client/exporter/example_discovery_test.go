@@ -22,7 +22,7 @@ import (
 func ExampleNoDiscovery() {
 	spans := tracetest.NewInMemoryExporter()
 	p, err := exporter.Start(context.Background(), otel.NoGlobal(), exporter.NoDiscovery(),
-		otel.Exporters(spans, nil), otel.Heartbeat(0))
+		otel.Exporters(spans, nil))
 	if err != nil {
 		log.Fatal(err)
 	}

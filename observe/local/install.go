@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
 )
@@ -25,10 +26,10 @@ func Start(ctx context.Context, opts ...otel.Option) (*otel.Pipeline, error) {
 
 // DB returns the installed pipeline's Local database — for
 // v1.DB(local.DB()), the handle an embedded server shares with the
-// pipeline: DBOf(otel.Installed()). nil before an install, after its
+// pipeline: DBOf(platform.Installed()). nil before an install, after its
 // shutdown, or without a Local.
 func DB() obsdb.DB {
-	p := otel.Installed()
+	p := platform.Installed()
 	if p == nil {
 		return nil
 	}
@@ -44,7 +45,7 @@ func DBOf(p *otel.Pipeline) obsdb.DB {
 		return nil
 	}
 	var ms []*marker
-	for _, t := range p.Tags() {
+	for _, t := range platform.Tags(p) {
 		if m, ok := t.(*marker); ok {
 			ms = append(ms, m)
 		}

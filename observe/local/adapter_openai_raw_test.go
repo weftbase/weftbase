@@ -2,7 +2,7 @@ package local_test
 
 // Moved from weft/openai: the store-side round trip of the openai adapter's
 // wire capture (ADR 0028 §12, plan A6): under
-// otel.RawBodies(true) and WEFT_ENV=dev a step's exchange round-trips
+// platform.RawBodies(true) and WEFT_ENV=dev a step's exchange round-trips
 // through the local sink byte for byte, with no credential stored.
 // (The anthropic adapter's raw_test.go holds the case-variant table.)
 
@@ -25,6 +25,7 @@ import (
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/obsdb"
 
 	oaisdk "github.com/openai/openai-go"
@@ -57,7 +58,7 @@ func TestOpenAIRawBodiesRoundTripLocalSink(t *testing.T) {
 
 	ctx := context.Background()
 	dir := t.TempDir()
-	p, err := exporter.Start(ctx, otel.NoGlobal(), local.Local(filepath.Join(dir, "weft.db")), otel.RawBodies(true))
+	p, err := exporter.Start(ctx, otel.NoGlobal(), local.Local(filepath.Join(dir, "weft.db")), platform.RawBodies(true))
 	if err != nil {
 		t.Fatal(err)
 	}

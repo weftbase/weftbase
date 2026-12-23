@@ -14,6 +14,7 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -73,8 +74,8 @@ func TestRawBodiesNeverToThirdParty(t *testing.T) {
 	t.Setenv("WEFT_ENV", "dev")
 	isolate(t)
 	mem := newMemExporter()
-	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0), otel.RawBodies(true),
-		Local(filepath.Join(t.TempDir(), "weft.db")), otel.Exporters(nil, mem, otel.WithContent()))
+	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), platform.RawBodies(true),
+		Local(filepath.Join(t.TempDir(), "weft.db")), otel.Exporters(nil, mem, otel.Content(otel.ContentConfig{})))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,8 +106,8 @@ func TestRawBodiesRedact(t *testing.T) {
 	t.Setenv("WEFT_ENV", "dev")
 	isolate(t)
 	var kinds []core.ContentKind
-	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0), otel.RawBodies(true),
-		Local(filepath.Join(t.TempDir(), "weft.db"), otel.WithContent(otel.ContentConfig{Redact: func(k core.ContentKind, s string) string {
+	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), platform.RawBodies(true),
+		Local(filepath.Join(t.TempDir(), "weft.db"), otel.Content(otel.ContentConfig{Redact: func(k core.ContentKind, s string) string {
 			if k == core.ContentRaw {
 				kinds = append(kinds, k)
 				return strings.ReplaceAll(s, "wire", "[X]")
@@ -138,7 +139,7 @@ func TestRawBodiesThroughTheGlobalProvider(t *testing.T) {
 	t.Setenv("WEFT_ENV", "dev")
 	isolate(t)
 	t.Setenv("WEFTBASE_DB", filepath.Join(t.TempDir(), "weft.db"))
-	shutdown := Install(otel.RawBodies(true), otel.Heartbeat(0))
+	shutdown := Install(platform.RawBodies(true))
 	defer shutdown()
 	var wanted bool
 	agt := core.New(wefttest.Script(wefttest.Say("done")),

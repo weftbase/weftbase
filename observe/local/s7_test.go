@@ -17,6 +17,7 @@ import (
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weft/wefttest"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
@@ -416,7 +417,7 @@ func TestInstallZeroConfigLocalOnly(t *testing.T) {
 	t.Setenv("WEFTBASE_DB", path)
 	isolate(t)
 	shutdown := Install()
-	p := otel.Installed()
+	p := platform.Installed()
 	if p == nil || DBOf(p) == nil || DB() == nil {
 		shutdown()
 		t.Fatal("zero-config Install did not open the local sink")

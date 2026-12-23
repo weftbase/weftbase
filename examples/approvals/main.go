@@ -1,10 +1,9 @@
-// Command approvals walks one weft/thread session through the
-// approval flow (ADR 0021): a gated call parks, the process
-// "restarts" — the session is reopened from the JSONL file —
-// a decision arrives signed over the challenge the session minted,
-// and the conversation resumes under it. The session requires signed
-// decisions, a rule its header keeps across the restart. Everything
-// offline through a scripted model; every id deterministic.
+// Command approvals walks one weft/thread session through the approval
+// flow: a gated call waits for a person, the process "restarts" (the
+// session is reopened from its SQLite file), a decision arrives signed
+// by an approver's key, and the conversation goes on under it. The
+// session requires signed decisions, a rule its header keeps across the
+// restart. Everything is offline through a scripted model.
 package main
 
 import (
@@ -18,16 +17,16 @@ import (
 
 	"github.com/weftbase/weft"
 	"github.com/weftbase/weft/thread"
-	"github.com/weftbase/weft/thread/jsonl"
 	"github.com/weftbase/weft/wefttest"
 )
 
-// secret is the demo key the "web UI" holds; a real deployment keeps
-// it in that process only — the session file never sees key bytes.
-var secret = []byte("example-keyring-secret-32-bytes-ok!")
+// approver is the demo key the "web UI" signs with; a real deployment
+// takes the secret from its secret store. The session file never sees
+// the key's bytes.
+var approver = thread.ApproverKey{ID: "k1", Secret: []byte("example-keyring-secret-32-bytes-ok!")}
 
 func main() {
-	dir := flag.String("dir", filepath.Join(os.TempDir(), "weft-approvals-example"), "directory for the session files")
+	dir := flag.String("dir", filepath.Join(os.TempDir(), "weft-approvals-example"), "directory for the session file")
 	flag.Parse()
 	if err := run(os.Stdout, *dir); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -35,165 +34,169 @@ func main() {
 	}
 }
 
-func p(w io.Writer, a ...any) error {
-	_, err := fmt.Fprintln(w, a...)
-	return err
+// process is one run of the app: the session file opened, and a Worker
+// that runs its sessions.
+type process struct {
+	st   *thread.Storage
+	stop func() error
 }
 
-func run(w io.Writer, dir string) error {
-	ctx := context.Background()
-	ring, err := thread.NewKeyring(thread.Key{ID: "k1", Secret: secret, Active: true})
+func startProcess(path string, def *thread.Definition) (*process, error) {
+	ring, err := thread.NewKeyring(approver)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	// InsecureDerivedKeys is for a demo: a real app passes thread.Keys.
+	st, err := thread.SQLite(path, thread.InsecureDerivedKeys(), thread.ApproverKeys(ring))
+	if err != nil {
+		return nil, err
+	}
+	w, err := thread.NewWorker(st, def)
+	if err != nil {
+		return nil, errors.Join(err, st.Close())
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ran := make(chan error, 1)
+	go func() { ran <- w.Run(ctx) }()
+	return &process{st: st, stop: func() error {
+		cancel()
+		return errors.Join(<-ran, st.Close())
+	}}, nil
+}
 
-	st, err := jsonl.Open(dir)
-	if err != nil {
+func run(out io.Writer, dir string) error {
+	ctx := context.Background()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
+	path := filepath.Join(dir, "sessions.db")
 
 	// The gated tool: deploying needs a human.
-	agent := weft.New(
-		wefttest.Script(
-			wefttest.ToolCalls(wefttest.Call{Name: "deploy", Args: `{"env":"prod"}`}),
-			wefttest.Say("Deployed. The change is live."),
-		),
+	model := wefttest.Script(
+		wefttest.ToolCalls(wefttest.Call{Name: "deploy", Args: `{"env":"prod"}`}),
+		wefttest.Say("Deployed. The change is live."),
+	)
+	agent := weft.New(model,
 		weft.Name("approvals-example"),
 		weft.Tool("deploy", "Deploy the service.",
-			func(ctx context.Context, in struct {
+			func(_ context.Context, in struct {
 				Env string `json:"env"`
 			}) (string, error) {
-				call, _ := weft.CallFromContext(ctx)
-				return "deployed to " + in.Env + " (approved: " + fmt.Sprint(call.Approved) + ")", nil
+				return "deployed to " + in.Env, nil
 			},
 			weft.RequireApproval()),
 	)
-
-	if err := p(w, "== a session parks a gated call"); err != nil {
-		return err
-	}
-	s, err := thread.Create(ctx, st, agent, thread.WithKeyring(ring), thread.RequireSigned())
+	def, err := thread.Define("approvals-example", agent, thread.RequireSignedDecisions(),
+		thread.Compaction(thread.CompactionConfig{ModelWindows: map[weft.ModelInfo]int64{model.Info(): 0}})) // short: never compacted
 	if err != nil {
 		return err
+	}
+
+	say(out, "== a session's gated call waits for a person")
+	first, err := startProcess(path, def)
+	if err != nil {
+		return err
+	}
+	key := thread.SessionKey{ID: thread.NewSessionID()}
+	turnID, err := ask(ctx, out, first.st.Session(key), def)
+	if err := errors.Join(err, first.stop()); err != nil {
+		return err
+	}
+
+	say(out, "== the process restarts; the waiting approval survived")
+	second, err := startProcess(path, def)
+	if err != nil {
+		return err
+	}
+	err = decide(ctx, out, second.st, second.st.Session(key).Turn(turnID))
+	if err == nil {
+		err = printAudit(ctx, out, second.st.Session(key))
+	}
+	return errors.Join(err, second.stop())
+}
+
+// ask starts the session and sends the request; its turn stops on the
+// gated call. It returns the turn's id.
+func ask(ctx context.Context, out io.Writer, s *thread.Session, def *thread.Definition) (string, error) {
+	if _, err := s.Start(ctx, def); err != nil {
+		return "", err
 	}
 	turn, err := s.Send(ctx, weft.User("Deploy to prod."))
 	if err != nil {
-		return err
+		return "", err
 	}
-	res, err := turn.Wait()
+	res, err := turn.Wait(ctx)
 	if err != nil {
-		return err // a pending turn is a success
+		return "", err
 	}
-	if err := p(w, "parked:", res.Pending[0].Name, "as", res.Pending[0].ID); err != nil {
-		return err
+	if len(res.ToolApprovals) != 1 {
+		return "", fmt.Errorf("the turn is %s, want one waiting call", res.State)
 	}
+	call := res.ToolApprovals[0].Call
+	say(out, "waiting:", call.Name, "as", call.ID)
+	return turn.ID(), nil
+}
 
-	if err := p(w, "== the process restarts; the pending request survived"); err != nil {
-		return err
-	}
-	// Inside one process the restart is a Close: the Session lets go
-	// of the session, as its process ending would, and the next one
-	// opened is the writer.
-	if err := s.Close(ctx); err != nil {
-		return err
-	}
-	// RequireSigned is not passed again: the session's header carries
-	// it, so the reopened session still refuses an unsigned Decide.
-	reopened, err := thread.Open(ctx, st, s.ID(), agent, thread.WithKeyring(ring))
+// decide answers the turn's waiting call with a signed decision and
+// waits for the turn to end.
+func decide(ctx context.Context, out io.Writer, st *thread.Storage, turn *thread.Turn) error {
+	res, err := turn.Wait(ctx)
 	if err != nil {
 		return err
 	}
-	pending := reopened.Pending()
-	if err := p(w, "pending after reopen:", len(pending)); err != nil {
+	if len(res.ToolApprovals) != 1 {
+		return fmt.Errorf("the turn is %s, want one waiting call", res.State)
+	}
+	waiting := res.ToolApprovals[0]
+	approval := st.ToolApproval(waiting.ID)
+	say(out, "unsigned refused:", errors.Is(approval.Approve(ctx), thread.ErrSignatureRequired))
+
+	say(out, "== the UI signs a decision")
+	// The signing side needs its key and the approval it was shown,
+	// nothing of the store.
+	signed, err := approver.Sign(waiting, weft.ApproveToolCall(waiting.Call.ID))
+	if err != nil {
 		return err
 	}
-	if _, err := reopened.Decide(ctx, thread.Approve(pending[0].CallID).Bind(pending[0])); err != nil {
-		if err := p(w, "unsigned:", errors.Is(err, thread.ErrSignatureRequired)); err != nil {
+	if err := approval.Submit(ctx, signed); err != nil {
+		return err
+	}
+	if res, err = turn.Wait(ctx); err != nil {
+		return err
+	}
+	say(out, "answered:", res.Run.Text())
+
+	say(out, "== a redelivered decision is a no-op; another one comes too late")
+	// The same signed bytes again (a retried webhook, say) change nothing.
+	if err := approval.Submit(ctx, signed); err != nil {
+		return err
+	}
+	say(out, "redelivered: ok")
+	other, err := approver.Sign(waiting, weft.DenyToolCall(waiting.Call.ID, "changed my mind"))
+	if err != nil {
+		return err
+	}
+	say(out, "too late:", errors.Is(approval.Submit(ctx, other), thread.ErrApprovalClosed))
+	return nil
+}
+
+func printAudit(ctx context.Context, out io.Writer, s *thread.Session) error {
+	say(out, "== the audit trail")
+	for e, err := range s.ApprovalAudit(ctx) {
+		if err != nil {
 			return err
 		}
-	}
-
-	if err := p(w, "== the UI asks for a challenge and signs a decision"); err != nil {
-		return err
-	}
-	challenge, err := reopened.Request(pending[0].CallID)
-	if err != nil {
-		return err
-	}
-	if err := p(w, "challenge: call", challenge.CallID, "key", challenge.KeyID); err != nil {
-		return err
-	}
-	// The signing side holds the ring: Sign looks up the key the
-	// challenge names. (A signer holding one key of its own uses
-	// Key.Sign.)
-	decision, err := ring.Sign(challenge, thread.Approve(pending[0].CallID))
-	if err != nil {
-		return err
-	}
-	resume, err := reopened.DecideSigned(ctx, decision)
-	if err != nil {
-		return err
-	}
-	resumed, err := resume.Wait()
-	if err != nil {
-		return err
-	}
-	if err := p(w, "resumed:", resumed.Text()); err != nil {
-		return err
-	}
-
-	if err := p(w, "== a redelivered signature is a no-op; a replayed nonce fails closed"); err != nil {
-		return err
-	}
-	// The same signed bytes again (a retried webhook, say) change
-	// nothing.
-	if err := p(w, "redelivered:", fmtErr(reopened.DecideSigned(ctx, decision))); err != nil {
-		return err
-	}
-	// A different decision signed under the spent nonce is refused.
-	other, err := ring.Sign(challenge, thread.Deny(pending[0].CallID, "changed my mind"))
-	if err != nil {
-		return err
-	}
-	if _, err := reopened.DecideSigned(ctx, other); err != nil {
-		if err := p(w, "replay:", err); err != nil {
-			return err
-		}
-	}
-
-	if err := p(w, "== the audit trail"); err != nil {
-		return err
-	}
-	for _, e := range reopened.Audit() {
-		switch e := e.(type) {
-		case thread.ApprovalRequestEntry:
-			if err := p(w, "request", e.CallID, "on", e.Tool); err != nil {
-				return err
-			}
-		case thread.ApprovalDecisionEntry:
-			if err := p(w, "decision", e.CallID, e.Outcome, "via", e.Via); err != nil {
-				return err
-			}
-		case thread.ApprovalAuditEntry:
-			line := []any{"audit", e.Step}
-			if e.Outcome != "" {
-				line = append(line, e.Outcome)
-			}
-			if e.Detail != "" {
-				line = append(line, "("+e.Detail+")")
-			}
-			if err := p(w, line...); err != nil {
-				return err
-			}
+		switch e.Kind {
+		case thread.AuditRequested:
+			say(out, "requested:", e.Tool)
+		case thread.AuditDecision:
+			say(out, "decision:", e.Outcome, "by", e.Actor, "signed", e.Signed)
+		case thread.AuditClosed:
+			say(out, "closed:", e.Outcome)
 		}
 	}
 	return nil
 }
 
-// fmtErr is the error of a two-value call, or "ok".
-func fmtErr(_ any, err error) any {
-	if err != nil {
-		return err
-	}
-	return "ok"
-}
+// say prints one line of the walk-through.
+func say(out io.Writer, a ...any) { _, _ = fmt.Fprintln(out, a...) }

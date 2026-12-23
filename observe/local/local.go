@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
@@ -33,7 +34,7 @@ import (
 // key) to write to one as well.
 func Local(path string, opts ...otel.DestOption) otel.Option {
 	m := &marker{}
-	return exporter.Named(otel.Tag(m, otel.Sink("local", func(context.Context) (sdktrace.SpanExporter, sdklog.Exporter, error) {
+	return exporter.Named(platform.Tag(m, otel.Sink("local", func(context.Context) (sdktrace.SpanExporter, sdklog.Exporter, error) {
 		p := path
 		if p == "" {
 			p = defaultLocalPath(os.Getenv)

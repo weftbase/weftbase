@@ -89,7 +89,7 @@ func TestEveryLocalDBCloses(t *testing.T) {
 	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(),
 		Local(filepath.Join(dir, "a.db")),
 		Local(filepath.Join(dir, "b.db")),
-		otel.Heartbeat(0),
+		otel.Heartbeat(time.Hour),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestLocalWriteFailureIsCountedNotFlooded(t *testing.T) {
 	defer otelapi.SetErrorHandler(prev)
 
 	p, err := exporter.Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(),
-		Local(filepath.Join(t.TempDir(), "gone.db")), otel.Heartbeat(0))
+		Local(filepath.Join(t.TempDir(), "gone.db")), otel.Heartbeat(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
@@ -95,7 +96,7 @@ func (w *wire) firstAt(path string) (time.Time, bool) {
 func TestDefaultRemote(t *testing.T) {
 	envOnly(t)
 	w := newWire(t)
-	p, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0), Remote(w.srv.URL, "tok"))
+	p, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), Remote(w.srv.URL, "tok"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,7 +148,7 @@ func TestDefaultRemote(t *testing.T) {
 	// 6,000 records is emitted; all of them arrive.
 	q := newWire(t)
 	q.gate = make(chan struct{})
-	p, err = Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0), Remote(q.srv.URL, ""))
+	p, err = Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), Remote(q.srv.URL, ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestPlaintextGuardStaysForCodeAndRemote(t *testing.T) {
 	logs := captureLog(t)
 	t.Setenv("WEFTBASE_URL", "http://wb.internal:7331")
 	t.Setenv("WEFTBASE_TOKEN", "tok")
-	if _, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0)); !errors.Is(err, otel.ErrNoDestinations) {
+	if _, err := Start(testCtx(t), otel.NoGlobal()); !errors.Is(err, otel.ErrNoDestinations) {
 		t.Errorf("env WEFTBASE_URL=http://non-loopback: err = %v, want ErrNoDestinations (skipped)", err)
 	}
 	if w := lines(logs.String(), "WARN"); len(w) != 1 || !strings.Contains(w[0], "WEFTBASE_URL skipped") ||
@@ -197,11 +198,11 @@ func TestPlaintextGuardStaysForCodeAndRemote(t *testing.T) {
 	t.Setenv("WEFTBASE_URL", "")
 	t.Setenv("WEFTBASE_TOKEN", "")
 
-	_, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0), Remote("http://wb.internal:7331", "tok"))
+	_, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), Remote("http://wb.internal:7331", "tok"))
 	if err == nil || !strings.Contains(err.Error(), "Insecure()") {
 		t.Errorf("code Remote(http://non-loopback) without Insecure: err = %v, want the refusal", err)
 	}
-	p, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0),
+	p, err := Start(testCtx(t), otel.NoGlobal(), otel.NoEnv(),
 		Remote("http://wb.internal:7331", "tok", otel.Insecure()))
 	if err != nil {
 		t.Errorf("code Remote(http://non-loopback, Insecure): %v", err)
@@ -209,7 +210,7 @@ func TestPlaintextGuardStaysForCodeAndRemote(t *testing.T) {
 		_ = p.Shutdown(testCtx(t))
 	}
 	t.Setenv("WEFTBASE_URL", "http://127.0.0.1:7331")
-	p, err = Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0))
+	p, err = Start(testCtx(t), otel.NoGlobal())
 	if err != nil {
 		t.Fatalf("env WEFTBASE_URL=http://loopback: %v", err)
 	}
@@ -237,15 +238,15 @@ func TestInstallFallsBackWhenEnvDestinationsFail(t *testing.T) {
 			envOnly(t)
 			t.Setenv("WEFTBASE_TOKEN", "tok")
 			t.Setenv(tc.key, tc.value)
-			if _, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0)); err == nil {
+			if _, err := Start(testCtx(t), otel.NoGlobal()); err == nil {
 				t.Fatal("Start with only a broken env destination succeeded; want the error")
 			}
 
 			logs := captureLog(t)
 			mem := newMemExporter()
-			shutdown := Install(otel.Heartbeat(0), WithFallback(otel.Exporters(nil, mem, otel.FirstParty())))
+			shutdown := Install(WithFallback(otel.Exporters(nil, mem, otel.FirstParty())))
 			defer shutdown()
-			if otel.Installed() == nil {
+			if platform.Installed() == nil {
 				t.Fatalf("Install recorded nothing: no fallback after every env destination failed; log: %s", logs.String())
 			}
 			res, err := core.New(wefttest.Script(wefttest.Say("kept"))).Generate(context.Background(), core.Prompt("go"))
@@ -262,10 +263,10 @@ func TestInstallFallsBackWhenEnvDestinationsFail(t *testing.T) {
 
 			// A named destination that fails gets no fallback.
 			mem2 := newMemExporter()
-			shutdown2 := Install(otel.NoEnv(), otel.Heartbeat(0), otel.OTLP("http://otel-collector:4318"),
+			shutdown2 := Install(otel.NoEnv(), otel.OTLP("http://otel-collector:4318"),
 				WithFallback(otel.Exporters(nil, mem2)))
 			defer shutdown2()
-			if p := otel.Installed(); p != nil && slices.Contains(p.Destinations(), "exporters") {
+			if p := platform.Installed(); p != nil && slices.Contains(p.Destinations(), "exporters") {
 				t.Error("Install handed a program that named its destinations an unrequested fallback")
 			}
 		})
@@ -293,7 +294,7 @@ func TestEnvDedup(t *testing.T) {
 		{"other URL", otel.OTLP("https://elsewhere.example"), []string{"otlp", "weftbase(env)"}, "env-token"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, err := Start(testCtx(t), otel.NoGlobal(), otel.Heartbeat(0), tc.opt)
+			p, err := Start(testCtx(t), otel.NoGlobal(), tc.opt)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -315,18 +316,18 @@ func TestEnvDedup(t *testing.T) {
 func TestPlainOtelInstallKnowsItsRemote(t *testing.T) {
 	envOnly(t)
 	w := newWire(t)
-	stop := otel.Install(otel.Heartbeat(0), Remote(w.srv.URL, "tok"))
-	if u, tok := remoteOf(otel.Installed()); u != w.srv.URL || tok != "tok" {
+	stop := otel.Install(Remote(w.srv.URL, "tok"))
+	if u, tok := remoteOf(platform.Installed()); u != w.srv.URL || tok != "tok" {
 		t.Errorf("remote endpoint = %q, %q, want %q, tok", u, tok, w.srv.URL)
 	}
 	stop()
-	if u, _ := remoteOf(otel.Installed()); u != "" {
+	if u, _ := remoteOf(platform.Installed()); u != "" {
 		t.Errorf("after shutdown: remote endpoint %q; want none", u)
 	}
 
-	stop = otel.Install(otel.Heartbeat(0), otel.Exporters(nil, newMemExporter()))
+	stop = otel.Install(otel.Exporters(nil, newMemExporter()))
 	defer stop()
-	if u, _ := remoteOf(otel.Installed()); u != "" {
+	if u, _ := remoteOf(platform.Installed()); u != "" {
 		t.Errorf("a pipeline without Remote: remote endpoint %q", u)
 	}
 }
@@ -339,18 +340,35 @@ func TestInstallAttachesToItsOwnPipeline(t *testing.T) {
 	envOnly(t)
 	w := newWire(t)
 	logs := captureLog(t)
-	stop1 := Install(otel.Heartbeat(0), Remote(w.srv.URL, "first"))
+	stop1 := Install(Remote(w.srv.URL, "first"))
 	defer stop1()
-	first := otel.Installed()
-	stop2 := Install(otel.Heartbeat(0), otel.NoEnv(), otel.OTLP("ftp://broken:1"))
+	first := platform.Installed()
+	stop2 := Install(otel.NoEnv(), otel.OTLP("ftp://broken:1"))
 	defer stop2()
-	if otel.Installed() != first {
+	if platform.Installed() != first {
 		t.Fatal("a failed Install replaced the installed pipeline")
 	}
-	if u, tok := remoteOf(otel.Installed()); u != w.srv.URL || tok != "first" {
+	if u, tok := remoteOf(platform.Installed()); u != w.srv.URL || tok != "first" {
 		t.Errorf("remote endpoint = %q, %q, want the first pipeline's", u, tok)
 	}
 	if strings.Contains(logs.String(), "joined the running weftbase dev") {
 		t.Errorf("a join was claimed: %s", logs.String())
 	}
+}
+
+// A negative number or duration is a bug in the program: Start returns
+// it, Install has no error to return and panics.
+func TestNegativeOptionIsRefused(t *testing.T) {
+	envOnly(t)
+	bad := Remote("http://127.0.0.1:1", "tok", otel.QueueSize(-1))
+	if p, err := Start(testCtx(t), otel.NoGlobal(), bad); err == nil {
+		_ = p.Shutdown(testCtx(t))
+		t.Error("Start took a negative queue size")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("Install took a negative queue size")
+		}
+	}()
+	Install(bad)()
 }
