@@ -2,7 +2,9 @@ package v1
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -202,5 +204,48 @@ func TestSweptTurnStaysGone(t *testing.T) {
 	}
 	if code, _ := f.get(t, "/v1/sessions/s1"); code != http.StatusNotFound {
 		t.Errorf("the session past the horizon: %d, want 404", code)
+	}
+}
+
+// A call the ledger holds says when nobody can decide it any more, on
+// every answer that shows the wait; one that never expires says no time,
+// and names nothing as missing.
+func TestLedgerWaitSaysWhenItExpires(t *testing.T) {
+	for _, expiry := range []time.Duration{time.Hour, 0} {
+		f := newLedgerFixture(t, sessions.WithPolicy(sessions.Policy{ApprovalExpiry: expiry}))
+		f.admit(t, "s1", "refund", 0)
+		id := f.run(t, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+			Pending: []wire.PendingCall{{CallID: "c1", Tool: "refund", Args: json.RawMessage(`{"order":1}`)}}})
+		key := f.traceTurn(t, id, "s1", 1, time.Now().Add(-time.Minute))
+		lr, err := f.ledger.Get(context.Background(), f.s, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var want any
+		if expiry > 0 {
+			want = lr.ParkedAt.Add(expiry).UTC().Format(time.RFC3339Nano)
+		}
+		approval := rowsOf(f.ok(t, "/v1/approvals"), "approvals")[0]
+		run := f.ok(t, "/v1/runs/"+id)
+		turn := f.ok(t, "/v1/sessions/s1/turns/"+key)["turn"].(map[string]any)
+		conv := rowsOf(f.ok(t, "/v1/sessions/s1/conversation"), "turns")[0]
+		held := rowsOf(turn, "waits")[0]
+		for where, got := range map[string]any{
+			"/v1/approvals":      approval["expires_at"],
+			"/v1/approvals/{id}": f.ok(t, "/v1/approvals/"+approval["id"].(string))["expires_at"],
+			"the run's approval": rowsOf(run, "approvals")[0]["expires_at"],
+			"the turn's call":    held["expires_at"],
+			"the turn":           turn["waiting"].(map[string]any)["expires"],
+			"the conversation":   rowsOf(conv, "waits")[0]["expires_at"],
+			"the session":        f.ok(t, "/v1/sessions/s1")["waiting"].(map[string]any)["expires"],
+			"a row of the runs":  rowsOf(rowsOf(rowsOf(f.ok(t, "/v1/runs"), "runs")[0]["chain"].(map[string]any), "waits")[0], "approvals")[0]["expires_at"],
+		} {
+			if got != want {
+				t.Errorf("expiry %v: %s says %v, want %v", expiry, where, got, want)
+			}
+		}
+		if missing, _ := held["not_recorded"].([]any); slices.Contains(missing, any("expires_at")) {
+			t.Errorf("expiry %v: the call's expiry reads not recorded", expiry)
+		}
 	}
 }

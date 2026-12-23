@@ -171,6 +171,9 @@ func heldInLedger(a sessions.Approval, step int) heldCall {
 	if step >= 0 {
 		h.Step = &step
 	}
+	if a.ExpiresAt != nil {
+		h.ExpiresAt = *a.ExpiresAt
+	}
 	if a.DecidedAt != nil {
 		h.ClosedAt = *a.DecidedAt
 	}

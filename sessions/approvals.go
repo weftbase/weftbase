@@ -71,6 +71,9 @@ type Approval struct {
 	ArgsSHA256  string    `json:"args_sha256"`
 	Status      string    `json:"status"`
 	RequestedAt time.Time `json:"requested_at"`
+	// ExpiresAt is when the expiry denies it unless someone decided
+	// before; nil when it waits without end.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	// Outcome is approve, deny or resolve once decided (an expired
 	// approval reads deny).
 	Outcome   string        `json:"outcome,omitempty"`
@@ -113,18 +116,19 @@ func statusOf(decision string) string {
 }
 
 const selectApproval = `SELECT id, tenant_id, run_id, call_id, agent, agent_version, tool, args, args_sha256, status, reason, content,
-	actor_kind, actor_id, resumed_by, requested_at, decided_at FROM approvals`
+	actor_kind, actor_id, resumed_by, requested_at, decided_at,
+	(SELECT approvals_expire_at FROM runs WHERE runs.id = approvals.run_id) FROM approvals`
 
 func scanApproval(r interface{ Scan(...any) error }) (Approval, error) {
 	a := Approval{Object: "approval"}
 	var args, requested, kind, id string
-	var decided *string
+	var decided, expires *string
 	if err := r.Scan(&a.ID, &a.TenantID, &a.RunID, &a.CallID, &a.Agent, &a.AgentVersion, &a.Tool, &args, &a.ArgsSHA256, &a.Status,
-		&a.Reason, &a.Content, &kind, &id, &a.ResumedBy, &requested, &decided); err != nil {
+		&a.Reason, &a.Content, &kind, &id, &a.ResumedBy, &requested, &decided, &expires); err != nil {
 		return Approval{}, store.NotFound(err)
 	}
 	a.Args = json.RawMessage(args)
-	a.RequestedAt, a.DecidedAt = parseTS(requested), tsPtr(decided)
+	a.RequestedAt, a.DecidedAt, a.ExpiresAt = parseTS(requested), tsPtr(decided), tsPtr(expires)
 	a.Outcome = outcomeOf(a.Status)
 	if kind != "" {
 		a.Actor = &events.Actor{Kind: kind, ID: id}

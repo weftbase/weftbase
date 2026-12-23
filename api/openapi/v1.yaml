@@ -226,12 +226,9 @@ paths:
       summary: The project's agents with their labels
       x-weftbase-action: agents.read
       description: >-
-        include=summary adds, per agent, registered (false on an agent
-        the window's runs name and no build registered) and summary
-        {version, number, model, placement, tools, subagents,
-        needs_approval, stats{since, until, runs, failed, failure_rate,
-        last_run_id, last_run_at}}, and totals{agents, tools,
-        placements[]} beside agents.
+        include=summary adds label_versions, registered and summary to
+        each agent and totals beside agents, and lists the agents the
+        window's runs name that no build registered.
       parameters:
         - { name: include, in: query, schema: { type: string, enum: [summary] } }
         - { name: since, in: query, description: "The stats window (include=summary). RFC 3339, a Go duration or Nd back from now.", schema: { type: string } }
@@ -244,7 +241,24 @@ paths:
                 type: object
                 required: [agents]
                 properties:
-                  agents: { type: array, items: { $ref: "#/components/schemas/Agent" } }
+                  agents:
+                    type: array
+                    items:
+                      allOf:
+                        - $ref: "#/components/schemas/Agent"
+                        - type: object
+                          properties:
+                            label_versions: { type: object, additionalProperties: { $ref: "#/components/schemas/LabelRef" }, description: "include=summary: labels with each version's number." }
+                            registered: { type: boolean, description: "include=summary: false on an agent only runs name; it has no id, labels or versions." }
+                            summary: { $ref: "#/components/schemas/AgentSummary", description: "include=summary." }
+                  totals:
+                    type: object
+                    description: "include=summary: over the registered agents."
+                    required: [agents, tools, placements]
+                    properties:
+                      agents: { type: integer }
+                      tools: { type: integer, description: "The names of their newest versions' tools, each once." }
+                      placements: { type: array, items: { type: string } }
         "501": { $ref: "#/components/responses/Error" }
   /v1/agents/{name}/versions:
     parameters:
@@ -632,7 +646,11 @@ paths:
         - { name: after, in: query, schema: { type: integer } }
         - $ref: "#/components/parameters/Limit"
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: A page of events.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventsPage" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/transcript:
     get:
@@ -643,8 +661,13 @@ paths:
         - $ref: "#/components/parameters/RunID"
         - { name: step, in: query, schema: { type: integer, minimum: 0 } }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The transcript.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Transcript" }
         "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error", description: "With step=: the messages it was sent are not stored; badge, reason and fix beside error say why." }
   /v1/runs/{id}/spans:
     get:
       operationId: listRunSpans
@@ -662,7 +685,11 @@ paths:
             null, its approvals and who decided).
           schema: { type: string, enum: ["1"] }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The spans.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunSpans" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/steps/{n}:
@@ -695,7 +722,11 @@ paths:
         - { name: refs, in: query, description: "1: the messages by reference, not their text.", schema: { type: string, enum: ["1"] } }
         - $ref: "#/components/parameters/Limit"
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: A page of requests.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RequestsPage" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/tools:
     get:
@@ -705,15 +736,18 @@ paths:
       parameters:
         - $ref: "#/components/parameters/RunID"
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The catalogs.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ToolsDoc" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/logs:
     get:
       operationId: listRunLogs
       summary: The app logs attributed to the run
       description: >-
-        logs[{index, time, severity, severity_number, event_name?, body,
-        attrs, span_id?, run_id}]. The plain form pages one run by
+        The plain form pages one run by
         from / next_from. With q, chain or tree the read is wide: the
         lines of several runs, run by run (the chain in order, each run
         before the runs under it), paged by cursor / next_cursor, with
@@ -729,7 +763,11 @@ paths:
         - { name: tree, in: query, description: "1: with each run, the runs under it (subagent children, at most 500).", schema: { type: string, enum: ["1"] } }
         - { name: cursor, in: query, description: The wide form's cursor (a previous next_cursor)., schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: A page of lines.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LogsPage" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/export:
     get:
@@ -748,7 +786,7 @@ paths:
           description: The export (Content-Disposition attachment).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Loose" }
+              schema: { $ref: "#/components/schemas/RunExport" }
             application/x-ndjson:
               schema: { type: string }
         "404": { $ref: "#/components/responses/Error" }
@@ -1036,7 +1074,11 @@ paths:
         - { name: flow, in: query, schema: { type: string } }
         - $ref: "#/components/parameters/Tag"
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: A page of traces.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TracesPage" }
   /v1/traces/{id}:
     get:
       operationId: getTrace
@@ -1048,7 +1090,11 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The trace.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trace" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/stats:
     get:
@@ -1108,7 +1154,11 @@ paths:
         - { name: a, in: query, required: true, schema: { type: string } }
         - { name: b, in: query, required: true, schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The diff.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RunDiff" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
@@ -1186,11 +1236,7 @@ paths:
       operationId: getAgent
       summary: One agent with its versions, each with a manifest summary and what changed
       description: >-
-        newest and by_label repeat entries of version_list (newest
-        first). A version's manifest is {model, instructions{present,
-        length}, tools[{name, description, needs_approval, subagent?,
-        timeout?}], subagents[], limits{...}}; changes compares it with
-        the version before it (the shape of the versions diff). stats
+        newest and by_label repeat entries of version_list. stats
         are the window's runs by status and, as turns, its sessions' turns
         (StatsTurns), null when the database cannot aggregate (since,
         default 24h).
@@ -1198,7 +1244,11 @@ paths:
       parameters:
         - { name: since, in: query, description: "RFC 3339, a Go duration or Nd back from now.", schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The agent.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentPage" }
         "400": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -1224,18 +1274,24 @@ paths:
       operationId: listTools
       summary: Every tool once, with the agents and versions that offer it and its calls in the window
       description: >-
-        tools[{name, description, needs_approval, subagent?,
-        agents[{agent, versions[{id, number, labels, needs_approval}]}],
-        stats{calls, failed_calls, failure_rate, denied, duration_ms{p50,
-        p95, n}}|null}], since, until. calls are the calls that ran,
-        denied those refused. A call that started a helper session is in
+        calls are the calls that ran, denied those refused. A call that started a helper session is in
         neither: its records do not name the tool. stats is GET /v1/stats?by=tool's
         group of the same key.
       x-weftbase-action: agents.read
       parameters:
         - { name: since, in: query, description: "RFC 3339, a Go duration or Nd back from now.", schema: { type: string } }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The tools, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tools, since, until]
+                properties:
+                  tools: { type: array, items: { $ref: "#/components/schemas/Tool" } }
+                  since: { type: string, format: date-time }
+                  until: { type: string, format: date-time }
         "400": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/approvals:
@@ -1445,11 +1501,6 @@ components:
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
-    Loose:
-      description: A JSON document (see the /v1 goldens in api/http/v1/testdata/v1 for its fields).
-      content:
-        application/json:
-          schema: { $ref: "#/components/schemas/Loose" }
     EventStream:
       description: Server-sent events; the frames are listed in x-weftbase-events.
       content:
@@ -1527,16 +1578,14 @@ components:
         args_sha256: { type: string, description: sha256 (hex) of the stored arguments; a decision echoes it. }
         status: { type: string, enum: [pending, approved, denied, resolved, expired, cancelled] }
         requested_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: "When the server denies it unless someone decided before; absent when it waits without end." }
         outcome: { type: string, enum: [approve, deny, resolve], description: Set once decided (expired reads deny). }
         reason: { type: string, description: "The decider's reason; a cancelled approval's is its run's cancel cause (user, version_retired)." }
         content: { type: string }
         decided_at: { type: string, format: date-time }
         actor:
-          type: object
-          description: Who decided (operator, a Console session; key, an API key's id; system, an expiry).
-          properties:
-            kind: { type: string }
-            id: { type: string }
+          $ref: "#/components/schemas/Actor"
+          description: Who decided.
         resumed_by: { type: string, description: The run that continued the parked one. }
     VersionDiff:
       type: object
@@ -1672,11 +1721,12 @@ components:
           type: array
           description: The optional features that are on (ingest, clickhouse; later workers, approvals, tenants).
           items: { type: string }
+        capabilities_off: { type: array, items: { $ref: "#/components/schemas/CapabilityOff" } }
         principal: { $ref: "#/components/schemas/Principal" }
         ingest:
           type: object
           properties:
-            dropped: { type: array, items: { type: object } }
+            dropped: { type: array, items: { $ref: "#/components/schemas/IngestDrop" } }
             skipped:
               type: array
               description: The producers whose rows this server did not store, most first.
@@ -1709,12 +1759,12 @@ components:
             path: { type: string }
             size: { type: integer }
         interrupted_after_ms: { type: integer }
-        content: { $ref: "#/components/schemas/Loose" }
+        content: { $ref: "#/components/schemas/MetaContent" }
         retention: { type: [string, "null"] }
         manifest_check:
           oneOf:
             - type: "null"
-            - $ref: "#/components/schemas/Loose"
+            - $ref: "#/components/schemas/ManifestCheck"
         pid: { type: integer }
     RunStatus:
       type: string
@@ -1749,8 +1799,9 @@ components:
         may or may not have happened.
         ended: a later message ended it, or a later turn began while it
         was not over (ended_by names the message when it is stored).
-        unknown: its last step asked for calls and nothing came after; whether
-        they ran cannot be told.
+        unknown: its last step asked for calls and nothing came after. A
+        limit or a stop condition may have ended the turn there, or the
+        calls may still have run: weft does not record a turn's end.
         dropped: its message was dropped before it started; the turn has
         no run.
     Usage:
@@ -1758,7 +1809,9 @@ components:
       properties:
         input_tokens: { type: integer }
         output_tokens: { type: integer }
-      additionalProperties: true
+        cached_input_tokens: { type: integer, description: "Of input_tokens: read from a prompt cache." }
+        cache_write_tokens: { type: integer, description: "Of input_tokens: written to a prompt cache." }
+        reasoning_tokens: { type: integer, description: "Of output_tokens." }
     Chain:
       type: object
       description: One logical run across parks — the parked run, the run that resumed it, and so on — on its first run's row.
@@ -1805,13 +1858,7 @@ components:
         from: { type: string, format: date-time }
         to: { type: [string, "null"], format: date-time }
         approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
-        decided_by:
-          type: array
-          items:
-            type: object
-            properties:
-              kind: { type: string }
-              id: { type: string }
+        decided_by: { type: array, items: { $ref: "#/components/schemas/Actor" } }
     RunRow:
       type: object
       additionalProperties: true
@@ -1882,6 +1929,7 @@ components:
         cost_usd: { type: [number, "null"] }
         cost_known: { type: boolean }
         cost_badge: { type: string }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
         cost_reason: { type: string }
         cache: { type: string }
         unpriced_models: { type: array, items: { type: string } }
@@ -1902,6 +1950,8 @@ components:
         catalog_hash: { type: string }
         request_count: { type: integer }
         requests_badge: { type: string, enum: [not_recorded, derived], description: "Why request_count is 0: the run stored no request records." }
+        derived: { type: boolean, description: "The server read it from a stock OpenTelemetry app's spans: it has no events, transcript or requests." }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" }, description: "On a run's page and its children: what is not stored of it." }
         children_unknown: { type: boolean, description: "The runs under it could not be read: children_count is not known." }
         attempts_retried: { type: integer, description: Tries of a model call that failed and were followed by another. }
         fallbacks: { type: integer, description: Model calls a fallback model answered. }
@@ -1910,6 +1960,9 @@ components:
         truncated: { type: integer, description: Tool results cut at the agent's cap. }
         repaired: { type: integer, description: Calls whose arguments the library repaired. }
         tap_panics: { type: integer }
+        log_warn: { type: integer, description: The app's own log lines at warn. }
+        log_error: { type: integer, description: Those at error and above. }
+        logs_capped: { type: boolean, description: More lines than were counted. }
         prompt_preview: { type: string }
     RunsPage:
       type: object
@@ -1921,7 +1974,7 @@ components:
         runs: { type: array, items: { $ref: "#/components/schemas/RunRow" } }
         next_before: { type: [string, "null"], format: date-time }
         next_before_id: { type: [string, "null"] }
-        turn_marks_capped: { $ref: "#/components/schemas/Loose" }
+        turn_marks_capped: { $ref: "#/components/schemas/Hole" }
     SearchPage:
       type: object
       required: [total, total_exact, runs, sort, next_offset]
@@ -1955,15 +2008,15 @@ components:
             children_total: { type: integer, description: "Every run under this one, at any depth." }
             children_total_truncated: { type: boolean }
             approvals: { type: array, items: { $ref: "#/components/schemas/Approval" }, description: The ledger's approval records of the calls this run parked on. }
-            holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
-            compactions: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+            holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
+            compactions: { type: array, items: { $ref: "#/components/schemas/RunCompaction" } }
             manifest_available: { type: boolean }
-            summarizer: { $ref: "#/components/schemas/Loose" }
+            summarizer: { $ref: "#/components/schemas/SummarizerCost" }
             caller_linked: { type: array, items: { $ref: "#/components/schemas/RunRow" }, description: "The Generates its tool calls made." }
             caller_linked_more: { type: boolean }
             caller_linked_unknown: { type: boolean }
-            decided: { $ref: "#/components/schemas/Loose", description: "What was decided about the calls the run asked for: by the run that resumed it, or in its session (source session)." }
-            resumes: { $ref: "#/components/schemas/Loose", description: "On a resume: what it was given for the calls of the run it resumed." }
+            decided: { $ref: "#/components/schemas/Decision", description: "What was decided about the calls the run asked for: by the run that resumed it, or in its session (source session)." }
+            resumes: { $ref: "#/components/schemas/Decision", description: "On a resume: what it was given for the calls of the run it resumed." }
             log_warn: { type: integer }
             log_error: { type: integer }
             logs_capped: { type: boolean, description: "There are more log lines than were counted: log_warn and log_error are at least so many." }
@@ -2003,7 +2056,7 @@ components:
             back, canceled, or a later one began. not_recorded: a grant
             decided it, and no record says which way.
         requested_at: { type: string, format: date-time }
-        expires_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time, description: "Absent for a call that does not expire, and where not_recorded names it." }
         closed_at: { type: string, format: date-time, description: Absent while it waits and when no record says when. }
         args: { description: "The arguments waited on: in a conversation, and for a call the ledger holds. A step has them on the call." }
         args_sha256: { type: string, description: The hash a decision binds. }
@@ -2342,6 +2395,9 @@ components:
         truncated: { type: integer, description: Tool results cut at the agent's cap. }
         repaired: { type: integer, description: Calls whose arguments the library repaired. }
         tap_panics: { type: integer }
+        log_warn: { type: integer, description: The app's own log lines at warn. }
+        log_error: { type: integer, description: Those at error and above. }
+        logs_capped: { type: boolean, description: More lines than were counted. }
         usage: { $ref: "#/components/schemas/Usage" }
         duration_ms: { type: [integer, "null"], description: "Its own time: start to end without waited_ms. Null until it is over." }
         waited_ms: { type: integer, description: "How long a person had it: while a call of it, or of a session it started, waited for a decision. 0 for no wait." }
@@ -2391,7 +2447,7 @@ components:
               attempts: { type: array, items: { type: string }, description: "Every run that tried the step, oldest first." }
         nested: { type: array, items: { $ref: "#/components/schemas/RunRow" }, description: "The runs its tools started, at any depth, by start (at most 200); parent_step says under which step." }
         nested_more: { type: boolean }
-        compactions: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        compactions: { type: array, items: { $ref: "#/components/schemas/RunCompaction" } }
     Step:
       type: object
       additionalProperties: true
@@ -2414,11 +2470,11 @@ components:
         finished: { type: string, format: date-time }
         latency_ms: { type: integer }
         ttft_ms: { type: integer }
-        model: { $ref: "#/components/schemas/Loose" }
+        model: { $ref: "#/components/schemas/StepModel" }
         request: {}
-        attempts: { type: array, items: { $ref: "#/components/schemas/Loose" }, description: The model calls made for the step. }
-        messages_in: { $ref: "#/components/schemas/Loose" }
-        events: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        attempts: { type: array, items: { $ref: "#/components/schemas/StepAttempt" }, description: The model calls made for the step. }
+        messages_in: { $ref: "#/components/schemas/StepMessagesIn" }
+        events: { type: array, items: { $ref: "#/components/schemas/Event" } }
         tool_calls:
           type: array
           description: >-
@@ -2443,20 +2499,23 @@ components:
                   bytes: { type: integer, description: "The length of the result, which content can fall short of." }
                   truncated: { type: boolean, description: "content is not the tool's whole answer: the agent's cap or a destination's cut it." }
               seq: { type: integer }
-              span: { $ref: "#/components/schemas/Loose" }
+              span: { $ref: "#/components/schemas/StepSpan" }
               child_run_id: { type: string }
               pending: { type: boolean, description: It waits for a person. }
               approvals: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "What was asked about it and decided; of a call that started a helper session, that session's open ones." }
               badge: { type: string }
-        children: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        children: { type: array, items: { $ref: "#/components/schemas/StepChild" } }
         usage: { $ref: "#/components/schemas/Usage" }
         cost_usd: { type: [number, "null"] }
         cost_known: { type: boolean }
         cost_badge: { type: string }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        unpriced_models: { type: array, items: { type: string } }
+        attempts_badge: { $ref: "#/components/schemas/BadgeFields", description: "Why attempts is empty." }
         cost_reason: { type: string }
         cache: { type: string }
-        compaction: { $ref: "#/components/schemas/Loose" }
-        holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        compaction: { $ref: "#/components/schemas/StepCompaction" }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
     SessionMark:
       type: object
       description: One record of the session's state log.
@@ -2486,7 +2545,7 @@ components:
         total: { type: integer }
         offset: { type: integer }
         next_offset: { type: [integer, "null"] }
-        holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
     SessionTimeline:
       type: object
       required: [session_id, agent, status, total_turns, offset, next_offset, turns, marks, lanes, marks_total, holes]
@@ -2509,7 +2568,7 @@ components:
                 required: [marks]
                 properties:
                   marks: { type: integer, description: How many marks are filed under it. }
-                  summarizer: { $ref: "#/components/schemas/Loose" }
+                  summarizer: { $ref: "#/components/schemas/SummarizerCost" }
         marks: { type: array, items: { $ref: "#/components/schemas/SessionMark" }, description: "The page's turns' marks and the session's own, in record order." }
         marks_total: { type: integer }
         lanes:
@@ -2520,7 +2579,7 @@ components:
             properties:
               lane: { type: string }
               marks: { type: integer }
-        holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
         forks:
           type: array
           items:
@@ -2533,7 +2592,7 @@ components:
               turns: { type: integer }
               status: { $ref: "#/components/schemas/TurnStatus" }
               unknown: { type: boolean, description: The fork is not stored. }
-        summarizer: { $ref: "#/components/schemas/Loose" }
+        summarizer: { $ref: "#/components/schemas/SummarizerCost" }
     Conversation:
       type: object
       required: [session_id, agent, status, total_turns, offset, next_offset, turns, skipped_turns, session_marks]
@@ -2619,6 +2678,846 @@ components:
               cached_input: { type: number }
               cache_write: { type: number }
               reasoning: { type: number }
+    ModelRef:
+      type: object
+      required: [provider, name]
+      properties:
+        provider: { type: string }
+        name: { type: string }
+    AgentSummary:
+      type: object
+      required: [version, number, model, placement, tools, subagents, needs_approval, stats]
+      properties:
+        version: { type: string, description: "The newest version's id; empty, like the rest but stats, on an agent no build registered." }
+        number: { type: integer }
+        model: { $ref: "#/components/schemas/ModelRef" }
+        placement: { type: string }
+        tools: { type: integer }
+        subagents: { type: integer }
+        needs_approval: { type: integer, description: "How many of its tools need a person." }
+        stats: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/WindowStats" }], description: "Null when the database cannot aggregate." }
+    WindowStats:
+      description: "An agent's runs that started in the window, by status, and its sessions' turns."
+      type: object
+      required: [since, until, runs, succeeded, failed, cancelled, waiting, failure_rate, turns, last_run_at]
+      properties:
+        since: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        runs: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        cancelled: { type: integer }
+        waiting: { type: integer }
+        failure_rate: { type: [number, "null"], description: "failed over succeeded and failed; null when neither happened." }
+        turns: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/StatsTurns" }], description: "The turns of its sessions; null when it has none." }
+        last_run_id: { type: string }
+        last_run_at: { type: [string, "null"], format: date-time }
+    LabelRef:
+      type: object
+      required: [id, number]
+      properties:
+        id: { type: string }
+        number: { type: integer }
+    VersionManifest:
+      description: "What a version's manifest says; the whole document is GET /v1/manifests/{hash}."
+      type: object
+      required: [model, instructions, tools, subagents, limits]
+      properties:
+        model: { $ref: "#/components/schemas/ModelRef" }
+        instructions:
+          type: object
+          required: [present, length]
+          properties:
+            present: { type: boolean }
+            length: { type: integer }
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, description, needs_approval]
+            properties:
+              name: { type: string }
+              description: { type: string }
+              needs_approval: { type: boolean }
+              subagent: { type: string, description: "The agent the tool hands off to, when it is one." }
+              timeout: { type: string }
+        subagents: { type: array, items: { type: string }, description: "The agents its tools hand off to." }
+        limits:
+          type: object
+          required: [max_steps, parallelism, max_result_bytes, max_model_retries]
+          properties:
+            max_steps: { type: integer }
+            parallelism: { type: integer }
+            timeout: { type: string, description: "Per tool call." }
+            max_result_bytes: { type: integer }
+            max_model_retries: { type: integer }
+            detect_loops: { type: integer }
+            strict_input: { type: boolean }
+            stop_when: { type: array, items: { type: string } }
+            max_input_tokens: { type: integer }
+            max_output_tokens: { type: integer }
+    VersionPage:
+      allOf:
+        - $ref: "#/components/schemas/AgentVersion"
+        - type: object
+          required: [placement, manifest, changes]
+          properties:
+            placement: { type: string }
+            manifest: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/VersionManifest" }], description: "Null when the registered manifest could not be read." }
+            changes: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/VersionDiff" }], description: "Against the version before it; null on the first." }
+            manifest_drift:
+              description: "Whether its newest runs (at most 50) reported another manifest than it registered."
+              type: object
+              required: [drift, runs_checked, runs_drifted, since]
+              properties:
+                drift: { type: boolean }
+                runs_checked: { type: integer }
+                runs_drifted: { type: integer }
+                since: { type: [string, "null"], format: date-time, description: "The oldest such run read." }
+                last_run_id: { type: string, description: "The newest such run." }
+                manifest_hash: { type: string, description: "The manifest that run reported." }
+    AgentPage:
+      allOf:
+        - $ref: "#/components/schemas/Agent"
+        - type: object
+          required: [placement, model, label_versions, newest, by_label, version_list, stats]
+          properties:
+            placement: { type: string }
+            model: { $ref: "#/components/schemas/ModelRef" }
+            label_versions: { type: object, additionalProperties: { $ref: "#/components/schemas/LabelRef" } }
+            newest: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/VersionPage" }], description: "The first of version_list." }
+            by_label: { type: object, additionalProperties: { $ref: "#/components/schemas/VersionPage" }, description: "The version each label is on." }
+            version_list: { type: array, items: { $ref: "#/components/schemas/VersionPage" }, description: "Newest first." }
+            stats: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/WindowStats" }], description: "Null when the database cannot aggregate." }
+    Tool:
+      type: object
+      required: [name, description, needs_approval, agents, stats]
+      properties:
+        name: { type: string }
+        description: { type: string, description: "The newest offering version's." }
+        needs_approval: { type: boolean }
+        subagent: { type: string }
+        agents:
+          type: array
+          items:
+            type: object
+            required: [agent, versions]
+            properties:
+              agent: { type: string }
+              versions:
+                type: array
+                items:
+                  type: object
+                  required: [id, number, labels, needs_approval]
+                  properties:
+                    id: { type: string }
+                    number: { type: integer }
+                    labels: { type: array, items: { type: string } }
+                    needs_approval: { type: boolean }
+        stats:
+          description: "Null when it was not called or refused in the window."
+          type: [object, "null"]
+          required: [calls, failed_calls, failure_rate, denied, duration_ms]
+          properties:
+            calls: { type: integer, description: "The calls that ran." }
+            failed_calls: { type: integer }
+            failure_rate: { type: [number, "null"] }
+            denied: { type: integer, description: "The calls refused, those that never ran included." }
+            duration_ms: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/StatsPercentiles" }] }
+    Hole:
+      description: "Something that is not in the answer, and why."
+      type: object
+      required: [hole, reason]
+      properties:
+        hole: { type: string, description: "What kind of hole it is." }
+        cause: { type: string }
+        reason: { type: string }
+        fix: { type: string, description: "What to change so that the next run has it." }
+        count: { type: integer, description: "How many are missing, when that is known." }
+        runs: { type: array, items: { type: string }, description: "The runs it is about, when it is about some of the answer's." }
+    Event:
+      description: "One event as weft recorded it."
+      type: object
+      required: [pos, time, event]
+      properties:
+        pos: { type: integer }
+        time: { type: string, format: date-time }
+        event: { description: "weft's own event document, by its type." }
+        attrs: { type: object, additionalProperties: true }
+    EventsPage:
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [events, next_after, done, gaps]
+          properties:
+            events: { type: array, items: { $ref: "#/components/schemas/Event" } }
+            next_after: { type: [integer, "null"], description: "The next page's after; null on the last." }
+            done: { type: boolean, description: "The run ended and this is its last page." }
+            gaps: { type: array, items: { type: integer }, description: "The positions missing between the page's events." }
+    TranscriptBatch:
+      type: object
+      required: [index, step, input, messages]
+      properties:
+        index: { type: integer }
+        step: { type: integer }
+        input: { type: boolean, description: "The run's input, not an answer." }
+        badge: { type: string }
+        messages: { description: "weft's message documents." }
+    Transcript:
+      description: "batches: what each step added. With step=, also the messages that step's model call was sent."
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [batches]
+          properties:
+            batches: { type: array, items: { $ref: "#/components/schemas/TranscriptBatch" } }
+            step: { type: integer, description: "With step=: the step." }
+            messages: { type: array, items: { $ref: "#/components/schemas/Message" }, description: "With step=: weft's message documents, as the model was sent them." }
+            compacted_at:
+              description: "With step=: the compaction the step's request carried in place of older messages; null for none."
+              type: [object, "null"]
+              required: [index, step, from_seq, to_seq, hash, replaced, entries]
+              properties:
+                index: { type: integer }
+                step: { type: integer }
+                from_seq: { type: integer }
+                to_seq: { type: integer }
+                hash: { type: string }
+                replaced: { type: integer }
+                entries: { type: integer }
+    Span:
+      type: object
+      required: [trace_id, span_id, parent_span_id, name, kind, start, end, status, status_message, service, attrs, events]
+      properties:
+        trace_id: { type: string }
+        span_id: { type: string }
+        parent_span_id: { type: string }
+        name: { type: string }
+        kind: { type: string }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        status: { type: string }
+        status_message: { type: string }
+        service: { type: string }
+        attrs: { type: object, additionalProperties: true }
+        events:
+          type: array
+          items:
+            type: object
+            required: [time, name, attrs]
+            properties:
+              time: { type: string, format: date-time }
+              name: { type: string }
+              attrs: { type: object, additionalProperties: true }
+        run_id: { type: string, description: "The run it is of; absent for a span of none." }
+        parent_run_id: { type: string }
+    RunSpans:
+      description: "holes only with tree=1; chain and waits only with chain=1."
+      type: object
+      required: [spans]
+      properties:
+        spans: { type: array, items: { $ref: "#/components/schemas/Span" } }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
+        chain: { type: array, items: { type: string }, description: "The chain's run ids in order." }
+        waits: { type: array, items: { $ref: "#/components/schemas/Wait" } }
+    Trace:
+      type: object
+      required: [spans, run_ids]
+      properties:
+        spans: { type: array, items: { $ref: "#/components/schemas/Span" } }
+        run_ids: { type: array, items: { type: string }, description: "The runs its spans make." }
+        not_run:
+          description: "Why no run was made of it."
+          type: object
+          required: [reason, fix]
+          properties:
+            reason: { type: string }
+            fix: { type: string }
+    TraceRow:
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [trace_id, root, service, start, end, duration_ms, span_count, error, run_ids]
+          properties:
+            trace_id: { type: string }
+            root:
+              description: "Null while the root span is not stored."
+              type: [object, "null"]
+              required: [span_id, name]
+              properties:
+                span_id: { type: string }
+                name: { type: string }
+            service: { type: string }
+            start: { type: string, format: date-time }
+            end: { type: string, format: date-time }
+            duration_ms: { type: integer }
+            span_count: { type: integer }
+            error: { type: boolean, description: "A span of it failed." }
+            run_ids: { type: array, items: { type: string } }
+            root_run:
+              type: object
+              required: [id, status]
+              properties:
+                id: { type: string }
+                agent: { type: string }
+                prompt_preview: { type: string }
+                status: { type: string }
+            failed_runs: { type: integer }
+            failed_runs_capped: { type: boolean, description: "More runs than were counted." }
+    TracesPage:
+      type: object
+      required: [total, traces, next_before, next_before_id]
+      properties:
+        total: { type: integer }
+        traces: { type: array, items: { $ref: "#/components/schemas/TraceRow" } }
+        next_before: { type: [string, "null"], format: date-time, description: "The next page's before; null on the last." }
+        next_before_id: { type: [string, "null"] }
+    LogRow:
+      type: object
+      required: [index, time, severity, severity_number, body, attrs, run_id]
+      properties:
+        index: { type: integer, description: "Its position in the run's log." }
+        time: { type: string, format: date-time }
+        severity: { type: string }
+        severity_number: { type: integer }
+        event_name: { type: string }
+        body: { type: string }
+        attrs: { type: object, additionalProperties: true }
+        span_id: { type: string }
+        run_id: { type: string }
+    LogsPage:
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [logs, holes]
+          properties:
+            logs: { type: array, items: { $ref: "#/components/schemas/LogRow" } }
+            next_from: { type: integer, description: "The plain form's next from." }
+            runs: { type: array, items: { type: string }, description: "The wide form: the runs read, in order." }
+            next_cursor: { type: string, description: "The wide form's next cursor." }
+            partial: { type: boolean, description: "The read's budget cut the page." }
+            partial_reason: { type: string }
+            holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
+    RequestBody:
+      description: "What the model call was asked, by reference: the prompt and the catalog by hash, the messages by index."
+      type: object
+      required: [step, attempt, system_hash, messages_ref, tools, sequential_tools, params, model, stream]
+      properties:
+        step: { type: integer }
+        attempt: { type: integer }
+        system_hash: { type: string }
+        messages_ref:
+          type: object
+          required: [count]
+          properties:
+            index: { type: integer }
+            count: { type: integer }
+        tools:
+          type: object
+          required: [catalog_hash, names]
+          properties:
+            catalog_hash: { type: string }
+            names: { type: array, items: { type: string } }
+        tool_choice:
+          type: object
+          required: [mode]
+          properties:
+            mode: { type: string }
+            name: { type: string }
+        thinking:
+          type: object
+          required: [level]
+          properties:
+            level: { type: string }
+            budget: { type: integer }
+            wire: { type: string }
+        sequential_tools: { type: boolean }
+        parallelism: { type: integer, description: "How many of its tool calls could run at once." }
+        params:
+          type: object
+          properties:
+            temperature: { type: number }
+            top_p: { type: number }
+            max_tokens: { type: integer }
+            stop: { type: array, items: { type: string } }
+            seed: { type: integer }
+        model:
+          type: object
+          properties:
+            provider: { type: string }
+            name: { type: string }
+        stream: { type: boolean }
+        prepared: { type: array, items: { type: string }, description: "What the run's PrepareStep chain changed: system, messages, tools, tool_choice, params, thinking, sequential_tools." }
+        wire:
+          description: "What the adapter adds to the request: names only."
+          type: object
+          properties:
+            server_address: { type: string }
+            extra_body_keys: { type: array, items: { type: string } }
+            extra_headers: { type: array, items: { type: string } }
+            dropped: { type: integer }
+    RawSide:
+      description: "One side of the call as it went over the wire."
+      type: object
+      required: [headers, body, bytes]
+      properties:
+        method: { type: string }
+        url: { type: string }
+        status: { type: integer }
+        headers: { type: object, additionalProperties: { type: array, items: { type: string } } }
+        media_type: { type: string }
+        body: { type: string }
+        encoding: { type: string, description: "base64 when the body is not text." }
+        bytes: { type: integer }
+        truncated_bytes: { type: integer }
+        complete: { type: boolean, description: "false: the stream ended early." }
+    RawRecord:
+      type: object
+      required: [index, step, attempt, time, request, response, redacted_headers, content, truncated_bytes]
+      properties:
+        index: { type: integer }
+        step: { type: integer }
+        attempt: { type: integer }
+        time: { type: string, format: date-time }
+        request: { $ref: "#/components/schemas/RawSide" }
+        response: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/RawSide" }] }
+        redacted_headers: { type: array, items: { type: string } }
+        redacted_query: { type: array, items: { type: string } }
+        content: { type: string, description: "full, or why it is not." }
+        truncated_bytes: { type: integer }
+    Prompt:
+      description: "A system prompt. As a request's prompt, one that is not stored has only hash and badge."
+      type: object
+      required: [hash]
+      properties:
+        hash: { type: string }
+        badge: { type: string, description: "Why the rest is absent." }
+        text: { type: string }
+        segments:
+          type: array
+          description: "Where its parts come from."
+          items:
+            type: object
+            required: [source, text]
+            properties:
+              source: { type: string }
+              text: { type: string }
+        content: { type: string }
+        truncated_bytes: { type: integer }
+    Catalog:
+      description: "The tools a model call was offered. As a request's tools, one that is not stored has only hash and badge."
+      type: object
+      required: [hash]
+      properties:
+        hash: { type: string }
+        badge: { type: string, description: "Why the rest is absent." }
+        tools:
+          type: array
+          items:
+            type: object
+            required: [name, description, schema, timeout_ms, approval, replay, max_result_bytes, sequential, source]
+            properties:
+              name: { type: string }
+              description: { type: string }
+              schema: { description: "Its input's JSON Schema." }
+              timeout_ms: { type: integer }
+              approval: { type: boolean, description: "It needs a person." }
+              replay: { type: string }
+              max_result_bytes: { type: integer }
+              sequential: { type: boolean }
+              source: { type: string }
+              output: { type: boolean, description: "The tool that takes the run's typed answer." }
+              source_detail:
+                type: object
+                properties:
+                  server: { type: string }
+                  transport: { type: string }
+                  prefix: { type: string }
+                  remote_name: { type: string }
+        content: { type: string }
+        truncated_bytes: { type: integer }
+        skipped:
+          type: array
+          description: "The tools left out, and why."
+          items:
+            type: object
+            required: [name, reason]
+            properties:
+              name: { type: string }
+              reason: { type: string }
+              source: { type: string }
+        skipped_more: { type: integer }
+    Request:
+      description: "One model call as it was tried."
+      type: object
+      required: [index, step, attempt, time, system_hash, catalog_hash, content, truncated_bytes, body]
+      properties:
+        index: { type: integer }
+        step: { type: integer }
+        attempt: { type: integer }
+        time: { type: string, format: date-time }
+        system_hash: { type: string }
+        catalog_hash: { type: string }
+        content: { type: string }
+        truncated_bytes: { type: integer }
+        body: { $ref: "#/components/schemas/RequestBody" }
+        prompt: { $ref: "#/components/schemas/Prompt", description: "The system prompt it named; absent with refs=1." }
+        tools: { $ref: "#/components/schemas/Catalog", description: "The catalog it named; absent with refs=1." }
+        raw: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/RawRecord" }], description: "What went over the wire, when the app records it; else null, and raw_badge says why." }
+        raw_badge: { type: string }
+        raw_reason: { type: string }
+        raw_fix: { type: string }
+    RequestsPage:
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [requests]
+          properties:
+            requests: { type: array, items: { $ref: "#/components/schemas/Request" } }
+            next_from: { type: integer, description: "The next page's from; absent on the last." }
+    ToolsDoc:
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [catalogs]
+          properties:
+            catalogs: { type: array, items: { $ref: "#/components/schemas/Catalog" } }
+    DiffSide:
+      type: object
+      required: [status, system_hash, system, tool_calls, tool_results, text, usage, marks, holes]
+      properties:
+        status: { type: string }
+        system_hash: { type: string }
+        system: { type: [string, "null"], description: "Null when the prompt's text is not stored." }
+        tool_calls:
+          type: array
+          items:
+            type: object
+            required: [name, args]
+            properties:
+              name: { type: string }
+              args: {}
+        tool_results:
+          type: array
+          items:
+            type: object
+            required: [call_id, name, content, is_error]
+            properties:
+              call_id: { type: string }
+              name: { type: string }
+              content: { type: string }
+              is_error: { type: boolean }
+        text: { type: [string, "null"], description: "Null when the answer's text is not stored." }
+        usage: { $ref: "#/components/schemas/Usage" }
+        marks: { type: array, items: { type: string } }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
+    RunDiff:
+      type: object
+      required: [a, b, aligned, steps, summary, holes]
+      properties:
+        a:
+          type: object
+          required: [run_id, steps, status]
+          properties:
+            run_id: { type: string }
+            steps: { type: integer }
+            status: { type: string }
+        b:
+          type: object
+          required: [run_id, steps, status]
+          properties:
+            run_id: { type: string }
+            steps: { type: integer }
+            status: { type: string }
+        aligned:
+          description: "How the steps were matched when b replays a, or both the same source; null: by index."
+          type: [object, "null"]
+          required: [replay, source, a_from, b_from]
+          properties:
+            replay: { type: string }
+            source: { type: string }
+            a_from: { type: integer }
+            b_from: { type: integer }
+        steps:
+          type: array
+          items:
+            type: object
+            required: [step, a_step, b_step, kept, changed, a, b, changes, unknown, differs]
+            properties:
+              step: { type: integer }
+              a_step: { type: [integer, "null"], description: "The step's index in a; null: a has none." }
+              b_step: { type: [integer, "null"], description: "The step's index in b; null: b has none." }
+              kept: { type: boolean }
+              kept_by: { type: string }
+              changed: { type: boolean }
+              a: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/DiffSide" }] }
+              b: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/DiffSide" }] }
+              changes: { type: array, items: { type: string }, description: "What changed between the two." }
+              unknown: { type: array, items: { type: string }, description: "What cannot be compared, for something is not recorded." }
+              differs: { type: array, items: { type: string } }
+        summary:
+          type: object
+          required: [changed_steps, first_changed, kept]
+          properties:
+            changed_steps: { type: array, items: { type: integer } }
+            first_changed: { type: [integer, "null"], description: "Null when none did." }
+            kept: { type: integer, description: "The steps b took over from a." }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
+    RunCompaction:
+      description: "One compaction of what the run's model was sent."
+      type: object
+      required: [scope, hash, replaced, entries]
+      properties:
+        scope: { type: string }
+        index: { type: integer }
+        step: { type: integer }
+        from_seq: { type: integer }
+        to_seq: { type: integer }
+        hash: { type: string }
+        replaced: { type: integer, description: "How many messages it replaced." }
+        entries: { type: integer, description: "How many it left in their place." }
+        tokens_before: { type: integer }
+        tokens_after: { type: integer }
+        reason: { type: string }
+    Decision:
+      description: "What was decided about a run's calls."
+      type: object
+      required: [at, source, calls]
+      properties:
+        run: { type: string }
+        at: { type: string, format: date-time }
+        actor: { type: string }
+        actor_kind: { type: string }
+        source: { type: string, description: "Where it is read from: the run that resumed it, or its session." }
+        calls:
+          type: array
+          items:
+            type: object
+            required: [call_id, outcome]
+            properties:
+              call_id: { type: string }
+              approval_id: { type: string }
+              name: { type: string }
+              outcome: { type: string }
+              derived: { type: boolean, description: "Told from what happened to the call; no record says it." }
+              via: { type: string }
+              key_id: { type: string }
+              grant_id: { type: string }
+              who: { type: string }
+              reason: { type: string }
+              reason_badge: { type: string, description: "Why reason is absent." }
+              result: { type: string }
+              result_badge: { type: string, description: "Why result is absent or cut." }
+              edited_args_sha256: { type: string }
+              at: { type: string, format: date-time }
+        more: { type: integer, description: "The calls not listed." }
+        hole: { type: string }
+        error: { type: string }
+    SummarizerCost:
+      description: "What the model calls that wrote the summaries spent: apart from the usage and cost of what they were made for."
+      allOf:
+        - $ref: "#/components/schemas/Cost"
+        - type: object
+          required: [usage]
+          properties:
+            usage: { $ref: "#/components/schemas/Usage" }
+    StepModel:
+      type: object
+      required: [requested]
+      properties:
+        provider: { type: string }
+        requested: { type: string, description: "The model the run asked." }
+        answered: { type: string, description: "The one that answered, when it is another." }
+    StepAttempt:
+      description: "One try of the step's model call."
+      type: object
+      required: [attempt, model]
+      properties:
+        attempt: { type: integer }
+        model: { type: string }
+        provider: { type: string }
+        outcome: { type: string }
+        error_type: { type: string }
+        retry_after_ms: { type: integer }
+        layer: { type: string, description: "What tried again: weft or the provider's client." }
+        http_status: { type: integer }
+        wait_ms: { type: integer }
+        error: { type: string }
+        giveup_reason: { type: string }
+        started: { type: string, format: date-time }
+        finished: { type: string, format: date-time }
+        span_id: { type: string }
+        request_index: { type: integer, description: "Its row in /v1/runs/{id}/requests." }
+        badge: { type: string, description: "Why it says less than the others." }
+    StepMessagesIn:
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [count]
+          properties:
+            index: { type: integer, description: "The transcript batch the messages end with." }
+            count: { type: integer }
+    StepSpan:
+      type: object
+      required: [id, started, finished, status]
+      properties:
+        id: { type: string }
+        started: { type: string, format: date-time }
+        finished: { type: string, format: date-time }
+        status: { type: string }
+    StepChild:
+      description: "A run one of the step's calls started."
+      allOf:
+        - $ref: "#/components/schemas/Cost"
+        - type: object
+          required: [id, call_id, agent, status, usage, delegated_cost_usd, delegated_cost_known]
+          properties:
+            id: { type: string }
+            call_id: { type: string }
+            agent: { type: string }
+            status: { type: string }
+            usage: { $ref: "#/components/schemas/Usage" }
+            delegated_cost_usd: { type: [number, "null"] }
+            delegated_cost_known: { type: boolean }
+            delegated_cost_reason: { type: string }
+            delegated_unpriced_models: { type: array, items: { type: string } }
+    StepCompaction:
+      description: "The compaction the step's request carried."
+      allOf:
+        - $ref: "#/components/schemas/BadgeFields"
+        - type: object
+          required: [scope, index, from_seq, to_seq, hash, replaced, entries]
+          properties:
+            scope: { type: string }
+            index: { type: integer }
+            from_seq: { type: integer }
+            to_seq: { type: integer }
+            hash: { type: string }
+            replaced: { type: integer }
+            entries: { type: integer }
+    MetaContent:
+      description: "Whether content reaches the store."
+      type: object
+      required: [ingest, latest]
+      properties:
+        ingest: { type: string, description: "as_received: the server stores what the apps send." }
+        latest:
+          description: "What the newest run says; null with no run."
+          type: [object, "null"]
+          required: [run_id, mark, note, started]
+          properties:
+            run_id: { type: string }
+            mark: { type: string, description: "full, stripped or another content mark." }
+            note: { type: string }
+            fix: { type: string }
+            started: { type: string, format: date-time }
+            weft_version: { type: string }
+            service: { type: string }
+        error: { type: string }
+    ManifestCheck:
+      description: "The server's weft.json against what the agents' newest runs report."
+      type: object
+      required: [source, agents, checked, stale]
+      properties:
+        source: { type: string }
+        agents: { type: integer }
+        checked: { type: integer, description: "Of its agents, those with a run that reports a manifest." }
+        stale: { type: array, items: { type: string }, description: "Those whose newest run reports another one." }
+        latest: { type: object, additionalProperties: { type: string }, description: "The hash that run reports, by agent." }
+        error: { type: string }
+    CapabilityOff:
+      description: "An optional feature that is off, and why."
+      type: object
+      required: [name, reason]
+      properties:
+        name: { type: string }
+        reason: { type: string }
+    IngestDrop:
+      description: "A service that said its exporter lost records."
+      type: object
+      required: [service, records, last_heard]
+      properties:
+        service: { type: string }
+        records: { type: integer }
+        last_heard: { type: string, format: date-time }
+    RunExport:
+      description: "The run as /v1/runs/{id} and its routes answer, in one document."
+      type: object
+      required: [format, run, events, transcript, compactions, requests, spans, holes]
+      properties:
+        format: { type: string }
+        run: { $ref: "#/components/schemas/RunPage" }
+        events:
+          allOf:
+            - $ref: "#/components/schemas/BadgeFields"
+            - type: object
+              required: [events, gaps]
+              properties:
+                events: { type: array, items: { $ref: "#/components/schemas/Event" } }
+                gaps: { type: array, items: { type: integer } }
+        transcript:
+          allOf:
+            - $ref: "#/components/schemas/BadgeFields"
+            - type: object
+              required: [batches]
+              properties:
+                batches: { type: array, items: { $ref: "#/components/schemas/TranscriptBatch" } }
+        compactions:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/BadgeFields"
+              - type: object
+                required: [scope, hash, index, step, from_seq, to_seq, messages, reason, replaced, entries, tokens_before, tokens_after]
+                properties:
+                  scope: { type: string }
+                  hash: { type: string }
+                  index: { type: integer }
+                  step: { type: integer }
+                  from_seq: { type: integer }
+                  to_seq: { type: integer }
+                  messages: {}
+                  reason: { type: string }
+                  replaced: { type: integer }
+                  entries: { type: integer }
+                  tokens_before: { type: integer }
+                  tokens_after: { type: integer }
+        requests:
+          allOf:
+            - $ref: "#/components/schemas/BadgeFields"
+            - type: object
+              required: [requests, prompts, catalogs]
+              properties:
+                requests: { type: array, items: { $ref: "#/components/schemas/Request" } }
+                prompts: { type: object, additionalProperties: true, description: "The prompts the requests name, by hash." }
+                catalogs: { type: object, additionalProperties: true, description: "The catalogs the requests name, by hash." }
+        spans: { type: array, items: { $ref: "#/components/schemas/Span" } }
+        holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
+        subagents: { type: array, items: { $ref: "#/components/schemas/RunExport" }, description: "With tree=1: the runs under it." }
+        subagent_holes: { type: array, items: { $ref: "#/components/schemas/Hole" }, description: "With tree=1." }
+    BadgeFields:
+      description: "Why something is missing from the answer: badge names the hole, reason says it, fix how the next run has it. Absent when nothing is."
+      type: object
+      properties:
+        badge: { type: string }
+        reason: { type: string }
+        fix: { type: string }
+    Message:
+      type: object
+      description: "A message as weft writes it: content is a list of parts, each a document of weft's own by its type (text, tool_call, tool_result, reasoning, file)."
+      required: [role, content]
+      properties:
+        role: { type: string }
+        content: { type: [array, "null"], items: { type: object, additionalProperties: true } }
+    Actor:
+      type: object
+      description: Who did it.
+      required: [kind]
+      properties:
+        kind: { type: string, description: "operator, a Console session; key, an API key; worker; system, the server itself (an expiry)." }
+        id: { type: string }
+        credential: { type: string, description: The id of the key or the session it acted with. }
+        assurance: { type: string }
 
     # Stream frames (x-weftbase-events).
     RunFrame:
@@ -2676,7 +3575,7 @@ components:
       properties:
         session_id: { type: string }
         namespace: { type: string, description: "The session's; absent for the empty one." }
-        turn_key: { type: string, description: "The turn that changed; absent when it is the session itself." }
+        turn_key: { type: string, description: "The turn that changed; absent when it is the session itself, or a helper session it started (what that one waits for, this one does)." }
     BackfillErrorFrame:
       type: object
       description: "`event: backfill_error`: a resume could not read a run's stored frames."

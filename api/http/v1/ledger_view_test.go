@@ -120,18 +120,18 @@ type ledgerFixture struct {
 	at      time.Time
 }
 
-func newLedgerFixture(t *testing.T) *ledgerFixture {
+func newLedgerFixture(t *testing.T, opts ...sessions.Option) *ledgerFixture {
 	t.Helper()
 	tdb, err := obsqlite.Open(filepath.Join(t.TempDir(), "traces.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tdb.Close() })
-	return ledgerOver(t, tdb)
+	return ledgerOver(t, tdb, opts...)
 }
 
 // ledgerOver is a fresh ledger beside the trace store tdb.
-func ledgerOver(t testing.TB, tdb obsdb.DB) *ledgerFixture {
+func ledgerOver(t testing.TB, tdb obsdb.DB, opts ...sessions.Option) *ledgerFixture {
 	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "control.db"))
@@ -144,7 +144,7 @@ func ledgerOver(t testing.TB, tdb obsdb.DB) *ledgerFixture {
 	log := events.New(f.control)
 	reg := registry.New(f.control, log)
 	f.q = queue.New(f.control)
-	f.ledger = sessions.New(f.control, log, reg, f.q)
+	f.ledger = sessions.New(f.control, log, reg, f.q, opts...)
 	body := []byte(`{"weft":1,"agents":[{"name":"support"}]}`)
 	if _, err := reg.RegisterIn(ctx, f.s, "sha256:aaa", "binary", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}}); err != nil {
 		t.Fatal(err)

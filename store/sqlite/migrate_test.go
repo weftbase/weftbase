@@ -12,7 +12,8 @@ import (
 // 0005 backfills a data directory written before it: each run's chain
 // (the first run of its park-and-resume chain), its session and turn
 // from the metadata the ledger stamped, and the one spelling cancelled.
-func TestMigration0005Backfills(t *testing.T) {
+// 0006 takes the expiry of a parked run's approvals from its timer.
+func TestMigrationsBackfill(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "control.db")
 	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(OFF)")
@@ -46,6 +47,11 @@ func TestMigration0005Backfills(t *testing.T) {
 	insert("run_c", "succeeded", `{"weft.session.id":"s1","weft.turn":"2"}`, "run_b")
 	insert("run_d", "canceled", "null", "")
 	insert("run_e", "succeeded", "{}", "run_gone") // its parked run was deleted
+	if _, err := raw.Exec(`INSERT INTO timers (id, project_id, env, tenant_id, kind, ref, due_at, payload, created_at) VALUES
+		('tmr_1', 'p', 'test', 't', 'run.approval_expiry', 'run_b', '2026-11-03', '{}', '2026'),
+		('tmr_2', 'p', 'test', 't', 'run.max_pin_age', 'run_a', '2026-11-04', '{}', '2026')`); err != nil {
+		t.Fatal(err)
+	}
 	_ = raw.Close()
 
 	db, err := Open(ctx, path)
@@ -69,5 +75,10 @@ func TestMigration0005Backfills(t *testing.T) {
 		if got != w {
 			t.Errorf("%s = %v, want %v", id, got, w)
 		}
+	}
+	// 0006: when a parked run's approvals expire is its timer's.
+	var expire string
+	if err := db.SQL().QueryRowContext(ctx, `SELECT GROUP_CONCAT(id || ' ' || approvals_expire_at) FROM runs`).Scan(&expire); err != nil || expire != "run_b 2026-11-03" {
+		t.Errorf("the runs' expiries are %q, %v; want run_b's alone", expire, err)
 	}
 }

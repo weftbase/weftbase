@@ -58,7 +58,7 @@ const (
 var (
 	sessionAttrs = []string{attrSessionID, attrNamespace}
 	idAttrs      = []string{attrRunID, attrParentRunID, attrParentCallID, attrCallerRunID, attrCallerCallID,
-		attrForkedFrom, attrResumedFrom, attrPublicID, "weft.session.parent"}
+		attrForkedFrom, attrResumedFrom, attrPublicID, attrParent}
 	stepAttrs  = []string{attrStepIndex, "weft.run.steps"}
 	countAttrs = []string{attrTurn, attrToolSeq, "weft.run.pending"}
 )

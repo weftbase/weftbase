@@ -12,15 +12,19 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 )
 
-// parkTimers schedules a parked run's approval expiry and maximum pin
-// age, per the Policy.
-func (l *Ledger) parkTimers(tx store.Tx, s tenant.Scope, runID, agent string) error {
-	now := l.now()
-	expiry := l.policy.ApprovalExpiry
-	if d, ok := l.policy.AgentApprovalExpiry[agent]; ok {
-		expiry = d
+// approvalExpiry is how long the calls of a parked run of agent wait for
+// a decision; 0 without end.
+func (p Policy) approvalExpiry(agent string) time.Duration {
+	if d, ok := p.AgentApprovalExpiry[agent]; ok {
+		return d
 	}
-	if d := expiry; d > 0 {
+	return p.ApprovalExpiry
+}
+
+// parkTimers schedules the approval expiry and the maximum pin age of a
+// run parked at now, per the Policy.
+func (l *Ledger) parkTimers(tx store.Tx, s tenant.Scope, runID, agent string, now time.Time) error {
+	if d := l.policy.approvalExpiry(agent); d > 0 {
 		if _, err := l.q.At(tx, s, queue.Timer{Kind: TimerApprovalExpiry, Ref: runID, DueAt: now.Add(d)}); err != nil {
 			return err
 		}

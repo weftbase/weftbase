@@ -170,6 +170,9 @@ type Run struct {
 	PinExpiredAt    *time.Time         `json:"pin_expired_at,omitempty"`
 	FinishedAt      *time.Time         `json:"finished_at,omitempty"`
 	UpdatedAt       time.Time          `json:"-"` // when the ledger last changed the run
+	// ApprovalsExpireAt is when the calls the run parked on expire; nil
+	// when they do not. Each of its approvals has it (Approval.ExpiresAt).
+	ApprovalsExpireAt *time.Time `json:"-"`
 
 	sessionID  string
 	turn       int
@@ -452,16 +455,17 @@ func ItemRunID(payload json.RawMessage) (string, error) {
 
 const selectRun = `SELECT id, tenant_id, agent, agent_version, resolved_via, status, input, metadata, resume_of, resumed_by,
 	decisions, checkpoint, pending, command_id, worker, error, cancel_cause, cancel_requested, input_tokens, output_tokens,
-	created_at, started_at, finished_at, queue_item, parked_at, migrated_to, pin_expired_at, chain_id, session_id, turn, updated_at FROM runs`
+	created_at, started_at, finished_at, queue_item, parked_at, migrated_to, pin_expired_at, chain_id, session_id, turn, updated_at,
+	approvals_expire_at FROM runs`
 
 func scanRun(r interface{ Scan(...any) error }) (Run, error) {
 	var run Run
 	var input, meta, dec, checkpoint, pending, created, updated string
-	var started, finished, parked, pinExpired *string
+	var started, finished, parked, pinExpired, expire *string
 	err := r.Scan(&run.ID, &run.TenantID, &run.Agent, &run.AgentVersion, &run.ResolvedVia, &run.Status, &input, &meta,
 		&run.ResumeOf, &run.ResumedBy, &dec, &checkpoint, &pending, &run.commandID, &run.worker, &run.Error, &run.CancelCause,
 		&run.CancelRequested, &run.Usage.InputTokens, &run.Usage.OutputTokens, &created, &started, &finished,
-		&run.queueItem, &parked, &run.MigratedTo, &pinExpired, &run.ChainID, &run.sessionID, &run.turn, &updated)
+		&run.queueItem, &parked, &run.MigratedTo, &pinExpired, &run.ChainID, &run.sessionID, &run.turn, &updated, &expire)
 	if err != nil {
 		return Run{}, store.NotFound(err)
 	}
@@ -474,6 +478,7 @@ func scanRun(r interface{ Scan(...any) error }) (Run, error) {
 	}
 	run.CreatedAt, run.UpdatedAt = parseTS(created), parseTS(updated)
 	run.StartedAt, run.FinishedAt, run.ParkedAt, run.PinExpiredAt = tsPtr(started), tsPtr(finished), tsPtr(parked), tsPtr(pinExpired)
+	run.ApprovalsExpireAt = tsPtr(expire)
 	return run, nil
 }
 
@@ -831,17 +836,21 @@ func (l *Ledger) end(tx store.Tx, s tenant.Scope, actor events.Actor, run *Run, 
 		u = Usage{InputTokens: ack.Usage.InputTokens, OutputTokens: ack.Usage.OutputTokens}
 	}
 	now := l.ts()
-	var finished, parked any = now, nil
+	var finished, parked, expire any = now, nil, nil
 	if status == StatusParked {
 		finished, parked = nil, now
+		if d := l.policy.approvalExpiry(run.Agent); d > 0 {
+			expire = parseTS(now).Add(d).Format(tsFormat)
+		}
 	}
 	if _, err := store.Exec(tx, `UPDATE runs SET status = ?, error = ?, cancel_cause = ?, pending = ?, checkpoint = ?,
-		input_tokens = ?, output_tokens = ?, finished_at = ?, parked_at = COALESCE(?, parked_at), updated_at = ? WHERE id = ?`,
-		status, ack.Error, cause, string(pending), string(ack.Checkpoint), u.InputTokens, u.OutputTokens, finished, parked, now, run.ID); err != nil {
+		input_tokens = ?, output_tokens = ?, finished_at = ?, parked_at = COALESCE(?, parked_at),
+		approvals_expire_at = COALESCE(?, approvals_expire_at), updated_at = ? WHERE id = ?`,
+		status, ack.Error, cause, string(pending), string(ack.Checkpoint), u.InputTokens, u.OutputTokens, finished, parked, expire, now, run.ID); err != nil {
 		return err
 	}
 	if status == StatusParked {
-		if err := l.parkTimers(tx, s, run.ID, run.Agent); err != nil {
+		if err := l.parkTimers(tx, s, run.ID, run.Agent, parseTS(now)); err != nil {
 			return err
 		}
 		if err := l.request(tx, s, *run, ack.Pending); err != nil {
@@ -1425,14 +1434,9 @@ func (l *Ledger) RunsOf(ctx context.Context, s tenant.Scope, sessionIDs []string
 	}
 	var out []Run
 	err := l.db.Read(ctx, func(tx store.Tx) error {
-		where, scope := within(s, "")
 		for ids := range slices.Chunk(sessionIDs, 200) {
-			args := slices.Clone(scope)
-			for _, id := range ids {
-				args = append(args, id)
-			}
-			// <> '' is what lets it read runs_session, a partial index.
-			rows, err := store.Query(tx, selectRun+` WHERE `+where+` AND session_id <> '' AND session_id IN (`+placeholders(len(ids))+`) ORDER BY created_at, id`, args...)
+			sql, args := runsOf(s, ids)
+			rows, err := store.Query(tx, sql, args...)
 			if err != nil {
 				return err
 			}
@@ -1443,4 +1447,14 @@ func (l *Ledger) RunsOf(ctx context.Context, s tenant.Scope, sessionIDs []string
 		return nil
 	})
 	return out, err
+}
+
+// runsOf is RunsOf's query. <> ” is what lets it read runs_session, a
+// partial index.
+func runsOf(s tenant.Scope, sessionIDs []string) (string, []any) {
+	where, args := within(s, "")
+	for _, id := range sessionIDs {
+		args = append(args, id)
+	}
+	return selectRun + ` WHERE ` + where + ` AND session_id <> '' AND session_id IN (` + placeholders(len(sessionIDs)) + `) ORDER BY created_at, id`, args
 }

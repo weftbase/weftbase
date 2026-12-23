@@ -16,13 +16,15 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/weftbase/weftbase/api/openapi"
+	"github.com/weftbase/weftbase/events"
 	obsqlite "github.com/weftbase/weftbase/obsdb/sqlite"
+	"github.com/weftbase/weftbase/registry"
 )
 
 // contract checks answers against api/openapi/v1.yaml: the documented
 // status, the schema, and no field the schema does not name, whatever
-// its additionalProperties say. A schema without properties (Loose) is
-// open.
+// its additionalProperties say. A field whose schema names no properties
+// (Loose) is open; an answer's must name them (fieldless).
 type contract struct {
 	t     *testing.T
 	doc   map[string]any
@@ -37,6 +39,10 @@ func newContract(t *testing.T) *contract {
 	}
 	return c
 }
+
+// fieldless are the routes that answer a document of weft's own, which
+// v1.yaml does not repeat field by field.
+var fieldless = []string{"/v1/manifest"}
 
 // at is the node at a path of the document's keys.
 func at(node any, path ...string) any {
@@ -88,7 +94,11 @@ func (c *contract) get(h http.Handler, tmpl, url string, doc any) {
 		return
 	}
 	c.asked[tmpl] = true
-	c.check(at(answer, "content", "application/json", "schema"), v, "", note)
+	schema := at(answer, "content", "application/json", "schema")
+	if len(c.properties(schema)) == 0 && !slices.Contains(fieldless, tmpl) {
+		note("body", "the schema names no field")
+	}
+	c.check(schema, v, "", note)
 	if doc != nil {
 		if err := json.Unmarshal(rec.Body.Bytes(), doc); err != nil {
 			c.t.Fatalf("GET %s: %v", url, err)
@@ -275,11 +285,12 @@ func (c *contract) walk(h http.Handler) {
 			runs[r.ID] = true
 		}
 	}
-	for id := range runs {
+	ids := slices.Sorted(maps.Keys(runs))
+	for _, id := range ids {
 		path := "/v1/runs/" + esc(id)
 		var run runRow
 		c.get(h, "/v1/runs/{id}", path, &run)
-		for _, sub := range []string{"/events", "/transcript", "/spans", "/requests", "/tools", "/logs"} {
+		for _, sub := range []string{"/events", "/spans", "/requests", "/tools", "/logs"} {
 			c.get(h, "/v1/runs/{id}"+sub, path+sub, nil)
 		}
 		c.get(h, "/v1/runs/{id}/export", path+"/export?format=json", nil)
@@ -287,12 +298,47 @@ func (c *contract) walk(h http.Handler) {
 		for n := range run.Steps {
 			c.get(h, "/v1/runs/{id}/steps/{n}", fmt.Sprintf("%s/steps/%d", path, run.OwnFirstStep+n), nil)
 		}
+		c.get(h, "/v1/runs/{id}/export", path+"/export?format=json&tree=1", nil)
+		c.get(h, "/v1/runs/{id}/requests", path+"/requests?refs=1", nil)
+		var tr transcript
+		c.get(h, "/v1/runs/{id}/transcript", path+"/transcript", &tr)
+		if len(tr.Batches) > 0 && run.Steps > 0 {
+			c.get(h, "/v1/runs/{id}/transcript", path+"/transcript?step="+fmt.Sprint(run.OwnFirstStep), nil)
+		}
+		c.get(h, "/v1/runs/{id}/logs", path+"/logs?chain=1&tree=1&limit=1", nil)
+		c.get(h, "/v1/diff", "/v1/diff?a="+url.QueryEscape(id)+"&b="+url.QueryEscape(ids[0]), nil)
+	}
+	var traces tracesPage
+	c.get(h, "/v1/traces", "/v1/traces?limit=200", &traces)
+	for _, tr := range traces.Traces {
+		c.get(h, "/v1/traces/{id}", "/v1/traces/"+tr.TraceID, nil)
+	}
+	c.get(h, "/v1/meta", "/v1/meta", nil)
+	c.get(h, "/v1/settings/pricing", "/v1/settings/pricing", nil)
+	for _, by := range []string{"total", "agent", "model", "tool", "error_type", "step"} {
+		c.get(h, "/v1/stats", "/v1/stats?since=2020-01-01T00:00:00Z&by="+by, nil)
 	}
 }
 
-// TestAnswersMatchTheContract asks every JSON route of sessions, turns,
-// steps and runs, and the statistics, about every stored fixture, and
-// about runs of the ledger, and holds each answer to v1.yaml.
+// agents asks the inventory's routes.
+func (c *contract) agents(h http.Handler) {
+	const since = "since=2020-01-01T00:00:00Z"
+	c.get(h, "/v1/agents", "/v1/agents", nil)
+	var list struct{ Agents []agentListRow }
+	c.get(h, "/v1/agents", "/v1/agents?include=summary&"+since, &list)
+	for _, a := range list.Agents {
+		if a.Registered {
+			c.get(h, "/v1/agents/{name}", "/v1/agents/"+url.PathEscape(a.Name)+"?"+since, nil)
+			c.get(h, "/v1/agents/{name}/versions", "/v1/agents/"+url.PathEscape(a.Name)+"/versions", nil)
+		}
+	}
+	c.get(h, "/v1/tools", "/v1/tools?"+since, nil)
+}
+
+// TestAnswersMatchTheContract asks every JSON route that reads sessions,
+// turns, steps, runs, traces, agents, tools and statistics about every
+// stored fixture, and about runs of the ledger, and holds each answer to
+// v1.yaml.
 func TestAnswersMatchTheContract(t *testing.T) {
 	c := newContract(t)
 	fixtures, err := filepath.Glob("../../../obsdb/testdata/contract/*/logs.json")
@@ -307,25 +353,42 @@ func TestAnswersMatchTheContract(t *testing.T) {
 		h := contractServer(t, db, filepath.Base(filepath.Dir(f)))
 		c.walk(h)
 		c.get(h, "/v1/runs", "/v1/runs?limit=200&sort=started", nil) // a search
-		for _, by := range []string{"total", "agent", "model", "tool", "error_type", "step"} {
-			c.get(h, "/v1/stats", "/v1/stats?since=2020-01-01T00:00:00Z&by="+by, nil)
-		}
 		_ = db.Close()
 	}
 	led := newLedgerFixture(t)
 	_, resume := led.chain(t)
 	led.admit(t, "s_queued", "refund", 0)
+	led.versions(t)
 	c.walk(led.h)
+	c.agents(led.h)
 	c.get(led.h, "/v1/runs/{id}/status", "/v1/runs/"+resume+"/status", nil)
+	c.get(led.h, "/v1/approvals", "/v1/approvals", nil)
 
 	for _, k := range slices.Sorted(maps.Keys(c.found)) {
 		t.Errorf("%s (%s)", k, c.found[k])
 	}
 	// The routes walk asks are the contract's: a new one is asked too.
 	for path := range at(c.doc, "paths").(map[string]any) {
-		of := strings.HasPrefix(path, "/v1/sessions") || strings.HasPrefix(path, "/v1/runs") || path == "/v1/stats"
+		of := slices.ContainsFunc([]string{"/v1/sessions", "/v1/runs", "/v1/stats", "/v1/agents", "/v1/tools", "/v1/traces", "/v1/diff", "/v1/meta", "/v1/settings/pricing"},
+			func(p string) bool { return strings.HasPrefix(path, p) }) && !strings.Contains(path, "/diff/")
 		if of && at(c.doc, "paths", path, "get", "responses", "200", "content", "application/json") != nil && !c.asked[path] {
 			t.Errorf("GET %s was not asked", path)
+		}
+	}
+}
+
+// versions registers two more builds of support, whose manifests say all
+// a manifest can.
+func (f *ledgerFixture) versions(t *testing.T) {
+	t.Helper()
+	reg := registry.New(f.control, events.New(f.control))
+	for i, tools := range []string{
+		`{"name":"order_lookup","description":"Read an order.","input_schema":{"type":"object"}}`,
+		`{"name":"order_lookup","description":"Read one order.","input_schema":{"type":"object"},"timeout":"2s"},{"name":"refund_order","description":"Refund.","require_approval":true,"input_schema":{"type":"object"}},{"name":"clerk","description":"Ask the clerk.","subagent":"clerk","input_schema":{"type":"object"}}`,
+	} {
+		body := fmt.Appendf(nil, `{"weft":1,"agents":[{"name":"support","model":{"provider":"openai","name":"gpt-%d"},"instructions":"Help.","tools":[%s],"policy":{"parallelism":4,"max_steps":%d,"max_result_bytes":65536,"max_model_retries":3,"timeout":"30s","detect_loops":3,"strict_input":true,"stop_when":["done"],"usage_limit":{"input_tokens":9000,"output_tokens":%d}}}]}`, i, tools, 10+i, 100+i)
+		if _, err := reg.RegisterIn(t.Context(), f.s, fmt.Sprintf("sha256:v%d", i), "binary", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}}); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

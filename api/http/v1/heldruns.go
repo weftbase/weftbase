@@ -94,5 +94,9 @@ func ledgerWaiting(lr sessions.Run) *obsdb.Waiting {
 	if lr.Status != sessions.StatusParked || lr.ParkedAt == nil || lr.ResumedBy != "" {
 		return nil
 	}
-	return &obsdb.Waiting{Count: len(lr.Pending), Oldest: *lr.ParkedAt}
+	w := &obsdb.Waiting{Count: len(lr.Pending), Oldest: *lr.ParkedAt}
+	if lr.ApprovalsExpireAt != nil {
+		w.Expires = *lr.ApprovalsExpireAt
+	}
+	return w
 }

@@ -230,7 +230,8 @@ func AttemptFrame(s Span) (Frame, bool) {
 }
 
 // SessionFrames are the frames a write publishes for a batch
-// (FrameSession): one per turn it changed.
+// (FrameSession): one per turn it changed, and one for the session that
+// started a helper session it changed (of no turn: the records name none).
 func SessionFrames(b Batch) []Frame {
 	type turn struct {
 		SessionKey
@@ -256,6 +257,10 @@ func SessionFrames(b Batch) []Frame {
 	for _, r := range b.Records {
 		if w := DeriveRecord(r); IsSessionEventKind(w.Record) {
 			changed(w, w.TurnKey)
+			// What a helper session waits for its parent waits for.
+			if parent := attr(r.Attrs, attrParent); parent != "" {
+				changed(Weft{Namespace: w.Namespace, SessionID: parent}, "")
+			}
 		}
 	}
 	for _, s := range b.Spans {
