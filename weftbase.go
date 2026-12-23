@@ -4,9 +4,14 @@
 // it too and mounts Handler under a prefix.
 //
 //	app, err := weftbase.New(weftbase.DataDir(".weftbase"), weftbase.BootstrapKey(key))
-//	defer app.Shutdown(ctx)
-//	go app.Run(ctx)
-//	http.ListenAndServe("127.0.0.1:7331", app.Handler())
+//	ln, err := net.Listen("tcp", "127.0.0.1:7331")
+//	app.Serving("http://127.0.0.1:7331")
+//	srv := &http.Server{Handler: app.Handler()}
+//	go srv.Serve(ln)
+//	go app.Run(context.Background())
+//	<-stop
+//	app.Shutdown(ctx) // first: the local builds send their last traces to srv
+//	srv.Close()
 //
 // The kernel holds no global state, parses no flags and never exits
 // the process.
@@ -78,12 +83,21 @@ type App struct {
 	hub      *hub.Hub
 	locals   map[string]*localBuild // by digest
 
+	// serving ends (endRequests) when the node stops answering.
+	serving     context.Context
+	endRequests context.CancelFunc
+	requests    sync.WaitGroup // those in the router; none is added once closed
+
+	stopOnce, shutdownOnce sync.Once
+	stopErr, shutdownErr   error
+
 	mu        sync.Mutex
 	url       string              // where the node is served (Serving)
 	buildKeys map[string]buildKey // each local build's ingest key, by digest, minted on first use
 	cancel    context.CancelFunc
 	done      chan struct{}
-	shutdown  bool
+	stopping  bool // StopRuns began: no new work
+	closed    bool // Shutdown ended the runs: nothing is served
 }
 
 // New opens the stores and wires the node. It fails on a store it
@@ -107,6 +121,7 @@ func New(opts ...Option) (_ *App, err error) {
 		c.dataDir = DefaultDataDir
 	}
 	a := &App{cfg: c, log: c.logger, roles: c.roles}
+	a.serving, a.endRequests = context.WithCancel(context.Background())
 	if a.log == nil {
 		a.log = slog.Default()
 	}
@@ -320,8 +335,8 @@ func (a *App) Serving(url string) {
 // Handler serves the node per its roles: /v1 (REST and SSE), the
 // Console at / (api); /otlp/v1/* (ingest); /healthz, /readyz and
 // /metrics always. Mount it under a prefix with http.StripPrefix and
-// Base.
-func (a *App) Handler() http.Handler { return a.router }
+// Base. Keep it served until Shutdown returned.
+func (a *App) Handler() http.Handler { return http.HandlerFunc(a.serve) }
 
 // Routes is the route table the handler serves.
 func (a *App) Routes() []httpapi.Route { return a.router.Routes() }
@@ -331,10 +346,11 @@ func (a *App) Routes() []httpapi.Route { return a.router.Routes() }
 // claim loop, which dispatches queued runs to the attached executors,
 // the timer loop (overdue timers first: the queue time-to-live, approval
 // expiry, maximum pin age) and the retention sweeper (scheduler). It
-// returns nil when stopped.
+// returns nil when stopped. The runs in workers' hands go on: Shutdown
+// ends them.
 func (a *App) Run(ctx context.Context) error {
 	a.mu.Lock()
-	if a.shutdown {
+	if a.stopping {
 		a.mu.Unlock()
 		return errors.New("weftbase: Run after Shutdown")
 	}
@@ -432,7 +448,7 @@ func (a *App) Ready() error {
 
 func (a *App) ready(ctx context.Context) error {
 	a.mu.Lock()
-	down := a.shutdown
+	down := a.stopping
 	a.mu.Unlock()
 	if down {
 		return errors.New("shutting down")
@@ -444,35 +460,6 @@ func (a *App) ready(ctx context.Context) error {
 		return fmt.Errorf("trace store: %w", err)
 	}
 	return nil
-}
-
-// Shutdown stops Run, closes the stores the node opened and releases
-// the data-dir locks. Serving connections are the caller's
-// http.Server's to drain first.
-func (a *App) Shutdown(ctx context.Context) error {
-	a.mu.Lock()
-	if a.shutdown {
-		a.mu.Unlock()
-		return nil
-	}
-	a.shutdown = true
-	cancel, done := a.cancel, a.done
-	a.mu.Unlock()
-	if cancel != nil {
-		cancel()
-		select {
-		case <-done:
-		case <-ctx.Done():
-			return ctx.Err()
-		}
-	}
-	// Drain the executors: running runs get drainTimeout to finish,
-	// then end canceled (cause shutdown); their ends are recorded
-	// before the stores close.
-	herr := a.hub.Close(ctx, time.Now().Add(a.cfg.drainTimeout()))
-	a.closeLocals()
-	a.revokeBuildKeys()
-	return errors.Join(herr, a.closeStores())
 }
 
 func (a *App) closeStores() error {

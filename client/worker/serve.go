@@ -255,8 +255,8 @@ type link struct {
 	pmu     sync.Mutex
 	pending []wire.Ack
 
-	drainOnce sync.Once
-	drained   chan struct{} // closed when a drain finished
+	drainedOnce sync.Once
+	drained     chan struct{} // closed when a drain finished
 }
 
 // hello is the build's register frame.
@@ -312,16 +312,16 @@ func (l *link) loop(ctx context.Context) error {
 }
 
 // drain finishes the runs in hand (the Runner answers new commands
-// busy), then marks the link drained.
+// busy), then marks the link drained. Asked twice (a SIGTERM, and the
+// supervisor's drain frame), the earlier deadline holds: a supervisor
+// kills the build that outlives the one it named.
 func (l *link) drain(d time.Duration) {
-	l.drainOnce.Do(func() {
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), d+5*time.Second)
-			defer cancel()
-			_ = l.r.Drain(ctx, time.Now().Add(d))
-			close(l.drained)
-		}()
-	})
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), d+5*time.Second)
+		defer cancel()
+		_ = l.r.Drain(ctx, time.Now().Add(d))
+		l.drainedOnce.Do(func() { close(l.drained) })
+	}()
 }
 
 // flushLast is reached when a drain finished with no link up: there is

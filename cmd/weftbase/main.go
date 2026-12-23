@@ -83,7 +83,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"strconv"
@@ -508,37 +507,6 @@ func httpServer(addr string, h http.Handler) *http.Server {
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
-	}
-}
-
-// serveUntil serves on ln until stop delivers a
-// signal (or Serve fails), then stops gracefully. `weftbase dev` owns its
-// signals (the app stops first) and hands its own channel here.
-func serveUntil(httpSrv *http.Server, ln net.Listener, stdout io.Writer, stop <-chan os.Signal) error {
-	// Shutdown never cancels a request's context — it waits for the
-	// connection to go idle, which a stream never does. Every request's
-	// context derives from this one, canceled when the shutdown begins,
-	// so a live stream ends at once instead
-	// of holding the grace window.
-	base, cancelBase := context.WithCancel(context.Background())
-	defer cancelBase()
-	httpSrv.BaseContext = func(net.Listener) context.Context { return base }
-	httpSrv.RegisterOnShutdown(cancelBase)
-	errCh := make(chan error, 1)
-	go func() { errCh <- httpSrv.Serve(ln) }()
-	select {
-	case err := <-errCh:
-		return err
-	case sig := <-stop:
-		_, _ = fmt.Fprintf(stdout, "weftbase: shutting down (%v)\n", sig)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		if err := httpSrv.Shutdown(ctx); err != nil {
-			// Streams never go idle: after the grace window the socket
-			// force-closes so the process can still exit.
-			_ = httpSrv.Close()
-		}
-		return nil
 	}
 }
 

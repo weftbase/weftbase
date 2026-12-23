@@ -589,20 +589,22 @@ func (h *Hub) InFlight() int {
 	return len(h.flight)
 }
 
-// Close drains every attached worker by deadline (their last acks are
-// recorded), then stops consuming. Call it after Run returned and
+// Close drains every attached worker by deadline, all at once (their
+// last acks are recorded), then stops consuming. Call it after Run returned and
 // before the stores close.
 func (h *Hub) Close(ctx context.Context, deadline time.Time) error {
-	var errs []error
-	for _, w := range h.router.Workers() {
-		if err := w.Exec.Drain(ctx, deadline); err != nil {
-			errs = append(errs, err)
-		}
+	ws := h.router.Workers()
+	errs := make([]error, len(ws))
+	var wg sync.WaitGroup
+	for i, w := range ws {
+		wg.Go(func() { errs[i] = w.Exec.Drain(ctx, deadline) })
 	}
-	// Let the consumers record the acks the drain produced; a worker
-	// that never answers (gone) is given up a second past the deadline:
-	// its runs' leases expire and the next claim marks them lost.
-	giveUp := time.Now().Add(time.Until(deadline) + time.Second)
+	wg.Wait()
+	// Let the consumers record what the drain produced, the end of a
+	// worker that had to be killed included; a run no one reports within
+	// a second is given up: its lease expires and the next claim marks it
+	// lost.
+	giveUp := time.Now().Add(time.Second)
 	for h.InFlight() > 0 && time.Now().Before(giveUp) && ctx.Err() == nil {
 		time.Sleep(5 * time.Millisecond)
 	}

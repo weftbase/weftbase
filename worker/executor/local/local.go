@@ -20,6 +20,12 @@
 // yields a disconnected frame with lost set, and the hub marks them
 // worker_lost.
 //
+// The child leads a process group of its own: a signal to the node's
+// group (the terminal's Ctrl-C) does not reach it, so the node alone
+// decides when it stops, and what is left of the group when the child
+// ends is killed with it. When the node itself is killed, the kernel
+// tells the child to stop (Linux), or it gives up redialling.
+//
 // A child is not a security boundary: it runs as the node's user,
 // with its filesystem and network.
 package local
@@ -39,6 +45,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -59,7 +66,8 @@ const (
 	// backoff.
 	healthy = 10 * time.Second
 	// killGrace: past a drain's deadline, how long the child gets to
-	// exit on its own before it is killed.
+	// send its last traces (weft's otel bounds that to 5 s) and exit
+	// before it is killed.
 	killGrace = 5 * time.Second
 	// dropGrace: a link that drops while the process lives is reported
 	// (lost false) only if the process is still up after this.
@@ -129,6 +137,7 @@ type Executor struct {
 	refused    error // the build can never serve here: never start it again
 	waiters    map[string]chan wire.Ack
 	expectExit bool
+	killed     bool // the node killed proc: it did not end in time
 	wg         sync.WaitGroup
 }
 
@@ -364,27 +373,38 @@ func (e *Executor) startLocked() error {
 		buildworker.EnvPlacement+"="+wire.PlacementLocal,
 	)
 	cmd.Stdout, cmd.Stderr = e.c.Output, e.c.Output
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("local: start %s: %w", e.c.Path, err)
-	}
-	done := make(chan struct{})
-	e.proc, e.procDone, e.exitErr, e.expectExit = cmd, done, nil, false
-	started := time.Now()
-	e.c.Logger.Debug("local: build started", "digest", e.c.Digest, "pid", cmd.Process.Pid)
+	ownGroup(cmd)
+	started, done := make(chan error), make(chan struct{})
 	e.wg.Add(1)
 	go func() {
 		defer e.wg.Done()
-		err := cmd.Wait()
-		e.exited(cmd, done, err, time.Since(started))
+		// Linux ties the death signal (groupAttr) to the thread that
+		// started the child: keep the thread for as long as the child.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		err := cmd.Start()
+		at := time.Now()
+		started <- err
+		if err != nil {
+			return
+		}
+		err = cmd.Wait()
+		killGroup(cmd) // what the build left running
+		e.exited(cmd, done, err, time.Since(at))
 	}()
+	if err := <-started; err != nil {
+		return fmt.Errorf("local: start %s: %w", e.c.Path, err)
+	}
+	e.proc, e.procDone, e.exitErr, e.expectExit, e.killed = cmd, done, nil, false, false
+	e.c.Logger.Debug("local: build started", "digest", e.c.Digest, "pid", cmd.Process.Pid)
 	return nil
 }
 
-// exited records the child's end: the runs it held are lost; a crash
-// of a current build restarts it after a backoff. The link's reader is
-// drained to EOF first: frames the child wrote just before it exited (a
-// finished ack) are still in the socket, and they must reach the hub
-// before the disconnected frame that loses the runs still held.
+// exited records the child's end: the runs it held are lost; a current
+// build that ended on its own starts again after a backoff. The link's
+// reader is drained to EOF first: frames the child wrote just before it
+// exited (a finished ack) are still in the socket, and they must reach
+// the hub before the disconnected frame that loses the runs still held.
 func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor time.Duration) {
 	e.mu.Lock()
 	if e.proc != cmd {
@@ -399,6 +419,7 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	e.mu.Lock()
 	e.proc, e.exitErr = nil, err
 	close(done)
+	killed := e.killed
 	expected := e.expectExit || e.draining || e.base.Err() != nil
 	if upFor >= healthy {
 		e.restarts = 0
@@ -421,7 +442,10 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	if err != nil {
 		reason += ": " + err.Error()
 	}
-	if expected {
+	switch {
+	case killed:
+		reason = "the build did not end in time and was killed"
+	case expected:
 		reason = "the build drained and exited"
 	}
 	if refused != nil {
@@ -430,7 +454,9 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 	// A refused child was never sent a run, so it takes none with it.
 	e.emit(wire.EventDisconnected, wire.Disconnected{Reason: reason, Lost: refused == nil})
 	if restart {
-		e.c.Logger.Warn("local: the build exited; restarting", "digest", e.c.Digest, "err", err, "after", time.Until(e.restartAt).Round(time.Millisecond))
+		if err != nil {
+			e.c.Logger.Warn("local: the build exited; restarting", "digest", e.c.Digest, "err", err, "after", time.Until(e.restartAt).Round(time.Millisecond))
+		}
 		e.wg.Add(1)
 		go func() {
 			defer e.wg.Done()
@@ -441,10 +467,17 @@ func (e *Executor) exited(cmd *exec.Cmd, done chan struct{}, err error, upFor ti
 			}
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			if e.proc == nil && !e.draining && !e.retired && e.base.Err() == nil {
-				if err := e.startLocked(); err != nil {
-					e.c.Logger.Warn("local: restart failed", "digest", e.c.Digest, "err", err)
-				}
+			if e.proc != nil || e.draining || e.retired || e.base.Err() != nil {
+				return
+			}
+			if err == nil {
+				// Told to stop by someone else. That may be the node's
+				// own stop on its way (systemd signals every process of
+				// a service), so it is said only once it was not.
+				e.c.Logger.Warn("local: the build stopped, not told to by this node; starting it again", "digest", e.c.Digest)
+			}
+			if err := e.startLocked(); err != nil {
+				e.c.Logger.Warn("local: restart failed", "digest", e.c.Digest, "err", err)
 			}
 		}()
 	}
@@ -843,9 +876,10 @@ func (e *Executor) Events(ctx context.Context) iter.Seq2[wire.Frame, error] {
 	}
 }
 
-// Drain asks the child to finish what it holds by deadline and exit,
-// and waits for it (killing it past the deadline and a grace). The
-// executor then starts nothing more: the node is shutting down.
+// Drain asks the child to finish what it holds by deadline, send its
+// last traces and exit, and waits for it. A child still up a grace past
+// the deadline, or when ctx ends, is killed, and that is logged. The
+// executor starts nothing more: the node is shutting down.
 func (e *Executor) Drain(ctx context.Context, deadline time.Time) error {
 	e.mu.Lock()
 	e.draining = true
@@ -880,13 +914,9 @@ func (e *Executor) drainChild(ctx context.Context, deadline time.Time) error {
 	if proc == nil {
 		return nil
 	}
-	if l != nil {
-		f, _ := wire.NewFrame(wire.EventDrain, "", wire.Drain{DeadlineMS: max(time.Until(deadline).Milliseconds(), 1)})
-		if l.write(f) != nil {
-			_ = proc.Process.Kill()
-		}
-	} else {
-		_ = proc.Process.Signal(os.Interrupt)
+	f, _ := wire.NewFrame(wire.EventDrain, "", wire.Drain{DeadlineMS: max(time.Until(deadline).Milliseconds(), 1)})
+	if l == nil || l.write(f) != nil {
+		_ = proc.Process.Signal(os.Interrupt) // no link to ask over: the build drains on it too
 	}
 	t := time.NewTimer(time.Until(deadline) + killGrace)
 	defer t.Stop()
@@ -896,12 +926,26 @@ func (e *Executor) drainChild(ctx context.Context, deadline time.Time) error {
 	case <-t.C:
 	case <-ctx.Done():
 	}
-	_ = proc.Process.Kill()
+	e.kill(proc)
 	select {
 	case <-done:
 	case <-time.After(killGrace):
 	}
 	return ctx.Err()
+}
+
+// kill ends a child that did not end by itself, and says so.
+func (e *Executor) kill(proc *exec.Cmd) {
+	e.mu.Lock()
+	up := e.proc == proc
+	e.killed = e.killed || up
+	e.mu.Unlock()
+	if !up {
+		return // it ended just now
+	}
+	e.c.Logger.Warn("local: the build did not end in time; killing it: the outcome of the runs it still held is unknown, and traces it had not sent are lost",
+		"digest", e.c.Digest, "pid", proc.Process.Pid)
+	killGroup(proc)
 }
 
 // Close kills the child, removes the socket and ends Events. Call it
@@ -912,7 +956,7 @@ func (e *Executor) Close() error {
 	proc := e.proc
 	e.mu.Unlock()
 	if proc != nil {
-		_ = proc.Process.Kill()
+		e.kill(proc)
 	}
 	e.stop()
 	_ = e.ln.Close()

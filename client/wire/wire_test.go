@@ -3,9 +3,12 @@ package wire
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -201,5 +204,50 @@ func TestRestoreManifest(t *testing.T) {
 	}
 	if got := RestoreManifest(json.RawMessage(`{"x":1}`), hash); string(got) != `{"x":1}` {
 		t.Error("a manifest that matches in no form was changed")
+	}
+}
+
+// TestCheckResumeKeepsRoomForTheDecisions: with the largest checkpoint
+// CheckResume lets park, the resume command fits a frame whatever the
+// decisions say within their limit; one byte more does not park.
+func TestCheckResumeKeepsRoomForTheDecisions(t *testing.T) {
+	for _, calls := range []int{1, 3, 500} {
+		parked := Command{CommandID: cmdID, Kind: KindStart, RunID: "run_1", Agent: "support", AgentVersion: "agv_1",
+			BuildDigest: "sha256:abc", ManifestHash: "f00d", TenantID: "ten_project",
+			Input: &Input{Prompt: strings.Repeat("p", 1<<20)}, Metadata: map[string]string{"page": strings.Repeat("<", 1000)}}
+		var pending []PendingCall
+		var ds []Decision
+		for i := range calls {
+			id := fmt.Sprintf("call_%d", i)
+			pending = append(pending, PendingCall{CallID: id, Tool: "refund"})
+			// Escaped characters: six bytes each on the wire.
+			d := Decision{CallID: id, Decision: "resolve", Reason: "<", Content: strings.Repeat("<", DecisionTextLimit(calls)/6-1)}
+			if got := d.TextSize(); got > DecisionTextLimit(calls) || got < DecisionTextLimit(calls)-6 {
+				t.Fatalf("a decision's text is %d bytes, the limit %d", got, DecisionTextLimit(calls))
+			}
+			ds = append(ds, d)
+		}
+		checkpoint := func(n int) json.RawMessage { return json.RawMessage(`"` + strings.Repeat("c", n-2) + `"`) }
+		// The refusal of one that is too large says by how much.
+		err, took := CheckResume(parked, checkpoint(MaxFrameBytes), pending), 0
+		if err == nil {
+			t.Fatalf("%d calls: a checkpoint as large as a frame parks", calls)
+		}
+		if _, says, ok := strings.Cut(err.Error(), "would take "); !ok || func() error { _, err := fmt.Sscanf(says, "%d", &took); return err }() != nil {
+			t.Fatalf("the refusal does not say its size: %v", err)
+		}
+		largest := MaxFrameBytes - (took - MaxFrameBytes)
+		if err := CheckResume(parked, checkpoint(largest), pending); err != nil {
+			t.Errorf("%d calls: a checkpoint of %d bytes: %v", calls, largest, err)
+		}
+		if err := CheckResume(parked, checkpoint(largest+1), pending); !errors.Is(err, ErrFrameTooLarge) {
+			t.Errorf("%d calls: one byte more = %v, want ErrFrameTooLarge", calls, err)
+		}
+		resume := parked
+		resume.Kind, resume.Input, resume.Trace = KindResume, nil, &Trace{Traceparent: strings.Repeat("0", 55)}
+		resume.Resume = &Resume{ResumeOf: "run_1", Checkpoint: checkpoint(largest), Decisions: ds}
+		if _, err := NewFrame(EventRun, cmdID, resume); err != nil {
+			t.Errorf("%d calls: the resume of a run that parked: %v", calls, err)
+		}
 	}
 }

@@ -194,3 +194,28 @@ func TestDecideArgumentsThatAreNotJSON(t *testing.T) {
 		t.Errorf("resume = %+v", res)
 	}
 }
+
+// TestADecisionTooLongForItsResumeIsRefused: the text is refused, not
+// the run: the approval stays pending and a shorter one decides it.
+func TestADecisionTooLongForItsResumeIsRefused(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	run := f.parkOn(t, refund, email)
+	page, err := f.l.Approvals(ctx, f.s, sessions.ApprovalQuery{RunID: run.ID})
+	if err != nil || len(page.Approvals) != 2 {
+		t.Fatalf("approvals = %+v, %v", page, err)
+	}
+	a := page.Approvals[0]
+	limit := wire.DecisionTextLimit(2)
+	for _, long := range []string{strings.Repeat("x", limit+1), strings.Repeat("<", limit/6+1)} {
+		if _, err := f.l.Decide(ctx, f.s, alice, a.ID, "resolve", "", long, a.ArgsSHA256); !errors.Is(err, sessions.ErrInvalid) {
+			t.Errorf("a text of %d bytes: %v, want ErrInvalid", len(long), err)
+		}
+	}
+	if got, err := f.l.Approval(ctx, f.s, a.ID); err != nil || got.Status != sessions.ApprovalPending {
+		t.Fatalf("after the refusals = %+v, %v", got, err)
+	}
+	if _, err := f.l.Decide(ctx, f.s, alice, a.ID, "resolve", "", strings.Repeat("x", limit), a.ArgsSHA256); err != nil {
+		t.Errorf("a text at the limit: %v", err)
+	}
+}

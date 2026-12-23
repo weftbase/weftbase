@@ -188,6 +188,53 @@ type Decision struct {
 	Content  string `json:"content,omitempty"`
 }
 
+// DecisionRoom is what a resume command keeps for the reasons and
+// contents of its decisions, as JSON. A run parks only with a checkpoint
+// that leaves it free (CheckResume), and the server takes no longer
+// texts (DecisionTextLimit), so a decided run always fits its resume.
+const DecisionRoom = 1 << 20
+
+// DecisionTextLimit is how long one decision's TextSize may be on a run
+// that waits on calls calls: an even share of DecisionRoom, so that no
+// decision takes another's.
+func DecisionTextLimit(calls int) int { return DecisionRoom / max(calls, 1) }
+
+// TextSize is how many bytes d's reason and content take as JSON (a
+// character that is escaped takes up to six).
+func (d Decision) TextSize() int {
+	n := 0
+	for _, s := range []string{d.Reason, d.Content} {
+		b, _ := json.Marshal(s) // a string always encodes
+		n += len(b) - len(`""`)
+	}
+	return n
+}
+
+// resumeSlack covers what a resume command may say that CheckResume does
+// not see: its frame's envelope, a trace context, the names of another
+// version the parked run was migrated to.
+const resumeSlack = 4 << 10
+
+// CheckResume reports a parked run that could not be resumed: one whose
+// resume command, every decision with the longest text it may have, is
+// larger than a frame (ErrFrameTooLarge). parked is the command the run
+// ran on; its resume carries the same agent and metadata.
+func CheckResume(parked Command, checkpoint json.RawMessage, pending []PendingCall) error {
+	r := &Resume{ResumeOf: parked.RunID, Checkpoint: checkpoint}
+	for _, p := range pending {
+		r.Decisions = append(r.Decisions, Decision{CallID: p.CallID, Decision: "approve", Reason: "-", Content: "-"})
+	}
+	parked.Kind, parked.Input, parked.Resume = KindResume, nil, r
+	b, err := json.Marshal(parked)
+	if err != nil {
+		return fmt.Errorf("wire: resume: %w", err)
+	}
+	if n := len(b) + resumeSlack + DecisionRoom; n > MaxFrameBytes {
+		return fmt.Errorf("%w: its resume would take %d bytes, %d of them kept for the decisions' reasons and contents", ErrFrameTooLarge, n, DecisionRoom)
+	}
+	return nil
+}
+
 // Trace carries the W3C trace context.
 type Trace struct {
 	Traceparent string `json:"traceparent,omitempty"`

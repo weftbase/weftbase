@@ -55,10 +55,10 @@ func TestParkOnArgumentsThatAreNotJSON(t *testing.T) {
 	}
 }
 
-// bigPark is an agent whose first run parks with a checkpoint over the
-// frame limit and whose second says hello.
-func bigPark() *core.Agent {
-	big := strings.Repeat("x", wire.MaxFrameBytes)
+// parkAfter is an agent whose first run reads n bytes and parks with
+// them in its checkpoint, and whose next one says hello.
+func parkAfter(n int) *core.Agent {
+	big := strings.Repeat("x", n)
 	read := core.Tool("read", "Read a file.", func(context.Context, struct{}) (string, error) { return big, nil }, core.MaxResultBytes(0))
 	gate := core.Tool("gate", "Ask first.", func(context.Context, struct{}) (string, error) { return "", nil }, core.RequireApproval())
 	return core.New(wefttest.Script(
@@ -73,7 +73,7 @@ func bigPark() *core.Agent {
 // ever, ahead of every other run's acks.
 func TestParkOverTheFrameLimitFailsTheRun(t *testing.T) {
 	s := newFakeServer(t)
-	a := bigPark()
+	a := parkAfter(wire.MaxFrameBytes)
 	serve(t, s, Agent(a))
 	c := s.accept()
 	cmd := start(t, a, wire.NewCommandID(), "go")
@@ -88,6 +88,48 @@ func TestParkOverTheFrameLimitFailsTheRun(t *testing.T) {
 	c.run(next)
 	if fin := c.until(next.CommandID, wire.AckFinished); fin.Status != wire.StatusSucceeded {
 		t.Fatalf("the next run = %+v", fin)
+	}
+}
+
+// TestAParkThatCouldNotBeResumedFails: a checkpoint that fits its ack
+// but not the resume command beside the decisions fails the run when it
+// parks, before a person is asked; one that leaves the room parks, and
+// resumes with the longest text a decision may have.
+func TestAParkThatCouldNotBeResumedFails(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		read int // the size of the tool result in the checkpoint
+		want string
+	}{
+		{"just under a frame", wire.MaxFrameBytes - 16<<10, wire.StatusFailed},
+		{"with room for the decisions", wire.MaxFrameBytes - wire.DecisionRoom - 16<<10, wire.StatusParked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newFakeServer(t)
+			a := parkAfter(tc.read)
+			serve(t, s, Agent(a))
+			c := s.accept()
+			cmd := start(t, a, wire.NewCommandID(), "go")
+			c.run(cmd)
+			fin := c.until(cmd.CommandID, wire.AckFinished)
+			if fin.Status != tc.want {
+				t.Fatalf("finished %s: %.300s", fin.Status, fin.Error)
+			}
+			if tc.want == wire.StatusFailed {
+				if !strings.Contains(fin.Error, "8 MiB") || !strings.Contains(fin.Error, "none of the waiting calls ran") || len(fin.Pending) != 0 {
+					t.Errorf("finished = %+v", fin)
+				}
+				return
+			}
+			next := start(t, a, wire.NewCommandID(), "")
+			next.Kind, next.Input = wire.KindResume, nil
+			next.Resume = &wire.Resume{ResumeOf: cmd.RunID, Checkpoint: fin.Checkpoint, Decisions: []wire.Decision{
+				{CallID: fin.Pending[0].CallID, Decision: "deny", Reason: strings.Repeat("n", wire.DecisionTextLimit(1))}}}
+			c.run(next) // fails the test when no frame carries it
+			if fin := c.until(next.CommandID, wire.AckFinished); fin.Status != wire.StatusSucceeded {
+				t.Errorf("resumed %s: %.300s", fin.Status, fin.Error)
+			}
+		})
 	}
 }
 

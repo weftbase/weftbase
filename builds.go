@@ -120,6 +120,12 @@ func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error
 		b.agents = append(b.agents, v.Agent)
 	}
 	a.mu.Lock()
+	if a.stopping { // the stop did not see this build: end it here
+		a.mu.Unlock()
+		a.hub.Detach(ex)
+		_ = ex.Close()
+		return nil, errors.New("weftbase: Local after Shutdown")
+	}
 	var retire []*localBuild
 	for d, other := range a.locals {
 		if d != digest && !other.ex.Retired() && overlaps(other.agents, b.agents) {
@@ -168,7 +174,7 @@ func (a *App) telemetryFor(digest string) func() (string, string) {
 func (a *App) buildTelemetry(digest string) (url, key string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.url == "" || !a.roles.has(RoleIngest) || a.shutdown {
+	if a.url == "" || !a.roles.has(RoleIngest) || a.stopping {
 		return "", ""
 	}
 	if k, ok := a.buildKeys[digest]; ok {

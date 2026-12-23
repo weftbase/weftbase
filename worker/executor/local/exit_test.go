@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
@@ -28,6 +30,7 @@ const fakeChildEnv = "WB_LOCAL_FAKE_CHILD"
 //     was started with, then waits for the next command;
 //   - "old-weft": registers as a build made with weft 0.24.2, and stops
 //     with the server's words when it is refused (client/worker.Serve).
+//   - "deaf": starts a process of its own, then hears no drain.
 func fakeChild(mode string) {
 	conn, err := net.Dial("unix", os.Getenv(buildworker.EnvSocket))
 	if err != nil {
@@ -45,6 +48,11 @@ func fakeChild(mode string) {
 	if wire.WriteFrame(conn, f) != nil {
 		os.Exit(11)
 	}
+	if mode == "deaf" {
+		if exec.Command("sleep", "300").Start() != nil {
+			os.Exit(15)
+		}
+	}
 	fr := wire.NewFrameReader(conn)
 	ack := func(a wire.Ack) {
 		if f, err := wire.AckFrame(a); err != nil || wire.WriteFrame(conn, f) != nil {
@@ -56,7 +64,7 @@ func fakeChild(mode string) {
 		if err != nil {
 			os.Exit(13)
 		}
-		if f.Event == wire.EventDrain {
+		if f.Event == wire.EventDrain && mode != "deaf" {
 			os.Exit(0)
 		}
 		var w wire.Welcome
@@ -215,5 +223,114 @@ func TestWelcomeIsTheLinkFirstFrame(t *testing.T) {
 	close(release)
 	if err := <-registered; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// logTo is a logger into a buffer two goroutines may share.
+type logTo struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logTo) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logTo) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func (l *logTo) logger() *slog.Logger { return slog.New(slog.NewTextHandler(l, nil)) }
+
+func childPid(e *Executor) int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.proc == nil {
+		return 0
+	}
+	return e.proc.Process.Pid
+}
+
+// TestABuildHasItsOwnProcessGroup: the terminal's Ctrl-C goes to the
+// node's group, and the node alone stops its builds.
+func TestABuildHasItsOwnProcessGroup(t *testing.T) {
+	e := newExec(t, Config{Path: binA})
+	if _, err := e.Register(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	pid := childPid(e)
+	if g, err := syscall.Getpgid(pid); err != nil || g != pid {
+		t.Errorf("the build %d is in group %d (%v), the node in %d", pid, g, err, syscall.Getpgrp())
+	}
+}
+
+// TestABuildSignalledWithTheNode: what stops the node may signal its
+// builds too (systemd signals every process of a service), and an idle
+// one is gone before the node asks. The node's stop then says nothing of
+// a restart, and none happens. With no stop, it is started again.
+func TestABuildSignalledWithTheNode(t *testing.T) {
+	var log logTo
+	e := newExec(t, Config{Path: binA, Logger: log.logger()})
+	if _, err := e.Register(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	first := childPid(e)
+	_ = syscall.Kill(first, syscall.SIGTERM)
+	waitUntil(t, func() bool { p := childPid(e); return p != 0 && p != first })
+	if !strings.Contains(log.String(), "starting it again") {
+		t.Errorf("a build that stopped by itself was started again unsaid: %q", log.String())
+	}
+	if _, err := e.Register(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.mu.Lock()
+	up := e.linkUp
+	linked := e.link != nil
+	e.mu.Unlock()
+	if !linked {
+		<-up
+	}
+
+	said := log.String()
+	_ = syscall.Kill(childPid(e), syscall.SIGTERM)
+	waitUntil(t, func() bool { return !e.Running() })
+	if err := e.Drain(context.Background(), time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1200 * time.Millisecond) // past the second restart's backoff
+	if now := strings.TrimPrefix(log.String(), said); now != "" || e.Running() {
+		t.Errorf("a stop said %q; running %v", now, e.Running())
+	}
+}
+
+// TestABuildThatDoesNotEndIsKilled: bounded by the drain's context, with
+// what it started, and said, in the log and to the hub.
+func TestABuildThatDoesNotEndIsKilled(t *testing.T) {
+	var log logTo
+	e, reg := fakeExec(t, "deaf", Config{Logger: log.logger()})
+	pid := childPid(e)
+	cmd := command(reg, "hello")
+	if ack, err := e.Dispatch(context.Background(), cmd); err != nil || ack.State != wire.AckAccepted {
+		t.Fatalf("dispatch = %+v, %v", ack, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := e.Drain(ctx, time.Now().Add(100*time.Millisecond)); err == nil {
+		t.Error("a drain that had to kill returned no error")
+	}
+	if e.Running() {
+		t.Error("the build outlived its drain")
+	}
+	waitUntil(t, func() bool { return syscall.Kill(-pid, 0) != nil }) // the whole group
+	if !strings.Contains(log.String(), "did not end in time") {
+		t.Errorf("the kill was not said: %q", log.String())
+	}
+	var d wire.Disconnected
+	if f := next(t, e, func(f wire.Frame) bool { return f.Event == wire.EventDisconnected }); f.Decode(&d) != nil || !d.Lost || !strings.Contains(d.Reason, "killed") {
+		t.Errorf("disconnected = %+v", d)
 	}
 }

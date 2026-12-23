@@ -137,6 +137,16 @@ func (c *fakeConn) until(id string, want wire.AckState) wire.Ack {
 	}
 }
 
+// answer reads acks until the first one for id: the command's answer.
+func (c *fakeConn) answer(id string) wire.Ack {
+	c.t.Helper()
+	for {
+		if a := c.ack(); a.CommandID == id {
+			return a
+		}
+	}
+}
+
 func agentOf(t *testing.T, a *core.Agent) (name, hash string) {
 	t.Helper()
 	r, err := NewRunner(wire.Build{Digest: digest}, []AgentSpec{{Agent: a}})
@@ -334,6 +344,41 @@ func TestStopDrainsAndCancels(t *testing.T) {
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("Serve did not return after the drain")
+	}
+}
+
+// TestTheEarlierDrainHolds: a build told to stop twice, by a signal with
+// its own long drain and then by its supervisor's frame, ends by the
+// supervisor's deadline: past it, it is killed.
+func TestTheEarlierDrainHolds(t *testing.T) {
+	s := newFakeServer(t)
+	hold := core.Tool("hold", "Hold.", func(ctx context.Context, _ struct{}) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	})
+	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "hold"})), core.Name("slow"), hold)
+	stop, done := serve(t, s, Agent(a), Drain(time.Minute))
+	c := s.accept()
+	cmd := start(t, a, wire.NewCommandID(), "go")
+	c.run(cmd)
+	c.until(cmd.CommandID, wire.AckRunStarted)
+	stop()
+	// Busy: the signal's drain is under way.
+	for {
+		late := start(t, a, wire.NewCommandID(), "late")
+		c.run(late)
+		if c.answer(late.CommandID).State == wire.AckBusy {
+			break
+		}
+	}
+	c.send(wire.EventDrain, "", wire.Drain{DeadlineMS: 50})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Serve = %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the drain frame did not shorten the drain")
 	}
 }
 

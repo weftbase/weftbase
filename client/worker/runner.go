@@ -371,18 +371,22 @@ func (r *Runner) finish(runID string, run *running) {
 // frame.
 const maxErrorText = 4 << 10
 
-// deliverable is the finished ack a when a frame can carry it, else the
-// failed one that says why: a run whose end cannot be sent would never
-// end for the server.
-func deliverable(a wire.Ack) wire.Ack {
+// deliverable is cmd's finished ack a when a frame can carry it, else
+// the failed one that says why: a run whose end cannot be sent would
+// never end for the server. A parked run's state must also fit the
+// command that resumes it, or a person would approve in vain.
+func deliverable(cmd wire.Command, a wire.Ack) wire.Ack {
 	_, err := wire.AckFrame(a)
+	if err == nil && a.Status == wire.StatusParked {
+		err = wire.CheckResume(cmd, a.Checkpoint, a.Pending)
+	}
 	if err == nil {
 		return a
 	}
 	why := "worker: the run's end could not be sent: " + err.Error()
 	switch a.Status {
 	case wire.StatusParked:
-		why = "worker: the run stopped to wait for a decision, but its state could not be sent, so none of the waiting calls ran: " + err.Error()
+		why = "worker: the run stopped to wait for a decision, but its state could not be sent and later resumed, so none of the waiting calls ran: " + err.Error()
 	case wire.StatusFailed:
 		text := a.Error
 		if len(text) > maxErrorText {
@@ -520,7 +524,7 @@ func (r *Runner) run(ctx context.Context, run *running, cmd wire.Command) {
 			ack.Status = wire.StatusSucceeded
 		}
 	}()
-	r.send(deliverable(ack))
+	r.send(deliverable(cmd, ack))
 }
 
 func causeOf(ctx context.Context) string {

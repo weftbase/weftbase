@@ -287,6 +287,15 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 			}
 			return fmt.Errorf("%w: approval %s is %s", ErrNotPending, id, a.Status)
 		}
+		var calls int
+		if err := store.QueryRow(tx, `SELECT COUNT(*) FROM approvals WHERE run_id = ?`, a.RunID).Scan(&calls); err != nil {
+			return err
+		}
+		// A longer text might not fit the command that resumes the run.
+		text, limit := wire.Decision{Reason: reason, Content: content}.TextSize(), wire.DecisionTextLimit(calls)
+		if text > limit {
+			return fmt.Errorf("%w: the decision's reason and content take %d bytes as JSON; this run takes at most %d for each call it waits on", ErrInvalid, text, limit)
+		}
 		parked, err := l.get(tx, s, a.RunID)
 		if err != nil {
 			return err

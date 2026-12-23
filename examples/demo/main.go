@@ -144,24 +144,29 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	app.Serving(base)
 	srv := &http.Server{Handler: app.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
-	nodeCtx, stopNode := context.WithCancel(context.Background())
-	nodeDone := make(chan struct{})
-	go func() { defer close(nodeDone); _ = app.Run(nodeCtx) }()
+	go func() { _ = app.Run(context.Background()) }()
 
 	// This process's own runs (the embedded agents) report to the node
 	// like any app does: traces and log lines over OTLP.
 	flush := exporter.Install(exporter.Remote(base, key), otel.Service("weftbase-demo"), otel.Slog(), otel.NoEnv())
 
+	toolsCtx, stopTools := context.WithCancel(context.Background()) // the MCP server concierge talks to
+	defer stopTools()
+
+	// The stop, in the order that loses nothing: the runs end, in the
+	// builds and in this process, then this process sends what is left of
+	// its traces, all to a node that still answers; its server goes last.
 	defer func() {
-		flush()
-		_ = srv.Close()
-		stopNode()
-		<-nodeDone
-		sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
+		if err := app.StopRuns(sctx); err != nil {
+			say("stopping the runs: %v", err)
+		}
+		flush()
 		if err := app.Shutdown(sctx); err != nil {
 			say("shutdown: %v", err)
 		}
+		_ = srv.Close()
 	}()
 
 	// Embedded placement: two releases of the support agent in this
@@ -195,7 +200,7 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	// typed answer), reports (one run at a time: the next one queues)
 	// and payouts (approvals that expire; registered with a stale
 	// manifest).
-	gift, err := concierge(nodeCtx, speed)
+	gift, err := concierge(toolsCtx, speed)
 	if err != nil {
 		return err
 	}

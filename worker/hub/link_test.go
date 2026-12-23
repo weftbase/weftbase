@@ -6,12 +6,14 @@ import (
 	"errors"
 	"iter"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/events"
 	"github.com/weftbase/weftbase/sessions"
+	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/worker/hub"
 )
 
@@ -189,5 +191,39 @@ func TestEndedStreamDetachesTheWorker(t *testing.T) {
 			t.Fatal("the gone worker is still routed to, or no worker.disconnected")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// meetingExec is an executor whose Drain waits for another one's.
+type meetingExec struct {
+	*fake
+	once        sync.Once
+	mine, other chan struct{}
+}
+
+func (m *meetingExec) Drain(ctx context.Context, _ time.Time) error {
+	m.once.Do(func() { close(m.mine) })
+	select {
+	case <-m.other:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// TestCloseDrainsEveryWorkerAtOnce: one slow worker does not use up the
+// time of the next.
+func TestCloseDrainsEveryWorkerAtOnce(t *testing.T) {
+	e := setup(t, time.Minute, newFake("support"))
+	a, b := make(chan struct{}), make(chan struct{})
+	for _, x := range []*meetingExec{{fake: newFake("one"), mine: a, other: b}, {fake: newFake("two"), mine: b, other: a}} {
+		if _, _, err := e.h.Attach(context.Background(), tenant.Default(), x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := e.h.Close(ctx, time.Now()); err != nil {
+		t.Errorf("Close = %v: the workers were drained one after the other", err)
 	}
 }

@@ -11,7 +11,11 @@
 //   - "wait" calls wait, which holds until its context ends or 300 ms
 //     pass; afterwards the last user message is echoed back (a steer
 //     lands there);
+//   - "hold" calls hold, which holds until its context ends;
 //   - "crash" calls crash, which exits the process.
+//
+// Its traces and log lines go to the node that supervises it, when that
+// node hands it a URL and a key.
 //
 // The refund tool appends "<build> <order>" to $REFUND_LOG.
 //
@@ -36,8 +40,10 @@ import (
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
+	"github.com/weftbase/weft/otel"
 
 	"github.com/weftbase/weftbase/client/wire"
+	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/client/worker"
 )
 
@@ -72,6 +78,8 @@ func (model) Stream(ctx context.Context, req core.ModelRequest) iter.Seq2[core.M
 		turn = wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: fmt.Sprintf(`{"order":%d}`, n)})
 	case first == "wait":
 		turn = wefttest.ToolCalls(wefttest.Call{Name: "wait"})
+	case first == "hold":
+		turn = wefttest.ToolCalls(wefttest.Call{Name: "hold"})
 	case first == "crash":
 		turn = wefttest.ToolCalls(wefttest.Call{Name: "crash"})
 	default:
@@ -141,14 +149,19 @@ func main() {
 			return "waited", nil
 		}
 	})
+	hold := core.Tool("hold", "Hold until told to stop.", func(ctx context.Context, _ struct{}) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	})
 	crash := core.Tool("crash", "Exit the process.", func(context.Context, struct{}) (string, error) {
 		os.Exit(3)
 		return "", nil
 	})
-	agent := core.New(model{}, core.Name("refunds"), core.Instructions("Refund orders."), refund, wait, crash)
+	agent := core.New(model{}, core.Name("refunds"), core.Instructions("Refund orders."), refund, wait, hold, crash)
 	// What the link does and why the process ends goes to stderr: the
 	// tests show it when one fails.
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	flush := exporter.Install(exporter.NoDiscovery(), otel.Service("refunds"), otel.Slog())
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	go func() {
@@ -160,6 +173,7 @@ func main() {
 		log.Fatal(registerAs(v, agent))
 	}
 	err := worker.Serve(worker.FromEnv(), worker.Agent(agent), worker.Heartbeat(200*time.Millisecond))
+	flush()
 	fmt.Fprintf(os.Stderr, "refunds %s (pid %d): serve returned %v\n", build, os.Getpid(), err)
 	if err != nil {
 		log.Fatal(err)

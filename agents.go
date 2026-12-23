@@ -45,7 +45,7 @@ func (a *App) Agent(agents ...*core.Agent) error {
 // manifest_hash resolves there (GET /v1/manifests/{hash}).
 func (a *App) Executor(ex worker.Executor) ([]registry.Version, error) {
 	a.mu.Lock()
-	down := a.shutdown
+	down := a.stopping
 	a.mu.Unlock()
 	if down {
 		return nil, errors.New("weftbase: Executor after Shutdown")

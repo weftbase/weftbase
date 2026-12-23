@@ -39,7 +39,7 @@ type config struct {
 	silence      time.Duration
 }
 
-// defaultDrain is how long Shutdown lets running runs finish.
+// defaultDrain is how long a stop lets running runs finish.
 const defaultDrain = 5 * time.Second
 
 func (c *config) drainTimeout() time.Duration {

@@ -202,6 +202,11 @@ type nodeConfig struct {
 	out        io.Writer
 }
 
+// stopTimeout bounds a stop. The kernel's own bounds end it sooner (5 s
+// for the runs, 5 s for the builds' last traces, then its requests);
+// this one is for a kernel that hangs.
+const stopTimeout = 20 * time.Second
+
 // node is a running (or reused) server.
 type node struct {
 	addr, url, key string
@@ -269,6 +274,7 @@ func startNode(cfg nodeConfig) (*node, error) {
 		vs, err := app.Local(b)
 		if err != nil {
 			_ = choice.Listener.Close()
+			app.Serving("") // it never was: the builds that did start have nothing to send
 			_ = app.Shutdown(context.Background())
 			return nil, fmt.Errorf("--build %s: %w", b, err)
 		}
@@ -278,12 +284,7 @@ func startNode(cfg nodeConfig) (*node, error) {
 		}
 		buildNotes = append(buildNotes, fmt.Sprintf("weftbase: build %s (%s): %s", b, shortDigest(vs), strings.Join(names, ", ")))
 	}
-	runCtx, cancelRun := context.WithCancel(context.Background())
-	runDone := make(chan struct{})
-	go func() {
-		defer close(runDone)
-		_ = app.Run(runCtx)
-	}()
+	go func() { _ = app.Run(context.Background()) }()
 	if cfg.signIn && app.HasRole(weftbase.RoleAPI) && cfg.console {
 		if tok, err := app.Sessions().CreateLink(context.Background(), tenant.Default()); err == nil {
 			n.signIn = n.url + "/#signin=" + url.QueryEscape(tok)
@@ -301,11 +302,11 @@ func startNode(cfg nodeConfig) (*node, error) {
 		n.notes = strings.TrimPrefix(n.notes+"\n"+strings.Join(buildNotes, "\n"), "\n")
 	}
 	stopFresh := keepFresh(disc)
-	stopCh := make(chan os.Signal, 1)
+	srv := httpServer(choice.Addr, app.Handler())
 	finished := make(chan struct{})
 	var serveErr error
 	go func() {
-		serveErr = serveUntil(httpServer(choice.Addr, app.Handler()), choice.Listener, cfg.out, stopCh)
+		serveErr = srv.Serve(choice.Listener)
 		close(finished)
 	}()
 	n.done = finished
@@ -315,20 +316,26 @@ func startNode(cfg nodeConfig) (*node, error) {
 		once.Do(func() {
 			select {
 			case <-finished:
+				if !errors.Is(serveErr, http.ErrServerClosed) {
+					_, _ = fmt.Fprintln(cfg.out, "weftbase: server:", serveErr)
+				}
 			default:
-				stopCh <- sig
-				<-finished
+				_, _ = fmt.Fprintf(cfg.out, "weftbase: shutting down (%v)\n", sig)
 			}
-			if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
-				_, _ = fmt.Fprintln(cfg.out, "weftbase: server:", serveErr)
-			}
-			cancelRun()
-			<-runDone
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			// The kernel first, the server after: the local builds send
+			// their last traces to it, and the kernel ends the live
+			// streams, which a server waits on for ever.
+			ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 			defer cancel()
 			if err := app.Shutdown(ctx); err != nil {
 				_, _ = fmt.Fprintln(cfg.out, "weftbase: shutdown:", err)
 			}
+			closing, done := context.WithTimeout(context.Background(), time.Second)
+			defer done()
+			if srv.Shutdown(closing) != nil {
+				_ = srv.Close()
+			}
+			<-finished
 			stopFresh()
 			disc.Remove()
 		})
