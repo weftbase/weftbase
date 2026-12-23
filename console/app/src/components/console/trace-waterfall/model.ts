@@ -20,6 +20,7 @@ import type { Lane } from "@/lib/lanes"
 import {
   SPAN_KINDS,
   baseKind,
+  spanDenied,
   spanFailed,
   spanLabel,
   spanSecondary,
@@ -132,6 +133,8 @@ export interface TraceNode {
   /** Still going: `end` is "now". */
   running: boolean
   failed: boolean
+  /** The call was refused: a person, a rule or a grant said no. */
+  denied: boolean
   step?: number
   callId?: string
   tokensIn?: number
@@ -293,6 +296,7 @@ function nodeOf(s: Span, lane: Lane): TraceNode {
     end: Math.max(ms(s.end) || ms(s.start), ms(s.start)),
     running: false,
     failed,
+    denied: spanDenied(s),
     step: num(s.attrs["weft.step.index"]),
     callId: str(s.attrs["gen_ai.tool.call.id"]),
     tokensIn: num(s.attrs["gen_ai.usage.input_tokens"]),
@@ -328,6 +332,7 @@ function synthetic(
     end,
     running: false,
     failed: false,
+    denied: false,
     retry: false,
   }
 }
@@ -988,8 +993,18 @@ export interface TraceStats {
   tokensOut: number
   modelCalls: number
   toolCalls: number
-  /** Calls that ended with an error. */
+  /** Calls that ended with an error, a denied one not among them. */
   failed: number
+  /** Calls that were refused. */
+  denied: number
+}
+
+/** inFailedCall: the row is part of a call that failed (a middleware
+ * layer, the request it made): the call's own failure says it. */
+function inFailedCall(n: TraceNode): boolean {
+  for (let p = n.parent; p && p.base !== "agent"; p = p.parent)
+    if (p.failed && p.base !== "other") return true
+  return false
 }
 
 /** statsAt counts what had happened by the real time `at`: calls that
@@ -1004,6 +1019,7 @@ export function statsAt(model: TraceModel, at: number): TraceStats {
     modelCalls: 0,
     toolCalls: 0,
     failed: 0,
+    denied: 0,
   }
   for (const w of model.waits) {
     const to = Math.min(at, w.to ?? model.t1)
@@ -1021,7 +1037,9 @@ export function statsAt(model: TraceModel, at: number): TraceStats {
     } else if (n.kind !== "waiting" && (n.base === "tool" || n.handed))
       s.toolCalls++
     else if (n.base === "handoff") s.toolCalls++
-    if (ended && n.failed && n.base !== "agent") s.failed++
+    if (!ended) continue
+    if (n.denied) s.denied++
+    else if (n.failed && n.base !== "agent" && !inFailedCall(n)) s.failed++
   }
   return s
 }

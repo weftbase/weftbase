@@ -15,6 +15,7 @@ import { useNow } from "@/components/console/relative-time"
 import { RunActions, appUrl } from "@/components/console/run/actions"
 import { ApprovalCallout } from "@/components/console/run/approval"
 import { DetailsTab } from "@/components/console/run/details-tab"
+import { issuesOf } from "@/components/console/run/issues"
 import { LogsTab } from "@/components/console/run/logs-tab"
 import { SpanDetail } from "@/components/console/run/span-detail"
 import { TranscriptTab } from "@/components/console/run/transcript-tab"
@@ -422,16 +423,6 @@ function Header({
 
 // ── The stat strip ──────────────────────────────────────────────────
 
-const COUNTERS = [
-  ["attempts_retried", "retried attempt", "retried attempts"],
-  ["fallbacks", "fallback", "fallbacks"],
-  ["denied", "denial", "denials"],
-  ["truncated", "truncated output", "truncated outputs"],
-  ["repaired", "repaired call", "repaired calls"],
-  ["log_error", "log error", "log errors"],
-  ["log_warn", "log warning", "log warnings"],
-] as const
-
 function StripClock({
   chain,
   children,
@@ -464,7 +455,6 @@ function stripOf(data: RunData, view: TraceView): Stat[] {
       "Issues",
     ].map((label) => ({ label, value: "—" }))
   const t = chain.totals
-  const last = chain.last
   const total = t.usage.input_tokens + t.usage.output_tokens
   const own = chain.runs.reduce(
     (n, r) =>
@@ -491,24 +481,7 @@ function stripOf(data: RunData, view: TraceView): Stat[] {
   const bill = cost(t.cost)
   const hasChildren = chain.runs.some((r) => r.children.length > 0)
 
-  const counters = COUNTERS.map(([key, one, many]) => {
-    const n = chain.runs.reduce((sum, r) => sum + (r[key] ?? 0), 0)
-    return n > 0 ? `${n} ${n === 1 ? one : many}` : ""
-  }).filter(Boolean)
-  const counted = COUNTERS.reduce(
-    (sum, [key]) => sum + chain.runs.reduce((n, r) => n + (r[key] ?? 0), 0),
-    0
-  )
-  const failedCalls = s.failed
-  const runFailed = chain.status === "failed" && failedCalls === 0 ? 1 : 0
-  const issues = playing ? failedCalls : failedCalls + runFailed + counted
-  const issueList = [
-    failedCalls > 0
-      ? `${failedCalls} failed ${failedCalls === 1 ? "call" : "calls"}`
-      : "",
-    runFailed ? `the run failed (${last.error_type ?? "error"})` : "",
-    ...counters,
-  ].filter(Boolean)
+  const issues = issuesOf(chain, s, playing)
 
   // An open wait is counted up to now (the server's figure is for waits
   // that ended).
@@ -595,17 +568,10 @@ function stripOf(data: RunData, view: TraceView): Stat[] {
     },
     {
       label: "Issues",
-      value: count(issues),
-      tone:
-        failedCalls + runFailed > 0
-          ? "danger"
-          : issues > 0
-            ? "warning"
-            : "default",
-      title:
-        issueList.length > 0
-          ? issueList.join("\n")
-          : "No errors, retries, denials or log warnings",
+      value: count(issues.count),
+      tone: issues.tone,
+      hint: issues.logs,
+      title: issues.lines.join("\n") || "No errors, retries or denials",
     },
   ]
 }

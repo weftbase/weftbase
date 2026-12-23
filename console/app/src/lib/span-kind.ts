@@ -95,6 +95,15 @@ export function baseKind(span: Span): Exclude<SpanKind, "waiting" | "failed"> {
   return "other"
 }
 
+/** spanDenied: a tool call that was refused. weft ends every such span
+ * with the error DENIED, whoever refused it. */
+export function spanDenied(span: Span): boolean {
+  return (
+    attr(span, "gen_ai.operation.name") === "execute_tool" &&
+    attr(span, "error.type") === "DENIED"
+  )
+}
+
 /** spanFailed: the span ended with an error. */
 export function spanFailed(span: Span): boolean {
   return span.status === "error"
