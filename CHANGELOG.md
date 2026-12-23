@@ -91,6 +91,13 @@ that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
 - **Statistics.** A cancelled run is no longer counted as failed. Turns
   are counted beside runs. An unknown cost is `null` with `cost_partial`,
   never a sum that leaves something out.
+- **Unknown costs.** A run that called a subagent and reports more tokens
+  than its calls and its stored subagents come to has an unknown cost: a
+  subagent's run is missing. Statistics no longer call a cost known when a
+  run's end or usage never arrived.
+- **Retention keeps what waits for a person**, however old, and takes a turn
+  or a run's tree whole or not at all. Deleting a session's last run deletes
+  the rest of the session.
 - **A run's `chain`.** `chain.cost_usd` holds the subagents' cost too, and is
   `null` when a part is unknown.
 - **Streams** send the event `session` too, unless `kinds` leaves it out.

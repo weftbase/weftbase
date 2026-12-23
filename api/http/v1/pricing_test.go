@@ -821,7 +821,7 @@ func TestBillCost(t *testing.T) {
 	}{
 		{name: "known", bill: obsdb.Bill{part("a", 2_000_000, 3, 0, 0)}, usd: "2"},
 		{name: "one never reported", bill: obsdb.Bill{part("a", 30, 2, 0, 1)}, usd: "null", badge: costUnknown,
-			reason: "1 of 2 runs' cost not known (the run's end never arrived, or its spans report no usage)", partial: &costPartial{USD: 0.00003, Priced: 1, Of: 2}},
+			reason: "1 of 2 runs' cost not known (the run's end never arrived, its spans report no usage, or its records are not stored)", partial: &costPartial{USD: 0.00003, Priced: 1, Of: 2}},
 		{name: "one still runs", bill: obsdb.Bill{part("a", 30, 3, 1, 1)}, usd: "null", badge: costUnknown,
 			reason: "2 of 3 runs' cost not known yet (running: usage arrives at run end)", partial: &costPartial{USD: 0.00003, Priced: 1, Of: 3}},
 		{name: "one without a price", bill: obsdb.Bill{part("a", 30, 2, 0, 0), part("b", 5, 1, 0, 0)}, usd: "null", badge: costUnpriced,

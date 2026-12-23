@@ -58,14 +58,14 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 	// (no parent attributes — the real shape) and both finishes.
 	if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
 		eventRec("parent", "run_start", 0, base, `{"type":"run_start","id":"parent"}`, session),
-		eventRec("kid", "run_start", 0, base.Add(time.Second), `{"type":"run_start","id":"kid"}`, child),
+		eventRec("parent/0/kid", "run_start", 0, base.Add(time.Second), `{"type":"run_start","id":"parent/0/kid"}`, child),
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
-		eventRec("kid", "step_start", 1, base.Add(2*time.Second), `{"type":"step_start","run_id":"kid","index":0}`, session),
-		eventRec("kid", "run_finish", 2, base.Add(3*time.Second),
-			`{"type":"run_finish","run_id":"kid","usage":{"input_tokens":7,"output_tokens":3},"steps":1}`, session),
+		eventRec("parent/0/kid", "step_start", 1, base.Add(2*time.Second), `{"type":"step_start","run_id":"parent/0/kid","index":0}`, session),
+		eventRec("parent/0/kid", "run_finish", 2, base.Add(3*time.Second),
+			`{"type":"run_finish","run_id":"parent/0/kid","usage":{"input_tokens":7,"output_tokens":3},"steps":1}`, session),
 		eventRec("parent", "run_finish", 1, base.Add(4*time.Second),
 			`{"type":"run_finish","run_id":"parent","usage":{"input_tokens":10,"output_tokens":5},"steps":1}`, session),
 	}}); err != nil {
@@ -84,7 +84,7 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(kids.Runs) != 1 || kids.Runs[0].ID != "kid" {
+	if len(kids.Runs) != 1 || kids.Runs[0].ID != "parent/0/kid" {
 		t.Fatalf("children of parent = %v, want kid", idsOf(kids.Runs))
 	}
 	if k := kids.Runs[0]; k.Status != obsdb.StatusSucceeded || k.Usage.InputTokens != 7 || k.EventCount != 3 ||

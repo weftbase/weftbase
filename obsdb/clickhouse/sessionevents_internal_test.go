@@ -70,6 +70,9 @@ func TestRunlessSessionRecordsFollowTheirSession(t *testing.T) {
 			{Time: t0, TraceID: trace, SpanID: span, Severity: 9, Body: "an app line", Service: "svc"},
 		},
 	}
+	// The session's second turn, in a trace of its own.
+	batch.Spans = append(batch.Spans, obsdb.Span{TraceID: "b" + trace[1:], SpanID: "2000000000000002", Name: "invoke_agent a", Kind: 1, Start: t0, End: t0.Add(time.Second), StatusCode: 1, Service: "svc",
+		Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": "s_rl-t2", "weft.session.id": sid, "weft.turn": int64(2)}})
 	if err := db.Write(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +94,7 @@ func TestRunlessSessionRecordsFollowTheirSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	if l, e := counts(); l != 1 || e != 1 || app != 0 {
-		t.Errorf("after DeleteRun: %d thread rows in otel_logs, %d session events, %d app lines; want 1, 1, 0 (the app line goes with its run, the session's record stays whole)", l, e, app)
+		t.Errorf("after DeleteRun: %d thread rows in otel_logs, %d session events, %d app lines; want 1, 1, 0 (the app line goes with its run, the session's record stays while it has a run)", l, e, app)
 	}
 	if _, err := db.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
