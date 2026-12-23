@@ -51,6 +51,15 @@ func Open(ctx context.Context, path string) (*DB, error) {
 				return nil, err
 			}
 		}
+		// A new file is its owner's alone (SQLite gives the files beside it
+		// the same mode); one that exists keeps the mode it has.
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
 		q := "?_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)&_pragma=busy_timeout(30000)&_pragma=foreign_keys(ON)"
 		file := "file:" + (&url.URL{Path: path}).EscapedPath()
 		w, err := sql.Open("sqlite", file+q+"&_txlock=immediate")

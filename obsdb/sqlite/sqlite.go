@@ -187,9 +187,18 @@ func openHandles(path string) (*DB, *sql.DB, error) {
 		return &DB{writer: h, mem: true}, h, nil
 	}
 	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, nil, err
 		}
+	}
+	// A new file is its owner's alone (SQLite gives the files beside it
+	// the same mode); one that exists keeps the mode it has.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := f.Close(); err != nil {
+		return nil, nil, err
 	}
 	writer, err := sql.Open("sqlite", dsn)
 	if err != nil {
