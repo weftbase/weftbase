@@ -11,12 +11,13 @@
 
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 
+import type { CostLike } from "../format"
+import { billOf } from "../runs"
 import { api } from "./http"
 import { sessionKey } from "./queries"
 import type {
   Actor,
   Approval,
-  CostFields,
   Hole,
   LogRow,
   LogsPage,
@@ -46,10 +47,7 @@ export interface ChainWait {
   decidedBy: Actor[]
 }
 
-export interface ChainTotals extends Pick<
-  CostFields,
-  "cost_usd" | "cost_known" | "cost_reason"
-> {
+export interface ChainTotals {
   started: string
   finished: string | null
   /** First start to last end; null while the chain is open (the page
@@ -58,6 +56,8 @@ export interface ChainTotals extends Pick<
   waitingMs: number
   steps: number
   usage: Usage
+  /** The whole bill: its runs' own model calls and their subagents'. */
+  cost: CostLike
 }
 
 export interface ChainView {
@@ -99,6 +99,8 @@ export function viewOf(
   const last = runs[runs.length - 1]
   const chain = (runs.find((r) => r.id === id) ?? last).chain
   const status = (chain ?? last).status
+  // Of the runs themselves: a run's own chain would count the others twice.
+  const cost = billOf(runs.map((r) => ({ ...r, chain: undefined })))
   const open =
     status === "running" || status === "waiting" || status === "queued"
   return {
@@ -119,11 +121,7 @@ export function viewOf(
             : chain.waiting_ms,
           steps: chain.steps,
           usage: chain.usage,
-          cost_usd: chain.cost_known ? chain.cost_usd : null,
-          cost_known: chain.cost_known,
-          cost_reason: chain.cost_known
-            ? last.cost_reason
-            : "one of this run's parts has no known price",
+          cost,
         }
       : {
           started: first.started,
@@ -135,9 +133,7 @@ export function viewOf(
           waitingMs: 0,
           steps: last.steps,
           usage: last.usage,
-          cost_usd: last.cost_usd,
-          cost_known: last.cost_known,
-          cost_reason: last.cost_reason,
+          cost,
         },
   }
 }

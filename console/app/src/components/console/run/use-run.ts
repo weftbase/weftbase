@@ -6,6 +6,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as React from "react"
 
+import type { CostLike } from "@/lib/format"
+import { billOf } from "@/lib/runs"
 import type {
   LiveCall,
   LiveRun,
@@ -20,7 +22,6 @@ import { useOutboxState, useRunLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
 import type { StreamState } from "@/lib/api/stream"
 import type {
-  CostFields,
   PosEvent,
   RunDetail,
   RunRow,
@@ -256,10 +257,11 @@ export function useRun(id: string): RunData {
 
   const trace = React.useMemo<TraceInput>(() => {
     if (!chain) return { spans: [], rootRunId: id }
-    const costs = new Map<string, CostFields>()
+    const costs = new Map<string, CostLike>()
     const head = chain.runs[0]
-    costs.set(head.id, { ...head, ...chain.totals })
-    for (const r of chain.runs) for (const c of r.children) costs.set(c.id, c)
+    costs.set(head.id, chain.totals.cost)
+    for (const r of chain.runs)
+      for (const c of r.children) costs.set(c.id, billOf([c]))
     return {
       spans: chain.spans,
       rootRunId: head.id,

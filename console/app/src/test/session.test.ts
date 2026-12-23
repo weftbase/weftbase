@@ -23,6 +23,7 @@ import {
   sessionTitle,
   summaryParts,
   summaryTitle,
+  turnTimes,
   turnMarkers,
   turnNote,
 } from "@/components/console/session/model"
@@ -94,8 +95,10 @@ describe("the summary line", () => {
     expect(refunds.turns[0].tool_calls).toBe(3)
     const parts = summaryParts(refunds.turns[0], NOW)
     expect(parts.slice(0, 2)).toEqual(["4 steps", "3 tools"])
+    // Its own time and the time a person had it are two figures.
     expect(parts[2]).toMatch(/^\d+\.\ds$/)
-    expect(parts[3]).toBe("$0.01")
+    expect(parts[3]).toMatch(/^waited 5\.\ds$/)
+    expect(parts[4]).toBe("$0.01")
   })
 
   it("leaves out zero tools and keeps the singular", () => {
@@ -110,13 +113,24 @@ describe("the summary line", () => {
   it("never shows an unknown cost as $0", () => {
     const parts = summaryParts(turn({ cost_usd: null, cost_known: false }), NOW)
     expect(parts.at(-1)).toBe("cost unknown")
+    const part = turn({
+      cost_usd: null,
+      cost_known: false,
+      cost_reason: "1 of 2 runs unpriced",
+      cost_partial: { usd: 1.2, priced: 1, of: 2 },
+    })
+    expect(summaryParts(part, NOW).at(-1)).toBe("at least $1.20")
+    expect(summaryTitle(part)).toContain("1 of 2 runs unpriced")
   })
 
   it("measures an open turn to now", () => {
     const t = waiting.turns[1]
     expect(t.status).toBe("waiting")
-    const later = Date.parse(t.started) + 600_000
-    expect(summaryParts(t, later)).toContain("10m 00s")
+    const asked = Date.parse(t.waiting!.oldest)
+    const parts = summaryParts(t, asked + 600_000)
+    expect(parts).toContain("waited 10m 00s")
+    // Its own time stands still while it waits.
+    expect(turnTimes(t, asked + 600_000).own).toBe(turnTimes(t, asked).own)
   })
 
   it("says only what is known of a turn still running", () => {
@@ -126,7 +140,7 @@ describe("the summary line", () => {
       finished: null,
       steps: 0,
       tool_calls: 1,
-      duration_ms: 900,
+      duration_ms: null,
       cost_usd: null,
       cost_known: false,
     })
@@ -138,10 +152,10 @@ describe("the summary line", () => {
 
   it("puts the wait, the helper sessions and the runs in the tooltip", () => {
     expect(summaryTitle(refunds.turns[0])).toMatch(
-      /^[\d,]+ tokens in, \d+ out · 5\.\ds of it waiting on a person · 2 runs$/
+      /^[\d,]+ tokens in, \d+ out\nThe time it waited .* own time\n2 runs$/
     )
-    expect(summaryTitle(desk.turns[11])).toContain(
-      "its helper sessions apart: 370 tokens in, 46 out"
+    expect(summaryTitle(desk.turns[11])).toMatch(
+      /Helper sessions, not in these figures: \d+ tokens in, \d+ out, \S+/
     )
   })
 })
@@ -379,7 +393,7 @@ describe("a turn without a reply says why", () => {
       "This turn was not over when a later one began."
     )
     expect(of({ status: "unknown" })?.text).toContain(
-      "whether they ran cannot be told"
+      "A limit or a stop condition may have ended it there"
     )
     expect(of({ status: "dropped", runs: [] })?.text).toBe(
       "The message was dropped before the agent started on it."

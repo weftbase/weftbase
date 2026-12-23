@@ -30,7 +30,7 @@ export const STATUS_HINT: Record<TurnStatus, string> = {
     "It stopped reporting without an end: what it was doing may or may not have happened.",
   ended: "A later message or turn began before it was over.",
   unknown:
-    "Its last step asked for tool calls and nothing came after: whether they ran cannot be told.",
+    "Its last step asked for tool calls and nothing came after. A limit or a stop condition may have ended it there, or the calls may still have run: no record says.",
   dropped: "The message was dropped before it started: no run was made.",
 }
 

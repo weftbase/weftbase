@@ -9,7 +9,8 @@ import type { Window } from "@/lib/search"
 
 // The Tools tab: every tool once, with the agents that have it and
 // whether it needs approval, so "who can call issue_refund?" has one
-// answer. Calls, failure rate and p50 are over the window.
+// answer. Calls, denied calls, failure rate and p50 are over the window.
+// A call that started a helper session counts as no tool's call.
 
 /** Which of an agent's versions have the tool, as "v1 prod, v2 staging". */
 const versionsOf = (a: ToolRow["agents"][number]) =>
@@ -102,7 +103,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
       align: "right",
       mono: true,
       cell: (t) =>
-        t.stats && t.stats.calls > 0 ? (
+        t.stats ? (
           <Link
             to="/runs"
             search={{ tool: t.name, sub: true, range }}
@@ -111,6 +112,22 @@ function toolColumns(range: Window): Column<ToolRow>[] {
           >
             {count(t.stats.calls)}
           </Link>
+        ) : (
+          "—"
+        ),
+    },
+    {
+      key: "denied",
+      hideBelow: 860,
+      header: "Denied",
+      width: "64px",
+      align: "right",
+      mono: true,
+      cell: (t) =>
+        t.stats && t.stats.denied > 0 ? (
+          <span title="Calls a person or a rule refused; not counted as failed">
+            {count(t.stats.denied)}
+          </span>
         ) : (
           "—"
         ),

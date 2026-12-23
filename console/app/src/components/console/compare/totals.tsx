@@ -7,6 +7,7 @@ import {
   DASH,
   between,
   cost,
+  costNote,
   count,
   duration,
   shortId,
@@ -109,7 +110,7 @@ export function CompareTotals({ a, b }: { a: ChainView; b: ChainView }) {
                   ? `${tokens(t.usage.input_tokens)} input, ${tokens(t.usage.output_tokens)} output`
                   : "",
               ],
-              [used > 0 ? cost(t) : DASH, t.cost_reason ?? ""],
+              [used > 0 ? cost(t.cost) : DASH, costNote(t.cost) ?? ""],
               [count(t.steps), ""],
             ].map(([value, title], i) => (
               <div

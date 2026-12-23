@@ -35,7 +35,9 @@
       "key": "web_search",
       "runs": 2,
       "failed": 1,
+      "cancelled": 0,
       "failure_rate": 0.25,
+      "turns": null,
       "calls": 4,
       "failed_calls": 1,
       "input_tokens": 0,
@@ -58,6 +60,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -66,6 +69,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -74,6 +78,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -82,6 +87,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -90,6 +96,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -98,6 +105,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -106,6 +114,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -114,6 +123,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -122,6 +132,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -130,6 +141,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -138,6 +150,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -146,6 +159,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -154,6 +168,7 @@
         {
           "runs": 1,
           "failed": 1,
+          "cancelled": 0,
           "calls": 3,
           "failed_calls": 1,
           "input_tokens": 0,
@@ -162,6 +177,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -170,6 +186,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -178,6 +195,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -186,6 +204,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -194,6 +213,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -202,6 +222,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -210,6 +231,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -218,6 +240,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -226,6 +249,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -234,6 +258,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -242,6 +267,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -253,7 +279,9 @@
       "key": "lookup_order",
       "runs": 1,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": null,
       "calls": 1,
       "failed_calls": 0,
       "input_tokens": 0,
@@ -276,6 +304,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -284,6 +313,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -292,6 +322,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -300,6 +331,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -308,6 +340,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -316,6 +349,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -324,6 +358,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -332,6 +367,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -340,6 +376,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -348,6 +385,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -356,6 +394,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -364,6 +403,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -372,6 +412,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -380,6 +421,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -388,6 +430,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -396,6 +439,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -404,6 +448,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -412,6 +457,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -420,6 +466,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -428,6 +475,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -436,6 +484,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -444,6 +493,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -452,6 +502,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -460,6 +511,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -471,7 +523,9 @@
       "key": "refund",
       "runs": 1,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": null,
       "calls": 1,
       "failed_calls": 0,
       "input_tokens": 0,
@@ -494,6 +548,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -502,6 +557,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -510,6 +566,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -518,6 +575,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -526,6 +584,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -534,6 +593,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -542,6 +602,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -550,6 +611,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -558,6 +620,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -566,6 +629,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -574,6 +638,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -582,6 +647,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -590,6 +656,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -598,6 +665,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -606,6 +674,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -614,6 +683,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -622,6 +692,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -630,6 +701,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -638,6 +710,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -646,6 +719,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -654,6 +728,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -662,6 +737,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -670,6 +746,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -678,6 +755,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,

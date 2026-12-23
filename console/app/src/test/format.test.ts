@@ -4,10 +4,12 @@ import {
   ago,
   between,
   cost,
+  costNote,
   duration,
   percent,
   shortId,
   tokens,
+  usd,
 } from "@/lib/format"
 
 describe("format", () => {
@@ -23,7 +25,31 @@ describe("format", () => {
         cost_known: false,
         cost_partial: { usd: 0.5, priced: 1, of: 2 },
       })
-    ).toBe("≥ $0.50")
+    ).toBe("at least $0.50")
+    // Nothing of it has a price: not "at least $0".
+    expect(
+      cost({ cost_usd: null, cost_known: false, cost_partial: { usd: 0 } })
+    ).toBe("unknown")
+  })
+  it("shows a very small cost by its first digit, not as $0.0000", () => {
+    expect(usd(0.000049)).toBe("$0.00005")
+    expect(usd(0.000083)).toBe("$0.00008")
+    expect(usd(0.0000004)).toBe("$0.0000004")
+  })
+  it("says why a cost is not the whole sum", () => {
+    const part = {
+      cost_usd: null,
+      cost_known: false,
+      cost_partial: { usd: 0.5 },
+    }
+    expect(costNote({ ...part, cost_reason: "1 of 2 runs unpriced" })).toBe(
+      "Not the whole cost: 1 of 2 runs unpriced"
+    )
+    expect(costNote({ ...part, unpriced_models: ["demo-x"] })).toBe(
+      "Not the whole cost: no price for demo-x"
+    )
+    expect(costNote({ cost_usd: null, cost_known: false })).toBe("Not known")
+    expect(costNote({ cost_usd: 1, cost_known: true })).toBeUndefined()
   })
   it("writes compact durations", () => {
     expect(duration(4200)).toBe("4.20s")

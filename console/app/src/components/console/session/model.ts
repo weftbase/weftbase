@@ -11,14 +11,18 @@ import type { ConversationView } from "@/lib/api/sessions"
 import type {
   Approval,
   ConversationTurn,
+  CostFields,
   HeldCall,
   HeldDecision,
+  SessionDetail,
   SessionMark,
   SessionRow,
   SkippedTurn,
   TurnStatus,
+  Usage,
 } from "@/lib/api/types"
-import { cost, dateTime, duration, tokens } from "@/lib/format"
+import { cost, costNote, dateTime, duration, tokens } from "@/lib/format"
+import type { CostLike } from "@/lib/format"
 
 // ── The summary line ────────────────────────────────────────────────
 
@@ -36,31 +40,76 @@ function shortDuration(ms: number): string {
 const isOpen = (t: Pick<ConversationTurn, "status">) =>
   t.status === "running" || t.status === "waiting" || t.status === "queued"
 
-/** turnElapsed: first start to last end; an open turn is measured to now. */
-function turnElapsed(t: ConversationTurn, now: number): number {
-  if (!isOpen(t)) return t.duration_ms
-  return Math.max(t.duration_ms, now - Date.parse(t.started))
+/** turnTimes: the turn's own time, and how long a person had it. An
+ * open turn is measured to now, one whose end is not stored to when it
+ * was last heard of. */
+export function turnTimes(
+  t: ConversationTurn,
+  now: number
+): { own: number; waited: number } {
+  const going = t.status === "waiting" && t.waiting
+  const waited =
+    t.waited_ms +
+    (going ? Math.max(0, now - Date.parse(t.waiting?.oldest ?? "")) : 0)
+  if (t.duration_ms !== null) return { own: t.duration_ms, waited }
+  const end = isOpen(t) ? now : Date.parse(t.finished ?? t.last_seen)
+  return { own: Math.max(0, end - Date.parse(t.started) - waited), waited }
 }
 
 /** summaryParts is the collapsed line of a turn:
- * "3 steps · 2 tools · 4.1s · $0.012". Zero tool calls are left out; an
- * unknown cost reads "cost unknown", never $0. A turn with no run did
- * nothing: a queued one says how long it has waited, a dropped message
- * nothing. */
+ * "3 steps · 2 tools · 4.1s · waited 5.0s · $0.012". Zero tool calls and
+ * no wait are left out; an unknown cost reads "cost unknown", never $0.
+ * A turn with no run did nothing: a queued one says how long it has
+ * waited for a worker, a dropped message nothing. */
 export function summaryParts(t: ConversationTurn, now: number): string[] {
-  if (t.runs.length === 0)
-    return isOpen(t) ? [shortDuration(turnElapsed(t, now))] : []
+  const { own, waited } = turnTimes(t, now)
+  if (t.runs.length === 0) return isOpen(t) ? [shortDuration(own)] : []
   // A turn still going has no finished step and no cost yet: say what is
   // known so far, not "0 steps · cost unknown".
   const open = isOpen(t)
   const parts: string[] = []
   if (t.steps > 0 || !open) parts.push(plural(t.steps, "step"))
   if (t.tool_calls > 0) parts.push(plural(t.tool_calls, "tool"))
-  parts.push(shortDuration(turnElapsed(t, now)))
+  parts.push(shortDuration(own))
+  if (waited > 0) parts.push(`waited ${shortDuration(waited)}`)
   const c = cost(t)
   if (c !== "unknown") parts.push(c)
   else if (!open) parts.push("cost unknown")
   return parts
+}
+
+/** apartOf: what a turn or a session set off beside its own model calls,
+ * never in its usage or cost: each by name, with its tokens and cost. */
+export function apartOf(
+  s: Pick<
+    ConversationTurn,
+    "delegated_usage" | "delegated_cost" | "generated_usage" | "generated_cost"
+  > &
+    Partial<Pick<SessionDetail, "summarizer_usage" | "summarizer_cost">>
+): { label: string; title: string; usage: Usage; cost?: CostFields }[] {
+  const out: ReturnType<typeof apartOf> = []
+  if (s.delegated_usage)
+    out.push({
+      label: "Helper sessions",
+      title: "The sessions its calls started",
+      usage: s.delegated_usage,
+      cost: s.delegated_cost,
+    })
+  if (s.generated_usage)
+    out.push({
+      label: "Inside tools",
+      title: "The model calls its tools made themselves",
+      usage: s.generated_usage,
+      cost: s.generated_cost,
+    })
+  if (s.summarizer_usage)
+    out.push({
+      label: "Summaries",
+      title: "The model calls that shortened the conversation",
+      usage: s.summarizer_usage,
+      cost: s.summarizer_cost,
+    })
+  return out
 }
 
 /** summaryTitle: the figures the line leaves out, for its tooltip. */
@@ -69,14 +118,22 @@ export function summaryTitle(t: ConversationTurn): string | undefined {
   const lines = [
     `${tokens(t.usage.input_tokens)} tokens in, ${tokens(t.usage.output_tokens)} out`,
   ]
-  if (t.waiting_ms > 0)
-    lines.push(`${shortDuration(t.waiting_ms)} of it waiting on a person`)
-  if (t.delegated_usage)
+  if (t.waited_ms > 0 || t.waiting)
+    lines.push("The time it waited for a person is not in its own time")
+  const why = t.cost_known ? undefined : costNote(t)
+  if (why) lines.push(why)
+  for (const a of apartOf(t))
     lines.push(
-      `its helper sessions apart: ${tokens(t.delegated_usage.input_tokens)} tokens in, ${tokens(t.delegated_usage.output_tokens)} out`
+      `${a.label}, not in these figures: ${tokens(a.usage.input_tokens)} tokens in, ${tokens(a.usage.output_tokens)} out, ${a.cost ? costWords(a.cost) : "cost unknown"}`
     )
   if (t.runs.length > 1) lines.push(`${t.runs.length} runs`)
-  return lines.join(" · ")
+  return lines.join("\n")
+}
+
+/** costWords is a cost inside a sentence. */
+export function costWords(c: CostLike): string {
+  const s = cost(c)
+  return s === "unknown" ? "cost unknown" : s
 }
 
 // ── What a turn without a reply says ────────────────────────────────
@@ -163,7 +220,7 @@ export function turnNote(
       return muted("This turn was not over when a later one began.")
     case "unknown":
       return muted(
-        "The turn's last step asked for tool calls and nothing came after: whether they ran cannot be told."
+        "The turn's last step asked for tool calls and nothing came after. A limit or a stop condition may have ended it there, or the calls may still have run: no record says."
       )
     case "dropped":
       return muted("The message was dropped before the agent started on it.")

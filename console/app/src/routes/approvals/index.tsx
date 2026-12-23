@@ -488,6 +488,13 @@ function Detail({
               <RelativeTime time={a.requested_at} />
             </span>
           </Row>
+          {a.status === "pending" && (
+            <Row label="Expires">
+              {a.expires_at
+                ? `${dateTime(a.expires_at)}, denied if nobody decides`
+                : "never"}
+            </Row>
+          )}
           <Row label="Call">
             <span className="font-mono">{a.call_id}</span>
           </Row>

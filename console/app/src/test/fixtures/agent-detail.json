@@ -6,7 +6,7 @@
     "staging": "agv_00000000000000000000000002"
   },
   "versions": 2,
-  "created_at": "2026-12-23T19:10:47.034750682Z",
+  "created_at": "2026-12-23T19:32:44.319021102Z",
   "placement": "local",
   "model": {
     "provider": "openai",
@@ -33,7 +33,7 @@
     "labels": [
       "staging"
     ],
-    "created_at": "2026-12-23T19:10:47.073595919Z",
+    "created_at": "2026-12-23T19:32:44.36101345Z",
     "placement": "local",
     "manifest": {
       "model": {
@@ -135,7 +135,7 @@
       "labels": [
         "prod"
       ],
-      "created_at": "2026-12-23T19:10:47.034847516Z",
+      "created_at": "2026-12-23T19:32:44.319113938Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -218,7 +218,7 @@
       "labels": [
         "staging"
       ],
-      "created_at": "2026-12-23T19:10:47.073595919Z",
+      "created_at": "2026-12-23T19:32:44.36101345Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -321,7 +321,7 @@
       "labels": [
         "staging"
       ],
-      "created_at": "2026-12-23T19:10:47.073595919Z",
+      "created_at": "2026-12-23T19:32:44.36101345Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -422,7 +422,7 @@
       "labels": [
         "prod"
       ],
-      "created_at": "2026-12-23T19:10:47.034847516Z",
+      "created_at": "2026-12-23T19:32:44.319113938Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -496,15 +496,34 @@
     }
   ],
   "stats": {
-    "since": "2026-12-22T19:13:53.449900365Z",
-    "until": "2026-12-23T19:13:53.449900365Z",
+    "since": "2026-12-22T19:35:50.828129968Z",
+    "until": "2026-12-23T19:35:50.828129968Z",
     "runs": 44,
     "succeeded": 39,
     "failed": 3,
     "cancelled": 2,
     "waiting": 0,
     "failure_rate": 0.071429,
+    "turns": {
+      "count": 34,
+      "queued": 0,
+      "running": 0,
+      "waiting": 0,
+      "succeeded": 32,
+      "failed": 1,
+      "cancelled": 1,
+      "interrupted": 0,
+      "ended": 0,
+      "unknown": 0,
+      "dropped": 0,
+      "failure_rate": 0.030303,
+      "duration_ms": {
+        "p50": 501.189969,
+        "p95": 3555.622686,
+        "n": 34
+      }
+    },
     "last_run_id": "run_00000000000000000000000001",
-    "last_run_at": "2026-12-23T19:13:47.717508838Z"
+    "last_run_at": "2026-12-23T19:35:44.98953877Z"
   }
 }

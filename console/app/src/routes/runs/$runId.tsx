@@ -42,6 +42,7 @@ import type { Hole } from "@/lib/api/types"
 import {
   between,
   cost,
+  costNote,
   count,
   dateTime,
   duration,
@@ -487,9 +488,7 @@ function stripOf(data: RunData, view: TraceView): Stat[] {
       ])
     ),
   ]
-  const delegatedCost = chain.runs.every((r) => r.delegated_cost_known)
-    ? chain.runs.reduce((n, r) => n + (r.delegated_cost_usd ?? 0), 0)
-    : null
+  const bill = cost(t.cost)
   const hasChildren = chain.runs.some((r) => r.children.length > 0)
 
   const counters = COUNTERS.map(([key, one, many]) => {
@@ -550,24 +549,21 @@ function stripOf(data: RunData, view: TraceView): Stat[] {
     {
       label: "Cost",
       value:
-        playing && t.cost_known && t.cost_usd !== null
-          ? usd(t.cost_usd * share)
-          : going && (total === 0 || (!t.cost_known && t.cost_usd === null))
+        playing && t.cost.cost_known && t.cost.cost_usd !== null
+          ? usd(t.cost.cost_usd * share)
+          : going && (total === 0 || bill === "unknown")
             ? "—"
-            : cost(t),
+            : bill,
       hint: playing
         ? "so far, by tokens"
-        : going
-          ? undefined
-          : unpriced.length > 0
-            ? "children unpriced"
-            : undefined,
+        : !t.cost.cost_known && unpriced.length > 0
+          ? `no price for ${unpriced.join(", ")}`
+          : undefined,
       title: [
-        `This run's own model calls: ${cost(t)}${last.cost_reason ? ` (${last.cost_reason})` : ""}.`,
         hasChildren
-          ? `Child runs: ${delegatedCost === null ? "unknown" : usd(delegatedCost)}${last.delegated_cost_reason ? ` (${last.delegated_cost_reason})` : ""}.`
-          : "",
-        unpriced.length > 0 ? `No price for: ${unpriced.join(", ")}.` : "",
+          ? "The model calls of this run and of the runs it started"
+          : "The model calls of this run",
+        costNote(t.cost),
       ]
         .filter(Boolean)
         .join("\n"),

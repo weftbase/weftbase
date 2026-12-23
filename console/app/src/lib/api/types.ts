@@ -230,6 +230,9 @@ export interface Approval {
   status:
     "pending" | "approved" | "denied" | "resolved" | "expired" | "cancelled"
   requested_at: string
+  /** When the server denies it unless a person decides before; absent:
+   * it waits without end. */
+  expires_at?: string
   /** Once decided (expired reads deny). */
   outcome?: "approve" | "deny" | "resolve"
   reason?: string
@@ -285,6 +288,7 @@ export interface ChainDoc {
   waiting_ms: number
   steps: number
   usage: Usage
+  /** Of its own model calls; cost_known false: the known part. */
   cost_usd: number
   cost_known: boolean
   waits: WaitDoc[]
@@ -781,10 +785,16 @@ export interface SessionRow extends SessionRef, CostFields {
   waiting?: Waiting
   /** What the turns and their Subagent children spent. */
   usage: Usage
-  /** Apart from usage: what the helper sessions its turns started did. */
+  /** Apart from usage: the helper sessions its turns started (one level
+   * down). */
   delegated_usage?: Usage
-  /** Apart from usage: what its summarizer's model calls did. */
+  delegated_cost?: CostFields
+  /** Apart from usage: the model calls its tools made. */
+  generated_usage?: Usage
+  generated_cost?: CostFields
+  /** Apart from usage: the summaries of its compactions. */
   summarizer_usage?: Usage
+  summarizer_cost?: CostFields
   title?: string
   first_prompt?: string
   content_off?: boolean
@@ -990,9 +1000,18 @@ export interface TurnRow extends CostFields {
   truncated?: number
   repaired?: number
   tap_panics?: number
+  /** Its own time, without waited_ms; null until it is over. */
+  duration_ms: number | null
+  /** How long a person had it; a wait that goes on is not in it yet
+   * (waiting.oldest). */
+  waited_ms: number
   usage: Usage
   /** Apart from usage: the helper sessions its calls started. */
   delegated_usage?: Usage
+  delegated_cost?: CostFields
+  /** Apart from usage: the model calls its tools made. */
+  generated_usage?: Usage
+  generated_cost?: CostFields
   agent_version?: VersionRef
 }
 
@@ -1016,8 +1035,6 @@ export interface ConversationTurn extends TurnRow {
   reply: string | null
   /** What happened to the turn's approvals, worst first. */
   approvals_outcome?: ApprovalsOutcome
-  duration_ms: number
-  waiting_ms: number
   tool_calls: number
   marks: SessionMark[]
 }
@@ -1092,9 +1109,36 @@ export interface TraceDetail {
 
 export type StatsBy = "agent" | "model" | "tool" | "error_type" | "step"
 
+/** Nearest-rank percentiles over n values. */
+export interface Percentiles {
+  p50: number
+  p95: number
+  n: number
+}
+
+/** statsTurns: sessions' turns by status, counted when they started. */
+export interface StatsTurns {
+  count: number
+  queued: number
+  running: number
+  waiting: number
+  succeeded: number
+  failed: number
+  cancelled: number
+  interrupted: number
+  ended: number
+  unknown: number
+  dropped: number
+  /** failed / (succeeded + failed). */
+  failure_rate: number | null
+  /** Of the finished turns' own time, waits left out. */
+  duration_ms: Percentiles | null
+}
+
 export interface StatsBucket {
   runs: number
   failed: number
+  cancelled: number
   calls: number
   failed_calls: number
   input_tokens: number
@@ -1103,39 +1147,59 @@ export interface StatsBucket {
 
 export interface StatsGroup extends CostFields {
   key: string
+  /** For model, tool and step: the runs that made a call in it. */
   runs: number
+  /** Cancelled runs are not among them. */
   failed: number
+  cancelled: number
   failure_rate: number | null
+  /** by=agent: the turns it answered. */
+  turns: StatsTurns | null
+  /** Model calls; by=tool, the tool calls that ran. */
   calls: number
   failed_calls: number
+  /** Compactions a model summarized: no calls, but in the tokens and the
+   * cost. */
+  summaries?: number
   input_tokens: number
   output_tokens: number
-  duration_ms: { p50: number; p95: number; n: number } | null
-  ttft_ms: { p50: number; p95: number; n: number } | null
+  duration_ms: Percentiles | null
+  ttft_ms: Percentiles | null
   retried: number
   retry_rate: number | null
+  /** Tool calls refused, those that never ran included. */
   denials: number
   /** One bucket per `bucket_ms` from `since`, oldest first. */
   series: StatsBucket[]
   runs_query?: string
-  /** by=agent: the group's runs by status, whole window and
-   * per bucket. Prefer these to runs / failed (whose failed counts
-   * cancelled runs too). */
+  /** by=agent: its runs by status, whole window and per bucket, a run
+   * and its resume as one. */
   outcomes?: OutcomeBucket
   outcome_series?: OutcomeBucket[]
+  /** by=agent: the calls of the Subagents below its runs, never in its
+   * own figures; never add them over groups. */
+  delegated?: CostFields & {
+    runs: number
+    input_tokens: number
+    output_tokens: number
+  }
 }
 
-/** statsBody: GET /v1/stats. `by` is required by the server; there is no
- * ungrouped total, so the Console sums the groups (lib/stats.ts). */
+/** statsBody: GET /v1/stats, grouped. */
 export interface Stats {
   by: StatsBy
   since: string
   until: string
   buckets: number
   bucket_ms: number
-  bucket_starts?: string[]
+  bucket_starts: string[]
   groups: StatsGroup[]
+  /** The groups past the most one answer holds. */
   groups_cut?: number
+  /** The outcomes are of the window's newest runs only. */
+  outcomes_capped?: boolean
+  /** The turns are of the window's newest sessions only. */
+  turns_capped?: boolean
 }
 
 // ── Agents ──────────────────────────────────────────────────────────
@@ -1340,6 +1404,8 @@ export interface AgentStats {
   cancelled: number
   waiting: number
   failure_rate: number | null
+  /** Its sessions' turns; null: it has none. */
+  turns: StatsTurns | null
   last_run_id?: string
   last_run_at?: string
 }
@@ -1446,12 +1512,15 @@ export interface ToolRow {
       needs_approval: boolean
     }[]
   }[]
-  /** null: no call in the window. */
+  /** null: not called and not refused in the window. */
   stats: {
+    /** The calls that ran. */
     calls: number
     failed_calls: number
     failure_rate: number | null
-    duration_ms: { p50: number; p95: number; n: number } | null
+    /** The calls refused, those that never ran included. */
+    denied: number
+    duration_ms: Percentiles | null
   } | null
 }
 
@@ -1463,10 +1532,10 @@ export interface ToolsDoc {
 
 // ── Stats by=total (stats.go) ───────────────────────────────────────
 
-/** Runs by status over one bucket, or over the whole window.
- * failure_rate = failed / (succeeded + failed): cancelled runs are not
- * failures. cost_known false: cost_usd is the priced part only. */
-export interface OutcomeBucket {
+/** The runs and turns that started in a bucket, or in the whole window,
+ * by status, and what their calls spent. failure_rate = failed /
+ * (succeeded + failed): cancelled runs are not failures. */
+export interface OutcomeBucket extends CostFields {
   t: string
   runs: number
   /** Runs the ledger holds that have not started (by=total). */
@@ -1478,15 +1547,14 @@ export interface OutcomeBucket {
   running: number
   interrupted: number
   failure_rate: number | null
+  turns: StatsTurns | null
   input_tokens: number
   output_tokens: number
   /** Approvals that lapsed with nobody deciding, and that a person
    * refused, by when that happened (by=total; 0 elsewhere). */
   approvals_expired: number
   approvals_denied: number
-  cost_usd: number
-  cost_known: boolean
-  duration_ms: { p50: number; p95: number; n: number } | null
+  duration_ms: Percentiles | null
 }
 
 /** GET /v1/stats?by=total. */
@@ -1499,7 +1567,10 @@ export interface StatsTotal {
   bucket_starts: string[]
   total: OutcomeBucket
   series: OutcomeBucket[]
+  /** The runs are the window's newest only. */
   capped?: boolean
+  /** The turns are of the window's newest sessions only. */
+  turns_capped?: boolean
 }
 
 // ── The outbox stream (GET /v1/events) ──────────────────────────────

@@ -19,6 +19,7 @@ import { Segmented } from "@/components/console/segmented"
 import { q } from "@/lib/api/queries"
 import type { AgentSummary } from "@/lib/api/types"
 import { count, percent, shortId } from "@/lib/format"
+import { failureNote, turnsNote } from "@/lib/stats"
 import { RANGE_LABEL, WINDOWS, validateAgents } from "@/lib/search"
 import type { Window } from "@/lib/search"
 
@@ -132,6 +133,18 @@ function columns(range: Window): Column<AgentSummary>[] {
       cell: (a) => count(a.summary.stats.runs),
     },
     {
+      key: "turns",
+      hideBelow: 620,
+      header: `Turns ${range}`,
+      width: "84px",
+      align: "right",
+      mono: true,
+      cell: (a) => {
+        const t = a.summary.stats.turns
+        return t ? <span title={turnsNote(t)}>{count(t.count)}</span> : "—"
+      },
+    },
+    {
       key: "failure",
       header: "Failure rate",
       width: "96px",
@@ -143,7 +156,7 @@ function columns(range: Window): Column<AgentSummary>[] {
         if (finished === 0) return "—"
         return (
           <span
-            title={`${count(s.failed)} of ${count(finished)} finished runs failed`}
+            title={failureNote(s)}
             className={s.failed > 0 ? "text-danger-foreground" : undefined}
           >
             {percent(s.failure_rate)}

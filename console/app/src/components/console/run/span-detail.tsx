@@ -29,7 +29,6 @@ import { q } from "@/lib/api/queries"
 import { stepRequest, stepRequestBadge } from "@/lib/api/steps"
 import type {
   Catalog,
-  CostFields,
   Message,
   StepDoc,
   ToolEntry,
@@ -38,12 +37,14 @@ import type {
 import {
   bytes,
   cost,
+  costNote,
   count,
   dateTime,
   duration,
   offset,
   tokens,
 } from "@/lib/format"
+import type { CostLike } from "@/lib/format"
 import { approvalReason } from "@/lib/approval-view"
 import { cn } from "@/lib/utils"
 
@@ -994,13 +995,8 @@ function SpanDetailBody({
     : node.step
   const step: Cell | undefined =
     stepNo !== undefined ? ["Step", `#${stepNo}`] : undefined
-  const costCell = (
-    c:
-      | (Pick<CostFields, "cost_usd" | "cost_known" | "cost_partial"> & {
-          cost_reason?: string
-        })
-      | undefined
-  ): Cell | undefined => (c ? ["Cost", cost(c), c.cost_reason] : undefined)
+  const costCell = (c: CostLike | undefined): Cell | undefined =>
+    c ? ["Cost", cost(c), costNote(c)] : undefined
   const tokenCells = (i: number | undefined, o: number | undefined): Cell[] =>
     i === undefined && o === undefined
       ? []

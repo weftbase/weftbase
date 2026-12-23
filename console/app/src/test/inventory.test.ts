@@ -32,6 +32,7 @@ import {
 } from "@/lib/approval-view"
 import { exactFirst, idCandidate, matches } from "@/lib/jump"
 import {
+  billOf,
   costUnknown,
   rowCause,
   rowChildren,
@@ -48,7 +49,13 @@ import {
   unpricedLine,
 } from "@/lib/runs"
 import { validateApprovals, validateOverview, validateRuns } from "@/lib/search"
-import { breakdownRows, figuresOf } from "@/lib/stats"
+import {
+  breakdownRows,
+  failureNote,
+  figuresOf,
+  statsNotes,
+  turnsNote,
+} from "@/lib/stats"
 
 import agentDetail from "./fixtures/agent-detail.json"
 import agentsSummary from "./fixtures/agents-summary.json"
@@ -72,7 +79,9 @@ describe("a row of the runs list", () => {
   const cancelled = pick((r) => r.status === "cancelled")
   const modelError = pick((r) => r.error_type === "model_error")
   // It delegated to a subagent whose model has no price.
-  const parent = pick((r) => (r.delegated_usage?.input_tokens ?? 0) > 0)
+  const parent = pick(
+    (r) => !r.delegated_cost_known && (r.delegated_usage?.input_tokens ?? 0) > 0
+  )
 
   it("shows a park and its resume as one run with the chain's totals", () => {
     // The head row parked ("succeeded", stopped_by parked); the chain
@@ -125,8 +134,28 @@ describe("a row of the runs list", () => {
   it("marks a bill with an unpriced subagent as a lower bound", () => {
     expect(parent.cost_known).toBe(true)
     expect(parent.delegated_cost_known).toBe(false)
-    expect(rowCost(parent)).toMatch(/^≥ \$/)
+    expect(rowCost(parent)).toMatch(/^at least \$/)
     expect(costUnknown(parent)).toBe(true)
+  })
+
+  it("adds up the runs of a chain and their subagents", () => {
+    const part = { ...parent, chain: undefined }
+    const known = {
+      ...part,
+      cost_usd: 1,
+      delegated_cost_known: true,
+      delegated_cost_usd: 0.25,
+    }
+    expect(billOf([known, known]).cost_usd).toBe(2.5)
+    // One subagent without a price: the rest is what is known, with why.
+    const bill = billOf([known, part])
+    expect(bill.cost_usd).toBeNull()
+    expect(bill.cost_partial?.usd).toBeCloseTo(1.25 + part.cost_usd!, 9)
+    expect(bill.cost_reason).toBe(part.delegated_cost_reason)
+    // What the ledger has only queued has cost nothing yet.
+    expect(billOf([known, { ...part, ledger_only: true }]).cost_known).toBe(
+      true
+    )
   })
 
   it("says once, under the list, which costs are unknown and why", () => {
@@ -264,11 +293,14 @@ describe("the overview", () => {
       `${t.failed} of ${t.succeeded + t.failed} failed`
     )
     expect(f.failureRate.tone).toBe("danger")
-    // No tokens were counted, so there is no cost to show; with tokens
-    // and an unpriced part it is a lower bound, never a bare figure.
+    // An unpriced part leaves a lower bound, with why, never a bare
+    // figure; with no tokens counted there is no cost to show.
     expect(t.cost_known).toBe(false)
-    expect(f.cost.value).toBe("—")
-    expect(figuresOf({ ...t, input_tokens: 1200 }).cost.value).toMatch(/^≥ \$/)
+    expect(f.cost.value).toMatch(/^at least \$/)
+    expect(f.cost.title).toContain(t.cost_reason!)
+    expect(
+      figuresOf({ ...t, input_tokens: 0, output_tokens: 0 }).cost.value
+    ).toBe("—")
   })
 
   it("reads no tokens and no cost as a dash", () => {
@@ -305,11 +337,12 @@ describe("the overview", () => {
     expect(rs.length).toBe(stats.groups.length)
     const support = rs[0]
     const o = stats.groups.find((g) => g.key === "support")!.outcomes!
-    // The trace store's "failed" counts cancelled runs; outcomes do not.
     expect(support.runs).toBe(o.runs)
     expect(support.failureRate).toBe(o.failure_rate)
-    expect(support.failureNote).toBe(
-      `${o.failed} of ${o.succeeded + o.failed} finished runs failed`
+    expect(support.failureNote).toMatch(
+      new RegExp(
+        `^${o.failed} of ${o.succeeded + o.failed} finished runs failed`
+      )
     )
     expect(support.spark).toHaveLength(stats.buckets)
     expect(support.spark.reduce((a, p) => a + p.total, 0)).toBe(o.runs)
@@ -332,17 +365,71 @@ describe("the overview", () => {
     )
   })
 
-  it("leaves cancelled out of the error kinds", () => {
-    const stats = statsTool as unknown as Stats
-    const fake = {
+  it("shows the priced part of an agent's cost as a part, with why", () => {
+    const stats = statsAgent as unknown as Stats
+    const g = stats.groups[0]
+    const [row] = breakdownRows("agent", {
       ...stats,
-      groups: stats.groups.slice(0, 2).map((g, i) => ({
-        ...g,
-        key: i === 0 ? "cancelled" : "max_steps",
-      })),
+      groups: [
+        {
+          ...g,
+          summaries: 1,
+          outcomes: {
+            ...g.outcomes!,
+            input_tokens: 10,
+            cost_usd: null,
+            cost_known: false,
+            cost_reason: "1 of 2 models unpriced",
+            cost_partial: { usd: 1.2, priced: 1, of: 2 },
+          },
+        },
+      ],
+    })
+    expect(row.cost).toBe("at least $1.20")
+    expect(row.costTitle).toContain("1 of 2 models unpriced")
+    expect(row.costTitle).toContain("1 summary of its sessions included")
+  })
+
+  it("names turns as turns, and cancelled apart from failed", () => {
+    const t = {
+      ...total.total.turns!,
+      count: 9,
+      succeeded: 6,
+      failed: 1,
+      cancelled: 2,
+      waiting: 0,
+      running: 0,
+      queued: 0,
+      interrupted: 0,
+      ended: 0,
+      unknown: 0,
+      dropped: 0,
     }
-    const rs = breakdownRows("error", fake)
-    expect(rs.map((r) => r.key)).toEqual(["max_steps"])
+    expect(turnsNote(t)).toBe(
+      "9 turns of its sessions: 6 succeeded, 1 failed, 2 cancelled"
+    )
+    expect(failureNote({ succeeded: 6, failed: 1, cancelled: 2 })).toBe(
+      "1 of 7 finished runs failed; 2 cancelled, which is no failure"
+    )
+    expect(figuresOf({ ...total.total, turns: t }).runs.hint).toContain(
+      "9 turns"
+    )
+  })
+
+  it("says what an answer left out", () => {
+    expect(statsNotes({})).toEqual([])
+    expect(statsNotes({ turns_capped: true })).toHaveLength(1)
+    expect(
+      statsNotes({ outcomes_capped: true, turns_capped: true, groups_cut: 3 })
+    ).toHaveLength(3)
+  })
+
+  it("has no rate for an error kind", () => {
+    const stats = statsTool as unknown as Stats
+    const rs = breakdownRows("error", {
+      ...stats,
+      groups: [{ ...stats.groups[0], key: "max_steps" }],
+    })
     expect(rs[0].failureRate).toBeNull()
     expect(rs[0].link).toEqual({ error: "max_steps", status: "failed" })
   })

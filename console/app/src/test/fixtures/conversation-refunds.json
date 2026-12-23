@@ -18,8 +18,8 @@
           "first_step": 0,
           "steps": 2,
           "stopped_by": "parked",
-          "started": "2026-12-23T19:12:24.980439576Z",
-          "finished": "2026-12-23T19:12:27.333535081Z"
+          "started": "2026-12-23T19:34:22.212715808Z",
+          "finished": "2026-12-23T19:34:24.566584788Z"
         },
         {
           "id": "run_0000000000000000000000000D",
@@ -28,14 +28,14 @@
           "steps": 2,
           "stopped_by": "final_answer",
           "resumed_from": "run_0000000000000000000000000C",
-          "started": "2026-12-23T19:12:32.369603701Z",
-          "finished": "2026-12-23T19:12:35.472747223Z"
+          "started": "2026-12-23T19:34:29.576560729Z",
+          "finished": "2026-12-23T19:34:32.679900334Z"
         }
       ],
       "steps": 4,
-      "started": "2026-12-23T19:12:24.980439576Z",
-      "finished": "2026-12-23T19:12:35.472747223Z",
-      "last_seen": "2026-12-23T19:12:35.472959084Z",
+      "started": "2026-12-23T19:34:22.212715808Z",
+      "finished": "2026-12-23T19:34:32.679900334Z",
+      "last_seen": "2026-12-23T19:34:32.680133206Z",
       "waits": [
         {
           "approval_id": "appr_00000000000000000000000006",
@@ -44,8 +44,8 @@
           "run_id": "run_0000000000000000000000000C",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-23T19:12:27.333850329Z",
-          "closed_at": "2026-12-23T19:12:32.368205329Z",
+          "requested_at": "2026-12-23T19:34:24.567203201Z",
+          "closed_at": "2026-12-23T19:34:29.574980342Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
@@ -60,7 +60,7 @@
               "via": "key",
               "applied": true,
               "who": "key_00000000000000000000000001",
-              "at": "2026-12-23T19:12:32.368205329Z"
+              "at": "2026-12-23T19:34:29.574980342Z"
             }
           ],
           "not_recorded": [
@@ -74,6 +74,8 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
+      "duration_ms": 5457,
+      "waited_ms": 5009,
       "usage": {
         "input_tokens": 2730,
         "output_tokens": 192
@@ -93,8 +95,6 @@
       "input_known": true,
       "reply": "Done: $64.00 was refunded for order #1042 and the customer was notified.",
       "approvals_outcome": "approved",
-      "duration_ms": 10492,
-      "waiting_ms": 5036,
       "tool_calls": 3,
       "marks": []
     },
@@ -110,14 +110,14 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T19:12:35.519413072Z",
-          "finished": "2026-12-23T19:12:36.020209029Z"
+          "started": "2026-12-23T19:34:32.702938928Z",
+          "finished": "2026-12-23T19:34:33.20788095Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T19:12:35.519413072Z",
-      "finished": "2026-12-23T19:12:36.020209029Z",
-      "last_seen": "2026-12-23T19:12:36.020434637Z",
+      "started": "2026-12-23T19:34:32.702938928Z",
+      "finished": "2026-12-23T19:34:33.20788095Z",
+      "last_seen": "2026-12-23T19:34:33.208288833Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -125,6 +125,8 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
+      "duration_ms": 504,
+      "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,
         "output_tokens": 12
@@ -143,8 +145,6 @@
       "input": "Great, thanks!",
       "input_known": true,
       "reply": "You're welcome.",
-      "duration_ms": 500,
-      "waiting_ms": 0,
       "tool_calls": 0,
       "marks": []
     }

@@ -6,7 +6,8 @@
 // cost are the row's.
 
 import type { RunRow, RunStatus, RunsList, RunsQuery, Usage } from "./api/types"
-import { DASH, cost, count, usd } from "./format"
+import { DASH, cost, costNote, count } from "./format"
+import type { CostLike } from "./format"
 import type { RunsSearch } from "./search"
 
 /** The status of a row: its chain's when it has one. */
@@ -88,25 +89,59 @@ const delegatedUnknown = (r: RunRow) =>
     (r.delegated_usage?.output_tokens ?? 0) >
     0
 
-/** The cost cell: the run's whole bill, its own model calls plus its
- * subagents' (the tokens beside it are the whole run's too). A part
- * with no price makes it "≥ $x"; a run that used no tokens has no cost
- * to state: a dash, never "$0" and never "unknown". */
-export function rowCost(r: RunRow): string {
-  if (rowTokens(r) === undefined) return DASH
-  const c = r.chain
-  if (c) return c.cost_known ? usd(c.cost_usd) : `≥ ${usd(c.cost_usd)}`
-  if (!r.cost_known || r.cost_usd === null) return cost(r)
-  const whole = r.cost_usd + (r.delegated_cost_usd ?? 0)
-  return delegatedUnknown(r) ? `≥ ${usd(whole)}` : usd(whole)
+/** billOf: the whole bill of some runs, their own model calls and their
+ * subagents' (their tokens are both too). A part with no price leaves
+ * the sum of the others as cost_partial, with why. */
+export function billOf(rows: readonly RunRow[]): CostLike {
+  let sum = 0
+  let known = true
+  const why = new Set<string>()
+  const part = (ok: boolean, n: number | null | undefined, reason?: string) => {
+    sum += n ?? 0
+    if (ok) return
+    known = false
+    if (reason) why.add(reason)
+  }
+  for (const r of rows) {
+    if (r.ledger_only) continue // it has not run
+    const c = r.chain
+    if (c) part(c.cost_known, c.cost_usd, r.cost_reason ?? CHAIN_UNKNOWN)
+    else
+      part(
+        r.cost_known && r.cost_usd !== null,
+        r.cost_usd ?? r.cost_partial?.usd,
+        r.cost_reason
+      )
+    part(!delegatedUnknown(r), r.delegated_cost_usd, r.delegated_cost_reason)
+  }
+  return known
+    ? {
+        cost_usd: sum,
+        cost_known: true,
+        cost_reason: rows.find((r) => r.cost_reason)?.cost_reason,
+      }
+    : {
+        cost_usd: null,
+        cost_known: false,
+        cost_reason: [...why].join("; ") || undefined,
+        cost_partial: { usd: sum },
+      }
 }
 
+const CHAIN_UNKNOWN = "a part of this run has no known price"
+
+/** The cost cell: the row's bill. A run that used no tokens has no cost
+ * to state: a dash, never "$0" and never "unknown". */
+export const rowCost = (r: RunRow): string =>
+  rowTokens(r) === undefined ? DASH : cost(billOf([r]))
+
+/** Why the cell is not the whole cost, for its tooltip. */
+export const rowCostNote = (r: RunRow): string | undefined =>
+  rowTokens(r) === undefined ? undefined : costNote(billOf([r]))
+
 /** Whether the row's cost is not fully known although it used tokens. */
-export function costUnknown(r: RunRow): boolean {
-  if (rowTokens(r) === undefined) return false
-  if (r.chain) return !r.chain.cost_known
-  return !r.cost_known || delegatedUnknown(r)
-}
+export const costUnknown = (r: RunRow): boolean =>
+  rowTokens(r) !== undefined && !billOf([r]).cost_known
 
 /** One line for under a list: how many of the rows have no full cost,
  * and why. undefined when every cost is known. */

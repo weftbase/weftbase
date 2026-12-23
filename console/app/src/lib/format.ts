@@ -50,24 +50,41 @@ export function between(
 /** usd formats a known amount: "$0", "$0.0042", "$1.50", "$1,204". */
 export function usd(n: number): string {
   if (n === 0) return "$0"
+  // Its first digit, however small: a cost is never "$0.0000".
+  if (n < 0.0001) return `$${n.toFixed(Math.ceil(-Math.log10(n)))}`
   if (n < 0.01) return `$${n.toFixed(4)}`
   if (n < 1000) return `$${n.toFixed(2)}`
   return `$${nf.format(Math.round(n))}`
 }
 
-/** cost renders the server's cost fields. An unknown price is "unknown",
- * never "$0.00"; a partly known sum is "≥ $x". */
-export function cost(
-  c:
-    | Pick<CostFields, "cost_usd" | "cost_known" | "cost_partial">
-    | null
-    | undefined
-): string {
+/** What a cost is read from: a price, or the known part of one. */
+export type CostLike = Pick<CostFields, "cost_usd" | "cost_known"> &
+  Partial<Pick<CostFields, "cost_reason" | "unpriced_models">> & {
+    cost_partial?: { usd: number; priced?: number; of?: number }
+  }
+
+/** cost renders the server's cost fields. A partly known sum is "at
+ * least $x", never the bare part; one of which nothing is known is
+ * "unknown", never "$0". */
+export function cost(c: CostLike | null | undefined): string {
   if (!c) return DASH
   if (c.cost_known && c.cost_usd !== null) return usd(c.cost_usd)
-  if (c.cost_partial && typeof c.cost_partial.usd === "number")
-    return `≥ ${usd(c.cost_partial.usd)}`
+  if (c.cost_partial && c.cost_partial.usd > 0)
+    return `at least ${usd(c.cost_partial.usd)}`
   return "unknown"
+}
+
+/** costNote: why a cost is not the whole sum, or what the server says of
+ * a known one ("scripted model"). undefined: nothing to say. */
+export function costNote(c: CostLike | null | undefined): string | undefined {
+  if (!c) return undefined
+  if (c.cost_known) return c.cost_reason
+  const models = c.unpriced_models ?? []
+  const why =
+    c.cost_reason ??
+    (models.length > 0 ? `no price for ${models.join(", ")}` : undefined)
+  const head = cost(c) === "unknown" ? "Not known" : "Not the whole cost"
+  return why ? `${head}: ${why}` : head
 }
 
 /** percent renders a 0..1 ratio: "0%", "4.2%", "100%". null is a dash. */

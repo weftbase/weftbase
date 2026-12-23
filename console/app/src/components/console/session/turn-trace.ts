@@ -7,7 +7,8 @@ import type { TraceInput } from "@/components/console/trace-waterfall"
 import type { TraceWait } from "@/components/console/trace-waterfall/model"
 import type { ActorLike } from "@/lib/actor"
 import type { TurnTrace } from "@/lib/api/chain"
-import type { CostFields } from "@/lib/api/types"
+import type { CostLike } from "@/lib/format"
+import { billOf } from "@/lib/runs"
 
 import { callStories, heldMarker } from "./model"
 
@@ -49,7 +50,9 @@ export function turnTraceInput(
 ): TraceInput {
   const { turn, nested, compactions } = doc
   const head = turn.runs[0]?.id
-  const costs = new Map<string, CostFields>(nested.map((r) => [r.id, r]))
+  const costs = new Map<string, CostLike>(
+    nested.map((r) => [r.id, billOf([r])])
+  )
   if (head) costs.set(head, turn)
   const stored = new Set(
     spans.flatMap((s) =>

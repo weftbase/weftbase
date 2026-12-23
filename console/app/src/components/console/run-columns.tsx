@@ -16,6 +16,7 @@ import {
   rowCause,
   rowChildren,
   rowCost,
+  rowCostNote,
   rowIssues,
   rowStatus,
   rowSteps,
@@ -312,10 +313,10 @@ export function runColumns(sort?: SortState): Column<RunRow>[] {
     {
       key: "cost",
       header: head("Cost", "cost"),
-      width: "92px",
+      width: "136px",
       align: "right",
       mono: true,
-      cell: (r) => <span title={r.cost_reason}>{rowCost(r)}</span>,
+      cell: (r) => <span title={rowCostNote(r)}>{rowCost(r)}</span>,
     },
     {
       key: "started",

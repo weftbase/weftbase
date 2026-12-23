@@ -1,16 +1,21 @@
 // The Overview's numbers, worked out from GET /v1/stats. Pure.
 //
-// by=total gives the window's runs by display status (the tiles and the
-// chart). The Breakdown table reads one grouped answer per segment:
-//   agent  top-level runs; `outcomes` (display status) is preferred to
-//          the trace store's runs / failed, whose failed counts
-//          cancelled runs
+// by=total gives the window's runs by status (the tiles and the chart).
+// The Breakdown table reads one grouped answer per segment:
+//   agent  its runs by status (`outcomes`), and the turns it answered
 //   model  every run that used the model; rates are per model call
-//   tool   every run that called the tool; rates are per call
-//   error  failed runs by error kind (cancelled is not an error)
+//   tool   every run that called the tool; rates are per call that ran
+//   error  failed runs by error kind (a cancelled run has none)
 
-import type { OutcomeBucket, Stats, StatsGroup } from "./api/types"
-import { DASH, cost, count, percent, tokens, usd } from "./format"
+import type {
+  CostFields,
+  OutcomeBucket,
+  Stats,
+  StatsGroup,
+  StatsTotal,
+  StatsTurns,
+} from "./api/types"
+import { DASH, cost, costNote, count, percent, tokens } from "./format"
 import type { Breakdown, RunsSearch } from "./search"
 
 export interface Figure {
@@ -20,6 +25,61 @@ export interface Figure {
   tone?: "default" | "danger"
 }
 
+/** "2 of 12 finished runs failed", the cancelled ones named beside. */
+export const failureNote = (
+  o: Pick<OutcomeBucket, "succeeded" | "failed" | "cancelled">
+): string =>
+  `${count(o.failed)} of ${count(o.succeeded + o.failed)} finished runs failed` +
+  (o.cancelled > 0
+    ? `; ${count(o.cancelled)} cancelled, which is no failure`
+    : "")
+
+const TURN_WORDS = [
+  "succeeded",
+  "failed",
+  "cancelled",
+  "waiting",
+  "running",
+  "queued",
+  "interrupted",
+  "ended",
+  "unknown",
+  "dropped",
+] as const
+
+/** "8 turns of its sessions: 6 succeeded, 1 failed, 1 waiting". */
+export function turnsNote(t: StatsTurns, of = "its sessions"): string {
+  if (t.count === 0) return `No turn of ${of} in this window`
+  const words = TURN_WORDS.filter((k) => t[k] > 0).map(
+    (k) => `${count(t[k])} ${k}`
+  )
+  return `${count(t.count)} ${t.count === 1 ? "turn" : "turns"} of ${of}: ${words.join(", ")}`
+}
+
+/** What an answer left out, a sentence each. */
+export function statsNotes(
+  s: Partial<
+    Pick<Stats, "groups_cut" | "outcomes_capped" | "turns_capped"> &
+      Pick<StatsTotal, "capped">
+  >
+): string[] {
+  const out: string[] = []
+  if (s.capped || s.outcomes_capped)
+    out.push("The runs counted are only the newest of this window.")
+  if (s.turns_capped)
+    out.push(
+      "The turns, summaries and denied calls counted are only those of the newest sessions of this window."
+    )
+  if (s.groups_cut) out.push(`${count(s.groups_cut)} more rows are not shown.`)
+  return out
+}
+
+/** The cost of some calls: a dash when they used no tokens. */
+const costOf = (c: CostFields, used: number) =>
+  used > 0
+    ? { cost: cost(c), costTitle: costNote(c) }
+    : { cost: DASH, costTitle: undefined }
+
 /** The four tiles: runs, failure rate, cost, tokens. */
 export function figuresOf(t: OutcomeBucket): {
   runs: Figure
@@ -28,7 +88,11 @@ export function figuresOf(t: OutcomeBucket): {
   tokens: Figure
 } {
   const finished = t.succeeded + t.failed
-  const open = [
+  const beside = [
+    t.turns &&
+      t.turns.count > 0 &&
+      `${count(t.turns.count)} ${t.turns.count === 1 ? "turn" : "turns"}`,
+    t.cancelled > 0 && `${count(t.cancelled)} cancelled`,
     t.waiting > 0 && `${count(t.waiting)} waiting`,
     t.running > 0 && `${count(t.running)} running`,
     t.queued > 0 && `${count(t.queued)} queued`,
@@ -37,7 +101,10 @@ export function figuresOf(t: OutcomeBucket): {
   return {
     runs: {
       value: count(t.runs),
-      hint: open.join(" · ") || undefined,
+      hint: beside.join(" · ") || undefined,
+      title: t.turns?.count
+        ? `A run is one start of an agent; in a session every model step is one. ${turnsNote(t.turns, "sessions")}.`
+        : undefined,
     },
     failureRate: {
       value: percent(t.failure_rate),
@@ -50,15 +117,14 @@ export function figuresOf(t: OutcomeBucket): {
       tone: t.failed > 0 ? "danger" : "default",
     },
     cost: {
-      value:
-        used === 0
-          ? DASH
-          : t.cost_known
-            ? usd(t.cost_usd)
-            : `≥ ${usd(t.cost_usd)}`,
-      title: t.cost_known
-        ? undefined
-        : "Some runs used a model with no price in the pricing table: this is the priced part.",
+      value: costOf(t, used).cost,
+      hint:
+        used === 0 || t.cost_known
+          ? undefined
+          : t.unpriced_models?.length
+            ? `no price for ${t.unpriced_models.join(", ")}`
+            : "a part is not known",
+      title: costOf(t, used).costTitle,
     },
     tokens: {
       value: used === 0 ? DASH : tokens(used),
@@ -79,8 +145,13 @@ export interface SparkPoint {
 export interface BreakdownRow {
   key: string
   runs: number
+  /** by=agent: the turns it answered, and how they went. */
+  turns?: number
+  turnsNote?: string
   /** Calls of the tool or model (a per-call row). */
   calls?: number
+  /** What the calls leave out: the refused ones. */
+  callsNote?: string
   /** null: not a rate that applies (an error kind is all failures). */
   failureRate: number | null
   /** What the rate counts: "2 of 12 finished runs failed". */
@@ -120,30 +191,40 @@ const ms = (d: { p50: number; p95: number } | null | undefined) => ({
   p95: d?.p95,
 })
 
+/** What an agent's cost has in it or beside it that its row does not
+ * say. */
+function agentApart(g: StatsGroup): string[] {
+  const out: string[] = []
+  if (g.summaries)
+    out.push(
+      `${count(g.summaries)} ${g.summaries === 1 ? "summary" : "summaries"} of its sessions included`
+    )
+  const d = g.delegated
+  if (d && d.runs > 0)
+    out.push(
+      `Its subagents' ${count(d.runs)} ${d.runs === 1 ? "run" : "runs"} not included: ${cost(d)}`
+    )
+  return out
+}
+
 function agentRow(g: StatsGroup): BreakdownRow {
   const o = g.outcomes
   if (!o) return callRow(g, "runs", { agent: g.key })
   const finished = o.succeeded + o.failed
   const used = o.input_tokens + o.output_tokens
+  const own = costOf(o, used)
   return {
     key: g.key,
     runs: o.runs,
     failureRate: o.failure_rate,
-    failureNote:
-      finished > 0
-        ? `${count(o.failed)} of ${count(finished)} finished runs failed`
-        : "No run has finished",
+    turns: g.turns?.count,
+    turnsNote: g.turns ? turnsNote(g.turns) : undefined,
+    failureNote: finished > 0 ? failureNote(o) : "No run has finished",
     ...ms(o.duration_ms),
     tokens: used > 0 ? used : undefined,
-    cost:
-      used === 0
-        ? DASH
-        : o.cost_known
-          ? usd(o.cost_usd)
-          : `≥ ${usd(o.cost_usd)}`,
-    costTitle: o.cost_known
-      ? undefined
-      : "Some of these runs used a model with no price: this is the priced part.",
+    cost: own.cost,
+    costTitle:
+      [own.costTitle, ...agentApart(g)].filter(Boolean).join("\n") || undefined,
     spark: (g.outcome_series ?? []).map((b) => ({
       total: b.runs,
       failed: b.failed,
@@ -164,6 +245,8 @@ function callRow(
     key: g.key,
     runs: g.runs,
     calls: g.calls,
+    callsNote:
+      g.denials > 0 ? `${count(g.denials)} more were denied` : undefined,
     failureRate: g.calls > 0 ? g.failure_rate : null,
     failureNote:
       g.calls > 0
@@ -171,8 +254,7 @@ function callRow(
         : undefined,
     ...ms(g.duration_ms),
     tokens: used > 0 ? used : undefined,
-    cost: used > 0 ? cost(g) : DASH,
-    costTitle: used > 0 ? g.cost_reason : undefined,
+    ...costOf(g, used),
     spark: g.series.map((b) => ({ total: b.calls, failed: b.failed_calls })),
     link,
     failedLink: { ...link, status: "failed" },
@@ -188,8 +270,7 @@ function errorRow(g: StatsGroup): BreakdownRow {
     failureRate: null,
     ...ms(g.duration_ms),
     tokens: used > 0 ? used : undefined,
-    cost: used > 0 ? cost(g) : DASH,
-    costTitle: used > 0 ? g.cost_reason : undefined,
+    ...costOf(g, used),
     spark: g.series.map((b) => ({ total: b.runs, failed: b.failed })),
     link,
     failedLink: link,
@@ -200,7 +281,7 @@ function errorRow(g: StatsGroup): BreakdownRow {
  * most runs first. */
 export function breakdownRows(by: Breakdown, stats: Stats): BreakdownRow[] {
   const rows = stats.groups
-    .filter((g) => g.key !== "" && !(by === "error" && g.key === "cancelled"))
+    .filter((g) => g.key !== "")
     .map((g) =>
       by === "agent"
         ? agentRow(g)

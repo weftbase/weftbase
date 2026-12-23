@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button"
 import { q } from "@/lib/api/queries"
 import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
 import type { SessionRow } from "@/lib/api/types"
-import { cost, count, tokens } from "@/lib/format"
+import { cost, costNote, count, tokens } from "@/lib/format"
 import {
   SESSION_STATES,
   sessionLink,
@@ -128,10 +128,10 @@ const COLUMNS: Column<SessionRow>[] = [
   {
     key: "cost",
     header: "Cost",
-    width: "80px",
+    width: "136px",
     align: "right",
     mono: true,
-    cell: (s) => <span title={s.cost_reason}>{cost(s)}</span>,
+    cell: (s) => <span title={costNote(s)}>{cost(s)}</span>,
   },
 ]
 

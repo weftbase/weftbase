@@ -38,6 +38,7 @@ import {
   BREAKDOWN_NOTE,
   breakdownRows,
   figuresOf,
+  statsNotes,
 } from "@/lib/stats"
 import type { BreakdownRow } from "@/lib/stats"
 
@@ -67,6 +68,7 @@ function Overview() {
 
   const total = useQuery(q.statsTotal(range))
   const fig = total.data ? figuresOf(total.data.total) : undefined
+  const notes = total.data ? statsNotes(total.data) : []
 
   return (
     <Page
@@ -113,6 +115,9 @@ function Overview() {
             },
           ]}
         />
+      )}
+      {notes.length > 0 && (
+        <p className="-mt-2 text-xs text-muted-foreground">{notes.join(" ")}</p>
       )}
 
       <div className="grid grid-cols-2 gap-4 max-[1240px]:grid-cols-1">
@@ -221,9 +226,13 @@ function Attention({
   // The totals are the server's: every pending approval, and the
   // window's failed runs as the figures above count them.
   const waitingTotal = Math.max(pending.data?.pending ?? 0, waiting.length)
-  const failedTotal = Math.max(failedInWindow ?? 0, failures.length)
+  // A run whose approval expired is listed, but did not fail.
+  const failedTotal = Math.max(
+    failedInWindow ?? 0,
+    failed.data?.runs.length ?? 0
+  )
   const moreWaiting = waitingTotal - Math.min(w, waiting.length)
-  const moreFailed = failedTotal - (shown.length - Math.min(w, waiting.length))
+  const moreFailed = failedTotal - shown.filter((i) => i.kind === "run").length
   const inbox = (
     n: number,
     word: string // "waiting" | "more waiting"
@@ -365,6 +374,10 @@ function BreakdownTable({ by, range }: { by: Breakdown; range: Window }) {
         <LoadingRows rows={3} />
       </div>
     )
+  const notes = [
+    BREAKDOWN_NOTE[by],
+    ...(stats.data ? statsNotes(stats.data) : []),
+  ].filter(Boolean)
   if (rows.length === 0)
     return (
       <div className="rounded-alert border bg-card">
@@ -385,7 +398,7 @@ function BreakdownTable({ by, range }: { by: Breakdown; range: Window }) {
       columns={columns}
       rows={rows}
       rowKey={(r) => r.key}
-      footer={BREAKDOWN_NOTE[by] && <span>{BREAKDOWN_NOTE[by]}</span>}
+      footer={notes.length > 0 && <span>{notes.join(" ")}</span>}
     />
   )
 }
@@ -452,12 +465,30 @@ function breakdownColumns(
       cell: (r) => <Num to={link(r)}>{count(r.runs)}</Num>,
     },
     {
+      key: "turns",
+      header: "Turns",
+      width: "64px",
+      align: "right",
+      mono: true,
+      cell: (r) =>
+        r.turns === undefined ? (
+          "—"
+        ) : (
+          <span title={r.turnsNote}>{count(r.turns)}</span>
+        ),
+    },
+    {
       key: "calls",
       header: "Calls",
       width: "64px",
       align: "right",
       mono: true,
-      cell: (r) => (r.calls === undefined ? "—" : count(r.calls)),
+      cell: (r) =>
+        r.calls === undefined ? (
+          "—"
+        ) : (
+          <span title={r.callsNote}>{count(r.calls)}</span>
+        ),
     },
     {
       key: "failure",
@@ -527,7 +558,7 @@ function breakdownColumns(
     {
       key: "cost",
       header: "Cost",
-      width: "84px",
+      width: "136px",
       align: "right",
       mono: true,
       cell: (r) =>
@@ -553,8 +584,15 @@ function breakdownColumns(
     },
   ]
   // A tool call has no tokens and no cost: its row shows calls instead.
+  // Turns are an agent's.
   const hidden =
-    by === "tool" ? ["tokens", "cost"] : by === "model" ? [] : ["calls"]
+    by === "tool"
+      ? ["turns", "tokens", "cost"]
+      : by === "model"
+        ? ["turns"]
+        : by === "agent"
+          ? ["calls"]
+          : ["turns", "calls"]
   return all.filter((c) => !hidden.includes(c.key))
 }
 

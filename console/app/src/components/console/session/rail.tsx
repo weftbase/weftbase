@@ -9,11 +9,11 @@ import type {
   SessionDetail,
   SessionRow,
 } from "@/lib/api/types"
-import { cost, count, dateTime, tokens } from "@/lib/format"
+import { DASH, cost, costNote, count, dateTime, tokens } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { SessionLink } from "./marker"
-import { forkOrigin } from "./model"
+import { apartOf, costWords, forkOrigin } from "./model"
 import { OutcomeStrip } from "./outcome-strip"
 
 function Group({
@@ -97,13 +97,23 @@ export function SessionRail({
     : undefined
   const words = statusWords(s)
   const { delegated } = s
-  const apart = cost({
-    cost_usd: s.delegated_sessions_cost_usd,
-    cost_known: s.delegated_sessions_cost_known,
+  // Every session under this one, at any depth; when a part of that has
+  // no price, what is known of those right below it is the least it is.
+  const apart = apartOf({
+    ...s,
+    ...(s.delegated_usage && {
+      delegated_usage: s.delegated_sessions_usage,
+      delegated_cost: {
+        cost_usd: s.delegated_sessions_cost_usd,
+        cost_known: s.delegated_sessions_cost_known,
+        cost_reason: s.delegated_sessions_cost_reason,
+        cost_partial: s.delegated_cost?.cost_known
+          ? { usd: s.delegated_cost.cost_usd ?? 0, priced: 1, of: 1 }
+          : s.delegated_cost?.cost_partial,
+      },
+    }),
   })
-  const helperTokens =
-    s.delegated_sessions_usage.input_tokens +
-    s.delegated_sessions_usage.output_tokens
+  const used = s.usage.input_tokens + s.usage.output_tokens
   return (
     <aside
       aria-label="Session facts"
@@ -165,29 +175,35 @@ export function SessionRail({
             </span>
           </span>
         </Row>
-        {cost(s) !== "unknown" && (
-          <Row label="Cost" mono title={s.cost_reason}>
-            {cost(s)}
-          </Row>
-        )}
-        {helperTokens > 0 && (
-          <Row
-            label="Helpers"
-            mono
-            title={
-              s.delegated_sessions_cost_reason ??
-              "What the sessions this one started spent; not part of the figures above."
-            }
-          >
-            <span>
-              {tokens(helperTokens)}
-              <span className="ml-1.5 font-sans text-muted-foreground">
-                {apart === "unknown" ? "cost unknown" : apart}
-              </span>
-            </span>
+        <Row label="Cost" mono title={costNote(s)}>
+          {used === 0 ? DASH : cost(s)}
+        </Row>
+        {used > 0 && !s.cost_known && costNote(s) && (
+          <Row label="">
+            <span className="text-muted-foreground">{costNote(s)}</span>
           </Row>
         )}
       </Group>
+
+      {apart.length > 0 && (
+        <Group title="Not in the totals">
+          {apart.map((a) => (
+            <Row
+              key={a.label}
+              label={a.label}
+              mono
+              title={[a.title, costNote(a.cost)].filter(Boolean).join("\n")}
+            >
+              <span>
+                {tokens(a.usage.input_tokens + a.usage.output_tokens)}
+                <span className="ml-1.5 font-sans text-muted-foreground">
+                  {a.cost ? costWords(a.cost) : "cost unknown"}
+                </span>
+              </span>
+            </Row>
+          ))}
+        </Group>
+      )}
 
       <Group title="Time">
         <Row label="Started">

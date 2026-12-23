@@ -12,8 +12,9 @@
 // - gives every row its agent's lane (lib/lanes.ts) and its kind
 //   (lib/span-kind.ts).
 
-import type { CostFields, RunCompaction, Span } from "@/lib/api/types"
+import type { RunCompaction, Span } from "@/lib/api/types"
 import { tokens } from "@/lib/format"
+import type { CostLike } from "@/lib/format"
 import { LANES, assignLanes } from "@/lib/lanes"
 import type { Lane } from "@/lib/lanes"
 import {
@@ -80,7 +81,7 @@ export interface TraceInput {
   liveRuns?: readonly LiveRun[]
   compactions?: readonly (RunCompaction & { run_id?: string })[]
   /** Cost by run id: the label after an agent row's bar. */
-  costs?: ReadonlyMap<string, CostFields>
+  costs?: ReadonlyMap<string, CostLike>
   /** Stands in for the root row while the run has no root span yet. */
   root?: { label: string; secondary?: string; started: number }
   /** The run is still going: the root and the calls in flight end at
@@ -136,7 +137,7 @@ export interface TraceNode {
   tokensIn?: number
   tokensOut?: number
   /** On an agent row whose run has a cost. */
-  cost?: CostFields
+  cost?: CostLike
   /** The wait this row draws. */
   wait?: TraceWait
   /** A retried attempt: ↻ inside the bar. */

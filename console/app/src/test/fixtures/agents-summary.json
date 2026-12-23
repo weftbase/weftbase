@@ -5,7 +5,7 @@
       "name": "concierge",
       "labels": {},
       "versions": 1,
-      "created_at": "2026-12-23T19:10:47.193175402Z",
+      "created_at": "2026-12-23T19:32:44.487710469Z",
       "label_versions": {},
       "registered": true,
       "summary": {
@@ -20,16 +20,31 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.463920978Z",
-          "until": "2026-12-23T19:13:53.463920978Z",
+          "since": "2026-12-22T19:35:50.849285942Z",
+          "until": "2026-12-23T19:35:50.849285942Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "last_run_id": "run_00000000000000000000000002",
-          "last_run_at": "2026-12-23T19:12:54.16067113Z"
+          "last_run_at": "2026-12-23T19:34:51.371689372Z"
         }
       }
     },
@@ -38,7 +53,7 @@
       "name": "payouts",
       "labels": {},
       "versions": 1,
-      "created_at": "2026-12-23T19:10:47.19332716Z",
+      "created_at": "2026-12-23T19:32:44.487957017Z",
       "label_versions": {},
       "registered": true,
       "summary": {
@@ -53,16 +68,31 @@
         "subagents": 0,
         "needs_approval": 1,
         "stats": {
-          "since": "2026-12-22T19:13:53.463920978Z",
-          "until": "2026-12-23T19:13:53.463920978Z",
+          "since": "2026-12-22T19:35:50.849285942Z",
+          "until": "2026-12-23T19:35:50.849285942Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "last_run_id": "run_00000000000000000000000003",
-          "last_run_at": "2026-12-23T19:13:15.593588335Z"
+          "last_run_at": "2026-12-23T19:35:12.875934006Z"
         }
       }
     },
@@ -74,7 +104,7 @@
         "staging": "agv_00000000000000000000000006"
       },
       "versions": 2,
-      "created_at": "2026-12-23T19:10:47.113994722Z",
+      "created_at": "2026-12-23T19:32:44.404168884Z",
       "label_versions": {
         "prod": {
           "id": "agv_00000000000000000000000005",
@@ -98,16 +128,35 @@
         "subagents": 0,
         "needs_approval": 2,
         "stats": {
-          "since": "2026-12-22T19:13:53.463920978Z",
-          "until": "2026-12-23T19:13:53.463920978Z",
+          "since": "2026-12-22T19:35:50.849285942Z",
+          "until": "2026-12-23T19:35:50.849285942Z",
           "runs": 8,
           "succeeded": 6,
           "failed": 0,
           "cancelled": 0,
           "waiting": 2,
           "failure_rate": 0,
+          "turns": {
+            "count": 4,
+            "queued": 0,
+            "running": 0,
+            "waiting": 1,
+            "succeeded": 3,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 504.942022,
+              "p95": 5457.208585,
+              "n": 3
+            }
+          },
           "last_run_id": "run_00000000000000000000000004",
-          "last_run_at": "2026-12-23T19:12:51.776454368Z"
+          "last_run_at": "2026-12-23T19:34:48.980719708Z"
         }
       }
     },
@@ -116,7 +165,7 @@
       "name": "reports",
       "labels": {},
       "versions": 1,
-      "created_at": "2026-12-23T19:10:47.193269401Z",
+      "created_at": "2026-12-23T19:32:44.487867898Z",
       "label_versions": {},
       "registered": true,
       "summary": {
@@ -131,16 +180,35 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.463920978Z",
-          "until": "2026-12-23T19:13:53.463920978Z",
+          "since": "2026-12-22T19:35:50.849285942Z",
+          "until": "2026-12-23T19:35:50.849285942Z",
           "runs": 4,
           "succeeded": 4,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 2,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 4402.578151,
+              "p95": 4402.844425,
+              "n": 2
+            }
+          },
           "last_run_id": "run_00000000000000000000000005",
-          "last_run_at": "2026-12-23T19:13:04.448407642Z"
+          "last_run_at": "2026-12-23T19:35:01.709384543Z"
         }
       }
     },
@@ -152,7 +220,7 @@
         "staging": "agv_00000000000000000000000002"
       },
       "versions": 2,
-      "created_at": "2026-12-23T19:10:47.034750682Z",
+      "created_at": "2026-12-23T19:32:44.319021102Z",
       "label_versions": {
         "prod": {
           "id": "agv_00000000000000000000000001",
@@ -176,16 +244,35 @@
         "subagents": 1,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.463920978Z",
-          "until": "2026-12-23T19:13:53.463920978Z",
+          "since": "2026-12-22T19:35:50.849285942Z",
+          "until": "2026-12-23T19:35:50.849285942Z",
           "runs": 44,
           "succeeded": 39,
           "failed": 3,
           "cancelled": 2,
           "waiting": 0,
           "failure_rate": 0.071429,
+          "turns": {
+            "count": 34,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 32,
+            "failed": 1,
+            "cancelled": 1,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0.030303,
+            "duration_ms": {
+              "p50": 501.189969,
+              "p95": 3555.622686,
+              "n": 34
+            }
+          },
           "last_run_id": "run_00000000000000000000000001",
-          "last_run_at": "2026-12-23T19:13:47.717508838Z"
+          "last_run_at": "2026-12-23T19:35:44.98953877Z"
         }
       }
     },
@@ -209,16 +296,35 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.470706417Z",
-          "until": "2026-12-23T19:13:53.470706417Z",
+          "since": "2026-12-22T19:35:50.861681321Z",
+          "until": "2026-12-23T19:35:50.861681321Z",
           "runs": 20,
-          "succeeded": 0,
+          "succeeded": 20,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 14,
+            "queued": 0,
+            "running": 0,
+            "waiting": 1,
+            "succeeded": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 2,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 800.927997,
+              "p95": 3606.618031,
+              "n": 13
+            }
+          },
           "last_run_id": "00000000000000000000000000000001",
-          "last_run_at": "2026-12-23T19:13:43.461986319Z"
+          "last_run_at": "2026-12-23T19:35:40.776135515Z"
         }
       }
     },
@@ -242,16 +348,31 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.470706417Z",
-          "until": "2026-12-23T19:13:53.470706417Z",
+          "since": "2026-12-22T19:35:50.861681321Z",
+          "until": "2026-12-23T19:35:50.861681321Z",
           "runs": 3,
-          "succeeded": 0,
+          "succeeded": 2,
           "failed": 1,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0.333333,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "last_run_id": "run_00000000000000000000000006/0/call_billing_13",
-          "last_run_at": "2026-12-23T19:11:43.12729064Z"
+          "last_run_at": "2026-12-23T19:33:40.444392029Z"
         }
       }
     },
@@ -275,16 +396,35 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.470706417Z",
-          "until": "2026-12-23T19:13:53.470706417Z",
+          "since": "2026-12-22T19:35:50.861681321Z",
+          "until": "2026-12-23T19:35:50.861681321Z",
           "runs": 2,
-          "succeeded": 0,
+          "succeeded": 2,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 1,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 2202.876845,
+              "p95": 2202.876845,
+              "n": 1
+            }
+          },
           "last_run_id": "00000000000000000000000000000002",
-          "last_run_at": "2026-12-23T19:13:41.254671923Z"
+          "last_run_at": "2026-12-23T19:35:38.568195458Z"
         }
       }
     },
@@ -308,16 +448,31 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.470706417Z",
-          "until": "2026-12-23T19:13:53.470706417Z",
+          "since": "2026-12-22T19:35:50.861681321Z",
+          "until": "2026-12-23T19:35:50.861681321Z",
           "runs": 1,
-          "succeeded": 0,
+          "succeeded": 1,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "last_run_id": "maaaaaaaaaaaaaaaaaaaaaaaaab.call_loyalty_37/0/call_loyalty_37",
-          "last_run_at": "2026-12-23T19:13:37.04627159Z"
+          "last_run_at": "2026-12-23T19:35:34.360382725Z"
         }
       }
     },
@@ -341,16 +496,31 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-22T19:13:53.470706417Z",
-          "until": "2026-12-23T19:13:53.470706417Z",
+          "since": "2026-12-22T19:35:50.861681321Z",
+          "until": "2026-12-23T19:35:50.861681321Z",
           "runs": 1,
-          "succeeded": 0,
+          "succeeded": 1,
           "failed": 0,
           "cancelled": 0,
           "waiting": 0,
           "failure_rate": 0,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "last_run_id": "otel-00000000000000000000000000000003-0000000000000001",
-          "last_run_at": "2026-12-23T19:13:12.407186456Z"
+          "last_run_at": "2026-12-23T19:35:09.725566523Z"
         }
       }
     }

@@ -20,14 +20,14 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T19:13:42.660036872Z",
-          "finished": "2026-12-23T19:13:43.461090971Z"
+          "started": "2026-12-23T19:35:39.974205728Z",
+          "finished": "2026-12-23T19:35:40.775133725Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T19:13:42.660036872Z",
-      "finished": "2026-12-23T19:13:43.461090971Z",
-      "last_seen": "2026-12-23T19:13:43.461090971Z",
+      "started": "2026-12-23T19:35:39.974205728Z",
+      "finished": "2026-12-23T19:35:40.775133725Z",
+      "last_seen": "2026-12-23T19:35:40.775133725Z",
       "waits": [],
       "prompt_preview": "What if I return the kettle instead?",
       "model": {
@@ -35,6 +35,8 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
+      "duration_ms": 800,
+      "waited_ms": 0,
       "usage": {
         "input_tokens": 480,
         "output_tokens": 30
@@ -46,8 +48,6 @@
       "input": "What if I return the kettle instead?",
       "input_known": true,
       "reply": "Returns are free within 30 days; I can email you a label for order #1042.",
-      "duration_ms": 801,
-      "waiting_ms": 0,
       "tool_calls": 0,
       "marks": []
     },
@@ -63,18 +63,18 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "calls_returned",
-          "started": "2026-12-23T19:13:43.461986319Z",
-          "finished": "2026-12-23T19:13:44.162706146Z"
+          "started": "2026-12-23T19:35:40.776135515Z",
+          "finished": "2026-12-23T19:35:41.476948437Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T19:13:43.461986319Z",
+      "started": "2026-12-23T19:35:40.776135515Z",
       "finished": null,
-      "last_seen": "2026-12-23T19:13:44.162706146Z",
+      "last_seen": "2026-12-23T19:35:41.476948437Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T19:13:44.163Z",
-        "expires": "2026-12-24T19:13:44.163Z"
+        "oldest": "2026-12-23T19:35:41.477Z",
+        "expires": "2026-12-24T19:35:41.477Z"
       },
       "waits": [
         {
@@ -84,8 +84,8 @@
           "run_id": "00000000000000000000000000000001",
           "step": 0,
           "state": "waiting",
-          "requested_at": "2026-12-23T19:13:44.163Z",
-          "expires_at": "2026-12-24T19:13:44.163Z",
+          "requested_at": "2026-12-23T19:35:41.477Z",
+          "expires_at": "2026-12-24T19:35:41.477Z",
           "args": {
             "order_id": "1042"
           },
@@ -109,6 +109,8 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "calls_returned",
+      "duration_ms": null,
+      "waited_ms": 0,
       "usage": {
         "input_tokens": 530,
         "output_tokens": 26
@@ -121,13 +123,11 @@
       "input_known": true,
       "reply": null,
       "approvals_outcome": "pending",
-      "duration_ms": 10053,
-      "waiting_ms": 9352,
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T19:13:44.163254075Z",
-          "fact_at": "2026-12-23T19:13:44.163Z",
+          "at": "2026-12-23T19:35:41.477364647Z",
+          "fact_at": "2026-12-23T19:35:41.477Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
@@ -140,7 +140,7 @@
           "fields": {
             "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
             "call_id": "call_start_return_39",
-            "expiry": "2026-12-24T19:13:44.163Z",
+            "expiry": "2026-12-24T19:35:41.477Z",
             "tool": "start_return",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab"
           }

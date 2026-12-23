@@ -5,20 +5,22 @@
   "agent": "desk",
   "turns": 12,
   "runs": 18,
-  "first_seen": "2026-12-23T19:13:16.409669655Z",
-  "last_seen": "2026-12-23T19:13:42.658378025Z",
+  "first_seen": "2026-12-23T19:35:13.728179048Z",
+  "last_seen": "2026-12-23T19:35:39.970944072Z",
   "status": "succeeded",
   "usage": {
     "input_tokens": 9410,
     "output_tokens": 514
   },
-  "delegated_usage": {
-    "input_tokens": 370,
-    "output_tokens": 46
-  },
   "summarizer_usage": {
     "input_tokens": 1840,
     "output_tokens": 58
+  },
+  "summarizer_cost": {
+    "cost_usd": 0.000311,
+    "cost_known": true,
+    "cost_reason": "no cache split reported; a cached prompt may be overstated",
+    "cache": "not_reported"
   },
   "title": "Gift wrap, this month's orders",
   "first_prompt": "Hi, has order #1042 shipped yet?",
@@ -41,6 +43,16 @@
   "cost_known": true,
   "cost_reason": "no cache split reported; a cached prompt may be overstated",
   "cache": "not_reported",
+  "delegated_usage": {
+    "input_tokens": 370,
+    "output_tokens": 46
+  },
+  "delegated_cost": {
+    "cost_usd": 0.000083,
+    "cost_known": true,
+    "cost_reason": "no cache split reported; a cached prompt may be overstated",
+    "cache": "not_reported"
+  },
   "delegated": [
     {
       "session_id": "c00000000000000000000000000000001",
@@ -49,8 +61,8 @@
       "agent": "price-checker",
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-23T19:13:39.752532374Z",
-      "last_seen": "2026-12-23T19:13:41.955988152Z",
+      "first_seen": "2026-12-23T19:35:37.066138148Z",
+      "last_seen": "2026-12-23T19:35:39.269014993Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 370,

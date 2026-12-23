@@ -19,6 +19,7 @@ import { isNotFound } from "@/lib/api/errors"
 import { q } from "@/lib/api/queries"
 import type { AgentDetail, RunRow } from "@/lib/api/types"
 import { count, percent } from "@/lib/format"
+import { failureNote, turnsNote } from "@/lib/stats"
 import { validateAgent } from "@/lib/search"
 
 // One agent, in the order of the questions asked about it: what is it
@@ -150,7 +151,18 @@ function HeaderFacts({ agent }: { agent: AgentDetail }) {
       ))}
       <span className="truncate max-[1100px]:hidden">
         {count(s.runs)} {s.runs === 1 ? "run" : "runs"} in 24h
-        {finished > 0 && ` · ${percent(s.failure_rate)} failed`}
+        {finished > 0 && (
+          <span title={failureNote(s)}>
+            {" "}
+            · {percent(s.failure_rate)} of finished runs failed
+          </span>
+        )}
+        {s.turns && (
+          <span title={turnsNote(s.turns)}>
+            {" "}
+            · {count(s.turns.count)} {s.turns.count === 1 ? "turn" : "turns"}
+          </span>
+        )}
       </span>
     </>
   )

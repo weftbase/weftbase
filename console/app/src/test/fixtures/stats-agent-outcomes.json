@@ -1,21 +1,41 @@
 {
   "by": "agent",
-  "since": "2026-12-22T19:13:53.633472652Z",
-  "until": "2026-12-23T19:13:53.633472652Z",
+  "since": "2026-12-22T19:35:51.067256616Z",
+  "until": "2026-12-23T19:35:51.067256616Z",
   "buckets": 4,
   "bucket_ms": 21600000,
   "bucket_starts": [
-    "2026-12-22T19:13:53.633472652Z",
-    "2026-12-23T01:13:53.633472652Z",
-    "2026-12-23T07:13:53.633472652Z",
-    "2026-12-23T13:13:53.633472652Z"
+    "2026-12-22T19:35:51.067256616Z",
+    "2026-12-23T01:35:51.067256616Z",
+    "2026-12-23T07:35:51.067256616Z",
+    "2026-12-23T13:35:51.067256616Z"
   ],
   "groups": [
     {
       "key": "support",
       "runs": 44,
-      "failed": 5,
-      "failure_rate": 0.113636,
+      "failed": 3,
+      "cancelled": 2,
+      "failure_rate": 0.068182,
+      "turns": {
+        "count": 34,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 32,
+        "failed": 1,
+        "cancelled": 1,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": 0.030303,
+        "duration_ms": {
+          "p50": 501.189969,
+          "p95": 3555.622686,
+          "n": 34
+        }
+      },
       "calls": 66,
       "failed_calls": 1,
       "input_tokens": 55161,
@@ -25,8 +45,8 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 501.306595,
-        "p95": 5257.836922,
+        "p50": 501.290058,
+        "p95": 5257.527438,
         "n": 44
       },
       "ttft_ms": {
@@ -41,6 +61,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -49,6 +70,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -57,6 +79,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -64,7 +87,8 @@
         },
         {
           "runs": 44,
-          "failed": 5,
+          "failed": 3,
+          "cancelled": 2,
           "calls": 66,
           "failed_calls": 1,
           "input_tokens": 55161,
@@ -72,7 +96,7 @@
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 44,
         "succeeded": 39,
         "failed": 3,
@@ -82,21 +106,42 @@
         "running": 0,
         "interrupted": 0,
         "failure_rate": 0.071429,
-        "input_tokens": 56281,
-        "output_tokens": 2288,
+        "input_tokens": 55161,
+        "output_tokens": 2162,
         "approvals_expired": 0,
         "approvals_denied": 0,
-        "cost_usd": 0.009567,
-        "cost_known": false,
+        "cost_usd": 0.009571,
+        "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 34,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 32,
+          "failed": 1,
+          "cancelled": 1,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": 0.030303,
+          "duration_ms": {
+            "p50": 501.189969,
+            "p95": 3555.622686,
+            "n": 34
+          }
+        },
         "duration_ms": {
-          "p50": 501.306,
-          "p95": 5257.836,
+          "p50": 501.29,
+          "p95": 5257.527,
           "n": 44
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -112,10 +157,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -131,10 +192,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -150,10 +227,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 44,
           "succeeded": 39,
           "failed": 3,
@@ -163,15 +256,36 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 0.071429,
-          "input_tokens": 56281,
-          "output_tokens": 2288,
+          "input_tokens": 55161,
+          "output_tokens": 2162,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0.009567,
-          "cost_known": false,
+          "cost_usd": 0.009571,
+          "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 34,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 32,
+            "failed": 1,
+            "cancelled": 1,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0.030303,
+            "duration_ms": {
+              "p50": 501.189969,
+              "p95": 3555.622686,
+              "n": 34
+            }
+          },
           "duration_ms": {
-            "p50": 501.306,
-            "p95": 5257.836,
+            "p50": 501.29,
+            "p95": 5257.527,
             "n": 44
           }
         }
@@ -189,38 +303,60 @@
           "acme/acme-billing-ft-1"
         ]
       },
-      "runs_query": "agent=support\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=support\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "desk",
       "runs": 20,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 14,
+        "queued": 0,
+        "running": 0,
+        "waiting": 1,
+        "succeeded": 11,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 2,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": 0,
+        "duration_ms": {
+          "p50": 800.927997,
+          "p95": 3606.618031,
+          "n": 13
+        }
+      },
       "calls": 20,
       "failed_calls": 0,
-      "input_tokens": 10130,
-      "output_tokens": 536,
-      "cost_usd": 0.01281,
+      "summaries": 1,
+      "input_tokens": 11970,
+      "output_tokens": 594,
+      "cost_usd": 0.013121,
       "cost_known": true,
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 701.046968,
-        "p95": 900.867652,
+        "p50": 700.603586,
+        "p95": 900.479482,
         "n": 20
       },
       "ttft_ms": {
-        "p50": 702,
+        "p50": 701,
         "p95": 901,
         "n": 11
       },
       "retried": 0,
       "retry_rate": 0,
-      "denials": 0,
+      "denials": 1,
       "series": [
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -229,6 +365,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -237,6 +374,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -245,14 +383,15 @@
         {
           "runs": 20,
           "failed": 0,
+          "cancelled": 0,
           "calls": 20,
           "failed_calls": 0,
-          "input_tokens": 10130,
-          "output_tokens": 536
+          "input_tokens": 11970,
+          "output_tokens": 594
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 20,
         "succeeded": 20,
         "failed": 0,
@@ -262,21 +401,42 @@
         "running": 0,
         "interrupted": 0,
         "failure_rate": 0,
-        "input_tokens": 10130,
-        "output_tokens": 536,
+        "input_tokens": 11970,
+        "output_tokens": 594,
         "approvals_expired": 0,
         "approvals_denied": 0,
-        "cost_usd": 0.01281,
+        "cost_usd": 0.013121,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 14,
+          "queued": 0,
+          "running": 0,
+          "waiting": 1,
+          "succeeded": 11,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 2,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": 0,
+          "duration_ms": {
+            "p50": 800.927997,
+            "p95": 3606.618031,
+            "n": 13
+          }
+        },
         "duration_ms": {
-          "p50": 701.046,
-          "p95": 900.867,
+          "p50": 700.603,
+          "p95": 900.479,
           "n": 20
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -292,10 +452,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -311,10 +487,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -330,10 +522,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 20,
           "succeeded": 20,
           "failed": 0,
@@ -343,34 +551,76 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 0,
-          "input_tokens": 10130,
-          "output_tokens": 536,
+          "input_tokens": 11970,
+          "output_tokens": 594,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0.01281,
+          "cost_usd": 0.013121,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 14,
+            "queued": 0,
+            "running": 0,
+            "waiting": 1,
+            "succeeded": 11,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 2,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 800.927997,
+              "p95": 3606.618031,
+              "n": 13
+            }
+          },
           "duration_ms": {
-            "p50": 701.046,
-            "p95": 900.867,
+            "p50": 700.603,
+            "p95": 900.479,
             "n": 20
           }
         }
       ],
       "delegated": {
-        "runs": 0,
-        "input_tokens": 0,
-        "output_tokens": 0,
-        "cost_usd": 0,
+        "runs": 1,
+        "input_tokens": 290,
+        "output_tokens": 34,
+        "cost_usd": 0.000064,
         "cost_known": true,
-        "cache": "exact"
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported"
       },
-      "runs_query": "agent=desk\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=desk\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "refunds",
       "runs": 13,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 4,
+        "queued": 0,
+        "running": 0,
+        "waiting": 1,
+        "succeeded": 3,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": 0,
+        "duration_ms": {
+          "p50": 504.942022,
+          "p95": 5457.208585,
+          "n": 3
+        }
+      },
       "calls": 21,
       "failed_calls": 0,
       "input_tokens": 13869,
@@ -380,12 +630,12 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 2351.859751,
-        "p95": 3104.009945,
+        "p50": 2352.573072,
+        "p95": 3104.707098,
         "n": 13
       },
       "ttft_ms": {
-        "p50": 801,
+        "p50": 804,
         "p95": 1201,
         "n": 6
       },
@@ -396,6 +646,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -404,6 +655,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -412,6 +664,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -420,6 +673,7 @@
         {
           "runs": 13,
           "failed": 0,
+          "cancelled": 0,
           "calls": 21,
           "failed_calls": 0,
           "input_tokens": 13869,
@@ -427,7 +681,7 @@
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 8,
         "succeeded": 6,
         "failed": 0,
@@ -443,15 +697,36 @@
         "approvals_denied": 0,
         "cost_usd": 0.054927,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 4,
+          "queued": 0,
+          "running": 0,
+          "waiting": 1,
+          "succeeded": 3,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": 0,
+          "duration_ms": {
+            "p50": 504.942022,
+            "p95": 5457.208585,
+            "n": 3
+          }
+        },
         "duration_ms": {
-          "p50": 801.132,
-          "p95": 3104.009,
+          "p50": 803.909,
+          "p95": 3104.707,
           "n": 6
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -467,10 +742,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -486,10 +777,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -505,10 +812,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 8,
           "succeeded": 6,
           "failed": 0,
@@ -524,9 +847,30 @@
           "approvals_denied": 0,
           "cost_usd": 0.054927,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 4,
+            "queued": 0,
+            "running": 0,
+            "waiting": 1,
+            "succeeded": 3,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 504.942022,
+              "p95": 5457.208585,
+              "n": 3
+            }
+          },
           "duration_ms": {
-            "p50": 801.132,
-            "p95": 3104.009,
+            "p50": 803.909,
+            "p95": 3104.707,
             "n": 6
           }
         }
@@ -539,13 +883,33 @@
         "cost_known": true,
         "cache": "exact"
       },
-      "runs_query": "agent=refunds\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=refunds\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "reports",
       "runs": 4,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 2,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 2,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": 0,
+        "duration_ms": {
+          "p50": 4402.578151,
+          "p95": 4402.844425,
+          "n": 2
+        }
+      },
       "calls": 8,
       "failed_calls": 0,
       "input_tokens": 2600,
@@ -555,8 +919,8 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 4402.65449,
-        "p95": 4402.938609,
+        "p50": 4402.578151,
+        "p95": 4402.866874,
         "n": 4
       },
       "ttft_ms": {
@@ -571,6 +935,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -579,6 +944,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -587,6 +953,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -595,6 +962,7 @@
         {
           "runs": 4,
           "failed": 0,
+          "cancelled": 0,
           "calls": 8,
           "failed_calls": 0,
           "input_tokens": 2600,
@@ -602,7 +970,7 @@
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 4,
         "succeeded": 4,
         "failed": 0,
@@ -618,15 +986,36 @@
         "approvals_denied": 0,
         "cost_usd": 0.00164,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 2,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 2,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": 0,
+          "duration_ms": {
+            "p50": 4402.578151,
+            "p95": 4402.844425,
+            "n": 2
+          }
+        },
         "duration_ms": {
-          "p50": 4402.654,
-          "p95": 4402.938,
+          "p50": 4402.578,
+          "p95": 4402.866,
           "n": 4
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -642,10 +1031,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -661,10 +1066,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -680,10 +1101,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 4,
           "succeeded": 4,
           "failed": 0,
@@ -699,9 +1136,30 @@
           "approvals_denied": 0,
           "cost_usd": 0.00164,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 2,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 2,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 4402.578151,
+              "p95": 4402.844425,
+              "n": 2
+            }
+          },
           "duration_ms": {
-            "p50": 4402.654,
-            "p95": 4402.938,
+            "p50": 4402.578,
+            "p95": 4402.866,
             "n": 4
           }
         }
@@ -714,13 +1172,29 @@
         "cost_known": true,
         "cache": "exact"
       },
-      "runs_query": "agent=reports\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=reports\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "payouts",
       "runs": 2,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 0,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": null,
+        "duration_ms": null
+      },
       "calls": 2,
       "failed_calls": 0,
       "input_tokens": 730,
@@ -730,8 +1204,8 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 700.865804,
-        "p95": 801.077894,
+        "p50": 700.636027,
+        "p95": 800.606236,
         "n": 2
       },
       "ttft_ms": {
@@ -746,6 +1220,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -754,6 +1229,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -762,6 +1238,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -770,6 +1247,7 @@
         {
           "runs": 2,
           "failed": 0,
+          "cancelled": 0,
           "calls": 2,
           "failed_calls": 0,
           "input_tokens": 730,
@@ -777,7 +1255,7 @@
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 1,
         "succeeded": 1,
         "failed": 0,
@@ -793,15 +1271,32 @@
         "approvals_denied": 0,
         "cost_usd": 0.001055,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 0,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": null,
+          "duration_ms": null
+        },
         "duration_ms": {
-          "p50": 801.077,
-          "p95": 801.077,
+          "p50": 800.606,
+          "p95": 800.606,
           "n": 1
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -817,10 +1312,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -836,10 +1347,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -855,10 +1382,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -874,9 +1417,26 @@
           "approvals_denied": 0,
           "cost_usd": 0.001055,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
-            "p50": 801.077,
-            "p95": 801.077,
+            "p50": 800.606,
+            "p95": 800.606,
             "n": 1
           }
         }
@@ -889,13 +1449,33 @@
         "cost_known": true,
         "cache": "exact"
       },
-      "runs_query": "agent=payouts\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=payouts\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "price-checker",
       "runs": 2,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 1,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 1,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": 0,
+        "duration_ms": {
+          "p50": 2202.876845,
+          "p95": 2202.876845,
+          "n": 1
+        }
+      },
       "calls": 2,
       "failed_calls": 0,
       "input_tokens": 370,
@@ -905,8 +1485,8 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 600.414321,
-        "p95": 701.316229,
+        "p50": 600.95689,
+        "p95": 700.819535,
         "n": 2
       },
       "ttft_ms": {
@@ -921,6 +1501,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -929,6 +1510,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -937,6 +1519,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -945,6 +1528,7 @@
         {
           "runs": 2,
           "failed": 0,
+          "cancelled": 0,
           "calls": 2,
           "failed_calls": 0,
           "input_tokens": 370,
@@ -952,7 +1536,7 @@
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 2,
         "succeeded": 2,
         "failed": 0,
@@ -968,15 +1552,36 @@
         "approvals_denied": 0,
         "cost_usd": 0.000083,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 1,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 1,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": 0,
+          "duration_ms": {
+            "p50": 2202.876845,
+            "p95": 2202.876845,
+            "n": 1
+          }
+        },
         "duration_ms": {
-          "p50": 600.414,
-          "p95": 701.316,
+          "p50": 600.956,
+          "p95": 700.819,
           "n": 2
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -992,10 +1597,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1011,10 +1632,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1030,10 +1667,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 2,
           "succeeded": 2,
           "failed": 0,
@@ -1049,9 +1702,30 @@
           "approvals_denied": 0,
           "cost_usd": 0.000083,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 1,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 2202.876845,
+              "p95": 2202.876845,
+              "n": 1
+            }
+          },
           "duration_ms": {
-            "p50": 600.414,
-            "p95": 701.316,
+            "p50": 600.956,
+            "p95": 700.819,
             "n": 2
           }
         }
@@ -1064,13 +1738,29 @@
         "cost_known": true,
         "cache": "exact"
       },
-      "runs_query": "agent=price-checker\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=price-checker\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "concierge",
       "runs": 1,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 0,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": null,
+        "duration_ms": null
+      },
       "calls": 3,
       "failed_calls": 0,
       "input_tokens": 2876,
@@ -1080,8 +1770,8 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "duration_ms": {
-        "p50": 5855.646492,
-        "p95": 5855.646492,
+        "p50": 5856.452003,
+        "p95": 5856.452003,
         "n": 1
       },
       "ttft_ms": null,
@@ -1092,6 +1782,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1100,6 +1791,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1108,6 +1800,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1116,6 +1809,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 3,
           "failed_calls": 0,
           "input_tokens": 2876,
@@ -1123,7 +1817,7 @@
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 1,
         "succeeded": 1,
         "failed": 0,
@@ -1139,15 +1833,32 @@
         "approvals_denied": 0,
         "cost_usd": 0.000548,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 0,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": null,
+          "duration_ms": null
+        },
         "duration_ms": {
-          "p50": 5855.646,
-          "p95": 5855.646,
+          "p50": 5856.452,
+          "p95": 5856.452,
           "n": 1
         }
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1163,10 +1874,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1182,10 +1909,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1201,10 +1944,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -1220,9 +1979,26 @@
           "approvals_denied": 0,
           "cost_usd": 0.000548,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
-            "p50": 5855.646,
-            "p95": 5855.646,
+            "p50": 5856.452,
+            "p95": 5856.452,
             "n": 1
           }
         }
@@ -1235,22 +2011,37 @@
         "cost_known": true,
         "cache": "exact"
       },
-      "runs_query": "agent=concierge\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=concierge\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     },
     {
       "key": "recommender",
       "runs": 1,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 0,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": null,
+        "duration_ms": null
+      },
       "calls": 0,
       "failed_calls": 0,
-      "input_tokens": 0,
-      "output_tokens": 0,
-      "cost_usd": null,
-      "cost_known": false,
-      "cost_badge": "unknown",
-      "cost_reason": "no model usage recorded",
-      "cache": "exact",
+      "input_tokens": 1960,
+      "output_tokens": 156,
+      "cost_usd": 0.000388,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
       "duration_ms": {
         "p50": 2600,
         "p95": 2600,
@@ -1264,6 +2055,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1272,6 +2064,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1280,6 +2073,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1288,14 +2082,15 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
-          "input_tokens": 0,
-          "output_tokens": 0
+          "input_tokens": 1960,
+          "output_tokens": 156
         }
       ],
       "outcomes": {
-        "t": "2026-12-22T19:13:53.633472652Z",
+        "t": "2026-12-22T19:35:51.067256616Z",
         "runs": 1,
         "succeeded": 1,
         "failed": 0,
@@ -1311,6 +2106,23 @@
         "approvals_denied": 0,
         "cost_usd": 0.000388,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 0,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": null,
+          "duration_ms": null
+        },
         "duration_ms": {
           "p50": 2600,
           "p95": 2600,
@@ -1319,7 +2131,7 @@
       },
       "outcome_series": [
         {
-          "t": "2026-12-22T19:13:53.633472652Z",
+          "t": "2026-12-22T19:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1335,10 +2147,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T01:13:53.633472652Z",
+          "t": "2026-12-23T01:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1354,10 +2182,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T07:13:53.633472652Z",
+          "t": "2026-12-23T07:35:51.067256616Z",
           "runs": 0,
           "succeeded": 0,
           "failed": 0,
@@ -1373,10 +2217,26 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
-          "t": "2026-12-23T13:13:53.633472652Z",
+          "t": "2026-12-23T13:35:51.067256616Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -1392,6 +2252,23 @@
           "approvals_denied": 0,
           "cost_usd": 0.000388,
           "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 2600,
             "p95": 2600,
@@ -1407,7 +2284,7 @@
         "cost_known": true,
         "cache": "exact"
       },
-      "runs_query": "agent=recommender\u0026since=2026-12-22T19%3A13%3A53.633472652Z\u0026until=2026-12-23T19%3A13%3A53.633472652Z"
+      "runs_query": "agent=recommender\u0026since=2026-12-22T19%3A35%3A51.067256616Z\u0026until=2026-12-23T19%3A35%3A51.067256616Z"
     }
   ]
 }
