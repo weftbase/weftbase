@@ -143,11 +143,10 @@ type chainDoc struct {
 	WaitingMS  int64      `json:"waiting_ms"`
 	Steps      int        `json:"steps"`
 	Usage      core.Usage `json:"usage"`
-	// CostUSD sums the runs' own costs; CostKnown is false when any is
-	// unknown (the sum is then of the known ones).
-	CostUSD   float64   `json:"cost_usd"`
-	CostKnown bool      `json:"cost_known"`
-	Waits     []waitDoc `json:"waits"`
+	// What Usage comes to: the runs' whole bills, their Subagents'
+	// included.
+	costFields
+	Waits []waitDoc `json:"waits"`
 }
 
 type chainRun struct {
@@ -501,8 +500,13 @@ func (c *control) ledgerRow(lr sessions.Run) runRow {
 		f := *lr.FinishedAt
 		r.Finished = &f
 	}
-	r.Cache = "not_reported"
 	r.LedgerOnly = true
+	r.bill = runCost{own: cost{known: true, cache: cacheExact}, delegated: cost{known: true}}
+	if lr.Status != sessions.StatusQueued { // else it has spent nothing
+		r.bill = runCost{own: cost{badge: costUnknown, reason: untraced, cache: cacheNotReported},
+			delegated: cost{badge: costUnknown, reason: untraced, why: lr.ID + ": " + untraced}}
+	}
+	r.costFields, r.delegatedFields = r.bill.own.fields(), r.bill.delegated.delegatedFields()
 	c.redact(&r)
 	c.fromLedger(&r, lr)
 	return r
@@ -679,7 +683,7 @@ func (c *control) chainsOf(cost *coster, rows []runRow) map[string]*chainDoc {
 func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval) *chainDoc {
 	last := runs[len(runs)-1]
 	doc := &chainDoc{Status: last.Status, StoppedBy: last.StoppedBy, ErrorType: last.ErrorType,
-		CancelCause: last.CancelCause, Err: last.Err, Started: runs[0].Started, CostKnown: true, Waits: []waitDoc{}}
+		CancelCause: last.CancelCause, Err: last.Err, Started: runs[0].Started, Waits: []waitDoc{}}
 	now := c.s.now()
 	end := now
 	switch {
@@ -691,16 +695,14 @@ func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval)
 		f := *last.Finished
 		doc.Finished, end = &f, f
 	}
+	var bills []runCost
 	for i, r := range runs {
 		doc.Runs = append(doc.Runs, chainRun{ID: r.ID, Status: r.Status, Started: r.Started, Finished: r.Finished})
 		doc.Steps += r.Steps
 		doc.Usage = doc.Usage.Add(r.Usage)
-		if r.CostUSD != nil {
-			doc.CostUSD += *r.CostUSD
-		}
-		if !r.CostKnown && !r.LedgerOnly {
-			doc.CostKnown = false
-		}
+		bill := r.bill
+		bill.id = r.ID
+		bills = append(bills, bill)
 		parked := r.Status == statusWaiting || r.ResumedBy != "" || r.endedParked != nil
 		from := r.Finished
 		if from == nil || r.endedParked != nil {
@@ -751,7 +753,14 @@ func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval)
 		doc.ApprovalsOutcome = approvalsApproved
 	}
 	doc.DurationMS = max(end.Sub(doc.Started).Milliseconds(), 0)
-	doc.CostUSD = round6(doc.CostUSD)
+	sum := tally("run", bills)
+	if sum.cache = cacheOf(doc.Usage); doc.Usage == (core.Usage{}) {
+		sum.cache = cacheExact
+	}
+	if sum.known && !slices.ContainsFunc(bills, func(b runCost) bool { return b.own.badge != costScripted }) {
+		sum.badge, sum.reason, sum.cache = costScripted, scriptedReason, cacheExact
+	}
+	doc.costFields = sum.fields()
 	return doc
 }
 

@@ -20,14 +20,14 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T19:35:39.974205728Z",
-          "finished": "2026-12-23T19:35:40.775133725Z"
+          "started": "2026-12-23T20:34:02.396944211Z",
+          "finished": "2026-12-23T20:34:03.197710958Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T19:35:39.974205728Z",
-      "finished": "2026-12-23T19:35:40.775133725Z",
-      "last_seen": "2026-12-23T19:35:40.775133725Z",
+      "started": "2026-12-23T20:34:02.396944211Z",
+      "finished": "2026-12-23T20:34:03.197710958Z",
+      "last_seen": "2026-12-23T20:34:03.197710958Z",
       "waits": [],
       "prompt_preview": "What if I return the kettle instead?",
       "model": {
@@ -63,18 +63,18 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "calls_returned",
-          "started": "2026-12-23T19:35:40.776135515Z",
-          "finished": "2026-12-23T19:35:41.476948437Z"
+          "started": "2026-12-23T20:34:03.198719521Z",
+          "finished": "2026-12-23T20:34:03.899280947Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T19:35:40.776135515Z",
+      "started": "2026-12-23T20:34:03.198719521Z",
       "finished": null,
-      "last_seen": "2026-12-23T19:35:41.476948437Z",
+      "last_seen": "2026-12-23T20:34:03.899280947Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T19:35:41.477Z",
-        "expires": "2026-12-24T19:35:41.477Z"
+        "oldest": "2026-12-23T20:34:03.899Z",
+        "expires": "2026-12-24T20:34:03.899Z"
       },
       "waits": [
         {
@@ -84,8 +84,8 @@
           "run_id": "00000000000000000000000000000001",
           "step": 0,
           "state": "waiting",
-          "requested_at": "2026-12-23T19:35:41.477Z",
-          "expires_at": "2026-12-24T19:35:41.477Z",
+          "requested_at": "2026-12-23T20:34:03.899Z",
+          "expires_at": "2026-12-24T20:34:03.899Z",
           "args": {
             "order_id": "1042"
           },
@@ -126,8 +126,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T19:35:41.477364647Z",
-          "fact_at": "2026-12-23T19:35:41.477Z",
+          "at": "2026-12-23T20:34:03.899678431Z",
+          "fact_at": "2026-12-23T20:34:03.899Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
@@ -140,7 +140,7 @@
           "fields": {
             "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
             "call_id": "call_start_return_39",
-            "expiry": "2026-12-24T19:35:41.477Z",
+            "expiry": "2026-12-24T20:34:03.899Z",
             "tool": "start_return",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab"
           }

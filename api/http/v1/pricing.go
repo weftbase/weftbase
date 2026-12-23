@@ -436,7 +436,7 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 	// The cause is carried: one child whose figure is unknown (running,
 	// its end never arrived, its children unreadable) makes the
 	// delegated figure unknown, not unpriced.
-	del := tally(parts)
+	del := tally("child run", parts)
 	split := len(all) > 0
 	if why := usagePending(rec); why != "" {
 		// A running run carries no usage yet: no split to show.
@@ -445,18 +445,24 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 	return runCost{own: price(c.table, rec.Provider, rec.Model, own), delegated: del, split: split, ownUsage: own, delUsage: delUsage}
 }
 
-// tally sums a run's Subagent children's whole bills (each one's own +
-// delegated) into one figure, known when every part is. Otherwise its
+// tally sums the whole bills of some runs (each one's own + delegated),
+// a run's Subagent children or a chain's runs, called noun in its reason,
+// into one figure, known when every part is. Otherwise its
 // badge is "unknown" when any run is not known yet (still running, its
 // end never arrived: it has a price, its usage has not arrived), else
 // "unpriced"; and its reason is one line counting the runs — every
 // descendant, never one clause per run: "2 of 3 child runs unpriced: no
 // price for openai/x, acme/y", "1 of 3 child runs' cost not known yet
 // (p/0/c: running: …)".
-func tally(parts []runCost) cost {
+func tally(noun string, parts []runCost) cost {
 	out := cost{known: true}
 	for _, p := range parts {
 		out.usd += p.own.usd + p.delegated.usd
+		out.floor += p.own.usd + p.delegated.floor
+		if p.own.known {
+			out.priced++
+		}
+		out.priced += p.delegated.priced
 		out.models = addModels(out.models, p.own.models...)
 		out.models = addModels(out.models, p.delegated.models...)
 		out.runs += 1 + p.delegated.runs
@@ -478,7 +484,7 @@ func tally(parts []runCost) cost {
 			out.unknown++ // its children could not be read: none counted
 		}
 	}
-	return out.settle("child run", true)
+	return out.settle(noun, true)
 }
 
 // settle makes a sum that counted its runs a figure: known when every
@@ -527,7 +533,9 @@ func (s *Server) billCost(b obsdb.Bill) cost {
 			out.priced += p.Runs - pending
 		} else {
 			out.unpriced += p.Runs - pending
-			out.models = addModels(out.models, q.models...)
+			if p.Runs > pending {
+				out.models = addModels(out.models, q.models...)
+			}
 		}
 		scripted = scripted && q.badge == costScripted
 	}
@@ -549,6 +557,7 @@ func (s *Server) billCost(b obsdb.Bill) cost {
 const (
 	runningUsage = "running: usage arrives at run end"
 	unreported   = "the run's end never arrived, or its spans report no usage"
+	untraced     = "nothing of the run was traced: its usage is not recorded"
 )
 
 // billFields is a bill's cost on the wire, nil for the bill of no run.
@@ -635,7 +644,7 @@ func progress(ctx context.Context, db obsdb.DB, id string) (steps int, used core
 // fill sets a run row's cost blocks.
 func (c *coster) fill(out *runRow, rec obsdb.RunRow) {
 	rc := c.cost(rec)
-	out.costFields = rc.own.fields()
+	out.costFields, out.bill = rc.own.fields(), rc
 	out.delegatedFields = rc.delegated.delegatedFields()
 	if rc.split {
 		own, del := rc.ownUsage, rc.delUsage

@@ -16,14 +16,14 @@
           {
             "id": "run_00000000000000000000000008",
             "status": "succeeded",
-            "started": "2026-12-23T19:35:06.138518945Z",
-            "finished": "2026-12-23T19:35:06.839154972Z"
+            "started": "2026-12-23T20:33:28.613334396Z",
+            "finished": "2026-12-23T20:33:29.314493727Z"
           },
           {
             "id": "run_00000000000000000000000003",
             "status": "succeeded",
-            "started": "2026-12-23T19:35:12.875934006Z",
-            "finished": "2026-12-23T19:35:13.676540242Z"
+            "started": "2026-12-23T20:33:35.323329134Z",
+            "finished": "2026-12-23T20:33:36.124410518Z"
           }
         ],
         "status": "succeeded",
@@ -33,10 +33,10 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T19:35:06.138518945Z",
-        "finished": "2026-12-23T19:35:13.676540242Z",
-        "duration_ms": 7538,
-        "waiting_ms": 6036,
+        "started": "2026-12-23T20:33:28.613334396Z",
+        "finished": "2026-12-23T20:33:36.124410518Z",
+        "duration_ms": 7511,
+        "waiting_ms": 6008,
         "steps": 2,
         "usage": {
           "input_tokens": 730,
@@ -44,12 +44,14 @@
         },
         "cost_usd": 0.001055,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_00000000000000000000000008",
             "resumed_by": "run_00000000000000000000000003",
-            "from": "2026-12-23T19:35:06.839154972Z",
-            "to": "2026-12-23T19:35:12.875934006Z",
+            "from": "2026-12-23T20:33:29.314493727Z",
+            "to": "2026-12-23T20:33:35.323329134Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000003",
@@ -65,11 +67,11 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
                 "status": "expired",
-                "requested_at": "2026-12-23T19:35:06.839568787Z",
-                "expires_at": "2026-12-23T19:35:12.839479337Z",
+                "requested_at": "2026-12-23T20:33:29.314892964Z",
+                "expires_at": "2026-12-23T20:33:35.31479617Z",
                 "outcome": "deny",
                 "reason": "approval expired",
-                "decided_at": "2026-12-23T19:35:12.874540874Z",
+                "decided_at": "2026-12-23T20:33:35.32209337Z",
                 "actor": {
                   "kind": "system"
                 },
@@ -112,9 +114,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000001f",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:35:06.138518945Z",
-      "finished": "2026-12-23T19:35:06.839154972Z",
-      "last_seen": "2026-12-23T19:35:06.839154972Z",
+      "started": "2026-12-23T20:33:28.613334396Z",
+      "finished": "2026-12-23T20:33:29.314493727Z",
+      "last_seen": "2026-12-23T20:33:29.314493727Z",
       "err": "",
       "steps": 1,
       "pending": 1,
@@ -156,8 +158,8 @@
           {
             "id": "run_00000000000000000000000004",
             "status": "waiting",
-            "started": "2026-12-23T19:34:48.980719708Z",
-            "finished": "2026-12-23T19:34:51.333743625Z"
+            "started": "2026-12-23T20:33:11.458304713Z",
+            "finished": "2026-12-23T20:33:13.811540529Z"
           }
         ],
         "status": "waiting",
@@ -167,10 +169,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-23T19:34:48.980719708Z",
+        "started": "2026-12-23T20:33:11.458304713Z",
         "finished": null,
-        "duration_ms": 62040,
-        "waiting_ms": 59687,
+        "duration_ms": 62035,
+        "waiting_ms": 59682,
         "steps": 2,
         "usage": {
           "input_tokens": 1035,
@@ -178,10 +180,12 @@
         },
         "cost_usd": 0.004485,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_00000000000000000000000004",
-            "from": "2026-12-23T19:34:51.333743625Z",
+            "from": "2026-12-23T20:33:13.811540529Z",
             "to": null,
             "approvals": [
               {
@@ -199,7 +203,7 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
                 "status": "pending",
-                "requested_at": "2026-12-23T19:34:51.334169543Z",
+                "requested_at": "2026-12-23T20:33:13.811925549Z",
                 "agent_version": {
                   "id": "agv_00000000000000000000000006",
                   "number": 2,
@@ -235,9 +239,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000029",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:34:48.980719708Z",
-      "finished": "2026-12-23T19:34:51.333743625Z",
-      "last_seen": "2026-12-23T19:34:51.333743625Z",
+      "started": "2026-12-23T20:33:11.458304713Z",
+      "finished": "2026-12-23T20:33:13.811540529Z",
+      "last_seen": "2026-12-23T20:33:13.811540529Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -279,20 +283,20 @@
           {
             "id": "run_0000000000000000000000000B",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:33.246474525Z",
-            "finished": "2026-12-23T19:34:35.49811402Z"
+            "started": "2026-12-23T20:32:55.700543001Z",
+            "finished": "2026-12-23T20:32:57.952339906Z"
           },
           {
             "id": "run_00000000000000000000000009",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:40.516229098Z",
-            "finished": "2026-12-23T19:34:42.218478964Z"
+            "started": "2026-12-23T20:33:02.996505475Z",
+            "finished": "2026-12-23T20:33:04.698661422Z"
           },
           {
             "id": "run_0000000000000000000000000A",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:47.250498934Z",
-            "finished": "2026-12-23T19:34:48.952436999Z"
+            "started": "2026-12-23T20:33:09.728688264Z",
+            "finished": "2026-12-23T20:33:11.430352889Z"
           }
         ],
         "status": "succeeded",
@@ -302,10 +306,10 @@
         "approvals_approved": 2,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T19:34:33.246474525Z",
-        "finished": "2026-12-23T19:34:48.952436999Z",
-        "duration_ms": 15705,
-        "waiting_ms": 10050,
+        "started": "2026-12-23T20:32:55.700543001Z",
+        "finished": "2026-12-23T20:33:11.430352889Z",
+        "duration_ms": 15729,
+        "waiting_ms": 10074,
         "steps": 4,
         "usage": {
           "input_tokens": 2804,
@@ -313,12 +317,14 @@
         },
         "cost_usd": 0.011112,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_0000000000000000000000000B",
             "resumed_by": "run_00000000000000000000000009",
-            "from": "2026-12-23T19:34:35.49811402Z",
-            "to": "2026-12-23T19:34:40.516229098Z",
+            "from": "2026-12-23T20:32:57.952339906Z",
+            "to": "2026-12-23T20:33:02.996505475Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000005",
@@ -335,9 +341,9 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
                 "status": "approved",
-                "requested_at": "2026-12-23T19:34:35.498648133Z",
+                "requested_at": "2026-12-23T20:32:57.952648652Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T19:34:40.515049942Z",
+                "decided_at": "2026-12-23T20:33:02.995060424Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -362,8 +368,8 @@
           {
             "run": "run_00000000000000000000000009",
             "resumed_by": "run_0000000000000000000000000A",
-            "from": "2026-12-23T19:34:42.218478964Z",
-            "to": "2026-12-23T19:34:47.250498934Z",
+            "from": "2026-12-23T20:33:04.698661422Z",
+            "to": "2026-12-23T20:33:09.728688264Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000004",
@@ -379,9 +385,9 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
                 "status": "approved",
-                "requested_at": "2026-12-23T19:34:42.218979714Z",
+                "requested_at": "2026-12-23T20:33:04.699033678Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T19:34:47.249197876Z",
+                "decided_at": "2026-12-23T20:33:09.727313977Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -428,9 +434,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:34:33.246474525Z",
-      "finished": "2026-12-23T19:34:35.49811402Z",
-      "last_seen": "2026-12-23T19:34:35.49811402Z",
+      "started": "2026-12-23T20:32:55.700543001Z",
+      "finished": "2026-12-23T20:32:57.952339906Z",
+      "last_seen": "2026-12-23T20:32:57.952339906Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -472,14 +478,14 @@
           {
             "id": "run_0000000000000000000000000C",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:22.212715808Z",
-            "finished": "2026-12-23T19:34:24.566584788Z"
+            "started": "2026-12-23T20:32:44.686977089Z",
+            "finished": "2026-12-23T20:32:47.039520032Z"
           },
           {
             "id": "run_0000000000000000000000000D",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:29.576560729Z",
-            "finished": "2026-12-23T19:34:32.679900334Z"
+            "started": "2026-12-23T20:32:52.082903687Z",
+            "finished": "2026-12-23T20:32:55.185451781Z"
           }
         ],
         "status": "succeeded",
@@ -489,10 +495,10 @@
         "approvals_approved": 1,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T19:34:22.212715808Z",
-        "finished": "2026-12-23T19:34:32.679900334Z",
-        "duration_ms": 10467,
-        "waiting_ms": 5009,
+        "started": "2026-12-23T20:32:44.686977089Z",
+        "finished": "2026-12-23T20:32:55.185451781Z",
+        "duration_ms": 10498,
+        "waiting_ms": 5043,
         "steps": 4,
         "usage": {
           "input_tokens": 2730,
@@ -500,12 +506,14 @@
         },
         "cost_usd": 0.01107,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_0000000000000000000000000C",
             "resumed_by": "run_0000000000000000000000000D",
-            "from": "2026-12-23T19:34:24.566584788Z",
-            "to": "2026-12-23T19:34:29.576560729Z",
+            "from": "2026-12-23T20:32:47.039520032Z",
+            "to": "2026-12-23T20:32:52.082903687Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000006",
@@ -522,9 +530,9 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
                 "status": "approved",
-                "requested_at": "2026-12-23T19:34:24.567203201Z",
+                "requested_at": "2026-12-23T20:32:47.039881958Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T19:34:29.574980342Z",
+                "decided_at": "2026-12-23T20:32:52.081510644Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -571,9 +579,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:34:22.212715808Z",
-      "finished": "2026-12-23T19:34:24.566584788Z",
-      "last_seen": "2026-12-23T19:34:24.566584788Z",
+      "started": "2026-12-23T20:32:44.686977089Z",
+      "finished": "2026-12-23T20:32:47.039520032Z",
+      "last_seen": "2026-12-23T20:32:47.039520032Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -615,14 +623,14 @@
           {
             "id": "run_0000000000000000000000000E",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:14.013657526Z",
-            "finished": "2026-12-23T19:34:16.366807732Z"
+            "started": "2026-12-23T20:32:36.480853219Z",
+            "finished": "2026-12-23T20:32:38.833555654Z"
           },
           {
             "id": "run_0000000000000000000000000F",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:21.386101235Z",
-            "finished": "2026-12-23T19:34:22.190010236Z"
+            "started": "2026-12-23T20:32:43.873498773Z",
+            "finished": "2026-12-23T20:32:44.674032539Z"
           }
         ],
         "status": "succeeded",
@@ -632,10 +640,10 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T19:34:14.013657526Z",
-        "finished": "2026-12-23T19:34:22.190010236Z",
-        "duration_ms": 8176,
-        "waiting_ms": 5019,
+        "started": "2026-12-23T20:32:36.480853219Z",
+        "finished": "2026-12-23T20:32:44.674032539Z",
+        "duration_ms": 8193,
+        "waiting_ms": 5039,
         "steps": 3,
         "usage": {
           "input_tokens": 1455,
@@ -643,12 +651,14 @@
         },
         "cost_usd": 0.006105,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_0000000000000000000000000E",
             "resumed_by": "run_0000000000000000000000000F",
-            "from": "2026-12-23T19:34:16.366807732Z",
-            "to": "2026-12-23T19:34:21.386101235Z",
+            "from": "2026-12-23T20:32:38.833555654Z",
+            "to": "2026-12-23T20:32:43.873498773Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000007",
@@ -665,10 +675,10 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000c",
                 "status": "denied",
-                "requested_at": "2026-12-23T19:34:16.367657805Z",
+                "requested_at": "2026-12-23T20:32:38.833829363Z",
                 "outcome": "deny",
                 "reason": "outside the 30-day refund window",
-                "decided_at": "2026-12-23T19:34:21.384645675Z",
+                "decided_at": "2026-12-23T20:32:43.872178509Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -715,9 +725,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:34:14.013657526Z",
-      "finished": "2026-12-23T19:34:16.366807732Z",
-      "last_seen": "2026-12-23T19:34:16.366807732Z",
+      "started": "2026-12-23T20:32:36.480853219Z",
+      "finished": "2026-12-23T20:32:38.833555654Z",
+      "last_seen": "2026-12-23T20:32:38.833555654Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -759,14 +769,14 @@
           {
             "id": "run_0000000000000000000000000G",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:03.480913983Z",
-            "finished": "2026-12-23T19:34:05.833487055Z"
+            "started": "2026-12-23T20:32:25.972478071Z",
+            "finished": "2026-12-23T20:32:28.324329291Z"
           },
           {
             "id": "run_0000000000000000000000000H",
             "status": "succeeded",
-            "started": "2026-12-23T19:34:10.883380393Z",
-            "finished": "2026-12-23T19:34:13.988087491Z"
+            "started": "2026-12-23T20:32:33.371651085Z",
+            "finished": "2026-12-23T20:32:36.476189063Z"
           }
         ],
         "status": "succeeded",
@@ -776,10 +786,10 @@
         "approvals_approved": 1,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T19:34:03.480913983Z",
-        "finished": "2026-12-23T19:34:13.988087491Z",
-        "duration_ms": 10507,
-        "waiting_ms": 5049,
+        "started": "2026-12-23T20:32:25.972478071Z",
+        "finished": "2026-12-23T20:32:36.476189063Z",
+        "duration_ms": 10503,
+        "waiting_ms": 5047,
         "steps": 4,
         "usage": {
           "input_tokens": 2730,
@@ -787,12 +797,14 @@
         },
         "cost_usd": 0.01107,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_0000000000000000000000000G",
             "resumed_by": "run_0000000000000000000000000H",
-            "from": "2026-12-23T19:34:05.833487055Z",
-            "to": "2026-12-23T19:34:10.883380393Z",
+            "from": "2026-12-23T20:32:28.324329291Z",
+            "to": "2026-12-23T20:32:33.371651085Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000008",
@@ -809,9 +821,9 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
                 "status": "approved",
-                "requested_at": "2026-12-23T19:34:05.833876755Z",
+                "requested_at": "2026-12-23T20:32:28.324664547Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T19:34:10.878169069Z",
+                "decided_at": "2026-12-23T20:32:33.37025676Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -858,9 +870,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:34:03.480913983Z",
-      "finished": "2026-12-23T19:34:05.833487055Z",
-      "last_seen": "2026-12-23T19:34:05.833487055Z",
+      "started": "2026-12-23T20:32:25.972478071Z",
+      "finished": "2026-12-23T20:32:28.324329291Z",
+      "last_seen": "2026-12-23T20:32:28.324329291Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -902,8 +914,8 @@
           {
             "id": "run_00000000000000000000000007",
             "status": "waiting",
-            "started": "2026-12-23T19:33:00.893770234Z",
-            "finished": "2026-12-23T19:33:03.246526339Z"
+            "started": "2026-12-23T20:31:23.321439433Z",
+            "finished": "2026-12-23T20:31:25.674682192Z"
           }
         ],
         "status": "waiting",
@@ -913,10 +925,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-23T19:33:00.893770234Z",
+        "started": "2026-12-23T20:31:23.321439433Z",
         "finished": null,
-        "duration_ms": 170127,
-        "waiting_ms": 167775,
+        "duration_ms": 170172,
+        "waiting_ms": 167819,
         "steps": 2,
         "usage": {
           "input_tokens": 1035,
@@ -924,10 +936,12 @@
         },
         "cost_usd": 0.004485,
         "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
         "waits": [
           {
             "run": "run_00000000000000000000000007",
-            "from": "2026-12-23T19:33:03.246526339Z",
+            "from": "2026-12-23T20:31:25.674682192Z",
             "to": null,
             "approvals": [
               {
@@ -945,7 +959,7 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
                 "status": "pending",
-                "requested_at": "2026-12-23T19:33:03.246940014Z",
+                "requested_at": "2026-12-23T20:31:25.675121265Z",
                 "agent_version": {
                   "id": "agv_00000000000000000000000005",
                   "number": 1,
@@ -981,9 +995,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T19:33:00.893770234Z",
-      "finished": "2026-12-23T19:33:03.246526339Z",
-      "last_seen": "2026-12-23T19:33:03.246526339Z",
+      "started": "2026-12-23T20:31:23.321439433Z",
+      "finished": "2026-12-23T20:31:25.674682192Z",
+      "last_seen": "2026-12-23T20:31:25.674682192Z",
       "err": "",
       "steps": 2,
       "pending": 1,

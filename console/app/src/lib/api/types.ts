@@ -265,7 +265,7 @@ export interface WaitDoc {
 export type ApprovalsOutcome = "pending" | "expired" | "denied" | "approved"
 
 /** chainDoc (runview.go): one logical run across parks. */
-export interface ChainDoc {
+export interface ChainDoc extends CostFields {
   approvals_outcome?: ApprovalsOutcome
   approvals_expired: number
   approvals_denied: number
@@ -288,9 +288,6 @@ export interface ChainDoc {
   waiting_ms: number
   steps: number
   usage: Usage
-  /** Of its own model calls; cost_known false: the known part. */
-  cost_usd: number
-  cost_known: boolean
   waits: WaitDoc[]
 }
 

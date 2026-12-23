@@ -103,22 +103,20 @@ export function billOf(rows: readonly RunRow[]): CostLike {
     if (reason) why.add(reason)
   }
   for (const r of rows) {
-    if (r.ledger_only) continue // it has not run
-    const c = r.chain
-    if (c) part(c.cost_known, c.cost_usd, r.cost_reason ?? CHAIN_UNKNOWN)
-    else
-      part(
-        r.cost_known && r.cost_usd !== null,
-        r.cost_usd ?? r.cost_partial?.usd,
-        r.cost_reason
-      )
+    const c = r.chain ?? r
+    part(
+      c.cost_known && c.cost_usd !== null,
+      c.cost_usd ?? c.cost_partial?.usd,
+      c.cost_reason
+    )
+    if (r.chain) continue // its subagents' are in it
     part(!delegatedUnknown(r), r.delegated_cost_usd, r.delegated_cost_reason)
   }
   return known
     ? {
         cost_usd: sum,
         cost_known: true,
-        cost_reason: rows.find((r) => r.cost_reason)?.cost_reason,
+        cost_reason: rows.map((r) => (r.chain ?? r).cost_reason).find(Boolean),
       }
     : {
         cost_usd: null,
@@ -127,8 +125,6 @@ export function billOf(rows: readonly RunRow[]): CostLike {
         cost_partial: { usd: sum },
       }
 }
-
-const CHAIN_UNKNOWN = "a part of this run has no known price"
 
 /** The cost cell: the row's bill. A run that used no tokens has no cost
  * to state: a dash, never "$0" and never "unknown". */

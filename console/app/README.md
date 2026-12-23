@@ -83,7 +83,7 @@ waterfall per turn. "New run" is `src/components/console/new-run.tsx`.
 (`src/routes/runs/$runId_.compare.tsx`, `src/lib/compare.ts`, on
 `GET /v1/diff`).
 
-## Left out of v0.1.0 on purpose
+## Left out on purpose
 
 Variants, matrices and experiments of the old try-it page; re-executing
 a run (edit and run again, run again from a step, rerun a child); save

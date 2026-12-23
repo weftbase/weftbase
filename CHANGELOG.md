@@ -71,7 +71,7 @@ No route was removed.
   `ended_by_turn` and `ended_kind`. Its `runs` are objects, `ended_by` is
   an object, and `skipped_turns` are ranges with a reason. `waits` has one
   entry per call that asked for a decision: how it stands, who decided
-  what, when it expires, and `answer.here`, whether Weftbase takes the
+  what, when it expires (`expires_at`), and `answer.here`, whether Weftbase takes the
   decision.
 - **Timeline and entries.** The timeline comes in pages (`offset`,
   `limit`, `tail`). A decision's mark names its request in `wait_id`, not
@@ -85,7 +85,11 @@ No route was removed.
 - **Statistics.** A cancelled run is no longer counted as failed. Turns
   are counted beside runs. An unknown cost is `null` with `cost_partial`,
   never a sum that leaves something out.
+- **A run's `chain`.** `chain.cost_usd` holds the subagents' cost too, and is
+  `null` when a part is unknown.
 - **Streams** send the event `session` too, unless `kinds` leaves it out.
+  What a helper session waits for is also sent for the session that started
+  it.
 - **New refusals.** 409 `session_history_missing` (an earlier turn's
   transcript is not whole; the turn ran on a cut history before); 503
   `shutting_down`; 400 for the metadata key `weft.session.namespace`,

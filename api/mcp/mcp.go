@@ -90,7 +90,7 @@ var mcpTools = []mcpTool{
 	{"trace", "GET /v1/traces/{id}", "one trace's spans by trace id, weft or stock OTel, compact"},
 	{"transcript", "GET /v1/runs/{id}/transcript", "a run's messages, input and its own; step=N adds what step N's model call carried"},
 	{"live", "GET /v1/runs?status=running", "the runs running now, compact rows (a snapshot, not the stream)"},
-	{"agents", "GET /v1/manifest", "the agents weftbase knows: manifests (instructions, tools, options) and their sources"},
+	{"agents", "GET /v1/manifest", "the agent configurations the store holds: manifests (instructions, tools, options) and their sources"},
 	{"meta", "GET /v1/meta", "what this server is and can do: versions, capabilities, retention"},
 }
 

@@ -48,7 +48,7 @@ reference implementations of everything below.
 Formatters (`src/lib/format.ts`): `duration(ms)`, `between(start, end, now)`,
 `tokens(n)`, `count(n)`, `cost(costFields)`, `usd(n)`, `percent(ratio)`,
 `ago(iso)`, `dateTime(iso)`, `bytes(n)`, `shortId(id)`. All take
-`null`/`undefined` and answer "—" (cost: "unknown", or "≥ $x" for a
+`null`/`undefined` and answer "—" (cost: "unknown", or "at least $x" for a
 partly priced sum).
 
 ## Density recipes

@@ -667,3 +667,93 @@ func TestLedgerDecisionsAreHeldCalls(t *testing.T) {
 		t.Errorf("the decision = %+v", d)
 	}
 }
+
+// finish writes the end of a run traced before: what it used, on a
+// priced model.
+func (f *ledgerFixture) finish(t *testing.T, id, parent, resumedFrom string, in int64) {
+	t.Helper()
+	f.at = f.at.Add(time.Second)
+	attrs := map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.record.v": int64(2), "weft.run.id": id, "gen_ai.agent.name": "support",
+		"gen_ai.provider.name": "anthropic", "gen_ai.request.model": "claude-fable-5-1", "gen_ai.usage.input_tokens": in, "gen_ai.usage.output_tokens": int64(0)}
+	if parent != "" {
+		attrs["weft.parent.run.id"] = parent
+	}
+	if resumedFrom != "" {
+		attrs["weft.resumed_from"] = resumedFrom
+	}
+	n := fmt.Sprintf("%032x", f.at.UnixNano())
+	span := obsdb.Span{TraceID: n, SpanID: n[16:], Name: "invoke_agent support", Start: f.at, End: f.at.Add(time.Second), Attrs: attrs, Resource: map[string]any{}}
+	if err := f.traces.Write(context.Background(), obsdb.Batch{Spans: []obsdb.Span{span}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A chain costs what its runs and their Subagents came to; while a part
+// is not known it is null beside the known part, never a sum that leaves
+// something out.
+func TestChainCost(t *testing.T) {
+	f := newLedgerFixture(t)
+	head, resume := f.chain(t)
+	chain := func() map[string]any {
+		t.Helper()
+		_, page := f.get(t, "/v1/runs")
+		return page["runs"].([]any)[0].(map[string]any)["chain"].(map[string]any)
+	}
+	if c := chain(); c["cost_usd"] != nil || c["cost_known"] != false || c["cost_partial"] != nil || c["cost_reason"] == nil {
+		t.Errorf("a chain nobody reported the usage of: cost %v known %v partial %v", c["cost_usd"], c["cost_known"], c["cost_partial"])
+	}
+	f.finish(t, head, "", "", 1_000_000)
+	_, doc := f.get(t, "/v1/runs/"+head)
+	first, _ := doc["cost_usd"].(float64)
+	if first <= 0 {
+		t.Fatalf("the first run's cost = %v (%v)", doc["cost_usd"], doc["cost_reason"])
+	}
+	c := chain()
+	part, _ := c["cost_partial"].(map[string]any)
+	if c["cost_usd"] != nil || part["usd"] != first || part["priced"] != 1.0 || part["of"] != 2.0 {
+		t.Errorf("one of two runs known: cost %v, partial %v, want %v of 1 in 2", c["cost_usd"], part, first)
+	}
+	// The resume used 3M tokens, 2M of them its Subagent's.
+	f.finish(t, resume, "", head, 3_000_000)
+	f.finish(t, resume+"/0/c9", resume, "", 2_000_000)
+	if c = chain(); c["cost_usd"] != 4*first || c["cost_known"] != true || c["cost_partial"] != nil {
+		t.Errorf("4M tokens cost %v (known %v), want %v", c["cost_usd"], c["cost_known"], 4*first)
+	}
+}
+
+// What a run nothing was traced of has spent is not known: neither its
+// turn nor its session says $0. A queued one has spent nothing.
+func TestUntracedRunHasNoCost(t *testing.T) {
+	f := newLedgerFixture(t)
+	if _, err := f.ledger.Admit(context.Background(), f.s, events.System, sessions.AdmitRequest{Agent: "support", SessionID: "s1", Input: wire.Input{Prompt: "hi"}}); err != nil {
+		t.Fatal(err)
+	}
+	costs := func() map[string]map[string]any {
+		_, list := f.get(t, "/v1/sessions")
+		_, page := f.get(t, "/v1/sessions/s1")
+		_, turns := f.get(t, "/v1/sessions/s1/turns")
+		_, runs := f.get(t, "/v1/runs?status=queued")
+		out := map[string]map[string]any{"the list": list["sessions"].([]any)[0].(map[string]any), "the session": page, "the turn": turns["turns"].([]any)[0].(map[string]any)}
+		if rows, _ := runs["runs"].([]any); len(rows) == 1 {
+			out["the run"] = rows[0].(map[string]any)
+		}
+		return out
+	}
+	queued := costs()
+	if len(queued) != 4 {
+		t.Errorf("a queued run is not listed")
+	}
+	for what, c := range queued {
+		if c["cost_usd"] != 0.0 || c["cost_known"] != true {
+			t.Errorf("queued: %s costs %v (known %v), want an exact 0", what, c["cost_usd"], c["cost_known"])
+		}
+	}
+	id := f.run(t, wire.Ack{Status: wire.StatusSucceeded})
+	after := costs()
+	_, after["the run"] = f.get(t, "/v1/runs/"+id)
+	for what, c := range after {
+		if c["cost_usd"] != nil || c["cost_known"] != false || c["cost_reason"] == nil {
+			t.Errorf("ended, untraced: %s costs %v (known %v, %v), want unknown", what, c["cost_usd"], c["cost_known"], c["cost_reason"])
+		}
+	}
+}

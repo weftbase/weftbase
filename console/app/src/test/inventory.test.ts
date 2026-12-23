@@ -152,10 +152,9 @@ describe("a row of the runs list", () => {
     expect(bill.cost_usd).toBeNull()
     expect(bill.cost_partial?.usd).toBeCloseTo(1.25 + part.cost_usd!, 9)
     expect(bill.cost_reason).toBe(part.delegated_cost_reason)
-    // What the ledger has only queued has cost nothing yet.
-    expect(billOf([known, { ...part, ledger_only: true }]).cost_known).toBe(
-      true
-    )
+    // A chain's own figure has its runs' subagents in it.
+    const chain = { ...chained.chain!, cost_usd: 3, cost_known: true }
+    expect(billOf([{ ...known, chain }]).cost_usd).toBe(3)
   })
 
   it("says once, under the list, which costs are unknown and why", () => {

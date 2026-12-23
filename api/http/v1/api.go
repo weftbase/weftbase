@@ -80,6 +80,7 @@ func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error)
 // derived status, usage and the counts (S4.3's RunRow).
 type runRow struct {
 	controlFields
+	bill         runCost        // what costFields and delegatedFields say, for a chain's sum
 	ID           string         `json:"id"`
 	ParentRunID  string         `json:"parent_run_id"`
 	ParentCallID string         `json:"parent_call_id"`

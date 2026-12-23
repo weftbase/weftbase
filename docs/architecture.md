@@ -63,7 +63,15 @@ apart, each in fields of its own and in no other figure:
 
 A cost that cannot be known is `null`, never 0. `cost_reason` says why
 (usually a model without a price), and `cost_partial` has the part that is
-known.
+known. A logical run's `chain` has the whole bill of its runs, their
+`weft.Subagent` runs included.
+
+### Time
+
+`duration_ms` of a turn is its own time, `waited_ms` the time a person had
+it; a wait that is still open is in neither. A run's `duration_ms` and its
+chain's are first start to last end, and `chain.waiting_ms` is the part of
+it spent waiting.
 
 ### Statistics
 

@@ -1815,7 +1815,7 @@ components:
     Chain:
       type: object
       description: One logical run across parks — the parked run, the run that resumed it, and so on — on its first run's row.
-      required: [runs, status, approvals_expired, approvals_denied, approvals_approved, approvals_pending, started, finished, duration_ms, waiting_ms, steps, usage, cost_usd, cost_known, waits]
+      required: [runs, status, approvals_expired, approvals_denied, approvals_approved, approvals_pending, started, finished, duration_ms, waiting_ms, steps, usage, cost_usd, cost_known, cache, waits]
       properties:
         runs:
           type: array
@@ -1843,8 +1843,13 @@ components:
         waiting_ms: { type: integer, description: The part of duration_ms spent waiting on a person. }
         steps: { type: integer }
         usage: { $ref: "#/components/schemas/Usage" }
-        cost_usd: { type: number }
+        cost_usd: { type: [number, "null"], description: "What usage comes to: the runs' whole bills, their Subagents' included." }
         cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
         waits:
           type: array
           items: { $ref: "#/components/schemas/Wait" }
