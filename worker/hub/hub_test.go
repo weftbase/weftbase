@@ -310,3 +310,47 @@ func TestABuildOnAnOldWeftIsRefused(t *testing.T) {
 		t.Errorf("the refused build's agent: %v, want it unknown", err)
 	}
 }
+
+// TestAResumeThatCannotStartFails: the run a resume continues is gone.
+// The resume ends failed, with the reason, as its queue item does.
+func TestAResumeThatCannotStartFails(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, time.Second, newFake("a"))
+	id, cmd := running(t, e)
+	e.f.send(wire.Ack{CommandID: cmd.CommandID, State: wire.AckFinished, RunID: id, Status: wire.StatusParked,
+		Checkpoint: []byte(`{}`), Pending: []wire.PendingCall{{CallID: "call_1", Tool: "refund"}}})
+	e.wait(t, id, status(sessions.StatusParked))
+	page, err := e.l.Approvals(ctx, e.s, sessions.ApprovalQuery{RunID: id})
+	if err != nil || len(page.Approvals) != 1 {
+		t.Fatalf("approvals = %+v, %v", page, err)
+	}
+	e.stop() // the hub must not take the resume before the run is gone
+	a := page.Approvals[0]
+	d, err := e.l.Decide(ctx, e.s, events.System, a.ID, "approve", "", "", a.ArgsSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.InTx(ctx, func(tx store.Tx) error {
+		if _, err := store.Exec(tx, `DELETE FROM approvals WHERE run_id = ?`, id); err != nil {
+			return err
+		}
+		_, err := store.Exec(tx, `DELETE FROM runs WHERE id = ?`, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.start()
+	r := e.wait(t, d.ResumedBy, status(sessions.StatusFailed))
+	if !strings.Contains(r.Error, id) || !strings.Contains(r.Error, "none of the decided calls ran") || !r.NeverRan() {
+		t.Errorf("resume = %+v, want the reason and that no decided call ran", r)
+	}
+	if n := len(e.f.commands()); n != 1 {
+		t.Errorf("%d commands, want the first run's only", n)
+	}
+	var item string
+	if err := e.db.Read(ctx, func(tx store.Tx) error {
+		return store.QueryRow(tx, `SELECT q.status FROM queue_items q JOIN runs r ON r.queue_item = q.id WHERE r.id = ?`, r.ID).Scan(&item)
+	}); err != nil || item != queue.StatusFailed {
+		t.Errorf("its item is %s (%v)", item, err)
+	}
+}

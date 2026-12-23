@@ -44,6 +44,9 @@ type RunSink interface {
 	// Prepare returns the command for a claimed item's payload and
 	// records its dispatch, or ok false when nothing is to be sent.
 	Prepare(tx store.Tx, s tenant.Scope, payload json.RawMessage, commandID, workerID string) (cmd wire.Command, ok bool, err error)
+	// Unstartable ends the run of an item that Prepare failed on for
+	// good, as failed with why: no worker was given it.
+	Unstartable(tx store.Tx, s tenant.Scope, payload json.RawMessage, why string) error
 	// Undispatched clears a dispatch the worker handed back (busy).
 	Undispatched(tx store.Tx, s tenant.Scope, runID string) error
 	Started(tx store.Tx, s tenant.Scope, runID string) error

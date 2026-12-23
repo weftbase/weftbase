@@ -6,8 +6,8 @@
 // tenant of the credential that started it. Admit resolves the version,
 // writes the ledger row, enqueues the start item and emits run.queued
 // in one transaction. The worker hub reports what happens next through
-// the methods a worker.RunSink needs (Prepare, Started, Finished,
-// Rejected, Lost), each in the transaction that also completes the
+// the methods a worker.RunSink needs (Prepare, Unstartable,
+// Undispatched, Started, Finished, Rejected, Lost), each in the transaction that also completes the
 // queue item; every status change writes its event in that transaction.
 //
 // The ledger's timers (OnTimer, fired by the scheduler role from the
@@ -348,7 +348,7 @@ func (l *Ledger) insert(tx store.Tx, s tenant.Scope, actor events.Actor, run *Ru
 	meta, _ := json.Marshal(run.Metadata)
 	dec, _ := json.Marshal(run.decisions)
 	payload, _ := json.Marshal(itemPayload{RunID: run.ID})
-	item, err := l.q.Enqueue(tx, s, queue.Item{Kind: kind, Route: run.AgentVersion, Priority: priority, Payload: payload, MaxAttempts: 1})
+	item, err := l.q.Enqueue(tx, s, queue.Item{Kind: kind, Route: run.AgentVersion, Priority: priority, Payload: payload})
 	if err != nil {
 		return err
 	}
@@ -695,18 +695,12 @@ func (l *Ledger) Prepare(tx store.Tx, s tenant.Scope, payload json.RawMessage, c
 	if err != nil {
 		return wire.Command{}, false, err
 	}
-	if run.Status != StatusQueued {
-		if run.Status == StatusRunning {
-			return wire.Command{}, false, l.Lost(tx, s, runID, "the worker stopped answering")
-		}
-		return wire.Command{}, false, nil
-	}
-	if run.commandID != "" {
-		return wire.Command{}, false, l.Lost(tx, s, runID, "dispatched before a restart; its outcome is unknown")
+	if done, err := l.over(tx, s, run); done || err != nil {
+		return wire.Command{}, false, err
 	}
 	v, err := l.reg.Lookup(tx, s, run.AgentVersion)
 	if err != nil {
-		return wire.Command{}, false, err
+		return wire.Command{}, false, fmt.Errorf("its version cannot be read: %w", err)
 	}
 	if _, err := store.Exec(tx, `UPDATE runs SET command_id = ?, worker = ?, updated_at = ? WHERE id = ?`,
 		commandID, worker, l.ts(), runID); err != nil {
@@ -717,12 +711,54 @@ func (l *Ledger) Prepare(tx store.Tx, s tenant.Scope, payload json.RawMessage, c
 	if run.ResumeOf != "" {
 		parked, err := l.get(tx, s, run.ResumeOf)
 		if err != nil {
-			return wire.Command{}, false, err
+			return wire.Command{}, false, fmt.Errorf("the waiting run it continues cannot be read: %w", err)
 		}
 		cmd.Kind, cmd.Input = wire.KindResume, nil
 		cmd.Resume = &wire.Resume{ResumeOf: parked.ID, Checkpoint: parked.checkpoint, Decisions: run.decisions}
 	}
 	return cmd, true, nil
+}
+
+// over reports whether a claimed item has no work left: its run ended,
+// or it was handed to a worker before and that worker is gone, which
+// loses the run here (it may have run, so it is never sent again). False
+// is a queued run no worker was ever given.
+func (l *Ledger) over(tx store.Tx, s tenant.Scope, run Run) (bool, error) {
+	switch {
+	case run.Status == StatusRunning:
+		return true, l.Lost(tx, s, run.ID, "the worker stopped answering")
+	case run.Status == StatusQueued && run.commandID != "":
+		return true, l.Lost(tx, s, run.ID, "dispatched before a restart; its outcome is unknown")
+	}
+	return run.Status != StatusQueued, nil
+}
+
+// Unstartable ends the run of a queue item (its payload) that Prepare
+// failed on for good: failed, with why. A payload that names no run, or
+// one that is gone, has nothing to end.
+func (l *Ledger) Unstartable(tx store.Tx, s tenant.Scope, payload json.RawMessage, why string) error {
+	runID, err := ItemRunID(payload)
+	if err != nil {
+		return nil
+	}
+	run, ok, err := l.getOpt(tx, s, runID)
+	if err != nil || !ok {
+		return err
+	}
+	if done, err := l.over(tx, s, run); done || err != nil {
+		return err
+	}
+	return l.end(tx, s, events.System, &run, wire.Ack{Status: wire.StatusFailed, Error: run.neverRan("not started: " + why)})
+}
+
+// neverRan is why, the error of a run that ended before it began. A
+// resume's says that the decided calls did not run: whoever approved
+// them must know.
+func (r Run) neverRan(why string) string {
+	if r.ResumeOf != "" {
+		why += " (none of the decided calls ran)"
+	}
+	return why
 }
 
 // Undispatched clears a run's dispatch when its worker handed the
@@ -788,19 +824,13 @@ func undecidable(pending []wire.PendingCall) string {
 	return ""
 }
 
-// Rejected fails a run its worker refused before running it. The error
-// of a resume says that the decided calls did not run: whoever approved
-// them must know.
+// Rejected fails a run its worker refused before running it.
 func (l *Ledger) Rejected(tx store.Tx, s tenant.Scope, runID, reason string) error {
 	run, err := l.get(tx, s, runID)
 	if err != nil {
 		return err
 	}
-	why := "rejected: " + reason
-	if run.ResumeOf != "" {
-		why += " (none of the decided calls ran)"
-	}
-	return l.Finished(tx, s, runID, wire.Ack{Status: wire.StatusFailed, Error: why})
+	return l.Finished(tx, s, runID, wire.Ack{Status: wire.StatusFailed, Error: run.neverRan("rejected: " + reason)})
 }
 
 // Lost fails a run whose worker stopped answering (error worker_lost).

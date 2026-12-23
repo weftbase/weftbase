@@ -265,6 +265,10 @@ func (h *Hub) dispatch(ctx context.Context, l queue.Lease) {
 		return h.c.Queue.Done(tx, l)
 	})
 	if err != nil {
+		if ctx.Err() != nil { // the hub is stopping: nothing is wrong with the run
+			h.handBack(l, nil)
+			return
+		}
 		h.log.Warn("hub: prepare failed", "item", l.ID, "err", err)
 		h.fail(ctx, l, err.Error())
 		return
@@ -336,11 +340,20 @@ func (h *Hub) handBack(l queue.Lease, undo func(tx store.Tx) error) {
 	h.log.Error("hub: handing an unrun item back failed", "item", l.ID, "err", err)
 }
 
+// fail puts back an item whose run could not be prepared, to be tried
+// again in a second; at its last attempt it fails the item and, in the
+// same transaction, its run.
 func (h *Hub) fail(ctx context.Context, l queue.Lease, why string) {
-	_ = h.c.DB.InTx(ctx, func(tx store.Tx) error {
-		_, err := h.c.Queue.Fail(tx, l, why, time.Second)
-		return err
+	err := h.c.DB.InTx(ctx, func(tx store.Tx) error {
+		final, err := h.c.Queue.Fail(tx, l, why, time.Second)
+		if err != nil || !final {
+			return err
+		}
+		return h.c.Sink.Unstartable(tx, l.Scope, l.Payload, why)
 	})
+	if err != nil { // the item is taken up again when its lease expires
+		h.log.Warn("hub: recording a failed prepare failed", "item", l.ID, "err", err)
+	}
 }
 
 // forget drops f from the flights; false when it was gone already (an
