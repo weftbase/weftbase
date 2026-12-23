@@ -16,6 +16,7 @@
 //	weftbase mcp
 //	weftbase vacuum [--db] [--retain]
 //	weftbase version
+//	weftbase licenses
 //
 // The node flags: --addr (WEFTBASE_ADDR), --data (WEFTBASE_DATA, default
 // ./.weftbase: control.db, traces.db, builds, and for dev bootstrap.key),
@@ -80,6 +81,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"flag"
 	"fmt"
@@ -92,6 +94,7 @@ import (
 
 	"github.com/weftbase/weftbase"
 	"github.com/weftbase/weftbase/client/rest"
+	"github.com/weftbase/weftbase/console"
 
 	"github.com/weftbase/weft/version"
 	"github.com/weftbase/weftbase/internal/doctor"
@@ -104,6 +107,12 @@ const defaultAddr = listen.DefaultAddr
 // defaultURL is the server the API clients talk to without --url or
 // WEFTBASE_URL.
 const defaultURL = "http://" + defaultAddr
+
+// goLicenses are the licences of the Go modules linked into this
+// command (scripts/licenses writes the file, make lint checks it).
+//
+//go:embed licenses.txt
+var goLicenses string
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -168,6 +177,7 @@ Usage:
   weftbase mcp     [--url] [--token]   (a read-only stdio MCP server over the /v1 API; weftbase mcp -h lists its tools)
   weftbase vacuum  [--db] [--retain]
   weftbase version
+  weftbase licenses   (the licences of the software of others in this command and its Console)
 
 Node flags: [--addr] [--data] [--build path] [--control-db] [--trace-db] [--manifest] [--retain] [--pricing] [--allow-origin] [--log-level] [--log-format]
 
@@ -253,6 +263,12 @@ func dispatch(args []string, stdout, stderr io.Writer) error {
 			return usageError("version takes no arguments (got %s)", gotArgs(rest))
 		}
 		_, err := fmt.Fprintf(stdout, "weftbase %s (weft %s)\n", release.Version, version.Runtime())
+		return err
+	case "licenses":
+		if len(rest) > 0 {
+			return usageError("licenses takes no arguments (got %s)", gotArgs(rest))
+		}
+		_, err := fmt.Fprintf(stdout, "%s\n%s", goLicenses, console.Licenses())
 		return err
 	case "dev":
 		// Server alone, or server and the app after "--" (the dev loop,

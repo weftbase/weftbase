@@ -88,6 +88,10 @@ func TestUsage(t *testing.T) {
 		{[]string{"dev", "--"}, 2, "", "dev's loop runs a command"},
 		{[]string{"dev", "--watch", "/nonexistent-weft-dev-dir", "--", "true"}, 2, "", "--watch /nonexistent-weft-dev-dir: not a directory"},
 		{[]string{"version", "extra"}, 2, "", "version takes no arguments"},
+		// The licences of the Go modules, then of the Console's packages.
+		{[]string{"licenses"}, 0, "modernc.org/sqlite", ""},
+		{[]string{"licenses"}, 0, "Geist-Variable.woff2 (font): OFL-1.1", ""},
+		{[]string{"licenses", "extra"}, 2, "", "licenses takes no arguments"},
 		{[]string{"runs", "--bogus"}, 2, "", "flag provided but not defined: -bogus"},
 		{[]string{"runs", "-h"}, 0, "", "-since"},
 		{[]string{"dev", "extra"}, 2, "", "dev takes no arguments"},

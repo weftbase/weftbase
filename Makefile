@@ -14,7 +14,7 @@ MUST_RUN := GO="$(GO)" ./scripts/must-run.sh
 # this directory; the client module's targets run inside client/.
 MODULES := . client
 
-.PHONY: build vet test fmt lint tidy offline stress vacuum check layering client-deps vocab \
+.PHONY: build vet test fmt lint licenses licenses-check tidy offline stress vacuum check layering client-deps vocab \
 	mcp-check console-build console-check console-fixtures api-gen api-check tenancy demo gowork-off clickhouse
 
 build:
@@ -68,9 +68,18 @@ fmt:
 
 # Needs: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0
 # (the version weft's CI pins).
-lint:
+lint: licenses-check
 	PATH="$$PATH:$$(go env GOPATH)/bin" golangci-lint run ./...
 	cd client && PATH="$$PATH:$$(go env GOPATH)/bin" golangci-lint run ./...
+
+# cmd/weftbase/licenses.txt: the licences of the Go modules linked into
+# the weftbase command, from the module cache. Run it when a dependency
+# changes. (The Console's list is console-build's.)
+licenses:
+	$(GO) run ./scripts/licenses
+
+licenses-check:
+	$(GO) run ./scripts/licenses -check
 
 # go mod tidy reads no go.work. Both modules require weft at its
 # published version and the server requires the client at its tag

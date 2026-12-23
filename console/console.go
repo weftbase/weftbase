@@ -24,11 +24,22 @@ import (
 )
 
 // dist is the committed Console build. console/app's build writes it
-// (index.html, assets/<hash>.js|css, fonts/, csp.json); the freshness
+// (index.html, assets/<hash>.js|css, fonts/, licenses.txt, csp.json); the freshness
 // gate (make console-check) keeps the two in sync.
 //
 //go:embed all:dist
 var dist embed.FS
+
+// licenses are those of the packages and fonts in the build, which
+// writes them (console/app/scripts/licenses.ts). The Console serves the
+// file at licenses.txt.
+//
+//go:embed dist/licenses.txt
+var licenses string
+
+// Licenses is the text of the licences of what others wrote in the
+// Console's build.
+func Licenses() string { return licenses }
 
 // Options configures Handler.
 type Options struct {

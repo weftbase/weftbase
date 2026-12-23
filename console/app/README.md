@@ -52,7 +52,16 @@ waterfall's lane and kind maps.
   (`api/http/v1/testdata/v1`) and answers of `/v1` over the demo's runs,
   the only data tests use. `make console-fixtures` writes them all;
   `make console-check` fails when one is not what the server answers.
-- Fonts (Geist, Geist Mono) are self-hosted from `public/fonts`.
+- Fonts (Geist, Geist Mono) are self-hosted from `public/fonts`: the
+  Latin files of `@fontsource-variable/geist` and `geist-mono` 5.3.0,
+  each with that package's licence beside it (`<name>.LICENSE.txt`).
+- `scripts/licenses.ts` writes `../dist/licenses.txt`: the licences of
+  every package in the build and of the fonts. The build fails, with the
+  package's name, on a package without a licence text and on a licence
+  that is not permissive. `licenses/` holds the text of a package that
+  is published without one, for exactly that version, from its own
+  repository (`react-remove-scroll-bar`:
+  <https://github.com/theKashey/react-remove-scroll-bar/blob/master/LICENSE>).
 
 ## Running against a server
 

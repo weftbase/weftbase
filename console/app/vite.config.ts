@@ -3,6 +3,8 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite"
 import viteReact from "@vitejs/plugin-react"
 import tailwindcss from "@tailwindcss/vite"
 
+import { licenses } from "./scripts/licenses.ts"
+
 // The Console is a static SPA (WEFTBASE-ARCHITECTURE §7.1, §7.3): no SSR
 // at runtime and no server functions. The build runs the server bundle
 // once to prerender the shell; scripts/clean-dist.ts then copies the
@@ -39,6 +41,7 @@ const config = defineConfig(({ command }) => ({
       },
     }),
     viteReact(),
+    licenses(),
   ],
 }))
 

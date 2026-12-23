@@ -112,6 +112,29 @@ func TestAssetHeaders(t *testing.T) {
 	}
 }
 
+// TestLicenses: the build's licence list is served as text, and names
+// the framework and every font file the build holds.
+func TestLicenses(t *testing.T) {
+	code, hdr, body := serve(t, Handler(Options{}), http.MethodGet, "/licenses.txt")
+	if code != http.StatusOK || !strings.HasPrefix(hdr.Get("Content-Type"), "text/plain") || body != Licenses() {
+		t.Fatalf("licenses.txt = %d %q, want the list as text", code, hdr.Get("Content-Type"))
+	}
+	want := []string{"\n  react 1", "SIL OPEN FONT LICENSE Version 1.1", "Permission is hereby granted, free of charge"}
+	for _, name := range Files() {
+		if font, ok := strings.CutPrefix(name, "fonts/"); ok && strings.HasSuffix(font, ".woff2") {
+			want = append(want, "\n  "+font+" (font): OFL-1.1\n")
+		}
+	}
+	if len(want) < 5 {
+		t.Errorf("the build has no fonts: %v", Files())
+	}
+	for _, w := range want {
+		if !strings.Contains(body, w) {
+			t.Errorf("licenses.txt has no %q", w)
+		}
+	}
+}
+
 // TestCSPHashMatchesParsedText: the CSP hashes must match what the
 // browser computes over the PARSED script text — the HTML parser
 // replaces NUL bytes with U+FFFD — so a NUL in an inline script hashes
