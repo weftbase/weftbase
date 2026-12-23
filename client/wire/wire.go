@@ -1,13 +1,11 @@
 // Package wire holds the worker protocol's types (P§6): what a worker
 // registers, the commands it is sent, the acks it answers with, and the
-// frames both travel in. The server (worker/hub, worker/executor) and
+// frames both travel in. The server (worker/hub, worker/local) and
 // agent builds (client/worker) import it; it imports the standard
 // library and client/ulid only, so the JSON is the contract and the goldens in
 // testdata pin it.
 //
-// One protocol, several transports: the embedded placement passes
-// these values through Go calls, the local placement as framed JSON
-// over a socket.
+// The local placement carries them as framed JSON over a Unix socket.
 package wire
 
 import (
@@ -25,14 +23,12 @@ import (
 
 // Placements: where a build's workers run (P§5.7).
 const (
-	PlacementEmbedded = "embedded"
-	PlacementLocal    = "local"
-	PlacementRemote   = "remote"
+	PlacementLocal  = "local"
+	PlacementRemote = "remote"
 )
 
 // Build kinds (P§5.2).
 const (
-	BuildEmbedded = "embedded"
 	BuildBinary   = "binary"
 	BuildExternal = "external"
 )

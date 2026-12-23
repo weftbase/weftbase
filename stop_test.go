@@ -38,7 +38,7 @@ func (l *logBuffer) String() string {
 // node takes no new work, and until its last run ended it answers reads
 // and ingest. Then it ends the live streams and answers 503.
 func TestShutdownAnswersWhileTheRunsEnd(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), Drain(time.Minute), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir(), Drain(time.Minute))
 	release := make(chan struct{})
 	hold := core.Tool("hold", "Hold.", func(ctx context.Context, _ struct{}) (string, error) {
 		select {
@@ -48,9 +48,7 @@ func TestShutdownAnswersWhileTheRunsEnd(t *testing.T) {
 			return "", ctx.Err()
 		}
 	})
-	if err := app.Agent(core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "hold"}), wefttest.Say("done")), core.Name("slow"), hold)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "hold"}), wefttest.Say("done")), core.Name("slow"), hold))
 	start := map[string]any{"agent": "slow", "input": map[string]any{"prompt": "go"}}
 	_, run := postJSON(t, ts.URL+"/v1/runs", start)
 	id := run["id"].(string)

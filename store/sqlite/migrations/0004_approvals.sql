@@ -26,6 +26,5 @@ CREATE TABLE approvals (
 );
 CREATE INDEX approvals_scope ON approvals (project_id, env, tenant_id, status, requested_at);
 
--- A build remembers the placement that registered it (embedded | local
--- | remote), so a version says where its runs execute.
+-- A build remembers the placement that registered it (local), so a version says where its runs execute.
 ALTER TABLE builds ADD COLUMN placement TEXT NOT NULL DEFAULT '';

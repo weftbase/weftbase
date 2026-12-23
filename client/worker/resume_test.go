@@ -54,7 +54,7 @@ func askRefund() wefttest.Step {
 // finish runs cmd on r and returns its finished ack.
 func finish(t *testing.T, r *Runner, cmd wire.Command) wire.Ack {
 	t.Helper()
-	if ack := r.Dispatch(cmd); ack.State != wire.AckAccepted {
+	if ack := dispatch(r, cmd); ack.State != wire.AckAccepted {
 		t.Fatalf("dispatch = %+v", ack)
 	}
 	for {
@@ -177,5 +177,24 @@ func TestResumeAWeft024Checkpoint(t *testing.T) {
 	}
 	if from := d.resumedFrom(cmd.RunID); from != "run_parked" {
 		t.Errorf("weft.resumed_from = %q, want run_parked", from)
+	}
+}
+
+// TestAResumeWithoutACheckpointFails: it does not start the run afresh.
+func TestAResumeWithoutACheckpointFails(t *testing.T) {
+	model := wefttest.Script(wefttest.Say("afresh"))
+	a := core.New(model, core.Name("a"))
+	r := newRunner(t, nil, Spec(a))
+	cmd := start(t, a, wire.NewCommandID(), "go")
+	cmd.Kind, cmd.Input, cmd.Resume = wire.KindResume, nil, &wire.Resume{ResumeOf: "run_parked"}
+	if ack := dispatch(r, cmd); ack.State != wire.AckAccepted {
+		t.Fatalf("dispatch = %+v", ack)
+	}
+	fin := nextAck(t, r)
+	for fin.State != wire.AckFinished {
+		fin = nextAck(t, r)
+	}
+	if fin.Status != wire.StatusFailed || !strings.Contains(fin.Error, "no checkpoint") || len(model.Requests()) != 0 {
+		t.Errorf("finished = %+v, %d model calls", fin, len(model.Requests()))
 	}
 }

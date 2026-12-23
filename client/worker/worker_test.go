@@ -245,6 +245,22 @@ func TestAtMostOnce(t *testing.T) {
 	if r := c.ack(); r.State != wire.AckRejected || !strings.Contains(r.Error, "not served here") {
 		t.Fatalf("foreign version = %+v", r)
 	}
+	for name, change := range map[string]func(*wire.Command){
+		"another build":    func(c *wire.Command) { c.BuildDigest = "sha256:other" },
+		"an unknown agent": func(c *wire.Command) { c.Agent = "nobody" },
+		"no agent version": func(c *wire.Command) { c.AgentVersion = "" },
+		"a bad command id": func(c *wire.Command) { c.CommandID = "cmd_1\nevent: run" },
+	} {
+		bad := start(t, a, wire.NewCommandID(), "x")
+		change(&bad)
+		c.run(bad)
+		if r := c.ack(); r.State != wire.AckRejected {
+			t.Errorf("%s = %+v", name, r)
+		}
+	}
+	if model.n.Load() != 1 {
+		t.Errorf("model calls = %d: a rejected command ran", model.n.Load())
+	}
 	// An undecodable run frame is answered rejected, once.
 	id := wire.NewCommandID()
 	c.send(wire.EventRun, id, map[string]any{"kind": 7})
@@ -502,6 +518,15 @@ func newRunner(t *testing.T, opts []RunnerOption, specs ...AgentSpec) *Runner {
 	return r
 }
 
+// dispatch admits cmd and, when it is accepted, runs it.
+func dispatch(r *Runner, cmd wire.Command) wire.Ack {
+	ack, run := r.Admit(cmd)
+	if run != nil {
+		run(true)
+	}
+	return ack
+}
+
 func nextAck(t *testing.T, r *Runner) wire.Ack {
 	t.Helper()
 	select {
@@ -542,7 +567,7 @@ func TestPanicIsTheCommandsFailure(t *testing.T) {
 	a := core.New(panicModel{wefttest.Script()}, core.Name("p"))
 	r := newRunner(t, nil, Spec(a))
 	cmd := start(t, a, wire.NewCommandID(), "go")
-	if ack := r.Dispatch(cmd); ack.State != wire.AckAccepted {
+	if ack := dispatch(r, cmd); ack.State != wire.AckAccepted {
 		t.Fatalf("dispatch = %+v", ack)
 	}
 	for {
@@ -576,7 +601,7 @@ func TestUndeliveredAcceptedAckRunsNothing(t *testing.T) {
 	// The slot it reserved is free again: under a concurrency of one
 	// the next command runs.
 	next := start(t, a, wire.NewCommandID(), "go")
-	if ack := r.Dispatch(next); ack.State != wire.AckAccepted {
+	if ack := dispatch(r, next); ack.State != wire.AckAccepted {
 		t.Fatalf("next = %+v", ack)
 	}
 }
@@ -586,10 +611,10 @@ func TestBusyAtConcurrency(t *testing.T) {
 	wait := core.Tool("wait", "Wait.", func(context.Context, struct{}) (string, error) { <-gate; return "ok", nil })
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("x")), core.Name("a"), wait)
 	r := newRunner(t, nil, Spec(a, Concurrency(1)))
-	if ack := r.Dispatch(start(t, a, wire.NewCommandID(), "1")); ack.State != wire.AckAccepted {
+	if ack := dispatch(r, start(t, a, wire.NewCommandID(), "1")); ack.State != wire.AckAccepted {
 		t.Fatalf("first = %+v", ack)
 	}
-	if ack := r.Dispatch(start(t, a, wire.NewCommandID(), "2")); ack.State != wire.AckBusy {
+	if ack := dispatch(r, start(t, a, wire.NewCommandID(), "2")); ack.State != wire.AckBusy {
 		t.Fatalf("second = %+v, want busy", ack)
 	}
 	close(gate)
@@ -601,7 +626,7 @@ func TestHeartbeats(t *testing.T) {
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("x")), core.Name("a"), wait)
 	r := newRunner(t, []RunnerOption{WithHeartbeat(10 * time.Millisecond)}, Spec(a))
 	cmd := start(t, a, wire.NewCommandID(), "go")
-	r.Dispatch(cmd)
+	dispatch(r, cmd)
 	beats := 0
 	for beats < 2 {
 		if a := nextAck(t, r); a.State == wire.AckHeartbeat && a.RunID == cmd.RunID {

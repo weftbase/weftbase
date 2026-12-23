@@ -108,14 +108,14 @@ diff, holes), `observe/export`, `sessions` (timeline, export, delete),
 | `registry` (agents, builds, AgentVersions `agv_`, labels, audited `label.moved` promote, Resolve, manifests by hash) | done | rows are project-level (`ten_project`); no selector → `prod`, else newest (`resolved_via latest`) |
 | `queue` (items, leases + fencing, Extend/Done/Fail/Release, timers table) | done | `queue` may call `tenant.NewScope` to rebuild a stored row's scope (declared in `layers.txt`) |
 | `sessions` run ledger (`agent_version`, `resolved_via`, tenant on every row; Admit, Resume, Cancel) | done | resume is a new run pinned to the parked run's version; cancel wins over a park |
-| steer | done | `POST /v1/runs/{id}/steer` → ledger → hub → `Executor.Steer` → the build's Runner (weft `Steering`), embedded and local; `run.steered`; 409 not running, 400 `invalid_steer` |
-| `worker` (Executor incl. `Cancel`, RunSink, Router), `worker/hub`, `worker/executor/embedded.go` | done | the Executor interface lives in `worker` (avoids a hub ↔ executor cycle) |
-| `client/worker` (Serve, FromEnv, dial loop, ack-before-run, seen set, heartbeat, idle watchdog, backoff) | done | `Runner` is the engine both placements drive (embedded is now a thin transport over it); `--manifest`; orphaned builds exit after 2 min |
-| `worker/executor/local` (child process over a Unix socket) | done | crash restart with backoff, `Retire` on a newer build (lazy restart), `Known` registrations; kernel `App.Local`, build store `<data>/builds/<sha256>`, boot reattach of stored builds; CLI `serve`/`dev --build` |
-| kernel wiring (`App.Agent`, `App.Executor`, scheduler runs the hub; Shutdown drains) and `/v1` routes: agents, versions, labels, `POST /v1/runs`, status, cancel, resume | done | migration `0002_phase1.sql` |
-| gate: every run carries an AgentVersion; embedded runs end to end through the Executor; a parked run survives a new build and resumes on its pin; restart reclaims after lease expiry | done | `phase1_test.go` |
+| steer | done | `POST /v1/runs/{id}/steer` → ledger → hub → `Executor.Steer` → the build's Runner (weft `Steering`); `run.steered`; 409 not running, 400 `invalid_steer` |
+| `worker` (Executor incl. `Cancel`, RunSink, Router), `worker/hub` | done | the Executor interface lives in `worker` (avoids a hub ↔ executor cycle) |
+| `client/worker` (Serve, FromEnv, dial loop, ack-before-run, seen set, heartbeat, idle watchdog, backoff) | done | `Runner` is the engine; `--manifest`; orphaned builds exit after 2 min |
+| `worker/local` (child process over a Unix socket) | done | crash restart with backoff, `Retire` on a newer build (lazy restart), `Known` registrations; kernel `App.Local`, build store `<data>/builds/<sha256>`, boot reattach of stored builds; CLI `serve`/`dev --build` |
+| kernel wiring (`App.Local`, scheduler runs the hub; Shutdown drains) and `/v1` routes: agents, versions, labels, `POST /v1/runs`, status, cancel, resume | done | migration `0002_phase1.sql` |
+| gate: every run carries an AgentVersion; runs end to end through the Executor; a parked run survives a new build and resumes on its pin; restart reclaims after lease expiry | done | `phase1_test.go` |
 | gate: the legacy SSE/link tests ported | done | `runtime/link_test.go` → `client/worker/worker_test.go` (register + ack before run, at most once, reconnect re-registers, idle watchdog, ping/cancel, stop drains, seen bounded, panic, undelivered accepted ack, busy, heartbeats, backoff); hardening → `worker/hub/link_test.go` (stalled worker lost, duplicate/unknown ack, late ack, disconnect, steer to the holder); restart → `TestRestartClaimsAgain`, `TestParkedLocalRunSurvivesANewBuild`. Not ported (no counterpart): breakpoints, HEAD on the SSE feed, playground budgets/scripted replay |
-| gate: local placement with a real child | done | `phase1_local_test.go`: fixture `worker/executor/local/testdata/refunds` (wefttest scripted), builds A and B; parked on A survives B + restart, resumes on A's child; api-only node's work reclaimed; embedded + local through one hub; cancel/steer/crash on the child |
+| gate: local placement with a real child | done | `builds_test.go`: fixture `worker/local/testdata/refunds` (wefttest scripted), builds A and B; parked on A survives B + restart, resumes on A's child; api-only node's work reclaimed; cancel/steer/crash on the child |
 | timers fired (expiry, pin age), queue TTL → `worker_lost`, `worker.disconnected` events | done | `sessions/timers.go`, queue `RunTimers` under scheduler; migration `0003_timers.sql`; kernel options `QueueTTL`, `ApprovalExpiry`, `MaxPinAge`; hub silence bound (10 min / 3 beats) |
 | `storetest` repository conformance suite | done | `store/storetest`, run by `store/sqlite` (L3; may build scopes) |
 
@@ -209,8 +209,8 @@ below):
 | fb1fbcd8 | 3 | moves, the client module and go.work |
 | 0a54548c | 4 | the layering check |
 | 744f3519 | 5 | kernel, control store, outbox, keys, authz and /v1 |
-| a7ec3c35 | 6 (part) | wire, registry, queue, run ledger, hub, embedded executor |
-| 842840ad | 6 | client/worker: the build side of the worker link; embedded on the shared Runner |
+| a7ec3c35 | 6 (part) | wire, registry, queue, run ledger, hub, first executor |
+| 842840ad | 6 | client/worker: the build side of the worker link |
 | d55e6acb | 6 | steer, the ledger's timers, lost workers, worker.disconnected |
 | 7de34779 | 6 | the local placement, App.Local, --build, the Phase 1 gate with a real child |
 | 4ad3ade1 | 6 | store/storetest conformance suite |

@@ -2,8 +2,8 @@
 // Executor every placement implements, the RunSink the hub reports
 // runs to, and the Router that picks a worker for a run by its
 // AgentVersion and lease holder. The hub (worker/hub) claims queue
-// items and dispatches them; the executors (worker/executor) run them:
-// embedded in-process over Go calls, local in a child process.
+// items and dispatches them; an executor runs them, today the local one
+// (worker/local): a build in a child process.
 package worker
 
 import (

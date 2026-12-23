@@ -20,8 +20,8 @@ import (
 //     header (a cross-site form cannot set it, and a cross-site fetch
 //     that sets it is preflighted and refused by CORS) and must not come
 //     from another origin (crossOriginWrite).
-//   - the Local principal (an Open authenticator: the embedded
-//     placement, tests): no credential at all, so the API answers only
+//   - the Local principal (an Open authenticator: an app that
+//     serves the node itself, tests): no credential at all, so the API answers only
 //     a loopback Host or one AllowOrigins names (hostAllowed: DNS
 //     rebinding makes any site same-origin to a loopback server), and
 //     an unsafe method only from its own origin.

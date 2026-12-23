@@ -29,8 +29,8 @@
 // db.path a reuse needs is served to loopback or the token alone.
 //
 // The policy is the command's, not the library's: v1.New gains
-// nothing, and an app's embedded server (setup A) is the app's own
-// listener on the app's own port. The logic lives here, apart from the
+// nothing, and an app that serves v1 itself uses its own listener on
+// its own port. The logic lives here, apart from the
 // command wiring (cmd/weftbase), so the commands share it.
 package listen
 

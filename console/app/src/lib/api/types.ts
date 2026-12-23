@@ -104,7 +104,7 @@ export interface RunRow extends CostFields {
   usage_partial?: boolean
   /** The registry version the run was admitted on (agv_…), how it was
    * resolved (label:<name> | latest | pin | migrate) and where it ran
-   * (embedded | local). Present on newer servers, and only for runs the
+   * (local). Present on newer servers, and only for runs the
    * server admitted. */
   agent_version?: VersionRef
   resolved_via?: string

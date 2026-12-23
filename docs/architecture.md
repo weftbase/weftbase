@@ -1,9 +1,9 @@
 # Architecture
 
 Weftbase is the agent-native backend for agents built with weft. Agents
-are versioned, deployable units. Runs are placed on workers (embedded in
-the host app, local child processes, remote workers) through a durable
-queue. Tenancy and approvals are built for embedding in a customer's own
+are versioned, deployable units: an agent is always a program of its
+own, never code inside the server. Runs reach those programs through a
+durable queue. Tenancy and approvals are built for embedding in a customer's own
 product. It is not a database-as-a-service: the store exists to serve
 agents, their runs, sessions and approvals.
 
@@ -85,7 +85,7 @@ an `App`. `App.Handler()` serves the node's roles and mounts under a
 prefix (`http.StripPrefix` plus `Base`); `App.Run(ctx)` runs the
 background work (the outbox hub's pump on `api`; the worker hub's claim
 loop and the retention sweeper on `scheduler`); `App.Shutdown` stops
-it, drains the executors and closes what `New` opened.
+it, drains the builds and closes what `New` opened.
 
 `api/http` is the one router. Every route is a row of one table —
 method, pattern, `authz` action, handler — and the middleware runs in
@@ -129,7 +129,7 @@ generation from it lands later.
   finished; cancel and steer with their own ids; the socket handshake;
   newline-delimited frames).
 - `client/worker`: the build's side. `Runner` is the command engine
-  every placement drives (the seen set, ack before run, per-agent
+  `Serve` drives (the seen set, ack before run, per-agent
   capacity, cancel, steer, heartbeats, drain); `Serve(FromEnv(),
   Agent(a))` runs a build under a supervisor: dial `WEFTBASE_SOCKET`,
   register on every connect, the idle watchdog, backoff, drain on a
@@ -137,7 +137,7 @@ generation from it lands later.
   value that is not JSON, more than 8 MiB) ends its run as failed, with
   the reason. An agent with a tool that needs more than one approver
   (`weft.RequireApprovers`) is refused: an approval here is one decision.
-- `worker`: the `Executor` interface every placement implements, the
+- `worker`: the `Executor` interface the hub dispatches through, the
   `RunSink` the ledger implements for the hub, and the router
   (by AgentVersion, then lease holder). The router knows each worker's
   per-agent `Concurrency`: a version whose workers are all full is not
@@ -147,10 +147,8 @@ generation from it lands later.
   (registering their builds creates the versions), claims queue items
   for the versions they serve, dispatches at most once and records the
   acks; a run whose worker vanished is marked lost once its lease
-  expires, never sent twice. `worker/executor` holds the embedded
-  placement (`App.Agent(...)`: weft agents in-process, the build digest
-  is the executable's sha256 or `BuildDigest`) and `executor/local`,
-  the default placement (`App.Local(path)`, `serve --build`): the build
+  expires, never sent twice. `worker/local` is the one
+  executor there is (`App.Local(path)`, `serve --build`): the build
   is copied into `<data>/builds/<sha256>` and run as a supervised child
   over a Unix socket, restarted with backoff when it crashes, retired
   (drained, started again on demand) when a newer build of the same
@@ -275,13 +273,16 @@ run pass. A worker key minted for no build writes no run's records;
 secret keys are not checked. A build's key is revoked when the build is
 retired (its next start for a pinned run mints another), at Shutdown,
 and, for keys earlier starts minted, at New. The worker link's own secret
-is `WEFTBASE_WORKER_TOKEN`. The remote placement will dial the link
-with the same `WEFTBASE_URL` and `WEFTBASE_TOKEN` (a worker key the
-operator mints).
+is `WEFTBASE_WORKER_TOKEN`. A build on another machine
+will use the same `Serve` and dial the node at the same `WEFTBASE_URL`
+with the same `WEFTBASE_TOKEN` (a worker key the operator mints). That
+connection has to be a route of the router like every other, so that its
+key passes the one credential check (`authz`, `scopeOf`); the kernel takes
+no executor from outside.
 
 ## Known limits (Phase 1)
 
-Two gaps in the local placement are deliberate for now. Each one fails
+Two gaps in how builds run are deliberate for now. Each one fails
 safe: no run is lost silently and nothing runs twice.
 
 ### A restored build runs with the node's environment

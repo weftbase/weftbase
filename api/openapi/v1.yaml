@@ -1809,7 +1809,7 @@ components:
       properties:
         agent_version: { $ref: "#/components/schemas/VersionRef" }
         resolved_via: { type: string, description: "label:<name> | latest | pin | migrate (a run the ledger admitted)" }
-        placement: { type: string, enum: [embedded, local, remote], description: Where the run's version executes (a run the ledger admitted). }
+        placement: { type: string, enum: [local, remote], description: Where the run's version executes (a run the ledger admitted). }
         manifest_drift: { type: boolean, description: The manifest the run reported is not the one its AgentVersion registered. }
         ledger_only: { type: boolean, description: "A run the trace store does not hold yet (queued): the trace's fields are empty." }
         chain: { $ref: "#/components/schemas/Chain" }

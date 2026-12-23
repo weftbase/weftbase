@@ -32,18 +32,21 @@ weft's own `AGENTS.md` maps the framework.
 | `registry` | L2 | agents, builds, AgentVersions, labels (`Promote`, `Resolve`), registered manifests |
 | `queue` | L2 | durable items with leases and fencing, timers; the only package besides authz and tenant that rebuilds a `Scope` (from its rows) |
 | `sessions` | L2 | the run ledger: `Admit`, `Cancel`, `Steer`, approvals (`Decide`, which resumes a parked run), timers, and the hub's `RunSink` side |
-| `worker`, `worker/hub`, `worker/executor`, `worker/executor/local` | L2 | the `Executor` interface and the router; the hub (claim, dispatch, acks); the embedded executor; the local one (child processes) |
+| `worker`, `worker/hub`, `worker/local` | L2 | the `Executor` interface and the router; the hub (claim, dispatch, acks); the executor that runs a build as a child process |
 | `store/storetest` | L3 | the control store's conformance suite |
 | `approvals`, `audit`, `budgets`, `webhooks`, `store/postgres` | L2, L3 | not written yet; `layers.txt` reserves their place |
 | `api/http` (package `httpapi`) | L4 | the router: request ids, CORS, guards, authentication, `authz.Can` per route from one table, `/healthz` `/readyz` `/metrics`, Console sign-in, the Console at `/` |
 | `api/http/v1` | L4 | the `/v1` read handlers, streams and `/otlp/v1/*` ingest, each route with its action (`Routes`, `IngestRoutes`) |
 | `api/openapi/v1.yaml` | — | the `/v1` contract; `make api-check` tests it against the route table |
-| `api/mcp`, `console` | L4 | the MCP tools, the embedded Console |
-| `weftbase` (root) | L5 | the kernel: `New(opts…)`, `Handler`, `Run`, `Shutdown`, `Ready`, roles; opens the stores under the data dir and holds their locks |
+| `api/mcp`, `console` | L4 | the MCP tools, the Console |
+| `weftbase` (root) | L5 | the kernel: `New(opts…)`, `Serving`, `Handler`, `Run`, `Shutdown`, `Local` (run an agent build), roles; opens the stores under the data dir and holds their locks |
 | `cmd/weftbase`, `examples`, `scripts` | L5 | CLI, examples, tooling |
 
 ## Rules
 
+- An agent is always a program of its own (`client/worker.Serve`). No
+  API takes an agent into the server's process; the root package's tests
+  do, with an executor that lives in a test file (`inproc_test.go`).
 - A package imports only its layer's declared peers and lower layers;
   domains import each other only along the DAG in
   `scripts/layering/layers.txt`. Add every new package to that table.

@@ -206,7 +206,7 @@ func TestUnreachable(t *testing.T) {
 }
 
 // TestToken: no key against a server that wants one, and a wrong one,
-// are failed key lines naming WEFTBASE_TOKEN; an Open node (embedded,
+// are failed key lines naming WEFTBASE_TOKEN; an Open node (on
 // loopback) needs none and answers as the local principal.
 func TestToken(t *testing.T) {
 	ts := newServer(t)

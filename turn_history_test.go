@@ -153,18 +153,16 @@ func (s turns) trace(id string, tr trace) {
 // is given the conversation so far, or is refused when some of it is
 // missing. It never runs on an empty or cut memory in silence.
 func TestATurnNeverLosesItsHistory(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	script := make([]wefttest.Step, 40)
 	for i := range script {
 		script[i] = wefttest.Say("noted")
 	}
-	if err := app.Agent(core.New(wefttest.Script(script...), core.Name("support"))); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, core.New(wefttest.Script(script...), core.Name("support")))
 	silent, refusing := newStub("silent"), refuser{newStub("refusing")}
 	refusing.reg.Build.Digest = "sha256:5ac"
 	for _, ex := range []worker.Executor{silent, refusing} {
-		if _, err := app.Executor(ex); err != nil {
+		if _, err := app.attach(ex); err != nil {
 			t.Fatal(err)
 		}
 	}

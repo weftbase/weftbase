@@ -22,7 +22,7 @@ import (
 // queue time-to-live fails a run nobody serves, a silent worker loses
 // its run (and writes worker.disconnected only when its link ends), a
 // parked run nobody decides is denied at its approval expiry, and a
-// steer reaches a running embedded run.
+// steer reaches a running run.
 
 func TestQueueTTLEndToEnd(t *testing.T) {
 	app, ts, _ := startApp(t, t.TempDir(), QueueTTL(200*time.Millisecond), TimerPoll(20*time.Millisecond))
@@ -44,7 +44,7 @@ func TestQueueTTLEndToEnd(t *testing.T) {
 
 func TestSilentWorkerLosesItsRun(t *testing.T) {
 	app, ts, _ := startApp(t, t.TempDir(), silence(300*time.Millisecond), leaseTTL(100*time.Millisecond))
-	if _, err := app.Executor(newStub("mute")); err != nil {
+	if _, err := app.attach(newStub("mute")); err != nil {
 		t.Fatal(err)
 	}
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "mute", "input": map[string]any{"prompt": "x"}})
@@ -55,12 +55,10 @@ func TestSilentWorkerLosesItsRun(t *testing.T) {
 }
 
 func TestApprovalExpiryEndToEnd(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA), ApprovalExpiry(300*time.Millisecond), TimerPoll(20*time.Millisecond))
+	app, ts, _ := startApp(t, t.TempDir(), ApprovalExpiry(300*time.Millisecond), TimerPoll(20*time.Millisecond))
 	var refunded atomic.Int32
 	model := wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order":42}`}), wefttest.Say("not refunded"))
-	if err := app.Agent(refunds(model, &refunded)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, refunds(model, &refunded))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "refund 42"}})
 	id := run["id"].(string)
 	parked := waitRun(t, app, id, sessions.StatusParked)
@@ -97,15 +95,13 @@ func TestApprovalExpiryEndToEnd(t *testing.T) {
 // are shown as a JSON string and hashed as shown. Approved, the tool
 // refuses them and the model reads why.
 func TestArgumentsThatAreNotJSONEndToEnd(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	var refunded atomic.Int32
 	model := wefttest.Script(wefttest.Raw(
 		core.ModelToolCall{ID: "call_1", Name: "refund", Args: json.RawMessage(`{"order":4`)},
 		core.ModelFinish{Reason: core.StopToolCalls},
 	), wefttest.Say("sorry"))
-	if err := app.Agent(refunds(model, &refunded)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, refunds(model, &refunded))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "refund 42"}})
 	id := run["id"].(string)
 	waitRun(t, app, id, sessions.StatusParked)
@@ -125,7 +121,7 @@ func TestArgumentsThatAreNotJSONEndToEnd(t *testing.T) {
 }
 
 func TestSteerEndToEnd(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	started, gate := make(chan struct{}, 1), make(chan struct{})
 	wait := core.Tool("wait", "Wait.", func(context.Context, struct{}) (string, error) {
 		started <- struct{}{}
@@ -133,9 +129,7 @@ func TestSteerEndToEnd(t *testing.T) {
 		return "ok", nil
 	})
 	model := wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("done"))
-	if err := app.Agent(core.New(model, core.Name("slow"), wait)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, core.New(model, core.Name("slow"), wait))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "slow", "input": map[string]any{"prompt": "go"}})
 	id := run["id"].(string)
 	<-started

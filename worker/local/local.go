@@ -1,5 +1,5 @@
-// Package local is the local placement (P§5.7, M§4.3), the default
-// for builds: a supervised child process per build, talking the worker
+// Package local runs agent builds on the node's own machine (P§5.7,
+// M§4.3): a supervised child process per build, talking the worker
 // protocol over a Unix socket. The supervisor starts the build with
 // WEFTBASE_SOCKET, WEFTBASE_WORKER_TOKEN (a per-child secret for the
 // link), WEFTBASE_BUILD_DIGEST and WEFTBASE_PLACEMENT=local; the build
@@ -9,7 +9,7 @@
 // that supervises it.
 //
 // One Executor is one build. It implements worker.Executor: the hub
-// dispatches to it like to any placement. The child is started on
+// dispatches through it. The child is started on
 // demand (lazily: an executor made from a known registration starts
 // nothing until a command arrives), restarted with backoff when it
 // crashes, and drained on Retire — a newer build of the same agents

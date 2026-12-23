@@ -25,8 +25,8 @@ func Start(ctx context.Context, opts ...otel.Option) (*otel.Pipeline, error) {
 }
 
 // DB returns the installed pipeline's Local database — for
-// v1.DB(local.DB()), the handle an embedded server shares with the
-// pipeline: DBOf(platform.Installed()). nil before an install, after its
+// v1.DB(local.DB()), the handle a server in this process shares
+// with the pipeline: DBOf(platform.Installed()). nil before an install, after its
 // shutdown, or without a Local.
 func DB() obsdb.DB {
 	p := platform.Installed()

@@ -74,8 +74,8 @@ func NoDiscovery() otel.Option {
 // Named marks opts as destinations the caller named in code, the way a
 // Remote is: Install and Start then skip the discovery file, so the
 // pipeline writes to the stores it names (and the environment's),
-// never into a running server it found on disk. An embedded sink built
-// outside this module (the server's in-process store) wraps itself in
+// never into a running server it found on disk. A sink built outside
+// this module (observe/local, the server module's) wraps itself in
 // Named.
 func Named(opts ...otel.Option) otel.Option {
 	return platform.Tag(&marker{kind: kindNamed}, opts...)
@@ -87,7 +87,7 @@ func Named(opts ...otel.Option) otel.Option {
 // one WARN, when only environment destinations were configured and
 // none could be built. Start ignores it. Without one, Install adds no
 // fallback. The client module ships no store of its own: the server
-// module's embedded sink is the usual one
+// module's in-process sink is the usual one
 // (exporter.WithFallback(local.Local(""))).
 func WithFallback(opts ...otel.Option) otel.Option {
 	return platform.Tag(&marker{kind: kindFallback, fallback: append([]otel.Option(nil), opts...)})

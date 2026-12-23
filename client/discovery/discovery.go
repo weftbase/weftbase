@@ -34,8 +34,8 @@
 // read off and the write too (Off: weftbase dev writes no
 // file), and exporter.Remote(url, key) names a server in code.
 // client/exporter skips the read when the pipeline names an
-// exporter.Remote or an exporter.Named destination (the server's
-// embedded sink is one), or under exporter.NoDiscovery / NoEnv
+// exporter.Remote or an exporter.Named destination (observe/local
+// is one), or under exporter.NoDiscovery / NoEnv
 // (docs/cli.md "When exporter reads the file"). The core never
 // imports this package.
 package discovery

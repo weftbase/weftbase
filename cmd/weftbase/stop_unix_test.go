@@ -145,7 +145,7 @@ func TestStopWithALocalBuild(t *testing.T) {
 	dir := t.TempDir()
 	bin, build := filepath.Join(dir, "weftbase"), filepath.Join(dir, "refunds")
 	goBuild(t, bin, ".")
-	goBuild(t, build, "../../worker/executor/local/testdata/refunds")
+	goBuild(t, build, "../../worker/local/testdata/refunds")
 
 	for name, stop := range map[string]func(pid int) error{
 		"SIGTERM":             func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) },

@@ -1,13 +1,14 @@
-// Command build is the demo's agent build: the refunds agent served
+// Command build is the demo's agent build: agents of package shop served
 // with client/worker, the way any agent build is. The demo compiles it
-// twice (-X main.release=1 and 2: two builds, two AgentVersions) and
-// hands each binary to the node's local placement, which runs it as a
-// supervised child process.
+// once per release it deploys and hands each binary to the node, which
+// runs it as a child process. Each binary has its own bytes, so each is a
+// build of its own, and its agents get a new AgentVersion.
 //
 // A build imports weft and the client module only, never the server.
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"strconv"
@@ -19,20 +20,44 @@ import (
 	"github.com/weftbase/weftbase/examples/demo/shop"
 )
 
-// release is set at link time: go build -ldflags "-X main.release=2".
-var release = "1"
+// Set at link time: go build -ldflags "-X main.agents=support -X main.release=2".
+var (
+	agents  = "support" // support, refunds or extras
+	release = "1"
+)
 
 func main() {
-	rel, _ := strconv.Atoi(release)
-	speed, _ := strconv.ParseFloat(os.Getenv("DEMO_SPEED"), 64)
-
-	// The build's traces and logs go to the node that supervises it:
-	// the supervisor sets WEFTBASE_URL and WEFTBASE_TOKEN, and Install
-	// reads them.
-	flush := exporter.Install(otel.Service("refunds-build"), otel.Slog())
-	err := worker.Serve(worker.FromEnv(), worker.Agent(shop.Refunds(rel, shop.Speed(speed))))
-	flush()
-	if err != nil {
+	if err := serve(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func serve() error {
+	rel, _ := strconv.Atoi(release)
+	f, _ := strconv.ParseFloat(os.Getenv("DEMO_SPEED"), 64)
+	speed := shop.Speed(f)
+
+	// The build's traces and logs go to the node that runs it: the node
+	// sets WEFTBASE_URL and WEFTBASE_TOKEN, and Install reads them.
+	defer exporter.Install(otel.Service(agents+"-build"), otel.Slog())()
+
+	opts := []worker.Option{worker.FromEnv()}
+	switch agents {
+	case "refunds":
+		opts = append(opts, worker.Agent(shop.Refunds(rel, speed)))
+	case "extras": // one build may serve several agents
+		ctx, stop := context.WithCancel(context.Background()) // the MCP server concierge talks to
+		defer stop()
+		concierge, err := shop.Concierge(ctx, speed)
+		if err != nil {
+			return err
+		}
+		opts = append(opts,
+			worker.Agent(concierge),
+			worker.Agent(shop.Reports(speed), worker.Concurrency(1)),
+			worker.Agent(shop.Payouts(speed)))
+	default:
+		opts = append(opts, worker.Agent(shop.Support(rel, speed)))
+	}
+	return worker.Serve(opts...)
 }

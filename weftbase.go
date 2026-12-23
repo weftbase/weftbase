@@ -1,7 +1,7 @@
 // Package weftbase is the kernel: it opens the stores, wires the
 // domains, the API and the Console, and runs the roles a node was given
-// (plan §4.3, §5.1). One binary embeds it (cmd/weftbase); an app embeds
-// it too and mounts Handler under a prefix.
+// (plan §4.3, §5.1). cmd/weftbase is this package behind flags; an app can
+// serve a node itself and mount Handler under a prefix.
 //
 //	app, err := weftbase.New(weftbase.DataDir(".weftbase"), weftbase.BootstrapKey(key))
 //	ln, err := net.Listen("tcp", "127.0.0.1:7331")
@@ -12,6 +12,9 @@
 //	<-stop
 //	app.Shutdown(ctx) // first: the local builds send their last traces to srv
 //	srv.Close()
+//
+// An agent is always a program of its own, one that calls worker.Serve
+// (client/worker). Local runs it; nothing here takes an agent as a value.
 //
 // The kernel holds no global state, parses no flags and never exits
 // the process.
@@ -69,7 +72,6 @@ type App struct {
 	traces     obsdb.DB
 	ownsTraces bool
 	locks      []*dblock.Lock
-	lockPaths  []string
 
 	events   *events.Log
 	keys     *keys.Service
@@ -88,15 +90,15 @@ type App struct {
 	endRequests context.CancelFunc
 	requests    sync.WaitGroup // those in the router; none is added once closed
 
-	stopOnce, shutdownOnce sync.Once
-	stopErr, shutdownErr   error
+	shutdownOnce sync.Once
+	shutdownErr  error
 
 	mu        sync.Mutex
 	url       string              // where the node is served (Serving)
 	buildKeys map[string]buildKey // each local build's ingest key, by digest, minted on first use
 	cancel    context.CancelFunc
 	done      chan struct{}
-	stopping  bool // StopRuns began: no new work
+	stopping  bool // Shutdown began: no new work
 	closed    bool // Shutdown ended the runs: nothing is served
 }
 
@@ -318,7 +320,6 @@ func (a *App) lock(path string) error {
 		return fmt.Errorf("weftbase: lock %s: %w", path, err)
 	}
 	a.locks = append(a.locks, l)
-	a.lockPaths = append(a.lockPaths, path)
 	return nil
 }
 
@@ -443,13 +444,7 @@ func (a *App) sweep(ctx context.Context) {
 	}
 }
 
-// Ready reports whether the node can serve: its stores answer.
-func (a *App) Ready() error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	return a.ready(ctx)
-}
-
+// ready reports whether the node can serve: its stores answer.
 func (a *App) ready(ctx context.Context) error {
 	a.mu.Lock()
 	down := a.stopping
@@ -495,11 +490,11 @@ func (a *App) Events() *events.Log { return a.events }
 // Traces is the trace store.
 func (a *App) Traces() obsdb.DB { return a.traces }
 
-// DataDir is the data directory.
-func (a *App) DataDir() string { return a.cfg.dataDir }
+// Registry is the agent registry (agents, builds, versions, labels).
+func (a *App) Registry() *registry.Registry { return a.registry }
 
-// LockPaths are the SQLite files this node holds the lock of.
-func (a *App) LockPaths() []string { return append([]string(nil), a.lockPaths...) }
+// Ledger is the run ledger (admit, cancel, decide).
+func (a *App) Ledger() *sessions.Ledger { return a.ledger }
 
 // HasRole reports whether the node runs r.
 func (a *App) HasRole(r Role) bool { return a.roles.has(r) }

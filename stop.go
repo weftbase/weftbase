@@ -20,22 +20,13 @@ import (
 // once their contexts are cancelled.
 const requestGrace = 2 * time.Second
 
-// StopRuns ends the node's work and leaves it answering: from its first
+// stopRuns ends the node's work and leaves it answering: from its first
 // moment new work is refused (a write over the API is 503
 // shutting_down, no queued run starts, /readyz fails) while reads and
 // ingest go on. Run stops; the running runs get Drain's time to finish
 // and are then cancelled (cause shutdown); each local build sends its
 // last traces and exits, or is killed 5 s past that time (sooner when
 // ctx ends), which the log says.
-//
-// Shutdown does this itself. Call StopRuns first only when this process
-// has traces of its own to send to this node (App.Agent's runs under
-// client/exporter): stop the runs, flush the exporter, then Shutdown.
-func (a *App) StopRuns(ctx context.Context) error {
-	a.stopOnce.Do(func() { a.stopErr = a.stopRuns(ctx) })
-	return a.stopErr
-}
-
 func (a *App) stopRuns(ctx context.Context) error {
 	a.mu.Lock()
 	a.stopping = true
@@ -81,11 +72,12 @@ func (a *App) warnUnserved(ctx context.Context) {
 	_ = resp.Body.Close()
 }
 
-// Shutdown stops the node: StopRuns, then the requests being served are
-// ended (a live stream too), the stores the node opened close and the
-// data-dir locks are released. Call it while the app's http.Server still
+// Shutdown stops the node: its runs end (stopRuns), then the requests
+// being served are ended (a live stream too), the stores the node opened
+// close and the data-dir locks are released. Call it while the app's http.Server still
 // serves Handler, and close that server after: a server closed first
-// loses the last traces of the local builds. Handler answers 503 from
+// loses the last traces of the local builds. An app that sends traces of
+// its own to this node flushes them first. Handler answers 503 from
 // then on. Unhurried by ctx it takes at most Drain's time plus some ten
 // seconds. A later call returns the first one's result.
 func (a *App) Shutdown(ctx context.Context) error {
@@ -94,7 +86,7 @@ func (a *App) Shutdown(ctx context.Context) error {
 }
 
 func (a *App) shutdown(ctx context.Context) error {
-	err := a.StopRuns(ctx)
+	err := a.stopRuns(ctx)
 	a.mu.Lock()
 	a.closed = true
 	done := a.done

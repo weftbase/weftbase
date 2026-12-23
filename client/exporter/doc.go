@@ -31,6 +31,6 @@
 // else is configured.
 //
 // The package is part of the client module: it imports weft, the
-// standard library and OpenTelemetry only. The embedded in-process
-// sink is the server's (observe/local).
+// standard library and OpenTelemetry only. The in-process
+// sink is the server module's (observe/local).
 package exporter

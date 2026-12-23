@@ -25,8 +25,8 @@ const (
 	Key PrincipalKind = "key"
 	// Operator: a Console session.
 	Operator PrincipalKind = "operator"
-	// Local: no credential, admitted by an Open authenticator (the
-	// embedded placement on loopback, tests).
+	// Local: no credential, admitted by an Open authenticator (an
+	// app that serves the node behind its own auth, tests).
 	Local PrincipalKind = "local"
 )
 
@@ -68,8 +68,8 @@ type Authenticator struct {
 type Option func(*Authenticator)
 
 // Open admits a request with no credential as the Local principal in
-// the default scope. The embedded placement uses it behind the host
-// app's own guards; a served node never does.
+// the default scope. An app that serves the node behind its own guards
+// uses it; the weftbase command never does.
 func Open() Option { return func(a *Authenticator) { a.open = true } }
 
 // NewAuthenticator returns an authenticator over the key service and

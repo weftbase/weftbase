@@ -72,7 +72,7 @@ func call(t *testing.T, method, url, key, ctype string, body []byte) (int, strin
 func TestKernelServes(t *testing.T) {
 	app, ts := newApp(t)
 	for _, f := range []string{"control.db", "traces.db"} {
-		if _, err := os.Stat(filepath.Join(app.DataDir(), f)); err != nil {
+		if _, err := os.Stat(filepath.Join(app.cfg.dataDir, f)); err != nil {
 			t.Errorf("data dir lacks %s: %v", f, err)
 		}
 	}
@@ -81,9 +81,6 @@ func TestKernelServes(t *testing.T) {
 	}
 	if code, body := call(t, "GET", ts.URL+"/readyz", "", "", nil); code != 200 {
 		t.Errorf("/readyz: %d %s", code, body)
-	}
-	if err := app.Ready(); err != nil {
-		t.Errorf("Ready: %v", err)
 	}
 	if code, _ := call(t, "GET", ts.URL+"/v1/meta", "", "", nil); code != http.StatusUnauthorized {
 		t.Errorf("/v1/meta without a key: %d, want 401", code)
@@ -216,8 +213,8 @@ func TestKernelDataDirLock(t *testing.T) {
 	if _, err := New(DataDir(dir)); !errors.Is(err, ErrLocked) {
 		t.Errorf("second New = %v, want ErrLocked", err)
 	}
-	if len(a.LockPaths()) != 2 {
-		t.Errorf("LockPaths = %v", a.LockPaths())
+	if len(a.locks) != 2 {
+		t.Errorf("%d locks, want one per store", len(a.locks))
 	}
 	if err := a.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)

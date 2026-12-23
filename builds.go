@@ -16,14 +16,16 @@ import (
 	"github.com/weftbase/weftbase/client/wire"
 	buildworker "github.com/weftbase/weftbase/client/worker"
 	"github.com/weftbase/weftbase/events"
+	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/registry"
 	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/tenant/keys"
-	"github.com/weftbase/weftbase/worker/executor/local"
+	"github.com/weftbase/weftbase/worker"
+	"github.com/weftbase/weftbase/worker/local"
 )
 
-// The local placement (P§5.7, M§4.3): a build is an executable that
-// serves its agents with client/worker. Local copies it into the build
+// The agents a node runs (P§5.7, M§4.3) are builds: executables that
+// serve their agents with client/worker. Local copies one into the build
 // store (<data>/builds/<sha256>), so the bytes behind a digest never
 // change, and the supervisor role runs it as a child over a Unix socket
 // under <data>/run. A build that a newer one of the same agents
@@ -110,7 +112,7 @@ func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error
 	if err != nil {
 		return nil, fmt.Errorf("weftbase: %w", err)
 	}
-	versions, err := a.Executor(ex)
+	versions, err := a.attach(ex)
 	if err != nil {
 		_ = ex.Close()
 		return nil, err
@@ -145,6 +147,34 @@ func (a *App) Local(path string, opts ...LocalOption) ([]registry.Version, error
 			// run mints another).
 			a.revokeBuildKey(old.ex.Digest())
 		}()
+	}
+	return versions, nil
+}
+
+// attach attaches an executor: its registration records its build and
+// AgentVersions, and the scheduler role dispatches the runs of those
+// versions to it. Each registered manifest is also written to the trace
+// store's manifest store, so a run's manifest_hash resolves there (GET
+// /v1/manifests/{hash}).
+func (a *App) attach(ex worker.Executor) ([]registry.Version, error) {
+	a.mu.Lock()
+	down := a.stopping
+	a.mu.Unlock()
+	if down {
+		return nil, errors.New("weftbase: Local after Shutdown")
+	}
+	ctx := context.Background()
+	w, versions, err := a.hub.Attach(ctx, tenant.Default(), ex)
+	if err != nil {
+		return nil, fmt.Errorf("weftbase: attach: %w", err)
+	}
+	if ms, ok := a.traces.(obsdb.ManifestStore); ok {
+		for _, ag := range w.Registration.Agents {
+			m := obsdb.StoredManifest{Hash: ag.ManifestHash, Body: ag.Manifest, Source: "registry"}
+			if err := ms.PutManifest(ctx, m); err != nil {
+				a.log.Warn("weftbase: the trace store refused a registered manifest", "agent", ag.Name, "err", err)
+			}
+		}
 	}
 	return versions, nil
 }

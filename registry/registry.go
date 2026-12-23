@@ -595,7 +595,7 @@ func (r *Registry) BuildAgents(ctx context.Context, s tenant.Scope, digest strin
 	return kind, agents, err
 }
 
-// SetPlacement records the placement (embedded, local, …) that
+// SetPlacement records the placement (wire.PlacementLocal) that
 // registered a build: the hub calls it in the registration's
 // transaction.
 func (r *Registry) SetPlacement(tx store.Tx, s tenant.Scope, digest, placement string) error {

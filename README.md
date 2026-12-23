@@ -25,10 +25,13 @@ go run ./examples/demo
 ```
 
 It starts a node on `http://127.0.0.1:7331` over a throwaway data
-directory, registers five agents of a make-believe kitchenware store in
-both placements, plays a first batch of runs and then starts a new one
-every few seconds. It prints an API key and a sign-in link for the
-Console: open the link.
+directory and compiles the agents of a make-believe kitchenware store
+into five programs, which the node runs as child processes. It deploys
+two of the agents twice, so two versions of each serve side by side. It
+plays a first batch of runs, moves the live label of `support` from
+version 1 to version 2 and back, and then starts a new run every few
+seconds. It prints an API key and a sign-in link for the Console: open
+the link.
 
 Every model in the demo is scripted (weft's `wefttest`): **no model
 provider is called and no key is needed.** What you see is real
@@ -43,23 +46,153 @@ go run ./examples/demo -pending-every 3  # leave every third refund for you to a
 
 Press Enter in its terminal for a fresh sign-in link.
 
-## Your own agent
+## Your first agent
+
+An agent is a Go program of its own. You write it with weft and hand it
+to `worker.Serve`; Weftbase starts it, sends it runs, restarts it when it
+crashes and keeps every version you deploy. This guide needs Go and no
+model key. Run it from the directory that holds your clone of this
+repository.
+
+**1. Install the command.**
 
 ```sh
-go install ./cmd/weftbase             # from the clone
-weftbase dev                          # a node on http://127.0.0.1:7331, SQLite under ./.weftbase
+(cd weftbase && go install ./cmd/weftbase)   # into $(go env GOPATH)/bin: have it on your PATH
 ```
 
-`weftbase dev` opens the Console in your browser (or prints a sign-in
-link) and keeps a secret API key in `.weftbase/bootstrap.key`.
+**2. Write the agent.**
 
-The client module your app imports has one tag, `client/v0.1.0`, which is
-built on weft v0.24.2. For an app on weft v0.28.1, use the client in this
-clone until the next client tag: in your app's directory, `go work init .
-/path/to/weftbase/client`.
+```sh
+mkdir support && cd support
+go mod init example.com/support
+go get github.com/weftbase/weft@v0.28.1
+go mod edit -replace github.com/weftbase/weftbase/client=../weftbase/client
+```
 
-**Send it traces.** Any weft app reports to the node with one line, and
-any other OpenTelemetry app with one variable:
+The `replace` line is needed until the client module has a new tag:
+`client/v0.1.0`, the only one so far, is built on weft v0.24.2, and a node
+of today refuses an agent built with it. Until then the agent is built
+with the client in your clone.
+
+Put this in `main.go`:
+
+```go
+package main
+
+import (
+	"context"
+	"iter"
+	"log"
+
+	"github.com/weftbase/weft"
+	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/wefttest"
+	"github.com/weftbase/weftbase/client/exporter"
+	"github.com/weftbase/weftbase/client/worker"
+)
+
+type order struct {
+	ID string `json:"id" jsonschema:"the order number"`
+}
+
+func lookup(ctx context.Context, in order) (string, error) {
+	return "order " + in.ID + " left the warehouse this morning", nil
+}
+
+// model stands in for a real one, so that you need no key yet: it asks
+// for the order, then repeats what the tool said.
+type model struct{}
+
+func (model) Stream(ctx context.Context, req weft.ModelRequest) iter.Seq2[weft.ModelEvent, error] {
+	turn := wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"id":"1042"}`})
+	if last := req.Messages[len(req.Messages)-1]; last.Role == weft.RoleTool {
+		turn = wefttest.Say("Good news: it left the warehouse this morning.")
+	}
+	return wefttest.Script(turn).Stream(ctx, req)
+}
+
+func main() {
+	flush := exporter.Install(otel.Service("support")) // traces and logs go to the node that runs this program
+	support := weft.New(model{}, weft.Name("support"),
+		weft.Instructions("You answer questions about orders."),
+		weft.Tool("lookup_order", "Look up an order by its number.", lookup))
+	err := worker.Serve(worker.FromEnv(), worker.Agent(support))
+	flush()
+	if err != nil {
+		log.Fatal(err)
+	}
+}
+```
+
+For a real model, replace `model{}` with one of weft's adapters, for
+example `anthropic.Model("claude-sonnet-5")` from
+`github.com/weftbase/weft/anthropic`, and set its key in the terminal that
+starts the node: your program inherits the node's environment.
+
+**3. Build it and start a node that runs it.**
+
+```sh
+go mod tidy
+go build -o support .
+weftbase dev --build ./support
+```
+
+`weftbase dev` keeps its data in `./.weftbase`, prints the version it
+registered (`support agv_… (#1)`) and opens the Console in your browser,
+or prints a sign-in link.
+
+**4. Send it a message**, from a second terminal in the same directory:
+
+```sh
+AUTH="Authorization: Bearer $(cat .weftbase/bootstrap.key)"
+API=http://127.0.0.1:7331/v1
+curl -H "$AUTH" $API/runs -d '{"agent":"support","input":{"prompt":"Where is order 1042?"}}'
+```
+
+**5. See it.** The answer to `curl` has the run's `id`. In the Console the
+run is under Runs: open it for its steps, its tool call and the
+transcript. From the terminal:
+
+```sh
+weftbase runs              # the newest runs
+weftbase open run_…        # the run's page in the Console
+```
+
+**6. Deploy a change.** Edit `main.go` (another tool, other instructions),
+build it again and restart the node:
+
+```sh
+go build -o support .
+weftbase dev --build ./support        # after Ctrl-C in its terminal
+curl -H "$AUTH" $API/agents/support/versions
+curl -H "$AUTH" $API/agents/support/labels/prod -d '{"version":"agv_…","expected":""}'
+```
+
+A new binary is a new version. A run that names none goes to the version
+the label `prod` is on, and while there is no such label, to the newest.
+Moving `prod` is how you release and roll back (`expected` is the version
+it is on now, `""` for a label that does not exist yet). The older version
+stays: the node starts it again for a run that names it or waits on it.
+
+`weftbase serve --build ./support` is the same node for a server: every
+role, no bootstrap key file (it imports the one in
+`WEFTBASE_BOOTSTRAP_KEY`). [`docs/cli.md`](docs/cli.md) has every flag.
+
+### Calls that wait for a person
+
+A tool with `weft.RequireApproval()` does not run until somebody decides.
+The Console shows the call, and so does the API:
+
+```sh
+curl -H "$AUTH" "$API/approvals?status=pending"
+curl -H "$AUTH" $API/approvals/appr_…/decision -d '{"decision":"approve","args_sha256":"…"}'
+```
+
+### Only the traces
+
+You can start with less: an app that runs its agents itself, or any app
+that uses OpenTelemetry, can report to a node and be looked at in the
+Console. A weft app needs one line, and the same `replace` as above:
 
 ```go
 import "github.com/weftbase/weftbase/client/exporter"
@@ -68,44 +201,8 @@ defer exporter.Install()() // WEFTBASE_URL + WEFTBASE_TOKEN, else the running `w
 ```
 
 ```sh
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7331/otlp   # plus an Authorization header with the key
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7331/otlp   # any other app, plus an Authorization header with the key
 weftbase dev -- go run ./cmd/app      # the node and your app together, restarted on every .go save
-```
-
-**Let it run the agent.** An agent build is a Go binary that serves weft
-agents with `client/worker`:
-
-```go
-func main() {
-	defer exporter.Install()() // the node hands the build its URL and an ingest key
-	support := weft.New(model, weft.Name("support"), lookup, refund)
-	if err := worker.Serve(worker.FromEnv(), worker.Agent(support)); err != nil {
-		log.Fatal(err)
-	}
-}
-```
-
-```sh
-go build -o bin/support ./cmd/support
-weftbase serve --build ./bin/support  # the local placement: a supervised child process per build
-```
-
-The node copies the build into its data directory, starts it, and
-records an AgentVersion per agent. A newer build of the same agents
-takes over; runs parked on the older one still resume there. Agents
-that live in your own process use the embedded placement instead
-(`weftbase.New(…)`, `app.Agent(support)`; see `examples/demo`).
-
-Then, with the API key as a bearer (`weftbase dev` keeps it in the file
-below; `weftbase serve` imports the one in `WEFTBASE_BOOTSTRAP_KEY`):
-
-```sh
-AUTH="Authorization: Bearer $(cat .weftbase/bootstrap.key)"
-API=http://127.0.0.1:7331/v1
-curl -H "$AUTH" $API/runs -d '{"agent":"support","input":{"prompt":"Where is order 1042?"}}'
-curl -H "$AUTH" $API/agents/support/labels/prod -d '{"version":"agv_…","expected":"agv_…"}'   # promote (expected: what prod holds now, "" for a new label)
-curl -H "$AUTH" "$API/approvals?status=pending"                                 # calls waiting for a person
-curl -H "$AUTH" $API/approvals/appr_…/decision -d '{"decision":"approve","args_sha256":"…"}'
 ```
 
 `api/openapi/v1.yaml` is the whole contract.
@@ -144,12 +241,12 @@ the rules; `make layering` enforces them.
 ```
 api/http/v1   the /v1 API: runs, sessions, approvals, agents, stats, streams, OTLP ingest
 api/mcp       the MCP tool set behind `weftbase mcp`
-console       the embedded Console build (console/app is the Bun project)
+console       the Console as built into the binary (console/app is the Bun project)
 observe/      ingest (OTLP), cost (pricing), local (an in-process sink)
 obsdb/        the trace store: sqlite, clickhouse, the conformance suite
 store, tenant the control store contract and the tenant Scope
 registry, queue, sessions   agents and versions, the durable queue and timers, the run ledger and approvals
-worker/       the worker hub, the router, the executors (embedded, local)
+worker/       the worker hub, the router, and worker/local, which runs a build as a child process
 cmd/weftbase  the CLI (docs/cli.md)
 client/       the client module
 examples/     demo (the tour), approvals (signed decisions in a weft session, without Weftbase)

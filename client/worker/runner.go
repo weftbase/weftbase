@@ -42,8 +42,7 @@ const (
 // Runner runs one build's agents on wire commands: the at-most-once
 // gate (the seen set), a goroutine per accepted command, per-agent
 // capacity (busy), cancel and steer by run id, heartbeats, the finished
-// ack, and drain. Every placement drives one: Serve over a socket (the
-// local placement), and the server's embedded placement over Go calls.
+// ack, and drain. Serve drives one over the build's link.
 //
 // Acks after the first one (run_started, heartbeat, finished) are sent
 // on Acks; whoever drives the Runner forwards them.
@@ -265,9 +264,6 @@ func (r *Runner) Manifest() map[string]json.RawMessage {
 // run_started, heartbeat, finished.
 func (r *Runner) Acks() <-chan wire.Ack { return r.acks }
 
-// Done is closed by Close.
-func (r *Runner) Done() <-chan struct{} { return r.base.Done() }
-
 // InFlight is the number of runs the Runner holds.
 func (r *Runner) InFlight() int {
 	r.mu.Lock()
@@ -344,16 +340,6 @@ func (r *Runner) Admit(cmd wire.Command) (wire.Ack, func(confirmed bool)) {
 		})
 	}
 	return wire.Ack{CommandID: cmd.CommandID, State: wire.AckAccepted, RunID: cmd.RunID}, start
-}
-
-// Dispatch admits cmd and, when accepted, runs it: for a transport
-// that delivers the ack by returning it (the embedded placement).
-func (r *Runner) Dispatch(cmd wire.Command) wire.Ack {
-	ack, start := r.Admit(cmd)
-	if start != nil {
-		start(true)
-	}
-	return ack
 }
 
 // finish forgets a run (its slot and its steering queue).

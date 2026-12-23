@@ -37,11 +37,9 @@ func otlpLog(runID string) []byte {
 // shuts down (and when the build is retired).
 func TestBuildKeyIngestsItsOwnRunsOnly(t *testing.T) {
 	dir := t.TempDir()
-	app, ts, stop := startApp(t, dir, BuildDigest(digestA))
+	app, ts, stop := startApp(t, dir)
 	app.Serving(ts.URL)
-	if err := app.Agent(core.New(wefttest.Script(wefttest.Say("hello")), core.Name("support"))); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, core.New(wefttest.Script(wefttest.Say("hello")), core.Name("support")))
 	_, key := app.buildTelemetry(digestA)
 	if !strings.HasPrefix(key, "wb_wk_") {
 		t.Fatalf("build key = %q", key)

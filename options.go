@@ -31,7 +31,6 @@ type config struct {
 	retain       time.Duration
 	sweepEvery   time.Duration
 	manifest     []byte
-	buildDigest  string
 	leaseTTL     time.Duration
 	drain        time.Duration
 	policy       sessions.Policy
@@ -62,10 +61,10 @@ func ControlDB(dsn string) Option { return func(c *config) { c.controlDSN = dsn 
 // <data>/traces.db) or clickhouse://user:pass@host:9000/db.
 func TraceDB(dsn string) Option { return func(c *config) { c.traceDSN = dsn } }
 
-// Traces serves over an open trace store instead of TraceDB: the
-// embedded placement passes the in-process sink's handle
-// (observe/local), so the reads see what the run wrote, live. The
-// handle stays the caller's: Shutdown does not close it.
+// Traces serves over an open trace store instead of TraceDB. An app that
+// serves the node itself passes the store its own traces are written to
+// (observe/local), so the reads see them live. The handle stays the
+// caller's: Shutdown does not close it.
 func Traces(db obsdb.DB) Option { return func(c *config) { c.traces = db } }
 
 // Roles selects the node's roles; the default is all four.
@@ -78,8 +77,8 @@ func Logger(l *slog.Logger) Option { return func(c *config) { c.logger = l } }
 
 // Open admits a request with no credential as the Local principal in
 // the default scope, from a loopback Host only (the DNS-rebinding
-// guard). For the embedded placement behind the host app's own auth,
-// and tests; a served node never sets it.
+// guard). For an app that serves the node behind its own auth, and
+// tests; the weftbase command never sets it.
 func Open() Option { return func(c *config) { c.open = true } }
 
 // BootstrapKey imports a secret key (wb_sk_test_…) into the default
@@ -135,11 +134,6 @@ func Manifest(json []byte) Option { return func(c *config) { c.manifest = slices
 
 // sweepEvery overrides the sweeper's interval (tests).
 func sweepEvery(d time.Duration) Option { return func(c *config) { c.sweepEvery = d } }
-
-// BuildDigest names the embedded build's digest ("sha256:<hex>")
-// instead of the running executable's sha256: what App.Agent registers
-// the agents under.
-func BuildDigest(d string) Option { return func(c *config) { c.buildDigest = d } }
 
 // Drain is how long Shutdown lets running runs finish before it
 // cancels them (cause shutdown); default 5 s.

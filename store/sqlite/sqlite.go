@@ -73,6 +73,9 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	if err == nil {
 		err = store.Migrate(ctx, d.w, store.SQLite, ms)
 	}
+	if err == nil {
+		err = refuseInProcessBuilds(ctx, d.w)
+	}
 	if err != nil {
 		_ = d.Close()
 		return nil, fmt.Errorf("control database %s: %w", path, err)
@@ -98,6 +101,24 @@ func refuseOld(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("%w: this database predates the rebuild; start a fresh data dir", store.ErrNewerSchema)
 	}
 	return nil
+}
+
+// refuseInProcessBuilds refuses a file whose registry holds agents that
+// ran inside the server's process ("embedded"), which no Weftbase does
+// any more: nothing could serve their versions, and their queued and
+// waiting runs would stay for ever.
+func refuseInProcessBuilds(ctx context.Context, db *sql.DB) error {
+	var agents sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT group_concat(agent, ', ') FROM (SELECT DISTINCT v.agent FROM agent_versions v
+		JOIN builds b ON b.id = v.build_id WHERE b.placement = 'embedded' OR b.kind = 'embedded' ORDER BY v.agent)`).Scan(&agents); err != nil {
+		return err
+	}
+	if !agents.Valid {
+		return nil
+	}
+	return fmt.Errorf("it holds agents that ran inside the server's process (%s), and an agent is now a program of its own: "+
+		"move or delete that file, and Weftbase starts a new one (its keys, labels, runs and approvals are not carried over), "+
+		"then serve the agents with worker.Serve and start the node with --build", agents.String)
 }
 
 // Path is the file the database was opened at.

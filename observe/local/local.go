@@ -1,4 +1,4 @@
-// Package local is the embedded in-process sink: weft's traces and
+// Package local is the in-process sink: weft's traces and
 // records written synchronously into an obsdb/sqlite database through
 // otel.Sink, with no network hop. It is the server module's half of
 // the exporter split: client/exporter sends to a weftbase server, and

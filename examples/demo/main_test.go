@@ -167,9 +167,9 @@ func TestDemo(t *testing.T) {
 				unsettled++
 			}
 		}
-		// 30 or 31 rows: 14 support and children, 11 refunds, 5 extras and
+		// 32 or 33 rows: 16 support and children, 11 refunds, 5 extras and
 		// their resume, 1 derived (see the subtests).
-		if unsettled == 0 && len(all)-desk >= 30 && desk > 0 && time.Since(grew) > 2*time.Second {
+		if unsettled == 0 && len(all)-desk >= 32 && desk > 0 && time.Since(grew) > 2*time.Second {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -212,8 +212,31 @@ func TestDemo(t *testing.T) {
 		if len(refunds) == 0 || at(refunds[0], "service") != "refunds-build" || at(refunds[0], "placement") != "local" {
 			t.Fatalf("the local build's runs = %v", refunds)
 		}
-		if s := byAgent(chains, "support"); len(s) == 0 || at(s[0], "placement") != "embedded" {
-			t.Errorf("support's placement = %v", at(s, 0, "placement"))
+		if s := byAgent(chains, "support"); len(s) == 0 || at(s[0], "service") != "support-build" || at(s[0], "placement") != "local" {
+			t.Errorf("support's service %v, placement %v", at(s, 0, "service"), at(s, 0, "placement"))
+		}
+	})
+
+	t.Run("two versions and the live label", func(t *testing.T) {
+		// Both versions answered under prod (it moved to #2 and back)
+		// and #2 under staging, each run on the version its label named.
+		runs := map[string]int{}
+		for _, r := range byAgent(chains, "support") {
+			runs[str(r, "resolved_via")+" #"+strconv.Itoa(int(num(r, "agent_version", "number")))]++
+		}
+		if len(runs) != 3 || runs["label:prod #1"] < 7 || runs["label:prod #2"] != 1 || runs["label:staging #2"] < 2 {
+			t.Errorf("support's runs by label and version = %v", runs)
+		}
+		stream, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		var moves []any
+		for _, e := range outbox(t, stream, c, "/v1/events?type=label.moved") {
+			if at(e, "data", "agent") == "support" && at(e, "data", "label") == "prod" {
+				moves = append(moves, e)
+			}
+		}
+		if len(moves) != 3 {
+			t.Errorf("support's prod label moved %d times, want 3 (set, rolled out, rolled back): %v", len(moves), moves)
 		}
 	})
 
@@ -524,7 +547,7 @@ func TestDemo(t *testing.T) {
 		agents := getAny(t, c, "/v1/agents?include=summary")
 		// Five registered; desk, its helper and its subagent, billing and
 		// recommender only seen in runs.
-		if at(agents, "totals", "agents") != 5.0 || len(list(agents, "totals", "placements")) != 2 || len(list(agents, "agents")) != 10 {
+		if at(agents, "totals", "agents") != 5.0 || len(list(agents, "totals", "placements")) != 1 || len(list(agents, "agents")) != 10 {
 			t.Errorf("agents summary totals = %v (%d rows)", at(agents, "totals"), len(list(agents, "agents")))
 		}
 		for _, a := range list(agents, "agents") {
@@ -534,7 +557,7 @@ func TestDemo(t *testing.T) {
 					t.Errorf("%v = %v", at(a, "name"), a)
 				}
 			case "support":
-				if at(a, "registered") != true || at(a, "summary", "subagents") != 1.0 || at(a, "summary", "placement") != "embedded" ||
+				if at(a, "registered") != true || at(a, "summary", "subagents") != 1.0 || at(a, "summary", "placement") != "local" ||
 					at(a, "summary", "model", "name") != "gpt-4o-mini" || num(a, "summary", "stats", "runs") < 8 ||
 					at(a, "label_versions", "prod", "number") != 1.0 || at(a, "label_versions", "staging", "number") != 2.0 ||
 					at(a, "summary", "stats", "failed") != 2.0 || at(a, "summary", "stats", "cancelled") != 1.0 {
@@ -547,14 +570,6 @@ func TestDemo(t *testing.T) {
 			at(agent, "by_label", "prod", "number") != 1.0 || at(agent, "newest", "manifest", "tools", 1, "needs_approval") != true ||
 			at(agent, "version_list", 0, "manifest_drift", "drift") != false {
 			t.Errorf("agent refunds = %v", agent)
-		}
-		// payouts registered another manifest than the one its runs report.
-		drift := at(getAny(t, c, "/v1/agents/payouts"), "version_list", 0, "manifest_drift")
-		if at(drift, "drift") != true || num(drift, "runs_drifted") != 2 || at(drift, "since") == nil {
-			t.Errorf("payouts' manifest drift = %v", drift)
-		}
-		if paid := find(chains, func(r any) bool { return at(r, "agent") == "payouts" }); at(paid, "manifest_drift") != true {
-			t.Errorf("the payout run's manifest_drift = %v", at(paid, "manifest_drift"))
 		}
 		if d := getAny(t, c, "/v1/agents/support/versions/1/diff/2"); at(d, "tools_added", 0) != "handoff_to_human" || at(d, "instructions_changed") != false {
 			t.Errorf("support 1 → 2 = %v", d)

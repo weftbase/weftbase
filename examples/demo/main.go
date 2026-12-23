@@ -1,30 +1,32 @@
 // Command demo is Weftbase in one command, with no model provider and
 // no key: a node on http://127.0.0.1:7331 over a throwaway data
-// directory, two agents of a make-believe kitchenware store, and a
+// directory, the agents of a make-believe kitchenware store, and a
 // steady trickle of runs to look at in the Console.
 //
 //	go run ./examples/demo            # from the repository root
 //	go run ./examples/demo -every 0   # the first batch only
 //
-// It shows both placements that exist:
+// The agents (package shop) are programs of their own, as every agent on
+// Weftbase is: the demo compiles ./build and the node runs each binary as
+// a supervised child process (weftbase.App.Local, which is what
+// `weftbase serve --build` calls).
 //
-//   - embedded: the support agent runs inside this process
-//     (weftbase.App.Executor), as two releases;
-//   - local: the refunds agent is its own binary (./build), compiled
-//     twice and run by the node as supervised child processes
-//     (weftbase.App.Local).
+// support and refunds are deployed twice each. Both versions serve side
+// by side: the label prod is on the first and staging on the second, and
+// a run names a label. After the first batch the demo moves support's
+// prod label to the second version and back (rollout), while neither
+// build stops.
 //
-// Each of the two has two AgentVersions, labelled prod and staging.
-// extras.go adds three small agents for the less common things a run
-// can be, and threads.go a conversation kept by weft's thread package.
-// Every
-// run is admitted through the public API (POST /v1/runs), and every
-// model is scripted (package shop): succeeded runs with parallel tool
-// calls, a delegation to a subagent, a run that fails on a tool and
-// one on the model, a cancelled run, conversations of several turns,
-// and refunds that wait for a person (each parked call is an approval,
-// decided through /v1/approvals): some approved, one denied, one left
-// pending for you to decide.
+// Three small agents (shop/extras.go) add the less common things a run
+// can be, stock.go sends traces that are not weft runs, and threads.go
+// holds a conversation kept by weft's thread package in this process.
+// Every other run is admitted through the public API (POST /v1/runs), and
+// every model is scripted: succeeded runs with parallel tool calls, a
+// delegation to a subagent, a run that fails on a tool and one on the
+// model, a cancelled run, conversations of several turns, and refunds
+// that wait for a person (each parked call is an approval, decided
+// through /v1/approvals): some approved, one denied, one left pending for
+// you to decide.
 package main
 
 import (
@@ -32,9 +34,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/base32"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -59,7 +59,6 @@ import (
 	"github.com/weftbase/weftbase"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/examples/demo/shop"
-	"github.com/weftbase/weftbase/worker/executor"
 )
 
 type config struct {
@@ -111,15 +110,15 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 		dir = tmp
 	}
 
-	// The refunds build, compiled twice: two digests, two versions.
-	say("building the refunds agent (two releases)…")
-	var builds []string
-	for release := 1; release <= 2; release++ {
-		bin, err := buildRefunds(ctx, dir, release)
-		if err != nil {
+	// The builds: another release is another binary, another digest and
+	// another version.
+	say("building the agents…")
+	builds := []*build{{agents: "support", release: 1}, {agents: "support", release: 2},
+		{agents: "refunds", release: 1}, {agents: "refunds", release: 2}, {agents: "extras", release: 1}}
+	for _, b := range builds {
+		if err := b.compile(ctx, dir); err != nil {
 			return err
 		}
-		builds = append(builds, bin)
 	}
 
 	// The node: the kernel behind one listener. The key is the secret
@@ -146,22 +145,16 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	go func() { _ = srv.Serve(ln) }()
 	go func() { _ = app.Run(context.Background()) }()
 
-	// This process's own runs (the embedded agents) report to the node
-	// like any app does: traces and log lines over OTLP.
+	// This process has runs of its own (threads.go): they report to the
+	// node like any app's, traces and log lines over OTLP.
 	flush := exporter.Install(exporter.Remote(base, key), otel.Service("weftbase-demo"), otel.Slog(), otel.NoEnv())
 
-	toolsCtx, stopTools := context.WithCancel(context.Background()) // the MCP server concierge talks to
-	defer stopTools()
-
-	// The stop, in the order that loses nothing: the runs end, in the
-	// builds and in this process, then this process sends what is left of
-	// its traces, all to a node that still answers; its server goes last.
+	// The stop, in the order that loses nothing: this process sends what
+	// is left of its traces, then the node ends the builds, which send
+	// theirs, all to a node that still answers; its server goes last.
 	defer func() {
 		sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
-		if err := app.StopRuns(sctx); err != nil {
-			say("stopping the runs: %v", err)
-		}
 		flush()
 		if err := app.Shutdown(sctx); err != nil {
 			say("shutdown: %v", err)
@@ -169,55 +162,19 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 		_ = srv.Close()
 	}()
 
-	// Embedded placement: two releases of the support agent in this
-	// process. (One release is just app.Agent(agent); a digest names
-	// the build each one belongs to.)
+	// Deploy them. The node keeps its own copy of each binary.
 	versions := map[string][]string{}
-	for release := 1; release <= 2; release++ {
-		ex, err := executor.NewEmbedded(digestOf("support release", release), []*core.Agent{shop.Support(release, speed)})
-		if err != nil {
-			return err
-		}
-		vs, err := app.Executor(ex)
-		if err != nil {
-			return err
-		}
-		versions["support"] = append(versions["support"], vs[0].ID)
-	}
-	// Local placement: each refunds binary runs as a child process.
-	for _, bin := range builds {
-		vs, err := app.Local(bin,
+	for _, b := range builds {
+		vs, err := app.Local(b.path,
 			weftbase.LocalEnv("DEMO_SPEED="+strconv.FormatFloat(cfg.speed, 'f', -1, 64)),
 			weftbase.LocalOutput(cfg.out))
 		if err != nil {
 			return err
 		}
-		versions["refunds"] = append(versions["refunds"], vs[0].ID)
-	}
-
-	// Three more embedded agents, each for one thing worth seeing
-	// (extras.go): concierge (retries, a fallback model, an MCP tool, a
-	// typed answer), reports (one run at a time: the next one queues)
-	// and payouts (approvals that expire; registered with a stale
-	// manifest).
-	gift, err := concierge(toolsCtx, speed)
-	if err != nil {
-		return err
-	}
-	extras, err := executor.NewEmbedded(digestOf("extras", 1), []*core.Agent{gift, reports(speed)}, executor.Concurrency("reports", 1))
-	if err != nil {
-		return err
-	}
-	if _, err := app.Executor(extras); err != nil {
-		return err
-	}
-	const payoutRules = "You pay the store's suppliers. Every payout needs a person's approval. Amounts are in USD."
-	paying, err := executor.NewEmbedded(digestOf("payouts", 1), []*core.Agent{payouts(speed, payoutRules)})
-	if err != nil {
-		return err
-	}
-	if _, err := app.Executor(&staleManifest{Executor: paying, agent: "payouts", from: payoutRules, to: "You pay the store's suppliers."}); err != nil {
-		return err
+		_ = os.Remove(b.path)
+		if b.agents != "extras" { // the agents deployed twice
+			versions[b.agents] = append(versions[b.agents], vs[0].ID)
+		}
 	}
 
 	// Labels: the first release is prod, the second is staging.
@@ -266,6 +223,12 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 
 	say("playing the first batch of runs…")
 	if err := c.playAll(ctx, speed, firstBatch(base, key)); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	if err := c.rollout(ctx, speed, versions["support"], say); err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -343,12 +306,12 @@ func firstBatch(base, key string) []scene {
 		{agent: "refunds", prompts: []string{shop.AskRefund, shop.AskThanks}, then: "approve"}, // a conversation that waits on a person
 		{agent: "refunds", prompts: []string{shop.AskClose}, then: "approve"},                  // waits twice: two approvals in a row
 		{agent: "refunds", version: "label:staging", prompts: []string{shop.AskRefund77}, then: "leave pending"},
-		// extras.go
-		{agent: "concierge", prompts: []string{askGift},
+		// shop/extras.go
+		{agent: "concierge", prompts: []string{shop.AskGift},
 			meta: map[string]string{"weft.session.public_id": "pub_gift_4471", "weft.page_url": "https://shop.example/gifts/coffee"}},
-		{agent: "reports", prompts: []string{askReport}},
-		{agent: "reports", prompts: []string{askReport}}, // queued behind the first
-		{agent: "payouts", prompts: []string{askPayout}, then: "expire"},
+		{agent: "reports", prompts: []string{shop.AskReport}},
+		{agent: "reports", prompts: []string{shop.AskReport}}, // queued behind the first
+		{agent: "payouts", prompts: []string{shop.AskPayout}, then: "expire"},
 		{do: func(ctx context.Context, _ shop.Speed) error { return sendStockTraces(ctx, base, key) }},
 		// threads.go
 		{do: deskSession},
@@ -366,11 +329,11 @@ var steady = []scene{
 	{agent: "refunds", version: "label:staging", prompts: []string{shop.AskRefund77}, then: "deny"},
 	{agent: "support", prompts: []string{shop.AskOutage}},
 	{agent: "support", prompts: []string{shop.AskExport}, then: "cancel"},
-	{agent: "concierge", prompts: []string{askGift}, meta: map[string]string{"weft.page_url": "https://shop.example/gifts/coffee"}},
+	{agent: "concierge", prompts: []string{shop.AskGift}, meta: map[string]string{"weft.page_url": "https://shop.example/gifts/coffee"}},
 	{agent: "refunds", prompts: []string{shop.AskClose}, then: "approve"},
 	{agent: "support", prompts: []string{shop.AskInvoice}},
-	{agent: "reports", prompts: []string{askReport}},
-	{agent: "payouts", prompts: []string{askPayout}, then: "expire"},
+	{agent: "reports", prompts: []string{shop.AskReport}},
+	{agent: "payouts", prompts: []string{shop.AskPayout}, then: "expire"},
 }
 
 // ── Playing a scene over /v1 ─────────────────────────────────────────
@@ -393,6 +356,27 @@ func (c client) playAll(ctx context.Context, speed shop.Speed, scenes []scene) e
 	}
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// rollout moves an agent's live label: prod goes from the first of two
+// versions to the second, a customer is answered, and prod goes back.
+// Both versions are being served, so nothing is started or stopped, and a
+// run that names a version or another label does not notice.
+func (c client) rollout(ctx context.Context, speed shop.Speed, versions []string, say func(string, ...any)) error {
+	for i, step := range []struct{ from, to, why string }{
+		{versions[0], versions[1], "roll out the hand-off tool"},
+		{versions[1], versions[0], "roll back"},
+	} {
+		// expected: refused with 409 if somebody else moved it first.
+		if err := c.post(ctx, "/v1/agents/support/labels/prod", map[string]any{"version": step.to, "expected": step.from, "reason": step.why}, nil); err != nil {
+			return err
+		}
+		say("support: the label prod is on version #%d (%s)", 2-i, step.why)
+		if err := c.play(ctx, speed, scene{agent: "support", prompts: []string{shop.AskTracking}}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // play runs a scene's messages one after the other. Several messages
@@ -558,15 +542,23 @@ func (c client) do(ctx context.Context, method, path string, body, out any) erro
 
 // ── Small helpers ────────────────────────────────────────────────────
 
-// buildRefunds compiles ./build as one release of the refunds agent.
-func buildRefunds(ctx context.Context, dir string, release int) (string, error) {
-	out := filepath.Join(dir, "bin", fmt.Sprintf("refunds-r%d", release))
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", out, "-ldflags", fmt.Sprintf("-X main.release=%d", release),
+// build is one release of some agents, as one binary.
+type build struct {
+	agents  string // what ./build serves: support, refunds or extras
+	release int
+	path    string
+}
+
+// compile builds ./build under dir.
+func (b *build) compile(ctx context.Context, dir string) error {
+	b.path = filepath.Join(dir, "bin", fmt.Sprintf("%s-r%d", b.agents, b.release))
+	cmd := exec.CommandContext(ctx, "go", "build", "-o", b.path,
+		"-ldflags", fmt.Sprintf("-s -w -X main.agents=%s -X main.release=%d", b.agents, b.release),
 		"github.com/weftbase/weftbase/examples/demo/build")
-	if b, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("building the refunds agent (run the demo from inside the weftbase repository, with the go tool on PATH): %w\n%s", err, b)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("building the %s agents (run the demo from inside the weftbase repository, with the go tool on PATH): %w\n%s", b.agents, err, out)
 	}
-	return out, nil
+	return nil
 }
 
 func pause(ctx context.Context, speed shop.Speed, d time.Duration) {
@@ -574,11 +566,6 @@ func pause(ctx context.Context, speed shop.Speed, d time.Duration) {
 	case <-ctx.Done():
 	case <-time.After(time.Duration(float64(d) * float64(speed))):
 	}
-}
-
-func digestOf(what string, release int) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s %d", what, release))
-	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 func randomString(n int) string {

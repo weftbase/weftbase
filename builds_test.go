@@ -13,9 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weftbase/weft/core"
-	"github.com/weftbase/weft/core/wefttest"
-
 	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/registry"
 	"github.com/weftbase/weftbase/sessions"
@@ -23,19 +20,29 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 )
 
-// The Phase 1 gate with the local placement (plan §9 step 6, NEXT-STEPS
-// §4): a real child process built from a fixture agent
-// (worker/executor/local/testdata/refunds, wefttest scripted models)
-// runs through the same Executor path as the embedded placement; a run
+// Local builds end to end (plan §9 step 6): a real child process built
+// from a fixture agent (worker/local/testdata/refunds, wefttest scripted
+// models) runs what the node dispatches; a run
 // parked on build A survives a new build B and a restart, and resumes
 // on A's child (started again from the build store); work admitted on
 // a node without a scheduler is reclaimed by the next node.
 
 var (
 	fixtureOnce sync.Once
+	fixtureDir  string
 	fixtureBins map[string]string
 	fixtureErr  error
 )
+
+// TestMain removes the fixture's binaries (some 45 MB) when the tests
+// are done.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if fixtureDir != "" {
+		_ = os.RemoveAll(fixtureDir)
+	}
+	os.Exit(code)
+}
 
 // fixture builds the refunds fixture as build tag ("A", "B"): two tags
 // are two digests of one agent definition.
@@ -43,6 +50,7 @@ func fixture(t *testing.T, tag string) string {
 	t.Helper()
 	fixtureOnce.Do(func() {
 		dir, err := os.MkdirTemp("", "wb-fixture")
+		fixtureDir = dir
 		if err != nil {
 			fixtureErr = err
 			return
@@ -55,7 +63,7 @@ func fixture(t *testing.T, tag string) string {
 		}
 		for _, tg := range []string{"A", "B"} {
 			out := filepath.Join(dir, "refunds-"+tg)
-			cmd := exec.Command(gobin, "build", "-o", out, "-ldflags", "-X main.build="+tg, "./worker/executor/local/testdata/refunds")
+			cmd := exec.Command(gobin, "build", "-o", out, "-ldflags", "-X main.build="+tg, "./worker/local/testdata/refunds")
 			cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 			if b, err := cmd.CombinedOutput(); err != nil {
 				fixtureErr = fmt.Errorf("building the fixture: %v\n%s", err, b)
@@ -159,31 +167,21 @@ func TestParkedLocalRunSurvivesANewBuild(t *testing.T) {
 	assertEveryRunHasAVersion(t, app)
 }
 
-// TestOneExecutorPathForEveryPlacement: an embedded agent and a local
-// build attach to one hub through worker.Executor and run side by side.
-func TestOneExecutorPathForEveryPlacement(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
-	if err := app.Agent(core.New(wefttest.Script(wefttest.Say("in process")), core.Name("support"))); err != nil {
-		t.Fatal(err)
-	}
+// TestALocalBuildEndToEnd: what a run can be asked for reaches the
+// child (cancel, steer), and a crash of it loses its run and nothing
+// more.
+func TestALocalBuildEndToEnd(t *testing.T) {
+	app, ts, _ := startApp(t, t.TempDir())
 	if _, err := app.Local(fixture(t, "A"), LocalOutput(io.Discard)); err != nil {
 		t.Fatal(err)
 	}
-	var placements []string
-	for _, w := range app.hub.Router().Workers() {
-		placements = append(placements, w.Registration.Placement)
+	if ws := app.hub.Router().Workers(); len(ws) != 1 || ws[0].Registration.Placement != wire.PlacementLocal {
+		t.Fatalf("workers = %+v", ws)
 	}
-	slices.Sort(placements)
-	if !slices.Equal(placements, []string{wire.PlacementEmbedded, wire.PlacementLocal}) {
-		t.Fatalf("placements = %v", placements)
+	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "hello"}})
+	if r := waitRun(t, app, run["id"].(string), sessions.StatusSucceeded, sessions.StatusFailed); r.Status != sessions.StatusSucceeded {
+		t.Fatalf("run = %+v", r)
 	}
-	for _, agent := range []string{"support", "refunds"} {
-		_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": agent, "input": map[string]any{"prompt": "hello"}})
-		if r := waitRun(t, app, run["id"].(string), sessions.StatusSucceeded, sessions.StatusFailed); r.Status != sessions.StatusSucceeded {
-			t.Fatalf("%s: %+v", agent, r)
-		}
-	}
-	// Cancel and steer reach a local child too.
 	_, slow := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "wait"}})
 	id := slow["id"].(string)
 	waitRun(t, app, id, sessions.StatusRunning)

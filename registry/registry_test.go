@@ -32,7 +32,7 @@ func TestRegisterVersionsAndLabels(t *testing.T) {
 	reg, log, db := open(t)
 	s := tenant.Default()
 
-	v1, err := reg.RegisterIn(ctx, s, "sha256:aaa", "embedded", []registry.AgentSpec{spec("support", `{"a":1}`), spec("billing", `{"b":1}`)})
+	v1, err := reg.RegisterIn(ctx, s, "sha256:aaa", "binary", []registry.AgentSpec{spec("support", `{"a":1}`), spec("billing", `{"b":1}`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,12 +40,12 @@ func TestRegisterVersionsAndLabels(t *testing.T) {
 		t.Fatalf("first registration = %+v", v1)
 	}
 	// The same registration again creates nothing.
-	again, err := reg.RegisterIn(ctx, s, "sha256:aaa", "embedded", []registry.AgentSpec{spec("support", `{"a":1}`)})
+	again, err := reg.RegisterIn(ctx, s, "sha256:aaa", "binary", []registry.AgentSpec{spec("support", `{"a":1}`)})
 	if err != nil || again[0].ID != v1[0].ID {
 		t.Fatalf("re-registration = %+v, %v", again, err)
 	}
 	// A new build of the same manifest is a new version, numbered 2.
-	v2, err := reg.RegisterIn(ctx, s, "sha256:bbb", "embedded", []registry.AgentSpec{spec("support", `{"a":1}`)})
+	v2, err := reg.RegisterIn(ctx, s, "sha256:bbb", "binary", []registry.AgentSpec{spec("support", `{"a":1}`)})
 	if err != nil || v2[0].Number != 2 || v2[0].ID == v1[0].ID {
 		t.Fatalf("new build = %+v, %v", v2, err)
 	}

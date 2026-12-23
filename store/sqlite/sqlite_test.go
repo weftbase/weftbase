@@ -68,6 +68,43 @@ func TestOpenRefusesAnOldDatabase(t *testing.T) {
 	}
 }
 
+// A registry with agents that ran inside the server's process is refused
+// by name, and the file stays as it was: nothing can serve them any more.
+func TestOpenRefusesInProcessAgents(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "control.db")
+	db, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(id, kind, placement string) {
+		t.Helper()
+		if _, err := db.SQL().Exec(`INSERT INTO builds (id, project_id, env, tenant_id, digest, kind, created_at, placement) VALUES (?, 'p', 'test', 't', ?, ?, '2026', ?)`, id, id, kind, placement); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.SQL().Exec(`INSERT INTO agents (id, project_id, env, tenant_id, name, created_at) VALUES (?, 'p', 'test', 't', ?, '2026')`, "ag_"+id, "agent-"+id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.SQL().Exec(`INSERT INTO agent_versions (id, project_id, env, tenant_id, agent, number, build_id, build_digest, manifest_hash, content_hash, created_at)
+			VALUES (?, 'p', 'test', 't', ?, 1, ?, ?, 'h', 'c', '2026')`, "agv_"+id, "agent-"+id, id, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("child", "binary", "local")
+	_ = db.Close()
+	if db, err = Open(ctx, path); err != nil {
+		t.Fatalf("a registry of local builds: %v", err)
+	}
+	add("host", "embedded", "embedded")
+	_ = db.Close()
+	for range 2 {
+		_, err = Open(ctx, path)
+		if err == nil || !strings.Contains(err.Error(), path+": it holds agents that ran inside the server's process (agent-host)") || !strings.Contains(err.Error(), "--build") {
+			t.Fatalf("Open = %v", err)
+		}
+	}
+}
+
 func TestOpenRefusesANewerSchema(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "newer.db")

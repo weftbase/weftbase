@@ -79,7 +79,7 @@ tidy:
 	(cd client && GOWORK=off $(GO) mod tidy)
 	GOWORK=off $(GO) mod tidy
 
-# The demo: a node on :7331 with scripted agents in both placements and
+# The demo: a node on :7331, scripted agents as builds of their own and
 # a steady trickle of runs (examples/demo; no model provider, no key).
 # Beside it, `cd console/app && bun run dev` serves the Console on :3000.
 demo:

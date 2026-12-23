@@ -78,7 +78,7 @@ type controlFields struct {
 	// Status is the run's one word (see the file comment).
 	Status string `json:"status"`
 	// AgentVersion, ResolvedVia (label:<l> | latest | pin | migrate)
-	// and Placement (embedded | local) are set on a run the ledger
+	// and Placement (local) are set on a run the ledger
 	// admitted; absent on a run only the trace store knows.
 	AgentVersion *versionRef `json:"agent_version,omitempty"`
 	ResolvedVia  string      `json:"resolved_via,omitempty"`

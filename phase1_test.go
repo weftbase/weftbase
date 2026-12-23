@@ -23,12 +23,10 @@ import (
 	"github.com/weftbase/weftbase/store"
 	"github.com/weftbase/weftbase/tenant"
 	"github.com/weftbase/weftbase/tenant/keys"
-	"github.com/weftbase/weftbase/worker/executor"
 )
 
 // The Phase 1 gate (plan §9 step 6): every run carries an
-// AgentVersion; an embedded agent runs end to end through the
-// Executor; a parked run survives a new build and resumes on its pin;
+// AgentVersion; an agent runs end to end through the hub; a parked run survives a new build and resumes on its pin;
 // a restart claims queued items again and lets leases expire.
 
 const (
@@ -164,12 +162,10 @@ func refunds(model core.Model, refunded *atomic.Int32) *core.Agent {
 	return core.New(model, core.Name("refunds"), core.Instructions("Refund orders."), refund)
 }
 
-func TestEmbeddedRunEndToEnd(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+func TestRunEndToEnd(t *testing.T) {
+	app, ts, _ := startApp(t, t.TempDir())
 	agent := core.New(wefttest.Script(wefttest.Say("hello"), wefttest.Say("again")), core.Name("support"))
-	if err := app.Agent(agent); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, agent)
 
 	code, agents := getJSON(t, ts.URL+"/v1/agents")
 	if code != 200 || len(agents["agents"].([]any)) != 1 {
@@ -242,7 +238,7 @@ func TestEmbeddedRunEndToEnd(t *testing.T) {
 }
 
 func TestCancelARunningRun(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	started := make(chan struct{}, 1)
 	wait := core.Tool("wait", "Wait.", func(ctx context.Context, _ struct{}) (string, error) {
 		started <- struct{}{}
@@ -250,9 +246,7 @@ func TestCancelARunningRun(t *testing.T) {
 		return "", ctx.Err()
 	})
 	agent := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("never")), core.Name("slow"), wait)
-	if err := app.Agent(agent); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, agent)
 	code, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "slow", "input": map[string]any{"prompt": "go"}})
 	if code != 202 {
 		t.Fatalf("admit: %d %v", code, run)
@@ -288,10 +282,8 @@ func TestParkedRunSurvivesANewBuild(t *testing.T) {
 		return wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order":42}`}), wefttest.Say("refunded"))
 	}
 
-	app, ts, stop := startApp(t, dir, BuildDigest(digestA))
-	if err := app.Agent(refunds(script(), &refundedA)); err != nil {
-		t.Fatal(err)
-	}
+	app, ts, stop := startApp(t, dir)
+	serveAgents(t, app, digestA, refunds(script(), &refundedA))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "refund 42"}})
 	parkedID := run["id"].(string)
 	verA := agv(run)
@@ -302,11 +294,9 @@ func TestParkedRunSurvivesANewBuild(t *testing.T) {
 	stop()
 
 	// The new build: same agent definition, another digest.
-	app, ts, _ = startApp(t, dir, BuildDigest(digestB))
+	app, ts, _ = startApp(t, dir)
 	modelB := script()
-	if err := app.Agent(refunds(modelB, &refundedB)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestB, refunds(modelB, &refundedB))
 	code, vs := getJSON(t, ts.URL+"/v1/agents/refunds/versions")
 	versions, _ := vs["versions"].([]any)
 	if code != 200 || len(versions) != 2 {
@@ -340,13 +330,8 @@ func TestParkedRunSurvivesANewBuild(t *testing.T) {
 	// Build A comes back (a second executor on this node): the resume
 	// runs there, on its pin, and the approved call runs.
 	modelA := wefttest.Script(wefttest.Say("refunded"))
-	exA, err := executor.NewEmbedded(digestA, []*core.Agent{refunds(modelA, &refundedA)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	vsA, err := app.Executor(exA)
-	if err != nil || len(vsA) != 1 || vsA[0].ID != verA {
-		t.Fatalf("re-attached A = %+v, %v", vsA, err)
+	if vsA := serveAgents(t, app, digestA, refunds(modelA, &refundedA)); len(vsA) != 1 || vsA[0].ID != verA {
+		t.Fatalf("re-attached A = %+v", vsA)
 	}
 	done := waitRun(t, app, resID, sessions.StatusSucceeded, sessions.StatusFailed)
 	if done.Status != sessions.StatusSucceeded || refundedA.Load() != 1 || refundedB.Load() != 0 {
@@ -401,9 +386,9 @@ func (s *stubExec) Drain(context.Context, time.Time) error { return nil }
 func TestRestartClaimsAgain(t *testing.T) {
 	dir := t.TempDir()
 	ttl := leaseTTL(400 * time.Millisecond)
-	app, ts, stop := startApp(t, dir, BuildDigest(digestA), ttl)
+	app, ts, stop := startApp(t, dir, ttl)
 	gone := newStub("slow")
-	if _, err := app.Executor(gone); err != nil {
+	if _, err := app.attach(gone); err != nil {
 		t.Fatal(err)
 	}
 	// "later" is registered (a pushed build) but nothing serves it yet.
@@ -427,14 +412,12 @@ func TestRestartClaimsAgain(t *testing.T) {
 	}
 	stop()
 
-	app, _, _ = startApp(t, dir, BuildDigest(digestB), ttl)
+	app, _, _ = startApp(t, dir, ttl)
 	back := newStub("slow") // the same version is served again
-	if _, err := app.Executor(back); err != nil {
+	if _, err := app.attach(back); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Agent(agentLater); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestB, agentLater)
 	if r := waitRun(t, app, queued["id"].(string), sessions.StatusSucceeded, sessions.StatusFailed); r.Status != sessions.StatusSucceeded {
 		t.Fatalf("the queued run after the restart = %+v", r)
 	}
@@ -454,10 +437,8 @@ func TestQueuedRunIsListed(t *testing.T) {
 	// The first node registers the agent; the second serves the API
 	// only, so what it admits waits.
 	dir := t.TempDir()
-	app, _, stop := startApp(t, dir, BuildDigest(digestA))
-	if err := app.Agent(core.New(wefttest.Script(), core.Name("support"))); err != nil {
-		t.Fatal(err)
-	}
+	app, _, stop := startApp(t, dir)
+	serveAgents(t, app, digestA, core.New(wefttest.Script(), core.Name("support")))
 	stop()
 	_, ts, _ := startApp(t, dir, Roles(RoleAPI))
 	code, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "support", "input": map[string]any{"prompt": "are you there?"}})
@@ -473,7 +454,7 @@ func TestQueuedRunIsListed(t *testing.T) {
 		}
 		row := rows[0].(map[string]any)
 		if row["id"] != id || row["status"] != "queued" || row["ledger_only"] != true || row["prompt_preview"] != "are you there?" ||
-			row["resolved_via"] != registry.ViaLatest || row["placement"] != wire.PlacementEmbedded ||
+			row["resolved_via"] != registry.ViaLatest || row["placement"] != wire.PlacementLocal ||
 			row["agent_version"].(map[string]any)["number"].(float64) != 1 {
 			t.Errorf("GET %s row = %v", path, row)
 		}
@@ -500,12 +481,10 @@ func TestQueuedRunIsListed(t *testing.T) {
 
 // The approvals routes over HTTP: the codes a client branches on.
 func TestApprovalRoutes(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	var refunded atomic.Int32
 	model := wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order":42}`}), wefttest.Say("refunded"))
-	if err := app.Agent(refunds(model, &refunded)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, refunds(model, &refunded))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "refund 42"}})
 	waitRun(t, app, run["id"].(string), sessions.StatusParked)
 	code, inbox := getJSON(t, ts.URL+"/v1/approvals?status=pending&tool=refund")
@@ -599,7 +578,7 @@ func TestApprovalRoutes(t *testing.T) {
 // A run that parks twice is one chain of three runs with two waits,
 // each with its approval and who decided, from either end of the chain.
 func TestChainWithTwoWaits(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	gated := func(name string) *core.ToolDef {
 		return core.Tool(name, "Needs a person.", func(_ context.Context, in orderIn) (string, error) { return "done", nil }, core.RequireApproval())
 	}
@@ -607,9 +586,7 @@ func TestChainWithTwoWaits(t *testing.T) {
 		wefttest.ToolCalls(wefttest.Call{ID: "c1", Name: "refund", Args: `{"order":7}`}),
 		wefttest.ToolCalls(wefttest.Call{ID: "c2", Name: "close", Args: `{"order":7}`}),
 		wefttest.Say("refunded and closed"))
-	if err := app.Agent(core.New(model, core.Name("refunds"), gated("refund"), gated("close"))); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, core.New(model, core.Name("refunds"), gated("refund"), gated("close")))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "refunds", "input": map[string]any{"prompt": "refund 7 and close"}})
 	id := run["id"].(string)
 	for _, tool := range []string{"refund", "close"} {
@@ -689,10 +666,8 @@ func TestChainWithTwoWaits(t *testing.T) {
 // them once they have ended.
 func TestSessionTurnsAndDeleteOfQueuedRuns(t *testing.T) {
 	dir := t.TempDir()
-	app, _, stop := startApp(t, dir, BuildDigest(digestA))
-	if err := app.Agent(core.New(wefttest.Script(), core.Name("support"))); err != nil {
-		t.Fatal(err)
-	}
+	app, _, stop := startApp(t, dir)
+	serveAgents(t, app, digestA, core.New(wefttest.Script(), core.Name("support")))
 	stop()
 	_, ts, _ := startApp(t, dir, Roles(RoleAPI)) // no scheduler: what is admitted waits
 	var ids []string
@@ -751,10 +726,8 @@ func TestSessionTurnsAndDeleteOfQueuedRuns(t *testing.T) {
 func apiNode(t *testing.T) (*App, *httptest.Server) {
 	t.Helper()
 	dir := t.TempDir()
-	app, _, stop := startApp(t, dir, BuildDigest(digestA))
-	if err := app.Agent(core.New(wefttest.Script(), core.Name("support"))); err != nil {
-		t.Fatal(err)
-	}
+	app, _, stop := startApp(t, dir)
+	serveAgents(t, app, digestA, core.New(wefttest.Script(), core.Name("support")))
 	stop()
 	app, ts, _ := startApp(t, dir, Roles(RoleAPI))
 	return app, ts
@@ -904,15 +877,13 @@ func eventsOf(t *testing.T, app *App, tenantID string) []events.Event {
 // project's key); a tenant's key gets 404 on another tenant's run and
 // approval, reading or writing.
 func TestProjectKeyActsOnTenantRuns(t *testing.T) {
-	app, ts, _ := startApp(t, t.TempDir(), BuildDigest(digestA))
+	app, ts, _ := startApp(t, t.TempDir())
 	var refunded atomic.Int32
 	// Two runs one after the other: the first parks and its resume
 	// answers, the second parks.
 	park := wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order":42}`})
 	model := wefttest.Script(park, wefttest.Say("refunded"), park)
-	if err := app.Agent(refunds(model, &refunded)); err != nil {
-		t.Fatal(err)
-	}
+	serveAgents(t, app, digestA, refunds(model, &refunded))
 	acme, other := tenantKey(t, app, "ten_acme"), tenantKey(t, app, "ten_other")
 	admit := func(key string) map[string]any {
 		t.Helper()

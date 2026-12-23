@@ -22,22 +22,26 @@ Before you upgrade a node:
 
 - **Rebuild every agent build made with `client/v0.1.0`**, with weft
   v0.28.1 and the client of this version.
-- **Decide or cancel every waiting run first**, and let it end.
-  - *Embedded agents (`App.Agent`)*: the new executable registers a new
-    AgentVersion, and no worker serves the old one, so a run pinned to it
-    would find none. A fixed `BuildDigest` does not prevent this when the
-    manifest hash changes (below).
-  - *Local builds*: a build made with weft before v0.27.0 is refused when
-    it registers, and is not started again. A queued run pinned to it
-    fails, with a sentence that says to rebuild. A parked one keeps
-    waiting; deciding it then fails it, and none of the decided calls
-    run. If you missed one: rebuild and promote the new version, and
-    decide only after the run has moved to it, at the maximum pin age (30
-    days by default). It never moves while the old version is still prod,
-    and is canceled when the agent has no prod version.
+- **Decide or cancel every waiting run first**, and let it end. A build
+  made with weft before v0.27.0 is refused when it registers, and is not
+  started again. A queued run pinned to it fails, with a sentence that
+  says to rebuild. A parked one keeps waiting; deciding it then fails it,
+  and none of the decided calls run. If you missed one: rebuild and
+  promote the new version, and decide only after the run has moved to it,
+  at the maximum pin age (30 days by default). It never moves while the
+  old version is still prod, and is canceled when the agent has no prod
+  version.
+- **A `control.db` with agents that ran inside the server's process is
+  refused** when the node starts, with their names: nothing serves such
+  agents any more. Move or delete the file and start the node with your
+  agents as builds; `traces.db` can stay.
 
 Changed:
 
+- **Removed from the client module**: `wire.PlacementEmbedded`,
+  `wire.BuildEmbedded`, `worker.Runner.Dispatch` (`Admit` is the one way
+  in) and `worker.Runner.Done`. `worker.Serve` and what it takes did not
+  change.
 - **Checkpoints.** The checkpoint of a parked run is weft's `RunResult`
   as JSON. A worker on this version also reads one written on weft
   v0.24.2, for a run that moved to it.
@@ -57,8 +61,8 @@ Changed:
   them changes, so it registers a new AgentVersion even when its code did
   not change. Labels stay on the version they point to: promote the new
   one.
-- **Tools that need more than one approver are refused.** `App.Agent` and
-  `worker.Serve` return an error for an agent, or a subagent of it, with a
+- **Tools that need more than one approver are refused.**
+  `worker.Serve` returns an error for an agent, or a subagent of it, with a
   tool under `weft.RequireApprovers(n)`, n above 1: a run on Weftbase
   takes one decision per call. A tool that only the run sees (from a
   `ToolSource` or `PrepareStep`) cannot be checked in advance; its run
@@ -119,16 +123,16 @@ Nothing reads the data of the server this repository held before (branch
   ClickHouse. Each SQLite file is held under an OS lock: one server per
   data directory.
 
-### Agents, versions and placements
+### Agents, versions and builds
 
 - **Registry**: agents, builds (by digest), AgentVersions (`agv_…`,
   numbered per agent) and labels. A version is a build plus the manifest
   it registered. `POST /v1/agents/{name}/labels/{label}` moves a label
   (promote, roll back), compare-and-swap, audited.
-- **Two placements.** *Embedded*: weft agents in the node's own process
-  (`App.Agent`). *Local*: an agent build, a Go binary that serves its
-  agents with `client/worker`, run by the node as a supervised child
-  process (`App.Local`, `weftbase serve --build`); it is restarted when
+- **One way to run an agent.** An agent is a program of its own: a
+  build, a Go binary that serves its agents with `client/worker`, run by
+  the node as a supervised child process (`App.Local`,
+  `weftbase serve --build`); it is restarted when
   it crashes (what it wrote before it exited, a finished run's last
   answer included, is read before its other runs are marked lost), and
   an older build stays available to the runs pinned to it. A local build reports its traces and logs to its node with no
@@ -265,7 +269,7 @@ only, never the server.
 ### The demo
 
 `go run ./examples/demo` is weftbase in one command with nothing to
-configure: a node, five agents across both placements, and a steady
+configure: a node, five agents in five builds, and a steady
 trickle of runs. Every model in it is scripted (weft's `wefttest`): no
 model provider is called and no key is needed.
 

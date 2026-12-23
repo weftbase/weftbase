@@ -65,7 +65,7 @@ func setupAt(t *testing.T, path string, now func() time.Time, opts ...sessions.O
 	f.q = queue.New(db, qopts...)
 	f.l = sessions.New(db, f.log, f.reg, f.q, opts...)
 	body := []byte(`{"weft":1,"agents":[{"name":"support"}]}`)
-	vs, err := f.reg.RegisterIn(ctx, f.s, "sha256:aaa", "embedded",
+	vs, err := f.reg.RegisterIn(ctx, f.s, "sha256:aaa", "binary",
 		[]registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}})
 	if err != nil {
 		t.Fatal(err)
@@ -266,7 +266,7 @@ func TestParkResumeAndLost(t *testing.T) {
 	}
 	// A new version is labelled prod; the resume still pins the old one.
 	body := []byte(`{"weft":1,"agents":[{"name":"support","v":2}]}`)
-	vs, err := f.reg.RegisterIn(ctx, f.s, "sha256:bbb", "embedded", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}})
+	vs, err := f.reg.RegisterIn(ctx, f.s, "sha256:bbb", "binary", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}})
 	if err != nil {
 		t.Fatal(err)
 	}

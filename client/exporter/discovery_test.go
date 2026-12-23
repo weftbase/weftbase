@@ -368,7 +368,7 @@ func (s *namedSink) hasRun(id string) bool {
 }
 
 // TestDiscoveryNamedOnlyWritesOnlyNamed (issue 001, I1): a Named
-// destination (the server's embedded sink is one) switches the
+// destination (observe/local is one) switches the
 // discovery read off, as an explicit Remote does —
 // exporter.Install(exporter.Named(sink)) with a fresh discovery file
 // naming a running server writes the run to the sink and sends the

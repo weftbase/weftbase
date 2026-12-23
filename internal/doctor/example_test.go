@@ -15,8 +15,8 @@ import (
 
 // ExampleRun checks a node with nothing connected to it (an Open one:
 // no key needed on loopback): one line per check, each read from its
-// /v1/meta and /readyz. No discovery file names it (an embedded node
-// writes none): that line warns.
+// /v1/meta and /readyz. No discovery file names it (only `weftbase
+// dev` writes one): that line warns.
 func ExampleRun() {
 	dir, _ := os.MkdirTemp("", "doctor")
 	defer func() { _ = os.RemoveAll(dir) }()

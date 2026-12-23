@@ -1,11 +1,11 @@
-// Package shop is the demo's make-believe online store: two agents
-// (support and refunds), their tools, and the scripted models that play
+// Package shop is the demo's make-believe online store: its agents
+// (support, refunds and those of extras.go), their tools, and the scripted models that play
 // them. Nothing here calls a model provider: every model is a
 // wefttest script chosen by the user's message, with artificial
 // latency so a run's timeline has shape.
 //
-// The package imports weft only, so the agent build under ../build
-// never compiles the server.
+// The package imports weft (and the MCP SDK, for one tool), so the agent
+// build under ../build never compiles the server.
 package shop
 
 import (

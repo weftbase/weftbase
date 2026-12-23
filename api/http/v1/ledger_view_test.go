@@ -141,7 +141,7 @@ func newLedgerFixture(t *testing.T) *ledgerFixture {
 	f.q = queue.New(f.control)
 	f.ledger = sessions.New(f.control, log, reg, f.q)
 	body := []byte(`{"weft":1,"agents":[{"name":"support"}]}`)
-	if _, err := reg.RegisterIn(ctx, f.s, "sha256:aaa", "embedded", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}}); err != nil {
+	if _, err := reg.RegisterIn(ctx, f.s, "sha256:aaa", "binary", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}}); err != nil {
 		t.Fatal(err)
 	}
 	f.h = New(DB(f.traces), Ledger(f.ledger), Registry(reg)).Handler()
