@@ -311,7 +311,7 @@ func (h *Hub) dispatch(ctx context.Context, l queue.Lease) {
 const busyPause = time.Second
 
 // handBack returns l's item unworked, keeping its place in the queue,
-// and runs undo (the ledger forgetting the dispatch) in the same
+// and then runs undo (the ledger forgetting the dispatch) in the same
 // transaction. It does not take the claim loop's context and retries:
 // an item left leased with its run still marked dispatched would be
 // reclaimed after its lease and lost ("outcome unknown") although it
@@ -326,12 +326,10 @@ func (h *Hub) handBack(l queue.Lease, undo func(tx store.Tx) error) {
 			}
 		}
 		err = h.c.DB.InTx(context.Background(), func(tx store.Tx) error {
-			if undo != nil {
-				if err := undo(tx); err != nil {
-					return err
-				}
+			if err := h.c.Queue.Return(tx, l); err != nil || undo == nil {
+				return err
 			}
-			return h.c.Queue.Return(tx, l)
+			return undo(tx)
 		})
 		if err == nil || errors.Is(err, queue.ErrLeaseLost) {
 			return

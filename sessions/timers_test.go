@@ -252,3 +252,41 @@ func TestSteer(t *testing.T) {
 		t.Errorf("steer of an unknown run = %v", err)
 	}
 }
+
+// TestQueueTTLOfARunThatComesBack: the time-to-live passes while a run
+// is on its way to a worker, and the worker hands it back. The timer
+// does not fire twice, so the run ends as it comes back.
+func TestQueueTTLOfARunThatComesBack(t *testing.T) {
+	ctx := context.Background()
+	c := &clock{t: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}
+	f := setupClock(t, c.now, sessions.WithPolicy(sessions.Policy{QueueTTL: time.Hour, MaxPinAge: -1}))
+	run, err := f.l.Admit(ctx, f.s, events.System, sessions.AdmitRequest{Agent: "support", Input: wire.Input{Prompt: "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := func(l queue.Lease) sessions.Run {
+		t.Helper()
+		f.tx(t, func(tx store.Tx) error { // as the hub hands an unrun item back
+			if err := f.q.Return(tx, l); err != nil {
+				return err
+			}
+			return f.l.Undispatched(tx, f.s, run.ID)
+		})
+		got, _ := f.l.Get(ctx, f.s, run.ID)
+		return got
+	}
+	l, _, _ := f.claim(t)
+	if got := back(l); got.Status != sessions.StatusQueued {
+		t.Fatalf("back within its time = %+v", got)
+	}
+	l, _, _ = f.claim(t)
+	c.add(2 * time.Hour)
+	f.fire(t)
+	got := back(l)
+	if got.Status != sessions.StatusFailed || !strings.Contains(got.Error, "time-to-live") || !got.NeverRan() {
+		t.Fatalf("back past its time = %+v", got)
+	}
+	if _, err := f.q.Claim(ctx, queue.ClaimFilter{Owner: "x"}); !errors.Is(err, queue.ErrEmpty) {
+		t.Errorf("its queue item is still claimable: %v", err)
+	}
+}

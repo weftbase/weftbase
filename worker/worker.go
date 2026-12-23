@@ -51,7 +51,9 @@ type RunSink interface {
 	// was handed to a worker is lost. It reports whether the item is done;
 	// false is a run no worker was ever given, which stays queued.
 	Expired(tx store.Tx, s tenant.Scope, payload json.RawMessage) (done bool, err error)
-	// Undispatched clears a dispatch the worker handed back (busy).
+	// Undispatched clears a dispatch the worker handed back (busy), whose
+	// item is back in the queue; past the queue time-to-live it ends the
+	// run and its item.
 	Undispatched(tx store.Tx, s tenant.Scope, runID string) error
 	Started(tx store.Tx, s tenant.Scope, runID string) error
 	Finished(tx store.Tx, s tenant.Scope, runID string, ack wire.Ack) error

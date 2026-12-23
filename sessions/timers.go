@@ -62,7 +62,9 @@ func (l *Ledger) getOpt(tx store.Tx, s tenant.Scope, id string) (Run, bool, erro
 }
 
 // queueTTL fails a run still queued and never dispatched: no worker
-// served its version in time (P§6.3 rule 3).
+// served its version in time (P§6.3 rule 3). A run in a worker's hands
+// is left alone: it ends with that worker, or comes back unrun, and then
+// Undispatched applies the limit.
 func (l *Ledger) queueTTL(tx store.Tx, s tenant.Scope, runID string) error {
 	run, ok, err := l.getOpt(tx, s, runID)
 	if err != nil || !ok || run.Status != StatusQueued || run.commandID != "" {

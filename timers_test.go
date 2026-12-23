@@ -42,6 +42,29 @@ func TestQueueTTLEndToEnd(t *testing.T) {
 	}
 }
 
+// TestQueueTTLOfABuildThatNeverStarts: the time-to-live passes while a
+// build is being started, which fails, again and again.
+func TestQueueTTLOfABuildThatNeverStarts(t *testing.T) {
+	app, ts, _ := startApp(t, t.TempDir(), QueueTTL(200*time.Millisecond), TimerPoll(20*time.Millisecond))
+	if _, err := app.attach(&unstarting{newStub("stuck")}); err != nil {
+		t.Fatal(err)
+	}
+	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "stuck", "input": map[string]any{"prompt": "x"}})
+	lost := waitRun(t, app, run["id"].(string), sessions.StatusFailed)
+	if !strings.Contains(lost.Error, "time-to-live") {
+		t.Fatalf("run = %+v", lost)
+	}
+}
+
+// unstarting answers busy after half a second: a build that does not
+// come up.
+type unstarting struct{ *stubExec }
+
+func (unstarting) Dispatch(_ context.Context, c wire.Command) (wire.Ack, error) {
+	time.Sleep(500 * time.Millisecond)
+	return wire.Ack{CommandID: c.CommandID, State: wire.AckBusy}, nil
+}
+
 func TestSilentWorkerLosesItsRun(t *testing.T) {
 	app, ts, _ := startApp(t, t.TempDir(), silence(300*time.Millisecond), leaseTTL(100*time.Millisecond))
 	if _, err := app.attach(newStub("mute")); err != nil {

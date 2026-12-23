@@ -778,11 +778,22 @@ func (r Run) neverRan(why string) string {
 }
 
 // Undispatched clears a run's dispatch when its worker handed the
-// command back unrun (busy): the next claim dispatches it afresh.
+// command back unrun (busy) and its item is back in the queue: the next
+// claim dispatches it afresh. The queue time-to-live leaves a run alone
+// while it is on its way to a worker, and its timer fires once, so a run
+// that comes back past it ends here.
 func (l *Ledger) Undispatched(tx store.Tx, s tenant.Scope, runID string) error {
-	_, err := store.Exec(tx, `UPDATE runs SET command_id = '', worker = '', updated_at = ? WHERE id = ? AND project_id = ? AND env = ? AND tenant_id = ? AND status = ?`,
-		l.ts(), runID, s.Project(), s.Env(), s.Tenant(), StatusQueued)
-	return err
+	run, ok, err := l.getOpt(tx, s, runID)
+	if err != nil || !ok || run.Status != StatusQueued {
+		return err
+	}
+	if _, err := store.Exec(tx, `UPDATE runs SET command_id = '', worker = '', updated_at = ? WHERE id = ?`, l.ts(), runID); err != nil {
+		return err
+	}
+	if ttl := l.policy.QueueTTL; ttl <= 0 || l.now().Before(run.CreatedAt.Add(ttl)) {
+		return nil
+	}
+	return l.queueTTL(tx, s, runID)
 }
 
 // Started marks a run running (run.started). A run already past
