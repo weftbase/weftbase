@@ -1,5 +1,6 @@
 # Build output
 /weftbase
+/cmd/weftbase/weftbase
 /bin/
 /examples/approvals/approvals
 

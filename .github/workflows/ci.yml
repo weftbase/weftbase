@@ -40,6 +40,11 @@ jobs:
       - name: test (both modules)
         working-directory: weftbase
         run: make test
+      # Already part of make test; this fails when a cross-tenant test
+      # is renamed or removed.
+      - name: cross-tenant tests
+        working-directory: weftbase
+        run: make tenancy
 
   # The layering check, the client module's dependency allow-list and
   # the Go vocabulary audit (docs/architecture.md). Each fails on its
@@ -129,8 +134,9 @@ jobs:
         run: make clickhouse CLICKHOUSE_LOG="$RUNNER_TEMP/clickhouse.log"
 
   # The release's build without the workspace (make gowork-off):
-  # GOWORK=off, the client placeholder pointed at ./client as requiring
-  # the tagged client module will, and the client module tidy alone.
+  # GOWORK=off, so the server is built and vetted against the tagged
+  # client module its go.mod requires, not ./client; then the client
+  # module is built on its own and must be tidy.
   gowork-off:
     runs-on: ubuntu-latest
     steps:

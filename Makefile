@@ -1,5 +1,9 @@
 GO ?= go
 
+# go test -run on one package, failing when the pattern matches no test:
+# $(MUST_RUN) PATTERN PACKAGE [go test flags].
+MUST_RUN := GO="$(GO)" ./scripts/must-run.sh
+
 # weftbase is two Go modules in one repository (docs/architecture.md):
 #   github.com/weftbase/weftbase         the server (repository root)
 #   github.com/weftbase/weftbase/client  the client SDK (client/), own go.mod,
@@ -10,7 +14,7 @@ GO ?= go
 # this directory; the client module's targets run inside client/.
 MODULES := . client
 
-.PHONY: build vet test fmt lint tidy offline stress live vacuum check layering client-deps vocab \
+.PHONY: build vet test fmt lint tidy offline stress vacuum check layering client-deps vocab \
 	mcp-check console-build console-check api-gen api-check tenancy demo gowork-off clickhouse
 
 build:
@@ -97,10 +101,6 @@ stress:
 	  trap "kill $$h1 $$h2 2>/dev/null" EXIT INT TERM; \
 	  GOMAXPROCS=2 $(GO) test -race -count=$(STRESS_COUNT) -cpu 1,2 -timeout 60m $(STRESS_PKGS)'
 
-# Live tests behind the `live` build tag; never in CI (no keys).
-live:
-	$(GO) test -tags live ./...
-
 # The trace database, swept (with WEFT_RETAIN set, e.g. 720h) and
 # vacuumed: $$WEFTBASE_DB, else ./.weftbase/traces.db.
 vacuum:
@@ -130,7 +130,7 @@ vocab:
 # record-contract fixtures over /otlp/v1. No model calls; listens on a
 # port, so not part of `make test` (tag livecheck).
 mcp-check:
-	WEFT_MODEL_REQUESTS=deny $(GO) test -tags livecheck -run '^TestMCPLiveCheck$$' -count=1 -v ./api/mcp/
+	WEFT_MODEL_REQUESTS=deny $(MUST_RUN) '^TestMCPLiveCheck$$' ./api/mcp/ -tags livecheck -count=1
 
 # ── Console ──────────────────────────────────────────────────────────
 # The Bun project lives in console/app; its build is committed to
@@ -166,11 +166,20 @@ api-gen:
 	@echo "api-gen: no code is generated from api/openapi/v1.yaml yet (client/rest and the handlers are hand-written); see api-check"
 
 api-check:
-	$(GO) test -count=1 -run 'TestRoute|TestOpenAPI' ./api/http/
+	$(MUST_RUN) '^TestRoute' ./api/http/ -count=1
+	$(MUST_RUN) '^TestOpenAPI' ./api/http/ -count=1
 
-# The tenancy conformance suite: every endpoint and stream, run with
-# tenant A's credentials against tenant B's ids, answers 404 and no
-# events (plan §9 step 7). It lands with Phase 2; until then the target
-# runs the store's cross-tenant group.
+# The cross-tenant tests: what one tenant, project or env wrote, a key or
+# scope of another neither reads, acts on nor receives as an event. Each
+# line must run at least one test, so a rename fails the target. The
+# client module holds no tenant's data and has no such test.
 tenancy:
-	$(GO) test -race -run 'Tenan' ./store/... ./api/...
+	$(MUST_RUN) Tenan . -race
+	$(MUST_RUN) Tenan ./sessions -race
+	$(MUST_RUN) '^TestAdmitRunFinish$$' ./sessions -race
+	$(MUST_RUN) '^TestConformance$$/^CrossTenant$$' ./store/sqlite -race
+	$(MUST_RUN) '^TestWithin$$' ./tenant -race
+	$(MUST_RUN) '^TestRevokeOtherEnvIsNotFound$$' ./tenant/keys -race
+	$(MUST_RUN) '^TestRegisterVersionsAndLabels$$' ./registry -race
+	$(MUST_RUN) '^TestHubReplayThenLive$$' ./events -race
+	$(MUST_RUN) '^TestEventsStreamReplay$$' ./api/http -race
