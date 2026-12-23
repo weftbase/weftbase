@@ -23,8 +23,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
+	"slices"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -213,7 +215,8 @@ func writeBatch(
 // (docs/record-contract.md §9) of every trace the batch brought a stock
 // GenAI span of are among them: their ids are read from the trace's
 // stored spans (obsdb.DeriveStockRuns, the derivation the writer ran),
-// so a later batch that grows a run's steps announces it again.
+// so a later batch that grows a run's steps announces it again. A run's
+// parents are announced after it: what they delegated has changed.
 func publishRuns(ctx context.Context, db obsdb.DB, hub obsdb.Hub, batch obsdb.Batch) {
 	seen := map[string]struct{}{}
 	traces := map[string]bool{}
@@ -239,10 +242,21 @@ func publishRuns(ctx context.Context, db obsdb.DB, hub obsdb.Hub, batch obsdb.Ba
 			seen[id] = struct{}{}
 		}
 	}
-	for id := range seen {
-		if det, err := db.Run(ctx, id); err == nil {
+	for next := slices.Collect(maps.Keys(seen)); len(next) > 0; {
+		var parents []string
+		for _, id := range next {
+			det, err := db.Run(ctx, id)
+			if err != nil {
+				continue
+			}
 			hub.Publish(ctx, obsdb.RunFrame(det.RunRow))
+			p := det.ParentRunID
+			if _, ok := seen[p]; p != "" && !ok {
+				seen[p] = struct{}{}
+				parents = append(parents, p)
+			}
 		}
+		next = parents
 	}
 }
 

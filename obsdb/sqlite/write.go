@@ -365,17 +365,32 @@ func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []
 			ids = append(ids, from)
 		}
 	}
-	// One read for them all: what a row takes from its trace (the calls
-	// of its step) is read once, not once per run of the batch.
-	rows, _ := d.queryRunRows(ctx, `run_id IN (SELECT value FROM json_each(?))`, []any{jsonList(ids)}, time.Now())
-	byID := make(map[string]obsdb.RunRow, len(rows))
-	for _, row := range rows {
-		byID[row.ID] = row
-	}
-	for _, id := range ids {
-		if row, ok := byID[id]; ok {
-			d.hub.Publish(ctx, obsdb.RunFrame(row))
+	// Then their parents, at any depth: what they delegated has changed.
+	told := map[string]bool{}
+	for len(ids) > 0 {
+		// One read for them all: what a row takes from its trace (the calls
+		// of its step) is read once, not once per run of the batch.
+		rows, _ := d.queryRunRows(ctx, `run_id IN (SELECT value FROM json_each(?))`, []any{jsonList(ids)}, time.Now())
+		byID := make(map[string]obsdb.RunRow, len(rows))
+		for _, row := range rows {
+			byID[row.ID] = row
 		}
+		for _, id := range ids {
+			told[id] = true
+		}
+		var parents []string
+		for _, id := range ids {
+			row, ok := byID[id]
+			if !ok {
+				continue
+			}
+			d.hub.Publish(ctx, obsdb.RunFrame(row))
+			if p := row.ParentRunID; p != "" && !told[p] {
+				told[p] = true
+				parents = append(parents, p)
+			}
+		}
+		ids = parents
 	}
 	// The derived rows the batch folded away (§9): announced Removed, so
 	// an open list drops them.
