@@ -2,6 +2,9 @@
 
 - Status: decided (2026-09-30, the observability-data programme's step 1;
   the owner decided D1–D13 the same evening)
+- Overtaken since: the embedded setup and `weft/runtime` are gone (an agent
+  is always its own program), and some names changed; today's design is
+  `docs/architecture.md`
 - Supersedes: ADR 0010 (run records) — its Status line says so
 - Amends: ADR 0016 (observability) — the 2026-09-30 amendment at its end
 - Depends on: ADR 0001 (the message wire), ADR 0004 (event ordering, the

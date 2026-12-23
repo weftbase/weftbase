@@ -12,7 +12,8 @@ imports weft; weft never imports weftbase.
 
 > **Status: the server has no release yet.** Build it from a clone. It is
 > built on weft v0.28.1. What is in it and what is not:
-> [`CHANGELOG.md`](CHANGELOG.md). Design:
+> [`CHANGELOG.md`](CHANGELOG.md). What a run, a turn and a session
+> are, their statuses and costs, and the design:
 > [`docs/architecture.md`](docs/architecture.md).
 
 ## Quick start: the demo
@@ -266,7 +267,7 @@ that way, as a release does. It fails until the next client tag, because
 ```sh
 make build vet test    # both modules, race tests
 make check             # those plus the layering, client-deps and vocabulary checks
-make tenancy           # the cross-tenant tests of the control store
+make tenancy           # one tenant's key against another's data, on every route
 make api-check         # the OpenAPI contract against the route table
 make mcp-check         # `weftbase mcp` end to end against a real server
 make demo              # go run ./examples/demo

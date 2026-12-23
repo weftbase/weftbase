@@ -10,90 +10,130 @@ independent of weft's, and reports the weft version it was built with
 ## Unreleased
 
 The server has no release yet; the only release tag is `client/v0.1.0`
-(2026-11-10). This section describes what the first release holds.
+(2026-11-10). The next one is planned as v0.2.0. This section describes
+what it holds.
 
-### Changed since client/v0.1.0
+### Upgrade from client/v0.1.0
 
 Weftbase is now built on weft v0.28.1; `client/v0.1.0` is built on weft
-v0.24.2. weft's own changes in between are in its `CHANGELOG.md`
-(0.25.0, 0.27.0, 0.28.0 and 0.28.1) and its `MIGRATION-0.27.md`.
+v0.24.2. weft's own changes are in its `CHANGELOG.md` (0.25.0 to 0.28.1)
+and its `MIGRATION-0.27.md`. Do this in order:
 
-Before you upgrade a node:
+1. **With the old node, decide or cancel every waiting run**, and let it
+   end. After the upgrade such a run can only be cancelled: deciding it
+   fails it, and none of the decided calls run.
+2. **With the old node, export the runs you want to keep**
+   (`weftbase export <run id>`), and the transcript of the last run of each
+   session you want to go on with (`GET /v1/runs/{id}/transcript`). Step 4
+   leaves the old traces behind.
+3. **Rebuild every agent** with weft v0.28.1 and the client of this
+   version. A build made with weft before v0.27.0 is refused: a node that
+   gets one with `--build` does not start.
+4. **Stop the old node and move `traces.db` away** (with its `-wal` and
+   `-shm` files). A trace store written by an earlier Weftbase is refused
+   when the node starts; it then creates a new one. On ClickHouse use an
+   empty database.
+   Keep `control.db`: it has your keys, versions, labels and ledger. Only
+   if agents ran inside the server's process (`App.Agent`) is it refused
+   too, with their names: move it away as well.
+5. **Start the new node with the new builds** (`--build`), then **move the
+   label `prod`** to the new versions. A label stays on the old version
+   until you do, and new runs of that version fail.
+6. **Change what calls `/v1`** and what reads its answers (below).
+7. **A session that Weftbase holds goes on only with its whole
+   conversation once**: send it in `input.messages` in the first turn after
+   the upgrade. A turn that sends only its new message is refused (409
+   `session_history_missing`), because the old traces are gone.
 
-- **Rebuild every agent build made with `client/v0.1.0`**, with weft
-  v0.28.1 and the client of this version.
-- **Decide or cancel every waiting run first**, and let it end. A build
-  made with weft before v0.27.0 is refused when it registers, and is not
-  started again. A queued run pinned to it fails, with a sentence that
-  says to rebuild. A parked one keeps waiting; deciding it then fails it,
-  and none of the decided calls run. If you missed one: rebuild and
-  promote the new version, and decide only after the run has moved to it,
-  at the maximum pin age (30 days by default). It never moves while the
-  old version is still prod, and is canceled when the agent has no prod
-  version.
-- **A `control.db` with agents that ran inside the server's process is
-  refused** when the node starts, with their names: nothing serves such
-  agents any more. Move or delete the file and start the node with your
-  agents as builds; `traces.db` can stay.
+### Breaking: `/v1`
 
-Changed:
+No route was removed.
 
-- **Removed from the client module**: `wire.PlacementEmbedded`,
-  `wire.BuildEmbedded`, `worker.Runner.Dispatch` (`Admit` is the one way
-  in) and `worker.Runner.Done`. `worker.Serve` and what it takes did not
-  change.
-- **Checkpoints.** The checkpoint of a parked run is weft's `RunResult`
-  as JSON. A worker on this version also reads one written on weft
-  v0.24.2, for a run that moved to it.
-- **A session never goes on without its history.** A turn that sends only
-  its new message is refused with 409 `session_history_missing` when an
-  earlier turn's transcript is not whole in the trace store. It ran on an
-  empty or cut history before.
-- **`weft.session.namespace` is a reserved metadata key** in
-  `POST /v1/runs`.
-- **Agent names.** weft now panics in `weft.New` on a name that is not 1
-  to 64 bytes of `A-Z a-z 0-9 . _ : -` starting with a letter or a digit.
-  Rename such an agent (`my bot` to `my-bot`); Weftbase registers it as a
-  new agent, without the old one's versions and labels.
-- **Manifest hashes.** weft writes more settings into the manifest (for
-  example `always_asks` on a tool with `RequireApproval`) and describes
-  some input types differently. The manifest hash of an agent that uses
-  them changes, so it registers a new AgentVersion even when its code did
-  not change. Labels stay on the version they point to: promote the new
-  one.
-- **Tools that need more than one approver are refused.**
-  `worker.Serve` returns an error for an agent, or a subagent of it, with a
-  tool under `weft.RequireApprovers(n)`, n above 1: a run on Weftbase
-  takes one decision per call. A tool that only the run sees (from a
-  `ToolSource` or `PrepareStep`) cannot be checked in advance; its run
-  fails with weft's `ErrQuorumNeedsSession`.
-- **A run whose end cannot be sent fails; it no longer hangs.** A finished
-  ack that is not valid JSON or is over the 8 MiB frame limit ends its run
-  as failed, with the reason. A finished ack the node cannot read ends its
-  run at once as `worker_lost`. A command over the limit is rejected, and
-  a build whose registration is over it stops with an error.
-- **Runs nobody can decide fail.** A run that parks on a call with no id,
-  or on two calls with one id, fails at once. A parked run with no
-  approval record fails at its approval expiry. A waiting call whose
-  arguments are not JSON parks with them as a JSON string.
-- **`client/wire` (breaking):** `AckFrame` returns `(Frame, error)`; it
-  returned a `Frame` and hid the error. `NewFrame` returns
-  `ErrFrameTooLarge` for a frame over `MaxFrameBytes`.
+- **An unknown query parameter is a 400** that names the accepted ones. It
+  was ignored.
+- **`display_status` is gone; read `status`**, and filter with `?status=`.
+  A run's `status` is `queued`, `running`, `waiting`, `succeeded`,
+  `failed`, `cancelled` or `interrupted`; `parked` is `waiting` now, in
+  steps too. The ledger's own document (`POST /v1/runs`,
+  `/v1/runs/{id}/status`, cancel) keeps `parked`.
+- **A session is its namespace and its id.** Every session route takes
+  `?namespace=`; a session in a namespace is a 404 without it. In a
+  session's row `id` is `session_id`, and `namespace` is new. Pages go on
+  with `before_namespace` beside `before_id`.
+- **Sessions are counted and priced by turn.** `GET /v1/sessions/{id}`
+  gives `runs` as a number; the turns with their runs are at the new
+  `/v1/sessions/{id}/turns`. A session's `status` is its newest turn's and
+  has new words (`ended`, `unknown`, `dropped`). `delegated_usage` is the
+  helper sessions its turns started; the whole tree is in
+  `delegated_sessions_*`.
+- **Conversation.** The fields `session` and `delegated` are gone. A turn
+  is named by `key`; it lost `index`, `run_id`, `model_calls`, `off_path`,
+  `ended_by_turn` and `ended_kind`. Its `runs` are objects, `ended_by` is
+  an object, and `skipped_turns` are ranges with a reason. `waits` has one
+  entry per call that asked for a decision: how it stands, who decided
+  what, when it expires, and `answer.here`, whether Weftbase takes the
+  decision.
+- **Timeline and entries.** The timeline comes in pages (`offset`,
+  `limit`, `tail`). A decision's mark names its request in `wait_id`, not
+  `request_entry`.
+- **Session export** is `weft.session.export/2`: a record per session, turn
+  and mark, and the runs. The run export stays `weft.run.export/1`.
+- **Run detail.** `decided` has no `approved_by` or `no_decision`. The
+  placement `embedded` is gone. In events, a request for approval has the
+  call under `call`, with its `approvers`; `run_finish` has
+  `tool_approvals`, not `pending`.
+- **Statistics.** A cancelled run is no longer counted as failed. Turns
+  are counted beside runs. An unknown cost is `null` with `cost_partial`,
+  never a sum that leaves something out.
+- **Streams** send the event `session` too, unless `kinds` leaves it out.
+- **New refusals.** 409 `session_history_missing` (an earlier turn's
+  transcript is not whole; the turn ran on a cut history before); 503
+  `shutting_down`; 400 for the metadata key `weft.session.namespace`,
+  which is reserved.
+
+### Breaking: Go
+
+- **Client module.** Removed: `wire.PlacementEmbedded`,
+  `wire.BuildEmbedded`, `worker.Runner.Dispatch` (use `Admit`) and
+  `worker.Runner.Done`. `wire.AckFrame` returns `(Frame, error)`, and
+  `wire.NewFrame` returns `ErrFrameTooLarge` for a frame over
+  `MaxFrameBytes`. `worker.Serve` and what it takes did not change.
+- **Embedding the node.** Removed: `App.Agent` and `App.Executor` (make the
+  agent a program and give it to `App.Local`), `App.Queue`, `App.Ready`,
+  `App.DataDir`, `App.LockPaths` and the option `BuildDigest`. Call
+  `App.Shutdown` before you close your HTTP server: the builds send their
+  last traces to it.
 - **`exporter.Install`** panics on a negative number or duration in an
   option, as weft's `otel.Install` does. `exporter.Start` returns the
   error.
-- **Approvals of weft sessions.** A turn, a conversation, a step and the
-  session export show each call that asked for a decision (`waits`, a
-  step's `tool_calls[].approvals`): how it stands, who decided what, when
-  it expires, and what is not recorded. `answer.here` says whether
-  Weftbase takes the decision; a weft session's call is answered by its
-  app. A conversation's `waits` has this shape now (breaking), and a
-  run's `decided` no longer has `approved_by` or `no_decision`.
-- **Search by tool** finds the calls a model asked for that never ran, on
-  runs stored from this version on in SQLite.
-- **For contributors:** `make live` is removed (no test used it).
-  `make tenancy`, `make api-check` and `make mcp-check` fail when their
-  pattern matches no test, and CI runs `make tenancy`.
+
+### Breaking: the command line
+
+- `weftbase runs --status` takes the words above: `waiting`, not `parked`.
+- The tools of `weftbase mcp` take the same words; `session` and `sessions`
+  answer in turns.
+
+### Agents behave differently
+
+- **Names.** `weft.New` panics on a name that is not 1 to 64 bytes of
+  `A-Z a-z 0-9 . _ : -` starting with a letter or a digit. Rename such an
+  agent (`my bot` to `my-bot`); Weftbase registers it as a new agent,
+  without the old one's versions and labels.
+- **Versions.** weft writes more settings into the manifest, so an agent
+  can get a new version though its code did not change.
+- **Tools that need more than one approver are refused.** `worker.Serve`
+  returns an error for an agent, or a subagent of it, with a tool under
+  `weft.RequireApprovers(n)`, n above 1. A tool that only the run sees
+  (from a `ToolSource` or `PrepareStep`) cannot be checked in advance; its
+  run fails with weft's `ErrQuorumNeedsSession`.
+- **A run whose end cannot be sent fails**, with the reason; it no longer
+  hangs. That is an end that is not JSON or is over the 8 MiB frame limit.
+  A run whose saved state is too big to be resumed fails when it parks.
+- **Runs nobody can decide fail.** A run that parks on a call with no id,
+  or on two calls with one id, fails at once. A parked run with no approval
+  record fails at its approval expiry.
+- **A decision's text has a limit**: 1 MiB of `reason` and `content`,
+  shared by the waiting calls of the run.
 
 ### What Weftbase is
 
@@ -103,9 +143,6 @@ versioned units, places their runs on workers through a durable queue,
 keeps the record of every run, asks a person when a call needs one, and
 shows all of it in the Console. One binary, `weftbase`. **weft runs
 agents; weftbase stores, places and governs them.**
-
-Nothing reads the data of the server this repository held before (branch
-`legacy`, never released): a node starts on a fresh data directory.
 
 ### The node
 
@@ -203,23 +240,20 @@ Nothing reads the data of the server this repository held before (branch
 - **A run**: steps, spans (with every subagent's, `tree=1`), events,
   transcript (as of any step), the model requests, the tool catalog, app
   logs, export (JSON, JSONL, OTLP), a two-run diff.
-- **Sessions**: the list, a session as a conversation (one entry per
-  turn, with its waits and the session's own marks: approvals, grants,
-  steered and queued messages, compaction, forks), the timeline, the
-  entries, export.
+- **Sessions**: the list, a session's turns with their runs, a session as
+  a conversation (one entry per turn, with its waits and the session's own
+  marks: approvals, grants, steered and queued messages, compaction,
+  forks), the timeline, the entries, export. A weft session is shown from
+  what it reports; its approvals are read here and answered in its app.
 - **Agents**: the inventory (`/v1/agents?include=summary`, an agent with
   its versions, what changed between two versions, `/v1/tools`).
-- **Statistics**: by agent, model, tool, error type or step, and one
-  series of runs by outcome with cost and durations (`by=total`). A
-  parked call (`weft.tool.pending`) is not counted as a tool call; on
-  SQLite the rollup is written at ingest, so that holds for spans
-  ingested by this release (a data directory of a pre-release build
-  keeps its older counts); ClickHouse reads it at query time.
+- **Statistics**: runs, turns and calls by agent, model, tool, error type
+  or step, and one series of runs by outcome with cost and durations
+  (`by=total`). A tool call that never ran is not counted as a call.
 - **Streams** (Server-Sent Events): live runs and records
   (`/v1/runs/stream`, one run's, one session's), and the control
   store's outbox (`/v1/events`), resumable. A replay streams at the
-  reader's pace however long the outbox is (a replay longer than the
-  buffer used to never answer).
+  reader's pace however long the outbox is.
 - **OTLP ingest**: any OpenTelemetry app sends traces and logs to
   `/otlp/v1`. weft apps get runs, steps and transcripts; stock GenAI
   spans of other frameworks get a derived run.
@@ -275,20 +309,19 @@ model provider is called and no key is needed.
 
 ### Not in this version
 
-- **Tenancy** beyond one project and its project tenant: no end-user
-  tokens, no per-tenant keys, no roles (a secret key and a Console
-  operator may do everything; a restricted key nothing). **The trace
-  store is not tenant-scoped**: a tenant's key reads every tenant's
-  traces, spans, logs and sessions, and its telemetry can add to another
-  tenant's runs and sessions (the ledger's fields, queued runs and
-  approvals are scoped; a delete of a run the ledger does not hold for
-  the caller is refused, and so is what is the whole project's: Console
-  sign-in links and sessions, labels). No route and no command makes a
-  tenant's key; a Go program that embeds the node can
-  (`App.Keys().Mint`), and should not. The routes are listed in
-  `api/http/tenancy_test.go`. A node serves one project and one
-  environment: a key or Console session of another is refused as an
-  invalid one, and none is made.
+- **Tenants.** Weftbase does not keep your customers apart yet: do not
+  give a customer a key. A key made for one tenant reads every tenant's
+  runs, prompts, transcripts, logs, sessions and statistics. A turn it
+  sends into another tenant's session id is given that conversation, and
+  what it reports can add to another tenant's runs. Only the run ledger
+  (queued runs, cancel, steer), the approvals, deletes, labels and sign-in
+  are kept apart. No route and no command makes such a key; a Go program
+  that embeds the node can (`App.Keys().Mint`), and should not. The routes
+  are listed in `api/http/tenancy_test.go` (`knownTenantGap`).
+- **Projects and roles.** A node serves one project and one environment; a
+  key of another is refused as an invalid one. There are no end-user
+  tokens and no roles: a secret key and a Console operator may do
+  everything, a restricted key nothing.
 - **Run content behind `runs.content`**: the run lists' prompt preview
   and session title, and the spans' content attributes, are redacted
   for a caller without `runs.content`; until restricted keys land every
@@ -302,10 +335,9 @@ model provider is called and no key is needed.
   per-build environment or secrets (a restored build runs with the
   node's environment), no drain verbs as API.
 - **Placements**: no remote workers, no container placement.
-- **Sessions over weft `thread` in the ledger**: a ledger session is its
-  runs; an app that keeps sessions with weft's `thread` package reports
-  them over OTLP and the Console shows them, but the node does not run
-  them.
+- **Running weft sessions**: an app that keeps sessions with weft's
+  `thread` package reports them over OTLP and the Console shows them, but
+  the node does not run them.
 - **Postgres** for the control store; **webhooks**; **budgets**.
 - **Code generation** from the OpenAPI contract (the handlers and
   `client/rest` are written by hand).

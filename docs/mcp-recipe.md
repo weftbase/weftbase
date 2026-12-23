@@ -96,9 +96,9 @@ a hash a row keeps is cut to 12 characters; every cost reason is lifted
 out of the rows into one `cost_reasons` list at the top (`{reason,
 rows}`, `rows` the ids of the rows that gave it), never one per row;
 a `*_known` flag and a decision's `applied` are kept only when false and `cache` only when it is not
-`exact`; a session's turns omit the agent, session
-and public id the session names, cut `prompt_preview` to 80 characters
-and omit their model, cost badge, stop reason and stopped-by when equal
+`exact`; a session's turns omit the agent when it is the session's, give their
+runs as ids, cut `prompt_preview` to 80 characters
+and omit their model, cost badge and stopped-by when equal
 to `turn_defaults` (said once: per key the value most turns share — a
 tie to the earlier turn's — and only a value two turns or more share, so
 a key no two turns agree on stays on each turn; a turn with none where
@@ -110,10 +110,7 @@ run has ended, which is not "this is the last page": follow
 as its name, ids, `start_ms` / `dur_ms` from the first span (`t0`),
 status and the attributes that say what it was (model, tokens, tool,
 step, attempt, error, HTTP status), content attributes and events left
-out. `full: true` on any of them answers the route's JSON as served. A
-nine-turn session — each turn a tool call and an answer, every third
-tool call failing, the prompts ~220 characters — answers 3.2 KB compact,
-13.6 KB as served.
+out. `full: true` on any of them answers the route's JSON as served.
 
 | The question | Call | Then |
 |---|---|---|
@@ -121,13 +118,14 @@ tool call failing, the prompts ~220 characters — answers 3.2 KB compact,
 | It succeeded, but something went wrong inside | `explain_failure {"id": X}` | `first_error` names the run (a child's own) and the step; the `digest` has every step and child |
 | What did the model see at step N? | `request {"id": X, "step": N, "transcript": true}` | `step {"id": X, "n": N}` for the step whole |
 | Find the runs that called refund and failed | `search {"tool": "refund", "status": "failed"}` (or `"q": "<run error text>"`) | `explain_failure` on a hit |
+| What happened in a session, turn by turn? | `session {"id": S}`: the newest 50 turns, each with its status and the ids of its runs | `explain_failure` on a run of the turn |
 | Which failures keep happening? | `search {"status": "failed", "all": true}` — `facets.error_class`, the failures grouped by their normalised error text, the summary naming the commonest | `search {"error_class": "<class>"}` or `runs {"error_class": "<class>"}` for that class's runs |
-| How is agent X doing — failure rate, cost, latency? | `stats {"by": "agent", "since": "7d"}` (or `by` model, tool, error_type, step; `agent`, `tag`, `public_id` narrow it) | a group's `runs_query` is the `search` that lists its runs |
+| How is agent X doing — failure rate, cost, latency? | `stats {"by": "agent", "since": "7d"}` (or `by` model, tool, error_type, step, total; `agent`, `tag`, `public_id` narrow it) | a group's `runs_query` is the `search` that lists its runs |
 | Where did the refund tool return an error? | `step {"id": X, "n": N}` (each call's `result.is_error`) or `events {"id": X}` (`tool_finish` with `is_error`) | — search does not filter on tool results |
 | Compare run A and B | `diff {"a": A, "b": B}` | `step` on the first changed step |
 | What can this server do? | `meta {}` | a 404 or 403 elsewhere: is the capability off, and why |
 | Which runs just happened? | `runs {"agent": "…", "status": "failed", "limit": 10}` | `explain_failure` |
-| Does it wait for a person? | `explain_failure {"id": X}`, `session {"id": S}` | "awaiting a decision": the call's `answer` says whether Weftbase takes the decision (`here`: in the Console, §3) or the app does (a weft session's call); "denied by …": read on |
+| Does it wait for a person? | `explain_failure {"id": X}`, `session {"id": S}` (`namespace` too, when the session has one) | "awaiting a decision": the call's `answer` says whether Weftbase takes the decision (`here`: in the Console, §3) or the app does (a weft session's call); "denied by …": read on |
 | What did this turn answer? | `explain_failure {"id": X}` (`last_assistant_text`: this run's own text, never an earlier turn's) | `transcript {"id": X}` (each batch marked input or the run's own) |
 | Where did the time go? | `spans {"id": X}` (`tree: true` with the child runs) | `trace {"trace_id": T}` for a stock OTel app's trace |
 | What did the app log? | `logs {"id": X, "severity": "warn"}` | — a `not_recorded` hole names `otel.Slog()` |
@@ -162,7 +160,7 @@ Then the step whole:
 ```text
 > step {"id":"a1100000000000000000000000000001","n":0}
 run a1100000000000000000000000000001 step 0: ok (tool_calls); tool calls: lookup_order ok
-{"run_id":"a1100000000000000000000000000001","step":0,"status":"ok","reason":"tool_calls","started":"2026-10-01T09:09:00.002Z","finished":"2026-10-01T09:09:00.01Z","latency_ms":1,"model":{"provider":"wefttest","requested":"script","answered…
+{"run_id":"a1100000000000000000000000000001","step":0,"status":"ok","reason":"tool_calls","started":"2026-10-01T09:07:00.002Z","finished":"2026-10-01T09:07:00.01Z","latency_ms":1,"model":{"provider":"wefttest","requested":"script","answered…
 ```
 
 **It succeeded, but a child failed.** The arena's `sub.failed`, built
@@ -216,7 +214,7 @@ the read that goes further. The
 digest comes after `next` and `last_assistant_text` in the JSON, so a
 cut at `max_bytes` takes it first.
 
-A parked run is not a failure, and says so:
+A run that waits is not a failure, and says so:
 
 ```text
 > explain_failure {"id":"a1100002000000000000000000000001"}
@@ -225,22 +223,21 @@ run a1100002000000000000000000000001 (support): waiting, last step 0; stop_reaso
 
 Once its approvals are decided (`POST /v1/approvals/{id}/decision`, or
 the Console), the parked run reads decided: the outcome, who and why, and
-the run that continued it. (In a weft session no other run resumes it:
-the step's calls read decided, and the turn's next step goes on.) That is a new run with its own id. Here the
+the run that resumed it, a new run with its own id. Here the
 demo's `refunds` agent asked for a refund, and the holder of an API key
 denied it:
 
 ```text
-> explain_failure {"id":"run_01MAHAKC0NS80DWZ14MQ20QQ2A"}
-run run_01MAHAKC0NS80DWZ14MQ20QQ2A (refunds): succeeded, last step 1; stop_reason tool_calls; parked, decided: issue_refund denied by key_01MAHAKBXFQS3WZX4521559F7K: outside the 30-day refund window → resumed as run_01MAHAKC2APASWDCDH2REV1QDK; no assistant text this run — http://127.0.0.1:7331/runs/run_01MAHAKC0NS80DWZ14MQ20QQ2A
+> explain_failure {"id":"run_01MAJ67XTC9P1ABERT0PAR5KK6"}
+run run_01MAJ67XTC9P1ABERT0PAR5KK6 (refunds): succeeded, last step 1; stop_reason tool_calls; parked, decided: issue_refund denied by key_01MAJ5HG2ANF73AM678JY7EY2K: outside the 30-day refund window → resumed as run_01MAJ6851JZPGSYK8ZCZG3TFQ3; tool calls: issue_refund denied by key_01MAJ5HG2ANF73AM678JY7EY2K; digest: 1 of 2 lines report an error, a waiting call or a failed child; no assistant text this run — http://127.0.0.1:7331/runs/run_01MAJ67XTC9P1ABERT0PAR5KK6
 
-> explain_failure {"id":"run_01MAHAKC2APASWDCDH2REV1QDK"}
-run run_01MAHAKC2APASWDCDH2REV1QDK (refunds): succeeded, last step 0; stop_reason stop; resumed run_01MAHAKC0NS80DWZ14MQ20QQ2A: issue_refund denied by key_01MAHAKBXFQS3WZX4521559F7K: outside the 30-day refund window; last assistant text "I could not refund order #1090: a reviewer declined the request." — http://127.0.0.1:7331/runs/run_01MAHAKC2APASWDCDH2REV1QDK
+> explain_failure {"id":"run_01MAJ6851JZPGSYK8ZCZG3TFQ3"}
+run run_01MAJ6851JZPGSYK8ZCZG3TFQ3 (refunds): succeeded, last step 0; stop_reason stop; resumed run_01MAJ67XTC9P1ABERT0PAR5KK6: issue_refund denied by key_01MAJ5HG2ANF73AM678JY7EY2K: outside the 30-day refund window; last assistant text "I could not refund order #1077: a reviewer declined the request." — http://127.0.0.1:7331/runs/run_01MAJ6851JZPGSYK8ZCZG3TFQ3
 ```
 
-This is a run that Weftbase placed. A turn of a weft session
-(`weft/thread`) has no resume run: after the decision the same turn goes
-on.
+This is a run that Weftbase placed. In a weft session the step's calls
+read decided and the turn's next step goes on; no run resumes another
+([the words](architecture.md#the-words)).
 
 `last_assistant_text` is the run's own: a thread turn's input carries
 the earlier turns' answers, and a turn that wrote none answers "no
@@ -271,7 +268,7 @@ model call carried, as a second JSON value after the first:
 ```text
 > request {"id":"a1100000000000000000000000000001","step":0,"transcript":true}
 run a1100000000000000000000000000001 requests: 1 request; then the transcript of step 0
-{"requests":[{"index":0,"step":0,"attempt":1,"time":"2026-10-01T09:09:00.005Z","system_hash":"57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7","catalog_hash":"d90d08d79c38775c5a61ba7037f26bb5e9f84ef466c82dae2a056cdd8614a1e8…
+{"requests":[{"index":0,"step":0,"attempt":1,"time":"2026-10-01T09:07:00.005Z","system_hash":"57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7","catalog_hash":"d90d08d79c38775c5a61ba7037f26bb5e9f84ef466c82dae2a056cdd8614a1e8…
 ```
 
 **Find the runs that called a tool and failed.** `search` takes text
@@ -300,7 +297,7 @@ side did not record is "not comparable", never a change:
 ```text
 > diff {"a":"a1100000000000000000000000000001","b":"a1100004000000000000000000000001"}
 diff a1100000000000000000000000000001 → a1100004000000000000000000000001: 1 changed step, first at step 1
-{"a":{"run_id":"a1100000000000000000000000000001","steps":1,"status":"failed"},"b":{"run_id":"a1100004000000000000000000000001","steps":2,"status":"succeeded"},"steps":[{"step":0,"changed":false,"a":{"status":"ok","system_hash":"57e8f485cbb…
+{"a":{"run_id":"a1100000000000000000000000000001","steps":1,"status":"failed"},"b":{"run_id":"a1100004000000000000000000000001","steps":2,"status":"succeeded"},"aligned":null,"steps":[{"step":0,"a_step":0,"b_step":0,"kept":false,"changed":f…
 ```
 
 **What can this server do?**
@@ -351,9 +348,9 @@ note, and the cut JSON does not parse:
 
 ```text
 > export {"format":"jsonl","id":"a1100000000000000000000000000001","max_bytes":2048}
-run a1100000000000000000000000000001 exported as jsonl (6701 bytes)
-{"record":"run","format":"weft.run.export/1","run":{"id":"a1100000000000000000000000000001", …
-[truncated: showing 2048 of 6701 bytes — the JSON above is cut and does not parse; raise max_bytes (at most 4194304) or narrow the query (limit, step, refs)]
+run a1100000000000000000000000000001 exported as jsonl (6675 bytes)
+{"record":"run","format":"weft.run.export/1","run":{"status":"failed","id":"a1100000000000000000000000000001", …
+[truncated: showing 2048 of 6675 bytes — the JSON above is cut and does not parse; raise max_bytes (at most 4194304) or narrow the query (limit, step, refs)]
 ```
 
 Prefer the narrow tools (`run`, `step`, `request`) to `export`; page

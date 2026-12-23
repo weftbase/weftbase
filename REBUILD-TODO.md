@@ -121,10 +121,10 @@ diff, holes), `observe/export`, `sessions` (timeline, export, delete),
 
 ### weft integration points
 
-The rebuild waited for weft features here. As of weft v0.28.0 none is
+The rebuild waited for weft features here. As of weft v0.28.1 none is
 waited for:
 
-| Waited for | In weft v0.28.0 | Weftbase |
+| Waited for | In weft v0.28.1 | Weftbase |
 |---|---|---|
 | an agent-version option on session entries (#13) | not there | every run carries `weftbase.agent_version` as run metadata |
 | `weft.build.digest` on the OTel resource (#14) | not there; the resource has the source revision (`weft.build.vcs.revision`) | every run carries `weftbase.build_digest` as run metadata |
@@ -152,7 +152,7 @@ Commits `d8ff2e34`, `68cef3ee`, `76b4a861` and the one after them.
 
 | Item | Status | Notes |
 |---|---|---|
-| published weft tags | done | both `go.mod` files require them (v0.24.2 then, v0.28.0 now); `go.work` no longer names `../weft` (CI and a fresh clone use the module proxy) |
+| published weft tags | done | both `go.mod` files require them (v0.24.2 then, v0.28.1 now); `go.work` no longer names `../weft` (CI and a fresh clone use the module proxy) |
 | the demo | done | `examples/demo` (`make demo`): five agents, both placements, scripted models only; a thread-backed session, retries, a fallback model, typed output, an MCP tool, a run that parks twice, an expiring approval, a queued run, manifest drift, stock OTLP traces; `TestDemo` asserts each over `/v1` |
 | local builds report to their node | done | the supervisor hands the child `WEFTBASE_URL` + `WEFTBASE_TOKEN` (a worker key it mints); the link secret is `WEFTBASE_WORKER_TOKEN`; `App.Serving(url)` |
 | approvals as a resource | done (first slice of P§10) | `approvals` table (migration `0004`), one record per parked call; list, get, decide (bound by `args_sha256`, actor recorded, `resolve` too), resume when all are decided, expiry per agent (`AgentApprovalExpiry`); events `approval.requested`, `approval.decided` with `chain_run_id` |
@@ -169,13 +169,14 @@ Commits `d8ff2e34`, `68cef3ee`, `76b4a861` and the one after them.
 
 Only the client module is tagged (`client/v0.1.0`, on weft v0.24.2). The
 server was prepared for a release on 2026-11-10 (pull request #1, still
-open) and never tagged. Since then both modules moved to weft v0.28.0
+open) and never tagged. Since then both modules moved to weft v0.28.1
 (`CHANGELOG.md`, "Unreleased").
 
 Left to do, in this order: a new client tag, because the server needs
 client changes that `client/v0.1.0` does not have; the root requires it
 (`make tidy`, `make gowork-off`); the server's tag; `go install` checked
-from a clean directory. The version numbers are the owner's choice.
+from a clean directory. The next version is planned as v0.2.0 (`internal/release` still
+says v0.1.0); the owner decides.
 
 Known and accepted (each is in `CHANGELOG.md`, "Not in this version", or
 below):
@@ -189,11 +190,12 @@ below):
   (covered by `sessions/approvals_test.go` and the HTTP tests in
   `phase1_test.go`). It matters when a second control-store backend
   arrives.
-- The fold of chains and `display_status` runs in the handler after the
+- The fold of chains and of `status` runs in the handler after the
   trace store pages: a filled page reads up to 40 store pages, and
   `total` is exact only where `total_exact` says so.
 - `GET /v1/stats?by=total` and the `outcomes` of `by=agent` read run
-  rows (at most 20,000 per answer, `capped`).
+  rows (at most 20,000 per answer, `capped`), and turns for 5 seconds
+  (`turns_capped`).
 - `weftbase signin` has no CLI test (the endpoint has; it was run by
   hand).
 - The local placement's two limits (a restored build runs with the

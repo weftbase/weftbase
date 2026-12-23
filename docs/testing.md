@@ -27,7 +27,7 @@ and every push to `main`.
 | Tests with model calls refused (`WEFT_MODEL_REQUESTS=deny`) | `make offline` | `offline` | |
 | The `/v1` contract against the routes | `make api-check` | in `make test` | seconds |
 | Lint | `make lint` | `lint` | |
-| ClickHouse (section 2) | `make clickhouse` | `clickhouse` | 5 min |
+| ClickHouse (section 2) | `make clickhouse` | `clickhouse` | 5 to 12 min |
 | `weftbase mcp` end to end (section 3) | `make mcp-check` | no | seconds |
 | The Console | `make console-check` | `console` | |
 | Build without the workspace (section 4) | `make gowork-off` | `gowork-off` | |
@@ -142,7 +142,8 @@ make stress STRESS_PKGS=./worker/hub STRESS_COUNT=5
 - You changed `obsdb`: `make clickhouse`.
 - You changed a route or `api/openapi/v1.yaml`: `make api-check`.
 - You changed `console/app`: `make console-build`, commit
-  `console/dist`, then `make console-check`.
+  `console/dist`, then `make console-check`. After a change of what `/v1`
+  answers, `make console-fixtures` takes the Console's test data again.
 
 ## Before a release
 

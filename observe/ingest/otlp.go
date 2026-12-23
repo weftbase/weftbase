@@ -13,8 +13,7 @@
 // The mapping itself lives in obsdb (FromOTLPTraces/FromOTLPLogs),
 // so the in-process local sink and this receiver produce identical
 // rows. Auth is the caller's: the handlers take an authorized
-// predicate (the server's: the ingest token, or loopback with none
-// configured).
+// predicate (the server's router has checked the API key before them).
 package ingest
 
 import (

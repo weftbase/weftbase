@@ -1,6 +1,8 @@
 # ADR 0018 — Studio UI stack: a TanStack Start SPA, prebuilt and embedded
 
 - Status: decided (2026-09-28, TODO §12)
+- Overtaken since: the UI is the Console, in `console/app` and
+  `console/dist`; `console/app/README.md` describes it
 - Supersedes: TODO §12's "embedded via `go:embed`, no build step,
   vanilla JS" line (never shipped; no code depended on it)
 - Implementation plan: `docs/phase2b-studio-plan.md`

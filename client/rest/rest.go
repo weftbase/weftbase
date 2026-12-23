@@ -1,10 +1,9 @@
-// Package rest is the Go client of a weftbase server's HTTP API: one
-// GET per documented route, the server's error shape decoded into a
+// Package rest is the Go client of a weftbase server's HTTP API: Get,
+// Post and Delete on a path, the server's error shape decoded into a
 // StatusError. `weftbase runs`, `open`, `export`, `doctor` and the MCP
 // tool set (api/mcp) read through it.
 //
-// It is hand-written for now over the /v1 read routes; a later step
-// generates it from the /v1 OpenAPI contract (api/openapi/v1.yaml). It
+// The routes are in the /v1 OpenAPI contract (api/openapi/v1.yaml). It
 // imports the standard library only. The token is an API key
 // (wb_sk_…), sent as the bearer.
 package rest

@@ -1,8 +1,8 @@
 // Package store is the control store's contract: transactions, error
 // kinds and the migration runner every backend shares.
 //
-// The control store holds tenants, keys, the registry, the run ledger,
-// the queue, approvals, audit, budgets, webhooks and the events outbox.
+// The control store holds keys, Console sessions, the registry, the run
+// ledger, the queue, timers, approvals and the events outbox.
 // Its backends live in store/sqlite (one node) and, later,
 // store/postgres (many nodes). Domains declare their repository
 // interfaces against [Tx]; backends implement them. The package imports

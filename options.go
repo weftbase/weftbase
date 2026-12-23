@@ -124,8 +124,8 @@ func Pricing(t cost.Table) Option { return func(c *config) { c.pricing = &t } }
 // role's sweeper deletes older runs that are not running, every
 // min(d/10, 1h), at least a minute apart. 0 (the default) keeps
 // everything; under 1h is an error (a run silent for 30 s counts as
-// interrupted, so a short retention would sweep a run paused at a
-// breakpoint).
+// interrupted, so a short retention would delete a run that is only
+// slow).
 func Retain(d time.Duration) Option { return func(c *config) { c.retain = d } }
 
 // Manifest supplies the weft.json (core.Manifest bytes): GET

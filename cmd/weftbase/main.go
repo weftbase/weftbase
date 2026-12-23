@@ -18,7 +18,8 @@
 //	weftbase version
 //
 // The node flags: --addr (WEFTBASE_ADDR), --data (WEFTBASE_DATA, default
-// ./.weftbase: control.db, traces.db, and for dev bootstrap.key),
+// ./.weftbase: control.db, traces.db, builds, and for dev bootstrap.key),
+// --build path (an agent build the node runs, repeatable),
 // --control-db sqlite://path (postgres:// is not supported yet),
 // --trace-db sqlite://path | clickhouse://…, --manifest (WEFT_MANIFEST,
 // else the nearest weft.json upward), --retain (WEFT_RETAIN, at least
@@ -168,7 +169,7 @@ Usage:
   weftbase vacuum  [--db] [--retain]
   weftbase version
 
-Node flags: [--addr] [--data] [--control-db] [--trace-db] [--manifest] [--retain] [--pricing] [--allow-origin] [--log-level] [--log-format]
+Node flags: [--addr] [--data] [--build path] [--control-db] [--trace-db] [--manifest] [--retain] [--pricing] [--allow-origin] [--log-level] [--log-format]
 
 Environment (each mirrors a flag): WEFTBASE_ADDR (--addr), WEFTBASE_DATA (--data),
 WEFTBASE_TOKEN (--token: an API key), WEFT_MANIFEST (--manifest), WEFTBASE_URL (--url;

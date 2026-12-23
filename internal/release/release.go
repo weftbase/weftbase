@@ -1,5 +1,5 @@
 // Package release is weftbase's own version. weftbase has its own
-// version line (it started at v0.1.0) and
+// version line and
 // reports the weft version it embeds beside it: that one is weft's
 // version package (github.com/weftbase/weft/version), which GET
 // /v1/meta reports beside it — the apps it talks to speak weft's

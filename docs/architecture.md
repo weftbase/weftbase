@@ -7,11 +7,91 @@ durable queue. Tenancy and approvals are built for embedding in a customer's own
 product. It is not a database-as-a-service: the store exists to serve
 agents, their runs, sessions and approvals.
 
-The full design is in the design docs (private). This page is the short
-version the code follows. What the rebuild did and left open is in
-[`REBUILD-TODO.md`](../REBUILD-TODO.md). `main` is the rebuild; the
-old code is on the `legacy` branch (and its archive tag), never
-released.
+This page has the words Weftbase uses, its rules and how it is built.
+What the rebuild did and left open is in
+[`REBUILD-TODO.md`](../REBUILD-TODO.md).
+
+## The words
+
+| Word | What it is |
+|---|---|
+| **run** | One run of an agent program, from its input to its end. Its id is at most 1024 bytes. |
+| **step** | One model call and the tool calls it asked for. |
+| **call** | One tool call. In the statistics a call is one model call; `by=tool` counts tool calls. |
+| **turn** | One message to a session and all that was done to answer it. A weft session (`weft/thread`) makes one run per step, so its turn is several runs. A turn of a session that Weftbase holds is one run and the runs that resumed it. A turn is addressed by its `key`: its number can repeat or be missing. |
+| **session** | The turns of one conversation. Its **namespace and its id together** name it, each at most 128 bytes: the same id in two namespaces is two sessions. A session that Weftbase holds is in no namespace. A route that reads or deletes one session takes `?namespace=`; without it, it means the session outside any namespace. A list without it has every namespace. |
+
+**Waiting for a person.** A run that Weftbase placed *parks*: it ends with
+its state saved, and once its calls are decided a new run resumes it. The
+two are one logical run (a chain). In a weft session no run waits, the
+*turn* does: the step's run has ended and reads `succeeded`, and after the
+decision the turn's next step is another run.
+
+### Status
+
+| Word | Of | Meaning |
+|---|---|---|
+| `queued` | runs, turns | no worker has it yet |
+| `running` | runs, turns | |
+| `waiting` | runs, turns | a call waits for a decision |
+| `succeeded`, `failed`, `cancelled` | runs, turns | how it ended |
+| `interrupted` | runs, turns | it went silent: nothing was heard for 30 s |
+| `ended` | turns | a later message interrupted it, took it back or began |
+| `dropped` | turns | its message was taken back before it began: no run |
+| `unknown` | turns | its last step asked for calls and nothing came after |
+
+A session's status is its newest turn's. A turn that a limit or a stop
+condition ended reads `unknown`, because weft does not record the end of a
+turn; it reads `running` for the first 30 s.
+
+A step is `ok`, `error`, `waiting` or `running`. One document keeps
+weft's word `parked` for `waiting`: the ledger's own, which
+`POST /v1/runs`, `GET /v1/runs/{id}/status` and
+`POST /v1/runs/{id}/cancel` answer.
+
+### Cost
+
+A cost is computed when it is read, from the recorded tokens and the
+price table. A session's or a turn's `cost_usd` holds the model calls of
+its runs and of their `weft.Subagent` runs, each once. Three things stand
+apart, each in fields of its own and in no other figure:
+
+- `delegated_*`: the helper sessions it started (their own rows hold the
+  same calls);
+- `summarizer_*`: the summaries a model wrote to shorten the session;
+- `generated_*`: a `Generate` inside a tool handler.
+
+A cost that cannot be known is `null`, never 0. `cost_reason` says why
+(usually a model without a price), and `cost_partial` has the part that is
+known.
+
+### Statistics
+
+`GET /v1/stats` counts runs, turns and calls, and says which. It
+reads the window's sessions for at most 5 seconds. `turns_capped` means
+that the time ended: turns, summaries and denied approvals are then of the newest sessions of
+the window only. `capped` (`outcomes_capped` by agent) means the same for
+runs: only the newest, at most 20,000, were read.
+
+### What the reads do not tell
+
+- A weft session's approvals are read here and answered in the app that
+  runs the session: `answer.here` is false. Weftbase opens no weft session
+  store.
+- `GET /v1/runs?status=waiting` does not list the run of a waiting session
+  step (it ended). Ask `GET /v1/sessions?status=waiting`.
+- The search by tool finds a call that never ran (denied or waiting) by
+  the content of the transcript: with content off it does not. What was
+  decided about a call is not in the search at all.
+- A call that starts a helper session has no tool name.
+- Sessions started with `Session.Delegate` are shown on no turn of the
+  session that started them.
+- A tool that needs more than one approver (`weft.RequireApprovers`) is
+  refused on Weftbase: an approval here is one decision.
+- A tenant's key reads every tenant's traces: [CHANGELOG.md](../CHANGELOG.md),
+  "Not in this version".
+
+A query parameter that `/v1` does not declare is a 400 that names it.
 
 ## Two modules
 
@@ -71,10 +151,9 @@ interface and the kernel wires it.
 | Control (`store/`) | keys, Console sessions, registry, run ledger, queue, timers, approvals, the `events` outbox | SQLite; Postgres later |
 | Trace (`obsdb`) | spans, records, derived runs, search, stats | SQLite, ClickHouse |
 
-Weftbase opens no weft session store. An app that keeps sessions with
-weft's `thread` package keeps them in its own store and reports them over
-OTLP. The node runs plain agent runs, and its ledger holds the waits and
-the turns itself.
+An app that keeps sessions with weft's `thread` package keeps them in its
+own store and reports them over OTLP. The node runs plain agent runs, and
+its ledger holds the waits and the turns itself.
 
 ## The kernel and the HTTP front
 
@@ -85,7 +164,11 @@ an `App`. `App.Handler()` serves the node's roles and mounts under a
 prefix (`http.StripPrefix` plus `Base`); `App.Run(ctx)` runs the
 background work (the outbox hub's pump on `api`; the worker hub's claim
 loop and the retention sweeper on `scheduler`); `App.Shutdown` stops
-it, drains the builds and closes what `New` opened.
+it, drains the builds and closes what `New` opened. Call it before you
+close the HTTP server: the builds send their last traces to that server
+while they drain. Meanwhile every write but ingest gets 503
+`shutting_down`. An app that embeds the node and exports its own traces to
+it flushes them before `Shutdown`.
 
 `api/http` is the one router. Every route is a row of one table —
 method, pattern, `authz` action, handler — and the middleware runs in
@@ -101,10 +184,9 @@ one is a JSON 404, a wrong method a 405 with `Allow`. Ids in paths are
 percent-encoded (a child run id carries `/`) and decoded once.
 
 `api/openapi/v1.yaml` is the contract. A test (`make api-check`) holds
-it and the route table to the same operations and actions; code
-generation from it lands later.
+it and the route table to the same operations and actions.
 
-## Agents, versions and runs (Phase 1)
+## Agents, versions and runs
 
 - `registry`: agents, builds (by digest), AgentVersions (`agv_…`,
   numbered per agent; `(agent, build digest, manifest hash)` unique;
@@ -115,6 +197,8 @@ generation from it lands later.
 - `queue`: durable items (kind, route = the AgentVersion, priority,
   `run_at`, concurrency key, payload) claimed under a lease with a
   fencing token, and the timer table. The store is authoritative.
+- A build made with weft before v0.27.0 is refused when it registers
+  (`worker.OldestWeft`): the node cannot read what it records.
 - `sessions`: the run ledger. `Admit` resolves the version, writes the
   run (`agent_version`, `resolved_via`, `tenant_id`), enqueues it and
   emits `run.queued` in one transaction; `Cancel` (409
@@ -166,26 +250,19 @@ generation from it lands later.
   transaction contract, the outbox, registry, queue, timers, ledger, and
   a cross-tenant group), run by every backend.
 
-`/v1`: `GET /v1/agents`, `GET /v1/agents/{name}/versions`,
-`POST /v1/agents/{name}/labels/{label}`, `POST /v1/runs`,
-`GET /v1/runs/{id}/status`, `POST /v1/runs/{id}/cancel`,
-`POST /v1/runs/{id}/steer`. A parked run resumes through its approvals
-(`POST /v1/approvals/{id}/decision`), never by a resume call.
-
 ## What the reads join
 
 A run is in two stores: the trace store has what it did, the ledger
 what the platform decided about it. The reads join them, so no client
 derives a run's state itself (`api/http/v1/runview.go`):
 
-- Every run row carries `status` (queued, running, waiting,
-  succeeded, failed, cancelled, interrupted) and, for a run the ledger
+- Every run row carries `status` and, for a run the ledger
   admitted, `agent_version` (id, number, labels now), `resolved_via`
-  and `placement`. `GET /v1/runs?status=` filters on the word;
+  and `placement`. The ledger's word wins where it holds the run.
+  `GET /v1/runs?status=` filters on the word;
   a queued run, which no trace names yet, is a row from the ledger
   alone (`ledger_only`).
-- A parked run and the run that resumed it are a chain: one logical
-  run. `GET /v1/runs` lists one row per chain by default (`chains=0`
+- `GET /v1/runs` lists one row per chain by default (`chains=0`
   lists every run as it is), run detail
   carries `chain` (the runs, the totals, each wait with its approvals
   and who decided), and `GET /v1/runs/{id}/spans?tree=1&chain=1`
@@ -200,27 +277,22 @@ derives a run's state itself (`api/http/v1/runview.go`):
   (`ErrUndecided`), so a resume is never sent early. A run that parks on
   calls no decision could name (a call with no id, two with one id)
   fails at once. Decisions are made only there (`approvals.decide`,
-  bound to the arguments); there is no resume call. Quorum, signed
-  forwarding, policies and expiry-by-policy are Phase 2.
+  bound to the arguments); there is no resume call. The `reason` and
+  `content` of the decisions of one run share 1 MiB, an even share for
+  each waiting call: a longer text is refused. A run whose saved state is
+  too big to be resumed fails when it parks.
 - The inventory reads the registered manifests
   (`api/http/v1/agentview.go`): `GET /v1/agents?include=summary`,
   `GET /v1/agents/{name}`, `GET /v1/agents/{name}/versions/{a}/diff/{b}`
   and `GET /v1/tools`.
-- `GET /v1/stats` counts runs, turns and calls, and says which: a
-  weft session makes a run per model step, so its turns are counted by
-  the fold every session route reads (`obsdb/internal/turns`), its runs
-  and calls by the store. A session's and a turn's cost is the price of
-  the bill that fold returns (`obsdb.Bill`), each run's own usage once;
-  no route walks a session's runs to price it. `by=total` is one series
-  by outcome with bucket timestamps, cost and durations; `GET /v1/sessions/{id}/conversation`
-  is a session turn by turn (a park and its resume are one turn).
+- Every session route and the statistics read a session's turns from one
+  fold (`obsdb/internal/turns`), with their status, their runs and their
+  bill (`obsdb.Bill`). `GET /v1/sessions/{id}/turns` has the turns with
+  their runs, `/turns/{turn}` one of them, `/conversation` what was said
+  and done in each.
 
-Deleting a run (`DELETE /v1/runs/{id}`) removes the whole logical run
-from both stores: every run of its chain, their children, the ledger
-rows and the approval records, with one audited `run.deleted` event. A
-run the ledger still has in hand (queued, running, waiting) is refused
-with 409 `run_active`. `GET /v1/events` replays the outbox from its
-start by default; `after=now` starts at the tail.
+`GET /v1/events` replays the outbox from its start by default;
+`after=now` starts at the tail.
 
 An approval that expires is denied by the node and the run resumes;
 it usually goes on to an answer and ends succeeded. The status stays
@@ -235,6 +307,34 @@ rows. In an unfiltered
 list a chain is the row of its first run, at its start; in a filtered
 or sorted read it is shown where its last run is read. `total` is the
 store's count before the fold, exact where `total_exact` says so.
+
+## What is kept, and what a delete removes
+
+Nothing is deleted by itself unless retention is set (`--retain`,
+`weftbase.Retain`, at least 1 h). Then the scheduler deletes from the trace
+store the runs last heard of before that time that are not running, with
+their subagents' runs; spans and records of no run go by their own age.
+Retention does not touch the control store: ledger runs, approvals and
+events stay.
+
+`DELETE /v1/runs/{id}` removes the logical run: every run of its chain,
+their subagents' runs, spans, records and logs, the ledger rows and the
+approvals. `DELETE /v1/sessions/{id}` (`?namespace=` for a session in one)
+removes all of the session's runs in that way, and what was recorded of
+the session itself. Each writes one audited event (`run.deleted`,
+`session.deleted`). A run that is queued, running or waiting is refused
+with 409 `run_active`: cancel it first. A delete that failed half way can
+be sent again.
+
+A delete does not remove: other sessions, also its forks and the helper
+sessions it started; the agent configurations; the events; and the
+session in the app's own weft store. What the app sends after the delete
+is stored again.
+
+Ingest refuses a row whole when an id is too long (session id and
+namespace 128 bytes, other ids 1024) or a number is out of range, and
+when it is of a record format this server does not read.
+`GET /v1/meta` counts them in `ingest.skipped`.
 
 ## Console sign-in
 
@@ -278,14 +378,12 @@ run pass. A worker key minted for no build writes no run's records;
 secret keys are not checked. A build's key is revoked when the build is
 retired (its next start for a pinned run mints another), at Shutdown,
 and, for keys earlier starts minted, at New. The worker link's own secret
-is `WEFTBASE_WORKER_TOKEN`. A build on another machine
-will use the same `Serve` and dial the node at the same `WEFTBASE_URL`
-with the same `WEFTBASE_TOKEN` (a worker key the operator mints). That
-connection has to be a route of the router like every other, so that its
-key passes the one credential check (`authz`, `scopeOf`); the kernel takes
-no executor from outside.
+is `WEFTBASE_WORKER_TOKEN`. The kernel takes no executor from
+outside. A build on another machine is not supported yet; its connection
+will have to be a route of the router like every other, so that its key
+passes the one credential check (`authz`, `scopeOf`).
 
-## Known limits (Phase 1)
+## Known limits
 
 Two gaps in how builds run are deliberate for now. Each one fails
 safe: no run is lost silently and nothing runs twice.
@@ -299,18 +397,14 @@ node starts again, but the per-build environment is not stored with it.
 So after a restart the child runs with the node's own environment only.
 
 Why: an environment is deployment configuration, and secrets in it
-must not be written to the control database in clear. Where it belongs
-is the deployment object of Phase 3 (a build plus its config and
-secret references, versioned with the AgentVersion), not the build
-store.
+must not be written to the control database in clear. It belongs in a
+deployment object (a build plus its configuration and secret references),
+which does not exist yet.
 
 What it means today: a build that needs its own variables (an API key,
 a feature flag) must get them from the node's environment, or be
 registered again after a restart. Parked runs still resume on their
 pinned build; only the variables differ.
-
-Fixed by: the Phase 3 deployment object, which stores per-build
-config and secret references and replays them on every start.
 
 ### A crashed node does not re-adopt its children
 
@@ -321,15 +415,15 @@ node starts its own children and does not take over the old ones.
 
 An orphaned child keeps redialling, then exits once it has been
 unreachable for `MaxDisconnected` (`client/worker`, default 2 minutes)
-with no run in hand. The runs it held are marked lost (`worker_lost`)
+with no run in hand. After a kill the last traces of its runs can be
+lost. The runs it held are marked lost (`worker_lost`)
 once their lease expires and are never sent twice, and every ended
 link writes `worker.disconnected`.
 
 Why: re-adoption needs a stable socket path per build and a handshake
 that proves the old child is the same build at the same version, plus
 fencing so two nodes never drive one child. That is real work for a
-rare event (a node crash, not a deploy), so Phase 1 keeps the simple,
-safe rule.
+rare event (a node crash, not a deploy), so the simple, safe rule stays.
 
 What it means today: after a node crash, work a child had in flight
 ends `worker_lost` instead of continuing, and old children linger for up

@@ -1,7 +1,8 @@
 # weftbase: guide for coding agents and contributors
 
-The short map. The design is `docs/architecture.md`; what the rebuild
-did and left open is in `REBUILD-TODO.md`. Weftbase is built on weft
+The short map. The words (run, turn, session, status, cost) and the design
+are in `docs/architecture.md`; what the rebuild did and left open is in
+`REBUILD-TODO.md`. Weftbase is built on weft
 v0.28.1.
 weft's own `AGENTS.md` maps the framework.
 
@@ -27,7 +28,7 @@ weft's own `AGENTS.md` maps the framework.
 | `events` | L1 | the outbox: `Emit` in the change's transaction, relay, hub |
 | `obsdb` (+ `sqlite`, `clickhouse`, `obsdbtest`) | L1 | the trace store and its conformance suite |
 | `internal/...` | L1 | dblock, listen, doctor, reqlog, httpx, release, termsafe, weftsrc |
-| `observe/ingest`, `observe/cost`, `observe/local` | L2 | OTLP ingest at `/otlp/v1/*`, pricing, the in-process sink |
+| `observe/ingest`, `observe/cost`, `observe/local` | L2 | OTLP ingest at `/otlp/v1/*`, pricing, the sink that writes an app's traces to a SQLite file with no server |
 | `authz` | L2 | credential → `Principal` + `Scope` (bearer key, then the `wb_session` cookie, then `Open`), `Can(principal, action)`, Console sign-in links and sessions |
 | `registry` | L2 | agents, builds, AgentVersions, labels (`Promote`, `Resolve`), registered manifests |
 | `queue` | L2 | durable items with leases and fencing, timers; the only package besides authz and tenant that rebuilds a `Scope` (from its rows) |

@@ -1,5 +1,5 @@
-// Package dblock is the one-server-per-database rule of the weft
-// command (B7-fix): `weftbase dev` hold an exclusive lock
+// Package dblock is the one-server-per-database rule of the weftbase
+// command (B7-fix): `serve` and `dev` hold an exclusive lock
 // on <db>.lock, beside a SQLite database file, for as long as they
 // serve it, taken before the port policy runs. A second start on the
 // same file — at the same moment, or from another directory whose
