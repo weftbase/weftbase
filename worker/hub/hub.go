@@ -410,7 +410,7 @@ func (h *Hub) consume(w *worker.Worker) {
 				h.unreadable(w, ack, err)
 				continue
 			}
-			h.onAck(ack)
+			h.onAck(w, ack)
 		case wire.EventDisconnected:
 			var d wire.Disconnected
 			_ = fr.Decode(&d)
@@ -424,14 +424,12 @@ func (h *Hub) consume(w *worker.Worker) {
 }
 
 // unreadable handles an ack that did not decode; ack holds the fields
-// that did. A finished one still says the worker is done with its run,
+// that did. A finished one still says the holder is done with its run,
 // so the run is lost now, not after the silence bound; an ack that names
 // no run can only be logged.
 func (h *Hub) unreadable(w *worker.Worker, ack wire.Ack, err error) {
 	h.log.Warn("hub: malformed ack", "worker", w.ID, "run", ack.RunID, "err", err)
-	h.mu.Lock()
-	f := h.flight[ack.CommandID]
-	h.mu.Unlock()
+	f := h.heldBy(w, ack)
 	if f == nil || ack.State != wire.AckFinished {
 		return
 	}
@@ -469,12 +467,24 @@ func (h *Hub) disconnected(w *worker.Worker, d wire.Disconnected) {
 	}
 }
 
-func (h *Hub) onAck(ack wire.Ack) {
+// heldBy is the run in flight that w's ack is about; nil when there is
+// none (any more: a late ack after an end or a restart), or when another
+// worker holds it: only the holder reports a run.
+func (h *Hub) heldBy(w *worker.Worker, ack wire.Ack) *flight {
 	h.mu.Lock()
 	f := h.flight[ack.CommandID]
 	h.mu.Unlock()
+	if f != nil && f.worker.ID != w.ID {
+		h.log.Warn("hub: an ack for a run another worker holds was ignored", "worker", w.ID, "holder", f.worker.ID, "run", f.runID, "state", ack.State)
+		return nil
+	}
+	return f
+}
+
+func (h *Hub) onAck(w *worker.Worker, ack wire.Ack) {
+	f := h.heldBy(w, ack)
 	if f == nil {
-		return // not ours (any more): a late ack after an end or a restart
+		return
 	}
 	s := f.scope
 	if ack.State == wire.AckRunStarted || ack.State == wire.AckHeartbeat || ack.State == wire.AckAccepted {

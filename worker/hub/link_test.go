@@ -227,3 +227,29 @@ func TestCloseDrainsEveryWorkerAtOnce(t *testing.T) {
 		t.Errorf("Close = %v: the workers were drained one after the other", err)
 	}
 }
+
+// TestOnlyTheHolderReportsARun: an ack for a run from a worker that does
+// not hold it, readable or not, changes nothing.
+func TestOnlyTheHolderReportsARun(t *testing.T) {
+	e := setup(t, time.Second, newFake("a"))
+	other := newFake("b")
+	other.reg.Build.Digest = "sha256:0b"
+	if _, _, err := e.h.Attach(context.Background(), e.s, other); err != nil {
+		t.Fatal(err)
+	}
+	id, cmd := running(t, e)
+	other.events <- wire.Frame{Event: wire.EventAck, Data: []byte(`{"command_id":"` + cmd.CommandID + `","state":"finished","usage":"lots"}`)}
+	other.send(wire.Ack{CommandID: cmd.CommandID, State: wire.AckRejected, RunID: id, Error: "not mine"})
+	other.send(wire.Ack{CommandID: cmd.CommandID, State: wire.AckFinished, RunID: id, Status: wire.StatusSucceeded})
+	// The acks are taken in order: once the other worker's own run has
+	// ended, those before it have been handled.
+	own := e.admitTo(t, "b")
+	c := waitCommands(t, other, 1)[0]
+	other.send(wire.Ack{CommandID: c.CommandID, State: wire.AckFinished, RunID: own, Status: wire.StatusSucceeded})
+	e.wait(t, own, status(sessions.StatusSucceeded))
+	if r, _ := e.l.Get(context.Background(), e.s, id); r.Status != sessions.StatusRunning {
+		t.Fatalf("another worker ended the run: %+v", r)
+	}
+	e.f.send(wire.Ack{CommandID: cmd.CommandID, State: wire.AckFinished, RunID: id, Status: wire.StatusSucceeded})
+	e.wait(t, id, status(sessions.StatusSucceeded))
+}

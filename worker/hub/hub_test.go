@@ -100,6 +100,8 @@ type env struct {
 	f   *fake
 	s   tenant.Scope
 	db  *sqlite.DB
+
+	stop func()
 }
 
 func setup(t *testing.T, ttl time.Duration, f *fake, cfg ...func(*hub.Config)) *env {
@@ -119,24 +121,35 @@ func setup(t *testing.T, ttl time.Duration, f *fake, cfg ...func(*hub.Config)) *
 	}
 	h := hub.New(c)
 	l.SetCanceler(h)
-	runCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() { _ = h.Run(runCtx); close(done) }()
+	e := &env{h: h, log: log, l: l, f: f, s: tenant.Default(), db: db}
+	e.start()
 	t.Cleanup(func() {
-		cancel()
-		<-done
+		e.stop()
 		_ = h.Close(ctx, time.Now())
 		_ = db.Close()
 	})
 	if _, _, err := h.Attach(ctx, tenant.Default(), f); err != nil {
 		t.Fatal(err)
 	}
-	return &env{h: h, log: log, l: l, f: f, s: tenant.Default(), db: db}
+	return e
+}
+
+// start runs the hub's claim loop; stop ends it and waits for it.
+func (e *env) start() {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { _ = e.h.Run(ctx); close(done) }()
+	e.stop = func() { cancel(); <-done }
 }
 
 func (e *env) admit(t *testing.T) string {
 	t.Helper()
-	run, err := e.l.Admit(context.Background(), e.s, events.System, sessions.AdmitRequest{Agent: "a", Input: wire.Input{Prompt: "x"}})
+	return e.admitTo(t, "a")
+}
+
+func (e *env) admitTo(t *testing.T, agent string) string {
+	t.Helper()
+	run, err := e.l.Admit(context.Background(), e.s, events.System, sessions.AdmitRequest{Agent: agent, Input: wire.Input{Prompt: "x"}})
 	if err != nil {
 		t.Fatal(err)
 	}
