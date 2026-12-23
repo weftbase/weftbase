@@ -61,7 +61,7 @@ func TestMCPExplainDecided(t *testing.T) {
 	decided := `{"run":"s-t2","actor":"","source":"resume_calls","calls":[{"call_id":"d1","name":"deploy","outcome":"denied","via":"user","who":"alice","reason":"change freeze"}]}`
 	line, ex := explainOn(t, fakeServer{
 		"/v1/runs/s-t1":            {200, `{"id":"s-t1","agent":"ops","status":"succeeded","steps":1,"pending":1,"resumed_by":"s-t2","holes":[],"decided":` + decided + `}`},
-		"/v1/runs/s-t1/steps/0":    {200, `{"status":"parked","tool_calls":[{"call_id":"d1","name":"deploy","pending":true}],"holes":[]}`},
+		"/v1/runs/s-t1/steps/0":    {200, `{"status":"ok","tool_calls":[{"call_id":"d1","name":"deploy","result":{"content":"DENIED","is_error":true}}],"holes":[]}`},
 		"/v1/runs/s-t1/transcript": {200, `{"batches":[]}`},
 	}, "s-t1")
 	for _, want := range []string{"parked, decided: deploy denied by alice: change freeze → resumed as s-t2", "tool calls: deploy denied by alice"} {
@@ -86,7 +86,7 @@ func TestMCPExplainDecided(t *testing.T) {
 	// An undecided park still reads awaiting.
 	line, _ = explainOn(t, fakeServer{
 		"/v1/runs/p":            {200, `{"id":"p","agent":"ops","status":"succeeded","steps":1,"pending":1,"holes":[]}`},
-		"/v1/runs/p/steps/0":    {200, `{"status":"parked","tool_calls":[{"call_id":"d1","name":"deploy","pending":true}],"holes":[]}`},
+		"/v1/runs/p/steps/0":    {200, `{"status":"waiting","tool_calls":[{"call_id":"d1","name":"deploy","pending":true}],"holes":[]}`},
 		"/v1/runs/p/transcript": {200, `{"batches":[]}`},
 	}, "p")
 	if !strings.Contains(line, "parked: 1 call awaiting a decision (deploy)") {

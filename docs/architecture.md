@@ -180,10 +180,10 @@ A run is in two stores: the trace store has what it did, the ledger
 what the platform decided about it. The reads join them, so no client
 derives a run's state itself (`api/http/v1/runview.go`):
 
-- Every run row carries `display_status` (queued, running, waiting,
+- Every run row carries `status` (queued, running, waiting,
   succeeded, failed, cancelled, interrupted) and, for a run the ledger
   admitted, `agent_version` (id, number, labels now), `resolved_via`
-  and `placement`. `GET /v1/runs?display_status=` filters on the word;
+  and `placement`. `GET /v1/runs?status=` filters on the word;
   a queued run, which no trace names yet, is a row from the ledger
   alone (`ledger_only`).
 - A parked run and the run that resumed it are a chain: one logical
@@ -226,7 +226,7 @@ what the run did. What happened to its approvals is beside it:
 the chain and the conversation turn, `?approvals=expired` on the list,
 and `approvals_expired` / `approvals_denied` in `stats?by=total`.
 
-A folded list (the default) or one filtered on `display_status` is
+A folded list (the default) or one filtered on `status` is
 filled: the handler keeps reading the trace store until it has `limit`
 rows. In an unfiltered
 list a chain is the row of its first run, at its start; in a filtered

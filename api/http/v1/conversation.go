@@ -30,8 +30,10 @@ type conversationDoc struct {
 type skippedTurn struct {
 	Turn   int    `json:"turn"`
 	To     int    `json:"to"`
-	Reason string `json:"reason"` // not_recorded
+	Reason string `json:"reason"` // not_recorded, or forked: SessionID, the fork's origin, has them
 	Note   string `json:"note"`
+	// SessionID is the session that has them, absent when none is known to.
+	SessionID string `json:"session_id,omitempty"`
 }
 
 type conversationTurn struct {
@@ -78,15 +80,28 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		}
 		before = &prev.Turns[0]
 	}
-	doc.SkippedTurns = skippedTurns(before, p.turns)
+	origin, err := s.originOf(r.Context(), p.row)
+	if err != nil {
+		dbError(w, r, "session", id, err)
+		return
+	}
+	doc.SkippedTurns = skippedTurns(before, p.turns, origin)
+	var runs, first []string
+	for _, t := range p.turns {
+		for k, run := range t.Runs {
+			if runs = append(runs, run.ID); k == 0 {
+				first = append(first, run.ID)
+			}
+		}
+	}
+	said, err := s.db.Transcripts(r.Context(), runs, first)
+	if err != nil {
+		dbError(w, r, "session", id, err)
+		return
+	}
 	at := make(map[string]int, len(p.turns))
 	for i, t := range p.turns {
-		at[t.Key] = i
-		var err error
-		if doc.Turns[i], err = s.conversationTurn(p, i); err != nil {
-			dbError(w, r, "session", id, err)
-			return
-		}
+		at[t.Key], doc.Turns[i] = i, s.conversationTurn(p, i, said)
 	}
 	if er, ok := s.db.(obsdb.SessionEventReader); ok {
 		read := 0
@@ -112,19 +127,24 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-func (s *Server) conversationTurn(p *turnPage, i int) (conversationTurn, error) {
+// conversationTurn is the page's turn i; said are its runs' transcripts,
+// the first's with its input.
+func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.TranscriptBatch) conversationTurn {
 	runs := p.runs[i]
 	t := conversationTurn{turnRow: p.rows[i], Input: p.rows[i].PromptPreview, Waits: []waitDoc{}, Marks: []sessionEntry{}}
-	if len(runs) == 0 {
-		return t, nil
-	}
 	end := s.now()
 	if t.Finished != nil {
 		end = *t.Finished
-	} else if t.Status == string(obsdb.TurnUnknown) || t.Status == statusInterrupted {
+	} else if t.Status == string(obsdb.TurnUnknown) || t.Status == statusInterrupted || t.Status == string(obsdb.TurnDropped) {
 		end = t.LastSeen // nothing says when it ended, only when it was last heard of
 	}
 	t.DurationMS = max(end.Sub(t.Started).Milliseconds(), 0)
+	if len(runs) == 0 {
+		if in := p.ctl.ledger[p.turns[i].Key].Input; in != nil {
+			t.Input, t.InputKnown = inputText(*in), true
+		}
+		return t
+	}
 	if ch := p.ctl.chain(p.cost, runs[0]); ch != nil {
 		t.Waits, t.WaitingMS, t.ApprovalsOutcome = ch.Waits, ch.WaitingMS, ch.ApprovalsOutcome
 	}
@@ -132,14 +152,7 @@ func (s *Server) conversationTurn(p *turnPage, i int) (conversationTurn, error) 
 	// The words: the user's message from the first run's input, the
 	// reply from the last run's last assistant text.
 	for k, run := range runs {
-		batches, err := s.db.TranscriptBatches(p.cost.ctx, run.ID)
-		if err != nil {
-			return t, err
-		}
-		for _, b := range batches {
-			if b.Input && k > 0 {
-				continue
-			}
+		for _, b := range said[run.ID] {
 			var msgs []core.Message
 			if json.Unmarshal(b.Messages, &msgs) != nil {
 				continue
@@ -164,5 +177,5 @@ func (s *Server) conversationTurn(p *turnPage, i int) (conversationTurn, error) 
 	if t.Status != statusSucceeded {
 		t.Reply = nil // text before a failure, a park or a cancel is not the turn's answer
 	}
-	return t, nil
+	return t
 }

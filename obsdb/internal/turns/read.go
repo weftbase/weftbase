@@ -1,8 +1,10 @@
 package turns
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -14,12 +16,13 @@ import (
 type Source interface {
 	LinkSource
 	// SessionKeys are the sessions with an own run that q's Agent,
-	// PublicID, Parents, Keys, Namespace, IDPrefix, Meta, Compacted,
-	// Lineage and Since keep, last seen first, ties by key descending:
-	// the first q.Limit past q's cursor with up to obsdb.MaxTies more
-	// that share the last one's time, and how many there are in all,
-	// cursor aside. q.Limit 0 is every one.
-	SessionKeys(ctx context.Context, q obsdb.SessionQuery) (keys []obsdb.SessionKey, total int, err error)
+	// PublicID, Parents, Keys, Namespace, IDPrefix, Meta, Compacted and
+	// Lineage keep, in any order, each with when one of those runs was
+	// last heard of.
+	SessionKeys(ctx context.Context, q obsdb.SessionQuery) ([]obsdb.SessionSeen, error)
+	// OutputRuns are those of ids whose agent answers by calling its
+	// output tool (weft.output.type).
+	OutputRuns(ctx context.Context, ids []string) ([]string, error)
 	// Facts are the rows the sessions are folded from.
 	Facts(ctx context.Context, keys []obsdb.SessionKey) (Facts, error)
 	// Prompts are the whole prompts of the runs that have one.
@@ -33,45 +36,49 @@ type Source interface {
 const foldChunk = 1000
 
 // Sessions is DB.Sessions. What a run's row says filters in the store;
-// what the turns say (Awaiting, Failed, Status) and the text filter Q
-// are read off the folded sessions, so such a list reads every session
-// the rest of the query keeps.
+// what the turns say (Awaiting, Failed, Cancelled, Status) and the text
+// filter Q are read off the folded sessions, so such a list reads every
+// session the rest of the query keeps.
 func Sessions(ctx context.Context, src Source, q obsdb.SessionQuery, now time.Time) (obsdb.SessionPage, error) {
 	limit := obsdb.LimitOf(q.Limit)
 	sc := scope{q.PublicID, q.Meta}
 	var page obsdb.SessionPage
+	all, err := listed(ctx, src, q, now)
+	if err != nil {
+		return page, err
+	}
+	folds := q.Q != "" || q.Awaiting || q.Failed || q.Cancelled || q.Status != ""
+	if !folds {
+		page.Total = len(all)
+		all = slices.DeleteFunc(all, func(s obsdb.SessionSeen) bool { return !past(s, q) })
+		n := min(limit, len(all))
+		for n > 0 && n < min(len(all), limit+obsdb.MaxTies) && all[n].LastSeen.Equal(all[limit-1].LastSeen) {
+			n++
+		}
+		all = all[:n]
+	}
 	var found []*session
-	if q.Q == "" && !q.Awaiting && !q.Failed && q.Status == "" {
-		q.Limit = limit
-		keys, total, err := src.SessionKeys(ctx, q)
+	var seen []obsdb.SessionSeen // found's places in the list
+	for chunk := range slices.Chunk(all, foldChunk) {
+		ss, err := read(ctx, src, keysOf(chunk), sc, now)
 		if err != nil {
 			return page, err
 		}
-		if found, err = read(ctx, src, keys, sc, now); err != nil {
-			return page, err
-		}
-		page.Total = total
-	} else {
-		all := q
-		all.Limit, all.Before, all.BeforeKey = 0, time.Time{}, obsdb.SessionKey{}
-		keys, _, err := src.SessionKeys(ctx, all)
-		if err != nil {
-			return page, err
-		}
-		for chunk := range slices.Chunk(keys, foldChunk) {
-			ss, err := read(ctx, src, chunk, sc, now)
-			if err != nil {
-				return page, err
-			}
+		if folds {
 			if ss, err = matching(ctx, src, ss, q); err != nil {
 				return page, err
 			}
 			page.Total += len(ss)
-			for _, s := range ss {
-				if past(s.row, q) && (len(found) < limit ||
-					len(found) < limit+obsdb.MaxTies && s.row.LastSeen.Equal(found[limit-1].row.LastSeen)) {
-					found = append(found, s)
-				}
+		}
+		at := make(map[obsdb.SessionKey]obsdb.SessionSeen, len(chunk))
+		for _, s := range chunk {
+			at[s.SessionKey] = s
+		}
+		for _, s := range ss {
+			place := at[s.row.Key()]
+			if !folds || past(place, q) && (len(found) < limit ||
+				len(found) < limit+obsdb.MaxTies && place.LastSeen.Equal(seen[limit-1].LastSeen)) {
+				found, seen = append(found, s), append(seen, place)
 			}
 		}
 	}
@@ -81,19 +88,87 @@ func Sessions(ctx context.Context, src Source, q obsdb.SessionQuery, now time.Ti
 	for _, s := range found {
 		page.Sessions = append(page.Sessions, s.row)
 	}
-	if n := len(page.Sessions); n >= limit {
-		end := page.Sessions[n-1]
-		page.NextBefore, page.NextBeforeKey = &end.LastSeen, end.Key()
+	if n := len(seen); n >= limit {
+		end := seen[n-1]
+		page.NextBefore, page.NextBeforeKey = &end.LastSeen, end.SessionKey
 	}
 	return page, nil
 }
 
-// past is whether row comes after q's cursor.
-func past(row obsdb.SessionRow, q obsdb.SessionQuery) bool {
-	if q.Before.IsZero() || row.LastSeen.Before(q.Before) {
+// listed are the sessions the filters q names a run by keep, last seen
+// first, ties by key descending: the store's and, under a ledger, those
+// it alone knows of.
+func listed(ctx context.Context, src Source, q obsdb.SessionQuery, now time.Time) ([]obsdb.SessionSeen, error) {
+	all, err := src.SessionKeys(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if led := obsdb.LedgerOf(ctx); led != nil && (q.Namespace == nil || *q.Namespace == "") {
+		meta := q.Meta
+		if q.PublicID != "" {
+			meta = maps.Clone(q.Meta)
+			if meta == nil {
+				meta = map[string]string{}
+			}
+			meta[metaPublicID] = q.PublicID
+		}
+		held, err := led.Sessions(ctx, obsdb.LedgerQuery{Agent: q.Agent, Meta: meta})
+		if err != nil {
+			return nil, err
+		}
+		at := make(map[obsdb.SessionKey]int, len(all))
+		for i, s := range all {
+			at[s.SessionKey] = i
+		}
+		var unseen []obsdb.SessionSeen
+		for _, h := range held {
+			if i, ok := at[h.SessionKey]; ok {
+				all[i].LastSeen = latest(all[i].LastSeen, h.LastSeen)
+			} else if strings.HasPrefix(h.ID, q.IDPrefix) && (len(q.Keys) == 0 || slices.Contains(q.Keys, h.SessionKey)) {
+				unseen = append(unseen, h)
+			}
+		}
+		switch {
+		case len(q.Parents) > 0 || q.Compacted || q.Lineage != "":
+			// Facts of a stored run or marker, all.
+		case q.Agent != "" || len(meta) > 0:
+			// The store may hold the session and have left it out.
+			for chunk := range slices.Chunk(unseen, foldChunk) {
+				ss, err := read(ctx, src, keysOf(chunk), scope{q.PublicID, q.Meta}, now)
+				if err != nil {
+					return nil, err
+				}
+				for _, s := range ss {
+					if q.Agent == "" || s.row.Agent == q.Agent {
+						all = append(all, obsdb.SessionSeen{SessionKey: s.row.Key(), LastSeen: s.row.LastSeen})
+					}
+				}
+			}
+		default:
+			all = append(all, unseen...)
+		}
+	}
+	all = slices.DeleteFunc(all, func(s obsdb.SessionSeen) bool { return s.LastSeen.Before(q.Since) })
+	slices.SortFunc(all, func(a, b obsdb.SessionSeen) int {
+		return cmp.Or(b.LastSeen.Compare(a.LastSeen), b.Compare(a.SessionKey))
+	})
+	return all, nil
+}
+
+func keysOf(ss []obsdb.SessionSeen) []obsdb.SessionKey {
+	out := make([]obsdb.SessionKey, len(ss))
+	for i, s := range ss {
+		out[i] = s.SessionKey
+	}
+	return out
+}
+
+// past is whether s comes after q's cursor.
+func past(s obsdb.SessionSeen, q obsdb.SessionQuery) bool {
+	if q.Before.IsZero() || s.LastSeen.Before(q.Before) {
 		return true
 	}
-	return !q.BeforeKey.IsZero() && row.LastSeen.Equal(q.Before) && row.Key().Compare(q.BeforeKey) < 0
+	return !q.BeforeKey.IsZero() && s.LastSeen.Equal(q.Before) && s.Compare(q.BeforeKey) < 0
 }
 
 // matching keeps the sessions q's filters over the folded row and the
@@ -101,24 +176,51 @@ func past(row obsdb.SessionRow, q obsdb.SessionQuery) bool {
 func matching(ctx context.Context, src Source, ss []*session, q obsdb.SessionQuery) ([]*session, error) {
 	ss = slices.DeleteFunc(ss, func(s *session) bool {
 		return q.Awaiting && s.row.Waiting == nil || q.Failed && s.row.FailedTurns == 0 ||
-			q.Status != "" && s.row.Status != q.Status
+			q.Cancelled && s.row.CancelledTurns == 0 || q.Status != "" && s.row.Status != q.Status
 	})
 	terms := strings.Fields(strings.ToLower(q.Q))
 	if len(terms) == 0 || len(ss) == 0 {
 		return ss, nil
 	}
-	ids := make([]string, len(ss))
-	for i, s := range ss {
-		ids[i] = s.first.ID
-	}
-	prompts, err := src.Prompts(ctx, ids)
+	prompts, err := opening(ctx, src, ss)
 	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(ss, func(s *session) bool {
-		text := strings.ToLower(strings.Join([]string{s.row.Title, prompts[s.first.ID], s.row.ID, s.row.PublicID, s.row.Agent}, "\n"))
+		text := strings.ToLower(strings.Join([]string{s.row.Title, prompts[s.opened], s.row.ID, s.row.PublicID, s.row.Agent}, "\n"))
 		return slices.ContainsFunc(terms, func(t string) bool { return !strings.Contains(text, t) })
 	}), nil
+}
+
+// opening are the prompts the sessions opened with, by the run that had
+// it.
+func opening(ctx context.Context, src Source, ss []*session) (map[string]string, error) {
+	var stored, held []string
+	for _, s := range ss {
+		switch {
+		case s.opened == "":
+		case s.first != nil && s.first.ID == s.opened:
+			stored = append(stored, s.opened)
+		default:
+			held = append(held, s.opened)
+		}
+	}
+	out := map[string]string{}
+	if len(stored) > 0 {
+		p, err := src.Prompts(ctx, stored)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, p)
+	}
+	if len(held) > 0 {
+		p, err := obsdb.LedgerOf(ctx).Prompts(ctx, held)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, p)
+	}
+	return out, nil
 }
 
 // read folds the sessions of keys that are there, in their order.
@@ -130,26 +232,103 @@ func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, no
 	if err != nil {
 		return nil, err
 	}
+	if f.Answered, err = answered(ctx, src, f.Runs); err != nil {
+		return nil, err
+	}
+	if led := obsdb.LedgerOf(ctx); led != nil {
+		var ids []string
+		for _, k := range keys {
+			if k.Namespace == "" {
+				ids = append(ids, k.ID)
+			}
+		}
+		if len(ids) > 0 {
+			if f.Ledger, err = led.Runs(ctx, ids); err != nil {
+				return nil, err
+			}
+		}
+	}
 	return slices.DeleteFunc(fold(keys, f, sc, now), func(s *session) bool { return s == nil }), nil
+}
+
+// outputTool is the tool core.Output registers: a turn ends on a call
+// of it that is recorded without an error, and goes on after any other.
+const outputTool = "submit_output"
+
+// answered are the runs, among each turn's last, that called their
+// agent's output tool and were not refused: their answer is the call.
+func answered(ctx context.Context, src Source, runs []obsdb.RunRow) (map[string]bool, error) {
+	last := map[string]obsdb.RunRow{} // by trace
+	for _, r := range runs {
+		if _, ok := keyOf(r); !ok || r.Steps == 0 {
+			continue
+		}
+		if by, ok := last[r.TraceID]; !ok || r.FirstStep > by.FirstStep || r.FirstStep == by.FirstStep && byStart(r, by) > 0 {
+			last[r.TraceID] = r
+		}
+	}
+	var ids []string
+	for _, r := range last {
+		if r.StoppedBy == callsReturned {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	ids, err := src.OutputRuns(ctx, ids)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	typed := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		typed[id] = true
+	}
+	var traces []string
+	for trace, r := range last {
+		if typed[r.ID] {
+			traces = append(traces, trace)
+		}
+	}
+	calls, err := src.TraceCalls(ctx, traces)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, c := range calls {
+		if r := last[c.TraceID]; c.Tool == outputTool && !c.Failed && c.Step == r.FirstStep {
+			out[r.ID] = true
+		}
+	}
+	return out, nil
 }
 
 // head sets what the rows take from each session's first run.
 func head(ctx context.Context, src Source, ss []*session) error {
-	rows := make([]*obsdb.RunRow, len(ss))
-	for i, s := range ss {
-		rows[i] = s.first
-	}
-	if len(rows) == 0 {
-		return nil
+	var rows []*obsdb.RunRow
+	var held []*session // opened by a run only the ledger holds
+	for _, s := range ss {
+		if s.first != nil {
+			rows = append(rows, s.first)
+		}
+		if s.opened != "" && (s.first == nil || s.first.ID != s.opened) {
+			held = append(held, s)
+		}
 	}
 	if err := fill(ctx, src, rows); err != nil {
 		return err
 	}
 	for _, s := range ss {
-		s.row.FirstPrompt = s.first.PromptPreview
-		s.row.ContentOff = obsdb.SessionContentOff(*s.first)
+		if s.first != nil && s.first.ID == s.opened {
+			s.row.FirstPrompt = s.first.PromptPreview
+			s.row.ContentOff = obsdb.SessionContentOff(*s.first)
+		}
 	}
-	return nil
+	prompts, err := opening(ctx, src, held)
+	for _, s := range held {
+		s.row.FirstPrompt = obsdb.PromptPreview(prompts[s.opened])
+	}
+	return err
 }
 
 func one(ctx context.Context, src Source, key obsdb.SessionKey, now time.Time) (*session, error) {
@@ -204,6 +383,11 @@ func Turn(ctx context.Context, src Source, key obsdb.SessionKey, id string, now 
 		return obsdb.TurnDetail{}, err
 	}
 	i := slices.IndexFunc(s.turns, func(t *turn) bool { return t.Key == id })
+	if i < 0 {
+		i = slices.IndexFunc(s.turns, func(t *turn) bool {
+			return slices.ContainsFunc(t.ledger, func(r obsdb.LedgerRun) bool { return r.ID == id })
+		})
+	}
 	if i < 0 {
 		return obsdb.TurnDetail{}, fmt.Errorf("%w: turn %s of session %s", obsdb.ErrNotFound, id, key)
 	}

@@ -586,22 +586,31 @@ func (d *DB) TranscriptBatches(ctx context.Context, runID string) (_ []obsdb.Tra
 	if err := d.runExists(ctx, runID); err != nil {
 		return nil, err
 	}
+	of, err := d.Transcripts(ctx, []string{runID}, []string{runID})
+	return of[runID], err
+}
+
+func (d *DB) Transcripts(ctx context.Context, runs, inputs []string) (_ map[string][]obsdb.TranscriptBatch, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
 	// step is the record's weft.step.index, stored by the write path
 	// (-1 when absent); the input flag is read from the attribute column.
-	rs, err := d.reads.QueryContext(ctx,
-		`SELECT pos, step, body, attrs FROM records WHERE run_id = ? AND kind = 'messages' AND pos >= 0 ORDER BY pos`, runID)
+	rs, err := d.reads.QueryContext(ctx, transcriptsSQL, jsonList(runs), jsonList(inputs))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
-	var out []obsdb.TranscriptBatch
+	out := map[string][]obsdb.TranscriptBatch{}
 	for rs.Next() {
 		var (
+			run   string
 			b     obsdb.TranscriptBatch
 			body  []byte
 			attrs []byte
 		)
-		if err := rs.Scan(&b.Index, &b.Step, &body, &attrs); err != nil {
+		if err := rs.Scan(&run, &b.Index, &b.Step, &body, &attrs); err != nil {
 			return nil, err
 		}
 		input, reason := messagesFlags(attrs)
@@ -610,15 +619,25 @@ func (d *DB) TranscriptBatches(ctx context.Context, runID string) (_ []obsdb.Tra
 		}
 		b.Messages = json.RawMessage(body)
 		b.Input = input
-		out = append(out, b)
+		out[run] = append(out[run], b)
 	}
 	if err := rs.Err(); err != nil {
 		return nil, err
 	}
 	// A resume's rebuilt tool message supersedes the partial one its
 	// input record carried (the later record is the authoritative one).
-	return obsdb.DedupBatches(out), nil
+	for run := range out {
+		out[run] = obsdb.DedupBatches(out[run])
+	}
+	return out, nil
 }
+
+// transcriptsSQL is the messages records of a list of runs, the input
+// (messagesFlags) of those in a second list alone.
+const transcriptsSQL = `SELECT run_id, pos, step, body, attrs FROM records
+	WHERE run_id IN (SELECT value FROM json_each(?)) AND kind = 'messages' AND pos >= 0
+	  AND (COALESCE(json_extract(attrs, '$."weft.messages.input"'), 0) NOT IN (1, 'true') OR run_id IN (SELECT value FROM json_each(?)))
+	ORDER BY run_id, pos`
 
 // messagesFlags reads weft.messages.input (a bool, or the string an
 // OTLP sender may have sent) and weft.messages.reason from a record's
@@ -1340,6 +1359,11 @@ func (d *DB) ResolvePublicID(ctx context.Context, publicID string) (key obsdb.Se
 	err = d.reads.QueryRowContext(ctx,
 		`SELECT namespace, session_id FROM runs WHERE public_id = ? AND public_id <> '' AND session_id <> '' ORDER BY turn DESC, started_ns DESC, run_id DESC LIMIT 1`,
 		publicID).Scan(&key.Namespace, &key.ID)
+	if err == sql.ErrNoRows { // a session whose every message was dropped has its events alone
+		err = d.reads.QueryRowContext(ctx,
+			`SELECT namespace, session_id FROM session_events WHERE public_id = ? ORDER BY time_ns DESC LIMIT 1`,
+			publicID).Scan(&key.Namespace, &key.ID)
+	}
 	if err == sql.ErrNoRows {
 		return key, fmt.Errorf("%w: public id %s", obsdb.ErrNotFound, publicID)
 	}

@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -451,6 +452,13 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 		f := *lr.FinishedAt
 		r.parkedAt, r.endedParked = lr.ParkedAt, &f
 	}
+	if sessions.Terminal(lr.Status) {
+		// What a trace that stops short does not say.
+		r.Err, r.CancelCause = cmp.Or(r.Err, lr.Error), cmp.Or(r.CancelCause, lr.CancelCause)
+		if r.Finished == nil {
+			r.Finished = lr.FinishedAt
+		}
+	}
 	if lr.Status == sessions.StatusParked {
 		r.parkedAt = lr.ParkedAt
 		if r.Finished == nil && r.Usage == (core.Usage{}) {
@@ -487,7 +495,7 @@ func (c *control) ledgerRow(lr sessions.Run) runRow {
 		r.Turn = n
 	}
 	if lr.Input != nil {
-		r.PromptPreview = inputPreview(*lr.Input)
+		r.PromptPreview = obsdb.PromptPreview(inputText(*lr.Input))
 	}
 	if lr.FinishedAt != nil {
 		f := *lr.FinishedAt
@@ -767,16 +775,16 @@ func traceStatus(word string) obsdb.Status {
 	return obsdb.Status(word)
 }
 
-// inputPreview is a queued run's prompt preview: its prompt, else its
-// last user message's text.
-func inputPreview(in wire.Input) string {
+// inputText is an admitted input's prompt, else its last user message's
+// text.
+func inputText(in wire.Input) string {
 	if in.Prompt != "" {
-		return obsdb.PromptPreview(in.Prompt)
+		return in.Prompt
 	}
 	for i := len(in.Messages) - 1; i >= 0; i-- {
 		var m core.Message
 		if json.Unmarshal(in.Messages[i], &m) == nil && m.Role == core.RoleUser {
-			return obsdb.PromptPreview(m.Text())
+			return m.Text()
 		}
 	}
 	return ""

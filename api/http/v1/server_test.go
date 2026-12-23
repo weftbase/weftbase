@@ -914,8 +914,8 @@ func TestSessionsAndPublic(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"total":2`,
-		`"id":"s_orders"`, `"public_id":"pub_orders"`, `"agent":"orders"`, `"turns":3`,
-		`"id":"s_research"`, `"turns":1`,
+		`"session_id":"s_orders"`, `"public_id":"pub_orders"`, `"agent":"orders"`, `"turns":3`,
+		`"session_id":"s_research"`, `"turns":1`,
 		`"status":"interrupted"`, // the newest turn's (r_stale)
 	} {
 		if !strings.Contains(body, want) {
@@ -926,11 +926,11 @@ func TestSessionsAndPublic(t *testing.T) {
 
 	// Filters: public_id and agent.
 	_, _, pub := get(t, h, "/weftbase/v1/sessions?public_id=pub_research")
-	if !strings.Contains(pub, `"total":1`) || !strings.Contains(pub, `"id":"s_research"`) {
+	if !strings.Contains(pub, `"total":1`) || !strings.Contains(pub, `"session_id":"s_research"`) {
 		t.Errorf("sessions?public_id: %s", pub)
 	}
 	_, _, ag := get(t, h, "/weftbase/v1/sessions?agent=orders")
-	if strings.Contains(ag, `"id":"s_research"`) {
+	if strings.Contains(ag, `"session_id":"s_research"`) {
 		t.Errorf("sessions?agent=orders leaked s_research: %s", ag)
 	}
 

@@ -448,13 +448,15 @@ func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string
 				w.callOf[child.ID] = callRef{tool: c.Name, ord: ord}
 			}
 			ord++
+			d := ""
+			if i == r.Steps-1 { // the run waited at its last step
+				d = decided[c.CallID]
+			}
 			switch {
+			case d != "":
+				parts = append(parts, c.Name+" "+d)
 			case c.Pending:
-				if d, ok := decided[c.CallID]; ok {
-					parts = append(parts, c.Name+" "+d)
-				} else {
-					parts = append(parts, c.Name+" pending (awaiting a decision)")
-				}
+				parts = append(parts, c.Name+" pending (awaiting a decision)")
 			case c.Result != nil && c.Result.IsError:
 				parts = append(parts, c.Name+" error "+quoteCut(c.Result.Content))
 				if first == nil {

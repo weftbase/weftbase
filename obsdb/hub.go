@@ -6,14 +6,18 @@ import (
 )
 
 // Frame is one live-lane message: a record as ingested (deltas
-// included), a run row that changed, or an attempt span as it landed.
+// included), a run row that changed, an attempt span as it landed, or
+// word that a session changed.
 type Frame struct {
-	Kind   string  // "record" | "run" | "attempt"
+	Kind   string  // "record" | "run" | "attempt" | "session"
 	Record *Record // Kind == record; Weft derived
 	Weft   Weft
 	Run    *RunRow // Kind == run
 	Span   *Span   // Kind == attempt; Weft derived
-	Seq    uint64  // hub-wide, monotonic: the SSE id and the resume cursor
+	// TurnKey is the turn that changed, "" the session itself (Kind ==
+	// session; Weft says which session, and its public id).
+	TurnKey string
+	Seq     uint64 // hub-wide, monotonic: the SSE id and the resume cursor
 }
 
 // Frame kinds.
@@ -26,6 +30,12 @@ const (
 	// before its chat span ends. Live only: the span is stored as any
 	// span is, and the frame is never backfilled.
 	FrameAttempt = "attempt"
+	// FrameSession says that something of a session was stored that no
+	// run frame tells of: a record of its state log (a wait, a drop, an
+	// interrupt, a compaction) or a tool call that ended, which a session
+	// runs outside its runs. It names the turn and carries nothing: a
+	// reader reads the turn again.
+	FrameSession = "session"
 )
 
 // Selector scopes a subscription: exactly one field set. A run-scoped
@@ -217,4 +227,42 @@ func AttemptFrame(s Span) (Frame, bool) {
 		return Frame{}, false
 	}
 	return Frame{Kind: FrameAttempt, Span: &s, Weft: w}, true
+}
+
+// SessionFrames are the frames a write publishes for a batch
+// (FrameSession): one per turn it changed.
+func SessionFrames(b Batch) []Frame {
+	type turn struct {
+		SessionKey
+		key string
+	}
+	at := map[turn]int{}
+	var out []Frame
+	changed := func(w Weft, key string) {
+		t := turn{w.Session(), key}
+		if t.IsZero() {
+			return
+		}
+		i, ok := at[t]
+		if !ok {
+			i = len(out)
+			at[t] = i
+			out = append(out, Frame{Kind: FrameSession, TurnKey: key, Weft: Weft{Namespace: w.Namespace, SessionID: w.SessionID}})
+		}
+		if w.PublicID != "" {
+			out[i].Weft.PublicID = w.PublicID
+		}
+	}
+	for _, r := range b.Records {
+		if w := DeriveRecord(r); IsSessionEventKind(w.Record) {
+			changed(w, w.TurnKey)
+		}
+	}
+	for _, s := range b.Spans {
+		if s.Attrs["gen_ai.operation.name"] == "execute_tool" {
+			w := DeriveSpan(s)
+			changed(w, w.TurnKey)
+		}
+	}
+	return out
 }

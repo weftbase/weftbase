@@ -218,7 +218,10 @@ func compactRow(m map[string]any, same map[string]any, reasons *costReasons) map
 	compactSessionFields(m)
 	id, ok := m["id"].(string)
 	if !ok {
-		id, _ = m["key"].(string) // a turn
+		id, ok = m["key"].(string) // a turn
+	}
+	if !ok {
+		id, _ = m["session_id"].(string)
 	}
 	pruned, _ := prune(m, reasons, orDash(id)).(map[string]any)
 	if pruned == nil {

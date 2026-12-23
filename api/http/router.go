@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/weftbase/weftbase/api/openapi"
 	"github.com/weftbase/weftbase/authz"
 	"github.com/weftbase/weftbase/internal/httpx"
 	"github.com/weftbase/weftbase/internal/reqlog"
@@ -205,6 +206,12 @@ func (rt *Router) wrap(route Route) http.Handler {
 			writeError(w, r, http.StatusUnauthorized, "unauthorized",
 				"a credential in the URL is never accepted: send Authorization: Bearer <key>")
 			return
+		}
+		if strings.HasPrefix(route.Pattern, "/v1/") {
+			if err := openapi.CheckQuery(route.Method, route.Pattern, r.URL.Query()); err != nil {
+				writeError(w, r, http.StatusBadRequest, "bad_request", err.Error())
+				return
+			}
 		}
 		if route.Action == authz.Public {
 			route.Handler.ServeHTTP(w, r)

@@ -208,6 +208,14 @@ func attemptOf(sp obsdb.Span) attemptFrameDTO {
 	return a
 }
 
+// sessionFrameDTO is the data of an `event: session` frame: something of
+// the session changed that no run frame tells of (obsdb.FrameSession).
+type sessionFrameDTO struct {
+	SessionID string `json:"session_id"`
+	Namespace string `json:"namespace,omitempty"` // absent for none
+	TurnKey   string `json:"turn_key,omitempty"`  // absent when it is of no turn
+}
+
 // runFrameDTO is the data of an `event: run` frame.
 type runFrameDTO struct {
 	Run json.RawMessage `json:"run"`
@@ -375,27 +383,27 @@ func metaHas(meta, want map[string]string) bool {
 }
 
 // liveKinds parses the optional kinds parameter (S4.5): a
-// comma-separated list over event, delta, messages, run and attempt
-// (O17: an attempt span as it lands, attemptFrameDTO); the default is
-// event,run. Heartbeats are never a kind and never forwarded.
+// comma-separated list over event, delta, messages, run, session
+// (sessionFrameDTO) and attempt (O17: an attempt span as it lands,
+// attemptFrameDTO); the default is event,run,session. Heartbeats are never a kind and never forwarded.
 func liveKinds(q map[string][]string) (map[string]bool, error) {
 	vs, ok := q["kinds"]
 	if !ok || len(vs) == 0 || vs[0] == "" {
-		return map[string]bool{"event": true, "run": true}, nil
+		return map[string]bool{"event": true, "run": true, "session": true}, nil
 	}
 	kinds := map[string]bool{}
 	for _, k := range strings.Split(vs[0], ",") {
 		switch strings.TrimSpace(k) {
-		case "event", "delta", "messages", "run", "attempt":
+		case "event", "delta", "messages", "run", "session", "attempt":
 			kinds[strings.TrimSpace(k)] = true
 		case "":
 			// a trailing comma
 		default:
-			return nil, fmt.Errorf("kind %q is not one of event, delta, messages, run, attempt", k)
+			return nil, fmt.Errorf("kind %q is not one of event, delta, messages, run, session, attempt", k)
 		}
 	}
 	if len(kinds) == 0 {
-		return nil, fmt.Errorf("kinds must name at least one of event, delta, messages, run, attempt")
+		return nil, fmt.Errorf("kinds must name at least one of event, delta, messages, run, session, attempt")
 	}
 	return kinds, nil
 }
@@ -528,6 +536,8 @@ func liveWanted(kinds map[string]bool, f obsdb.Frame) bool {
 		return kinds["run"]
 	case obsdb.FrameAttempt:
 		return kinds["attempt"]
+	case obsdb.FrameSession:
+		return kinds["session"]
 	default:
 		return false
 	}
@@ -629,6 +639,9 @@ func writeFrame(sw *sseWriter, f obsdb.Frame, c *coster, ctl *control) {
 			return
 		}
 		sw.frame("id: %d\nevent: attempt\ndata: %s\n\n", f.Seq, data)
+	case obsdb.FrameSession:
+		data, _ := json.Marshal(sessionFrameDTO{SessionID: f.Weft.SessionID, Namespace: f.Weft.Namespace, TurnKey: f.TurnKey})
+		sw.frame("id: %d\nevent: session\ndata: %s\n\n", f.Seq, data)
 	}
 	sw.flush()
 }

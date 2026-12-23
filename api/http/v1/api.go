@@ -61,7 +61,13 @@ func badRequest(w http.ResponseWriter, r *http.Request, msg string) {
 func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error) {
 	switch {
 	case errors.Is(err, obsdb.ErrNotFound):
-		notFound(w, r, "no "+noun+" "+id)
+		msg := "no " + noun + " " + id
+		if strings.HasPrefix(r.URL.Path, "/v1/sessions/") && !r.URL.Query().Has("namespace") {
+			msg += " (outside any namespace: name a session's own with ?namespace=)"
+		}
+		notFound(w, r, msg)
+	case errors.Is(err, errLedger):
+		writeError(w, r, http.StatusServiceUnavailable, "unavailable", err.Error())
 	default:
 		writeError(w, r, http.StatusInternalServerError, "internal",
 			"read "+noun+" "+id+": "+err.Error())
@@ -693,7 +699,7 @@ func spans(in []obsdb.Span) spansDoc {
 // turn's, one of obsdb.TurnStatus — or the ledger's word where it holds
 // a turn the trace store does not show yet (queued among them).
 type sessionRow struct {
-	ID        string `json:"id"`
+	ID        string `json:"session_id"`
 	Namespace string `json:"namespace,omitempty"` // with id, the session's identity; absent for none
 	PublicID  string `json:"public_id"`
 	Agent     string `json:"agent"`
@@ -732,12 +738,14 @@ type sessionRow struct {
 	Cancelled   int      `json:"cancelled_turns,omitempty"`
 	Outcomes    []string `json:"outcomes,omitempty"`
 	ForkedFrom  string   `json:"forked_from_session,omitempty"`
-	// ParentSession, ParentCall and ParentTurn are a child session's
-	// lineage: the session that started it, that session's step that did
-	// and the turn it was made in. Absent for a session no other started.
+	// ParentSession, ParentCall, ParentTurn and ParentTurnKey are a child
+	// session's lineage: the session that started it, that session's step
+	// that did and the turn it was made in, by number and by key. Absent
+	// for a session no other started.
 	ParentSession string `json:"parent_session,omitempty"`
 	ParentCall    string `json:"parent_call,omitempty"`
 	ParentTurn    int    `json:"parent_turn,omitempty"`
+	ParentTurnKey string `json:"parent_turn_key,omitempty"`
 	// Derived marks a session every turn of which the reader built from
 	// stock OTel GenAI spans (docs/record-contract.md §9). Read off the
 	// runs the cost walk read (sessionCost), absent when false or when
@@ -760,49 +768,9 @@ func sessRow(r obsdb.SessionRow) sessionRow {
 		FirstSeen: r.FirstSeen, LastSeen: r.LastSeen, Status: string(r.Status), Waiting: waitingOf(r.Waiting),
 		Usage: r.Usage, DelegatedUsage: some(r.DelegatedUsage), SummarizerUsage: some(r.SummarizerUsage),
 		Title: r.Title, FirstPrompt: r.FirstPrompt, ContentOff: r.ContentOff,
-		ParentSession: r.ParentSession, ParentCall: r.ParentCall, ParentTurn: r.ParentTurn,
+		ParentSession: r.ParentSession, ParentCall: r.ParentCall, ParentTurn: r.ParentTurn, ParentTurnKey: r.ParentTurnKey,
 		FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns,
 		Cancelled: r.CancelledTurns, Outcomes: outcomeWords(r.Outcomes), ForkedFrom: r.ForkedFrom,
-	}
-}
-
-// sessionStatuses sets the status of session rows from the
-// ledger's newest run of each (one read): the ledger's word wins for a
-// turn it holds in hand, for one newer than anything the trace store
-// has of the session (cancelled or failed while queued), and for one it
-// ended after the trace store last heard of the session (a waiting turn
-// cancelled, its approval expired into a failure): the trace's own last
-// word for that turn — parked, running — is stale. The ledger's sessions
-// are the empty namespace's: another namespace's row of the same id is
-// not its to word.
-func (c *control) sessionStatuses(rows []sessionRow) {
-	if !c.controlled() || len(rows) == 0 || c.err != nil {
-		return
-	}
-	ids := make([]string, 0, len(rows))
-	for _, r := range rows {
-		if r.Namespace == "" {
-			ids = append(ids, r.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return
-	}
-	last, err := c.s.ledger.SessionsLast(c.ctx, c.sc, ids)
-	if err != nil {
-		c.fail(err)
-		return
-	}
-	for i := range rows {
-		lr, ok := last[rows[i].ID]
-		if !ok || rows[i].Namespace != "" {
-			continue
-		}
-		word := runStatus(&runRow{}, &lr)
-		endedSince := lr.FinishedAt != nil && lr.FinishedAt.After(rows[i].LastSeen)
-		if word == statusQueued || word == statusRunning || word == statusWaiting || lr.CreatedAt.After(rows[i].LastSeen) || endedSince {
-			rows[i].Status, rows[i].Waiting = word, ledgerWaiting(lr)
-		}
 	}
 }
 
@@ -2097,15 +2065,12 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 		query.Namespace = &ns
 	}
 	// The turn-state filters (U16, UX-B-28): awaiting / failed /
-	// compacted booleans, lineage child|fork, since (RFC 3339, on
-	// last-seen), status its newest turn's. cancelled keeps the sessions with a cancelled turn;
-	// it is held after the store pages (a page can be short, total is
-	// the store's).
-	cancelled := false
+	// cancelled / compacted booleans, lineage child|fork, since (RFC
+	// 3339, on last-seen), status its newest turn's.
 	for _, f := range []struct {
 		key string
 		dst *bool
-	}{{"awaiting", &query.Awaiting}, {"failed", &query.Failed}, {"compacted", &query.Compacted}, {"cancelled", &cancelled}} {
+	}{{"awaiting", &query.Awaiting}, {"failed", &query.Failed}, {"compacted", &query.Compacted}, {"cancelled", &query.Cancelled}} {
 		if v := q.Get(f.key); v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {
@@ -2151,20 +2116,7 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 		srow := sessRow(sr)
 		srow.costFields = sc.fields()
 		srow.Derived = allDerived(runs)
-		if cancelled && srow.Cancelled == 0 {
-			continue
-		}
 		out.Sessions = append(out.Sessions, srow)
-	}
-	ctl := s.control(r)
-	ctl.sessionStatuses(out.Sessions)
-	if ctl.unavailable(w, r) {
-		return
-	}
-	if query.Status != "" {
-		// The ledger may know of a newer turn: the row is then of
-		// another status. The page is short, its cursor the store's.
-		out.Sessions = slices.DeleteFunc(out.Sessions, func(sr sessionRow) bool { return sr.Status != string(query.Status) })
 	}
 	if page.NextBefore != nil { // the database's own cursor, as in serveRuns
 		next := *page.NextBefore
@@ -2188,7 +2140,7 @@ func allDerived(runs []obsdb.RunRow) bool {
 }
 
 // turnStatuses are the words of a turn and of a session.
-var turnStatuses = []obsdb.TurnStatus{obsdb.TurnRunning, obsdb.TurnWaiting, obsdb.TurnSucceeded, obsdb.TurnFailed,
+var turnStatuses = []obsdb.TurnStatus{obsdb.TurnQueued, obsdb.TurnRunning, obsdb.TurnWaiting, obsdb.TurnSucceeded, obsdb.TurnFailed,
 	obsdb.TurnCancelled, obsdb.TurnInterrupted, obsdb.TurnEnded, obsdb.TurnUnknown, obsdb.TurnDropped}
 
 // serveSession answers GET /v1/sessions/{id}: the session's row, its
@@ -2199,17 +2151,11 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 	if !ok {
 		return
 	}
-	one := []sessionRow{sessRow(row)}
-	ctl := s.control(r)
-	ctl.sessionStatuses(one)
-	doc := sessionDoc{sessionRow: one[0]}
+	doc := sessionDoc{sessionRow: sessRow(row)}
 	sc, _, runs := s.sessionCost(r.Context(), key)
 	doc.costFields = sc.fields()
 	doc.Derived = allDerived(runs)
 	s.delegatedSessions(r.Context(), key, &doc)
-	if ctl.unavailable(w, r) {
-		return
-	}
 	writeJSON(w, r, http.StatusOK, doc)
 }
 

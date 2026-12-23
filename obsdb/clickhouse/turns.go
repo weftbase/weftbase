@@ -117,7 +117,7 @@ func (l links) calls(ctx context.Context, column string, values []string) ([]tur
 
 func callsSQL(column string, n int) string {
 	in := column + " IN (" + placeholders(n) + ") AND RunId != ''"
-	return `SELECT RunId, TraceId, assumeNotNull(toInt32OrNull(SpanAttributes['weft.step.index'])) AS Step, SpanId,
+	return `SELECT RunId, TraceId, SpanAttributes['gen_ai.tool.name'], assumeNotNull(toInt32OrNull(SpanAttributes['weft.step.index'])) AS Step, SpanId,
 		StatusCode IN ('Error', 'STATUS_CODE_ERROR'), SpanAttributes['error.type'], SpanAttributes['weft.tool.denied'] = 'true',
 		SpanAttributes['weft.tool.truncated_bytes'], SpanAttributes['weft.tool.args_repaired'] = 'true' FROM otel_traces
 		WHERE ` + in + ` AND toInt32OrNull(SpanAttributes['weft.step.index']) >= 0
@@ -132,13 +132,13 @@ func (l links) callsOf(ctx context.Context, sql string, args []any) ([]turns.Cal
 	defer func() { _ = rs.Close() }()
 	var out []turns.Call
 	for rs.Next() {
-		var id, trace, span, errorType, truncated string
+		var id, trace, tool, span, errorType, truncated string
 		var step int32
 		var failed, denied, repaired bool
-		if err := rs.Scan(&id, &trace, &step, &span, &failed, &errorType, &denied, &truncated, &repaired); err != nil {
+		if err := rs.Scan(&id, &trace, &tool, &step, &span, &failed, &errorType, &denied, &truncated, &repaired); err != nil {
 			return nil, err
 		}
-		out = append(out, turns.CallOf(id, trace, int(step), span, failed, errorType, denied, truncated, repaired))
+		out = append(out, turns.CallOf(id, trace, tool, int(step), span, failed, errorType, denied, truncated, repaired))
 	}
 	return out, rs.Err()
 }
@@ -218,44 +218,48 @@ func (d *DB) narrowRuns(ctx context.Context, now time.Time, cut runsCut, narrow 
 	return out, rs.Err()
 }
 
-func (s sessions) SessionKeys(ctx context.Context, q obsdb.SessionQuery) ([]obsdb.SessionKey, int, error) {
-	from, args := sessionKeysSQL(q, s.cut)
-	var total uint64
-	if err := s.d.conn.QueryRow(ctx, `SELECT count() FROM (`+from+`)`, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	past := `1 = 1`
-	if ns := q.Before.UnixNano(); !q.Before.IsZero() { // integers: a bound time.Time floors to its second
-		past, args = `toUnixTimestamp64Nano(Seen) < ?`, append(args, ns)
-		if !q.BeforeKey.IsZero() {
-			past += ` OR toUnixTimestamp64Nano(Seen) = ? AND (SessionID, Namespace) < (?, ?)`
-			args = append(args, ns, q.BeforeKey.ID, q.BeforeKey.Namespace)
-		}
-	}
-	page := `SELECT * FROM (` + from + `) WHERE ` + past + ` ORDER BY Seen DESC`
-	if q.Limit > 0 {
-		page += ` LIMIT ? WITH TIES`
-		args = append(args, q.Limit)
-	}
-	page = `SELECT Namespace, SessionID FROM (` + page + `) ORDER BY Seen DESC, SessionID DESC, Namespace DESC`
-	if q.Limit > 0 {
-		page += ` LIMIT ?`
-		args = append(args, q.Limit+obsdb.MaxTies)
-	}
-	rs, err := s.d.conn.Query(ctx, page, args...)
+func (s sessions) SessionKeys(ctx context.Context, q obsdb.SessionQuery) ([]obsdb.SessionSeen, error) {
+	sql, args := sessionKeysSQL(q, s.cut)
+	rs, err := s.d.conn.Query(ctx, sql, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
-	var keys []obsdb.SessionKey
+	var out []obsdb.SessionSeen
 	for rs.Next() {
-		var k obsdb.SessionKey
-		if err := rs.Scan(&k.Namespace, &k.ID); err != nil {
-			return nil, 0, err
+		var k obsdb.SessionSeen
+		if err := rs.Scan(&k.Namespace, &k.ID, &k.LastSeen); err != nil {
+			return nil, err
 		}
-		keys = append(keys, k)
+		k.LastSeen = k.LastSeen.UTC()
+		out = append(out, k)
 	}
-	return keys, int(total), rs.Err()
+	return out, rs.Err()
+}
+
+func (s sessions) OutputRuns(ctx context.Context, ids []string) (out []string, err error) {
+	for len(ids) > 0 {
+		n := idChunk(ids)
+		rs, err := s.d.conn.Query(ctx, `SELECT DISTINCT RunId FROM otel_traces WHERE RunId IN (`+placeholders(n)+`)
+			AND SpanAttributes['weft.output.type'] != ''`, anys(ids[:n])...)
+		if err != nil {
+			return nil, err
+		}
+		for rs.Next() {
+			var id string
+			if err := rs.Scan(&id); err != nil {
+				_ = rs.Close()
+				return nil, err
+			}
+			out = append(out, id)
+		}
+		_ = rs.Close()
+		if err := rs.Err(); err != nil {
+			return nil, err
+		}
+		ids = ids[n:]
+	}
+	return out, nil
 }
 
 // sessionKeysSQL groups the sessions' own runs by session: one row per
@@ -323,9 +327,6 @@ func sessionKeysSQL(q obsdb.SessionQuery, cut runsCut) (string, []any) {
 		having += ` AND max(JSONExtractString(RunMeta, '` + obsdb.SessionForkedFromKey + `')) != ''`
 	default:
 		having += ` AND 0`
-	}
-	if !q.Since.IsZero() {
-		having, args = having+` AND toUnixTimestamp64Nano(max(LastSeen)) >= ?`, append(args, q.Since.UnixNano())
 	}
 	columns := `max(ParentRunID) AS ParentRunID, max(CallerRunID) AS CallerRunID, max(Namespace) AS Namespace, max(SessionID) AS SessionID,
 		max(PublicID) AS PublicID, max(Agent) AS Agent, max(SessionParent) AS SessionParent, max(LastSeen) AS LastSeen`

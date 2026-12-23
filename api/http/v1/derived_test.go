@@ -187,7 +187,7 @@ func TestDerivedRunRoutes(t *testing.T) {
 	_, _, body = get(t, h, "/weftbase/v1/sessions")
 	var sessions struct {
 		Sessions []struct {
-			ID    string `json:"id"`
+			ID    string `json:"session_id"`
 			Turns int    `json:"turns"`
 		} `json:"sessions"`
 	}

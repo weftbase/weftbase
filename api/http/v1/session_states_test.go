@@ -30,7 +30,7 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	type row struct {
-		ID       string `json:"id"`
+		ID       string `json:"session_id"`
 		Status   string `json:"status"`
 		Waiting  struct{ Count int }
 		Outcomes []string `json:"outcomes"`

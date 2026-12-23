@@ -191,7 +191,7 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 	}
 	// The tag filter (D6) finds the session by its WithRunMetadata tag.
 	_, list := fetch("/v1/sessions?tag.arena.batch=b_u122")
-	if !strings.Contains(list, `"id":"`+sid+`"`) || !strings.Contains(list, `"total":1`) {
+	if !strings.Contains(list, `"session_id":"`+sid+`"`) || !strings.Contains(list, `"total":1`) {
 		t.Errorf("sessions?tag.arena.batch=b_u122 = %s, want the session", list)
 	}
 }

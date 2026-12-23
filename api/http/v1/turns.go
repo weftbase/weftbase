@@ -46,12 +46,12 @@ type turnCursor struct {
 type turnRow struct {
 	Key  string `json:"key"`
 	Turn int    `json:"turn"` // 0: the session numbers none
-	// Status is one of obsdb.TurnStatus; the ledger's word where it
-	// holds the turn's last run.
+	// Status is one of obsdb.TurnStatus.
 	Status string `json:"status"`
 	Agent  string `json:"agent,omitempty"`
 	// Runs are the turn's own runs in step order, attempts of a step
-	// that was started again included; none for a dropped message.
+	// that was started again included; none for a dropped message or for
+	// a turn nothing is stored of yet.
 	Runs  []turnRun `json:"runs"`
 	Steps int       `json:"steps"`
 	// Started is when the turn began (a dropped message's: when it was
@@ -105,14 +105,6 @@ func waitingOf(w *obsdb.Waiting) *waitingDoc {
 		return nil
 	}
 	return &waitingDoc{Count: w.Count, Oldest: w.Oldest, Expires: w.Expires}
-}
-
-// ledgerWaiting is what a parked run waits for, as the ledger has it.
-func ledgerWaiting(lr sessions.Run) *waitingDoc {
-	if lr.Status != sessions.StatusParked || lr.ParkedAt == nil {
-		return nil
-	}
-	return &waitingDoc{Count: len(lr.Pending), Oldest: *lr.ParkedAt}
 }
 
 // turnMarks is what the session's records say of a turn: the session
@@ -232,12 +224,24 @@ func (s *Server) readTurns(w http.ResponseWriter, r *http.Request, id string, de
 	if next := page.Offset + len(page.Turns); len(page.Turns) > 0 && next < page.Total {
 		p.cursor.NextOffset = &next
 	}
-	one := []sessionRow{sessRow(p.row)}
-	p.ctl.sessionStatuses(one)
 	p.head = sessionHead{SessionID: id, Namespace: p.row.Namespace, PublicID: p.row.PublicID, Agent: p.row.Agent,
-		Title: p.row.Title, Status: one[0].Status}
+		Title: p.row.Title, Status: string(p.row.Status)}
 	s.turnRows(p)
 	return p, true
+}
+
+// originOf is the stored session a session was forked from: "" for one no
+// fork made, and when the origin is not stored.
+func (s *Server) originOf(ctx context.Context, row obsdb.SessionRow) (string, error) {
+	i := strings.LastIndexByte(row.ForkedFrom, '#') // <origin>#<seq>
+	if i < 0 {
+		return "", nil
+	}
+	_, err := s.db.Session(ctx, obsdb.SessionKey{Namespace: row.Namespace, ID: row.ForkedFrom[:i]})
+	if errors.Is(err, obsdb.ErrNotFound) {
+		return "", nil
+	}
+	return row.ForkedFrom[:i], err
 }
 
 // sessionRow is a session's row. A session no turn of which is stored
@@ -265,9 +269,14 @@ func (s *Server) sessionRow(w http.ResponseWriter, r *http.Request, key obsdb.Se
 // turnRows fills the page's rows from its turns.
 func (s *Server) turnRows(p *turnPage) {
 	var own []obsdb.RunRow
+	var held []string
 	for _, t := range p.turns {
 		own = append(own, t.Runs...)
+		if t.LedgerRun != "" {
+			held = append(held, t.LedgerRun)
+		}
 	}
+	p.ctl.lookup(held)
 	p.cost.primeTrees(own)
 	children := s.sessionChildren(p.cost, own)
 	flat := make([]runRow, len(own))
@@ -353,7 +362,13 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow, cost costFields) turnR
 		u := t.DelegatedUsage
 		row.DelegatedUsage = &u
 	}
+	lr, held := ctl.ledger[t.LedgerRun]
 	if len(runs) == 0 {
+		if held {
+			r := ctl.ledgerRow(lr)
+			row.Agent, row.AgentVersion, row.PromptPreview = r.Agent, r.AgentVersion, ctl.ledgerRow(ctl.ledger[lr.ChainID]).PromptPreview
+			row.CancelCause, row.Err, row.Finished = r.CancelCause, r.Err, r.Finished
+		}
 		return row
 	}
 	var sum obsdb.Problems
@@ -377,19 +392,14 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow, cost costFields) turnR
 	row.Agent, row.PromptPreview, row.AgentVersion = first.Agent, first.PromptPreview, first.AgentVersion
 	row.Model = last.Model
 	row.StoppedBy, row.ErrorType, row.CancelCause, row.Err = last.StoppedBy, last.ErrorType, last.CancelCause, last.Err
-	finished := last.Finished
-	if lr, ok := ctl.ledger[last.ID]; ok {
-		// The ledger may hold a resume no trace names yet.
-		for next, ok := ctl.ledger[lr.ResumedBy]; ok && next.ID != lr.ID; next, ok = ctl.ledger[lr.ResumedBy] {
-			lr = next
-		}
-		row.Status, row.Waiting = runStatus(&runRow{}, &lr), ledgerWaiting(lr)
-		if last.endedParked != nil {
-			finished = last.endedParked
-		}
-	}
-	if row.Status != statusRunning && row.Status != statusWaiting && row.Status != statusQueued {
-		row.Finished = finished
+	row.Finished = last.Finished
+	switch {
+	case held && !sessions.Terminal(lr.Status):
+		row.Finished = nil
+	case held && (lr.ID != last.ID || last.endedParked != nil): // no trace of its end
+		row.CancelCause, row.Err, row.Finished = lr.CancelCause, lr.Error, lr.FinishedAt
+	case row.Status == string(obsdb.TurnRunning) || row.Status == string(obsdb.TurnWaiting):
+		row.Finished = nil
 	}
 	return row
 }
@@ -667,7 +677,9 @@ func placeInTurn(row *runRow, det *obsdb.TurnDetail) {
 // skippedTurns are the numbers missing between the turns of a page, in
 // ranges; before is the turn ahead of the page, nil at the start. A
 // number that goes back starts the count again: nothing is said of it.
-func skippedTurns(before *obsdb.Turn, turns []obsdb.Turn) []skippedTurn {
+// Those ahead of a fork's first turn are origin's, the stored session it
+// was forked from; "" for any other session.
+func skippedTurns(before *obsdb.Turn, turns []obsdb.Turn, origin string) []skippedTurn {
 	out := []skippedTurn{}
 	last := 0
 	if before != nil {
@@ -675,8 +687,11 @@ func skippedTurns(before *obsdb.Turn, turns []obsdb.Turn) []skippedTurn {
 	}
 	for _, t := range turns {
 		if t.Number > last+1 && (last > 0 || before == nil) {
-			out = append(out, skippedTurn{Turn: last + 1, To: t.Number - 1, Reason: "not_recorded",
-				Note: "this server holds no record of these turns"})
+			s := skippedTurn{Turn: last + 1, To: t.Number - 1, Reason: "not_recorded", Note: "this server holds no record of these turns"}
+			if last == 0 && origin != "" {
+				s.Reason, s.SessionID, s.Note = "forked", origin, "these turns are the session's this one was forked from"
+			}
+			out = append(out, s)
 		}
 		if t.Number > 0 {
 			last = t.Number

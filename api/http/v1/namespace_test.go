@@ -23,12 +23,13 @@ import (
 func TestSessionNamespaces(t *testing.T) {
 	f := newLedgerFixture(t)
 	ctx := context.Background()
+	seedRun(t, f.traces, "r_none", "", "s_same", "", nil)
+	time.Sleep(2 * time.Millisecond) // a last_seen each: the cursor's order
 	queued, err := f.ledger.Admit(ctx, f.s, events.System, sessions.AdmitRequest{Agent: "support", SessionID: "s_same", Input: wire.Input{Prompt: "hi"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	seedRun(t, f.traces, "r_none", "", "s_same", "", nil)
-	time.Sleep(2 * time.Millisecond) // a last_seen each: the cursor's order
+	time.Sleep(2 * time.Millisecond)
 	seedRun(t, f.traces, "r_acme", "", "s_same", "", map[string]any{"weft.session.namespace": "acme"})
 	time.Sleep(2 * time.Millisecond)
 	seedRun(t, f.traces, "r_globex", "", "s_same", "", map[string]any{"weft.session.namespace": "globex"})
@@ -42,8 +43,9 @@ func TestSessionNamespaces(t *testing.T) {
 	type page struct {
 		Total    int `json:"total"`
 		Sessions []struct {
-			ID, Namespace string
-			Status        string `json:"status"`
+			ID        string `json:"session_id"`
+			Namespace string `json:"namespace"`
+			Status    string `json:"status"`
 		} `json:"sessions"`
 		NextBefore          *time.Time `json:"next_before"`
 		NextBeforeID        string     `json:"next_before_id"`

@@ -516,8 +516,8 @@ func diffSideOf(doc stepDoc, text *string, readable bool) *diffSide {
 		side.Marks = append(side.Marks, string(obsdb.HoleMaxTokens))
 	}
 	switch _, interrupted := holes[obsdb.HoleInterrupted]; {
-	case doc.Status == stepParked:
-		side.Marks = append(side.Marks, stepParked)
+	case doc.Status == stepWaiting:
+		side.Marks = append(side.Marks, stepWaiting)
 	case doc.Status == stepRunning:
 		side.Marks = append(side.Marks, stepRunning)
 	case interrupted:
@@ -533,7 +533,7 @@ func diffSideOf(doc stepDoc, text *string, readable bool) *diffSide {
 	case !readable:
 		side.Text, side.textLost = nil, true
 		holes.also(obsdb.HoleGap, "a messages record of this run does not parse: the step's assistant text is unknown", holeFix(obsdb.HoleGap))
-	case text == nil && (doc.Status == stepOK || doc.Status == stepParked):
+	case text == nil && (doc.Status == stepOK || doc.Status == stepWaiting):
 		side.textLost = true
 		explained := false
 		for _, h := range []obsdb.Hole{obsdb.HoleStripped, obsdb.HoleNotRecorded, obsdb.HoleGap} {

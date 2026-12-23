@@ -1,6 +1,7 @@
 package obsdb_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
@@ -220,6 +222,84 @@ func TestDeleteStep(t *testing.T) {
 		write(t, alone, rest)
 		same(t, "step deleted", read(), readAlone())
 	})
+}
+
+type verdict struct {
+	Approved bool `json:"approved"`
+}
+
+func submit(id, args string) wefttest.Step {
+	return wefttest.ToolCalls(wefttest.Call{Name: "submit_output", ID: id, Args: args})
+}
+
+// TestAnsweredTurns: a turn that ended on an output call reads
+// succeeded, at once and for good: the call is its answer. One that was
+// refused is no end. A turn that a limit ended has no record that says
+// so (weft writes the end in its journal alone): it reads running for as
+// long as a call may still run, then unknown. When weft exports the end
+// of a turn, that half of this test changes: status() is where it is read.
+func TestAnsweredTurns(t *testing.T) {
+	lookup := core.Tool("lookup", "Look an order up.", func(context.Context, lookupIn) (string, error) { return "shipped", nil })
+	b := captured(t, func(ctx context.Context, p *otel.Pipeline) {
+		now := time.Now().UTC()
+		run := func(id string, at time.Time, steps []wefttest.Step, opts ...core.Option) {
+			def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(steps...),
+				append([]core.Option{core.Instructions("You are a support agent."), lookup}, opts...)...))
+			h := newSessions(t, ctx, at, []*thread.Definition{def})
+			h.Send(h.Start("", id, def), "where is A-1002?") // the turns a limit ends answer an error
+			h.Idle()
+		}
+		good, bad := submit("o1", `{"approved":true}`), submit("o1", `{"approved":"perhaps"}`)
+		run("s_output", now, []wefttest.Step{good}, core.Output[verdict]())
+		run("s_repaired", now, []wefttest.Step{bad, submit("o1", `{"approved":true}`)}, core.Output[verdict]())
+		run("s_with_a_call", now, []wefttest.Step{wefttest.ToolCalls(callOrder("lookup", "l1"),
+			wefttest.Call{Name: "submit_output", ID: "o1", Args: `{"approved":true}`})}, core.Output[verdict]())
+		run("s_refused", now, []wefttest.Step{bad}, core.Output[verdict](), core.MaxSteps(1))
+		run("s_limit", now, []wefttest.Step{wefttest.ToolCalls(callOrder("lookup", "l1"))}, core.MaxSteps(1))
+		run("s_stop", now, []wefttest.Step{wefttest.ToolCalls(callOrder("lookup", "l1"))}, core.StopWhen(core.StepCountIs(1)))
+		// A subagent's typed answer is a call of the turn, not its answer.
+		run("s_child_output", now, []wefttest.Step{wefttest.ToolCalls(wefttest.Call{Name: "judge", ID: "j1", Args: `{"prompt":"check A-1002"}`})},
+			core.Output[verdict](), core.MaxSteps(1), core.Subagent("judge", "Judge an order.",
+				pipelineAgent(p, "judge", wefttest.Script(good), core.Instructions("You judge."), core.Output[verdict]())))
+		// A tool of the app's own that only shares the name ends nothing.
+		run("s_namesake", now, []wefttest.Step{submit("o1", `{"order_id":"A-1002"}`)}, core.MaxSteps(1),
+			core.Tool("submit_output", "An app's own.", func(context.Context, lookupIn) (string, error) { return "kept", nil }))
+	})
+	want := map[string]obsdb.TurnStatus{"s_output": obsdb.TurnSucceeded, "s_repaired": obsdb.TurnSucceeded, "s_with_a_call": obsdb.TurnSucceeded}
+	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
+		for _, age := range []time.Duration{0, time.Hour} {
+			db, _ := open(t)
+			write(t, db, aged(b, age))
+			page, err := db.Sessions(context.Background(), obsdb.SessionQuery{})
+			if err != nil || len(page.Sessions) != 8 {
+				t.Fatalf("Sessions = %+v, %v; want eight", page.Sessions, err)
+			}
+			judged, err := db.Runs(context.Background(), obsdb.RunQuery{Agent: "judge", ParentRunID: "*"})
+			if err != nil || len(judged.Runs) != 1 || judged.Runs[0].Status != obsdb.StatusSucceeded {
+				t.Fatalf("the subagent's runs = %+v, %v; want one that succeeded", judged.Runs, err)
+			}
+			for _, row := range page.Sessions {
+				w := cmp.Or(want[row.ID], map[bool]obsdb.TurnStatus{true: obsdb.TurnRunning, false: obsdb.TurnUnknown}[age == 0])
+				if row.Status != w {
+					t.Errorf("%s after %v: %s, want %s", row.ID, age, row.Status, w)
+				}
+			}
+		}
+	})
+}
+
+// aged is b as if everything in it had happened by earlier.
+func aged(b obsdb.Batch, by time.Duration) obsdb.Batch {
+	var out obsdb.Batch
+	for _, s := range b.Spans {
+		s.Start, s.End = s.Start.Add(-by), s.End.Add(-by)
+		out.Spans = append(out.Spans, s)
+	}
+	for _, r := range b.Records {
+		r.Time = r.Time.Add(-by)
+		out.Records = append(out.Records, r)
+	}
+	return out
 }
 
 // TestCallProblems: what went wrong in a call a session ran is counted

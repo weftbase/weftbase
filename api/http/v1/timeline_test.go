@@ -254,8 +254,8 @@ func TestSessionTimeline(t *testing.T) {
 		one.NextOffset == nil || *one.NextOffset != 1 {
 		t.Errorf("entries?turn=<turn 1>&limit=1 = %s; want 1 of its 2 marks, next 1", body)
 	}
-	if _, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?turn=nope"); !strings.Contains(body, `"total":0`) {
-		t.Errorf("entries?turn=nope = %s; want none", body)
+	if code, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?turn=nope"); code != http.StatusNotFound || !strings.Contains(body, "nope") {
+		t.Errorf("entries?turn=nope = %d %s; want 404 naming it", code, body)
 	}
 	// A page of the timeline: its turns, their marks and the session's
 	// own (the pin and the revoke), on every page.
@@ -308,7 +308,7 @@ func TestSessionTimeline(t *testing.T) {
 func TestSessionsTagFilter(t *testing.T) {
 	h := Handler(DB(timelineDB(t)))
 	_, _, body := get(t, h, "/weftbase/v1/sessions?tag.arena.batch=b_u122")
-	if !strings.Contains(body, `"total":1`) || !strings.Contains(body, `"id":"s_acme"`) || !strings.Contains(body, `"turns":5`) {
+	if !strings.Contains(body, `"total":1`) || !strings.Contains(body, `"session_id":"s_acme"`) || !strings.Contains(body, `"turns":5`) {
 		t.Errorf("sessions?tag.arena.batch=b_u122 = %s, want s_acme alone with its 5 tagged turns", body)
 	}
 	_, _, body = get(t, h, "/weftbase/v1/sessions?tag.arena.batch=nope")

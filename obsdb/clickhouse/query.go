@@ -829,42 +829,83 @@ func (d *DB) TranscriptBatches(ctx context.Context, runID string) (_ []obsdb.Tra
 	if err := d.runExists(ctx, runID); err != nil {
 		return nil, err
 	}
+	of, err := d.Transcripts(ctx, []string{runID}, []string{runID})
+	return of[runID], err
+}
+
+func (d *DB) Transcripts(ctx context.Context, runs, inputs []string) (_ map[string][]obsdb.TranscriptBatch, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	whole := make(map[string]bool, len(inputs))
+	for _, id := range inputs {
+		whole[id] = true
+	}
+	out := map[string][]obsdb.TranscriptBatch{}
+	for len(runs) > 0 {
+		n := idChunk(runs)
+		var asked []string
+		for _, id := range runs[:n] {
+			if whole[id] {
+				asked = append(asked, id)
+			}
+		}
+		if err := d.transcripts(ctx, runs[:n], asked, out); err != nil {
+			return nil, err
+		}
+		runs = runs[n:]
+	}
+	// The later record of a rebuilt tool message is the authoritative
+	// one (the rule every backend reads through).
+	for run := range out {
+		out[run] = obsdb.DedupBatches(out[run])
+	}
+	return out, nil
+}
+
+// transcripts adds the batches of runs to out, the input's of inputs,
+// some of runs, alone.
+func (d *DB) transcripts(ctx context.Context, runs, inputs []string, out map[string][]obsdb.TranscriptBatch) error {
+	wanted, args := `Input != 1`, anys(runs)
+	if len(inputs) > 0 {
+		wanted, args = `(Input != 1 OR RunId IN (`+placeholders(len(inputs))+`))`, append(args, anys(inputs)...)
+	}
 	// Growth records only (Reason = ''): a compaction view (ADR 0028
 	// §8) is not transcript; Compactions reads it.
 	// Step is weft_records.Step and Input weft_records.Input (0004;
 	// -1 on rows written before it). A row without a stored input flag
 	// has its index 0 inferred and marked so (obsdb.TranscriptBatch).
 	rs, err := d.conn.Query(ctx,
-		`SELECT Pos, Step, Input, Body FROM weft_records FINAL
-		WHERE RunId = ? AND Kind = 'messages' AND Reason = '' AND Pos >= 0 ORDER BY Pos`, runID)
+		`SELECT RunId, Pos, Step, Input, Body FROM weft_records FINAL
+		WHERE RunId IN (`+placeholders(len(runs))+`) AND Kind = 'messages' AND Reason = '' AND Pos >= 0 AND `+wanted+`
+		ORDER BY RunId, Pos`, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = rs.Close() }()
-	var out []obsdb.TranscriptBatch
 	for rs.Next() {
 		var (
+			run   string
 			pos   int64
 			step  int32
 			input int8
 			body  string
 		)
-		if err := rs.Scan(&pos, &step, &input, &body); err != nil {
-			return nil, err
+		if err := rs.Scan(&run, &pos, &step, &input, &body); err != nil {
+			return err
 		}
 		b := obsdb.TranscriptBatch{Index: pos, Step: int(step), Input: input == 1, Messages: json.RawMessage(body)}
 		if input < 0 && pos == 0 {
 			// Written before 0004 stored the flag: inferred, and said so.
 			b.Input, b.InputDerived = !loneAssistant(b.Messages), true
+			if b.Input && !slices.Contains(inputs, run) {
+				continue
+			}
 		}
-		out = append(out, b)
+		out[run] = append(out[run], b)
 	}
-	if err := rs.Err(); err != nil {
-		return nil, err
-	}
-	// The later record of a rebuilt tool message is the authoritative
-	// one (the rule every backend reads through).
-	return obsdb.DedupBatches(out), nil
+	return rs.Err()
 }
 
 // Compactions reads the run's views (ADR 0028 §8) from otel_logs, the
@@ -1903,6 +1944,11 @@ func (d *DB) ResolvePublicID(ctx context.Context, publicID string) (key obsdb.Se
 		WHERE RunId IN (SELECT r.RunId FROM weft_runs AS r WHERE r.PublicID = ?)
 			AND PublicID = ? AND SessionID != '' AND IsRun = 1`+d.runsCut(ctx).where()+` ORDER BY Turn DESC, Started DESC, RunId DESC LIMIT 1`,
 		publicID, publicID).Scan(&key.Namespace, &key.ID)
+	if errors.Is(err, sql.ErrNoRows) { // a session whose every message was dropped has its events alone
+		err = d.conn.QueryRow(ctx,
+			`SELECT Namespace, SessionId FROM weft_session_events WHERE PublicId = ? ORDER BY Time DESC LIMIT 1`,
+			publicID).Scan(&key.Namespace, &key.ID)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return key, fmt.Errorf("%w: public id %s", obsdb.ErrNotFound, publicID)
 	}

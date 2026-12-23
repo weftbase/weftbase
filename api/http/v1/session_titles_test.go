@@ -55,7 +55,7 @@ func TestSessionTitlesAndQuery(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	type row struct {
-		ID          string `json:"id"`
+		ID          string `json:"session_id"`
 		Title       string `json:"title"`
 		FirstPrompt string `json:"first_prompt"`
 		ContentOff  bool   `json:"content_off"`
@@ -145,7 +145,7 @@ func TestSessionSummarizerUsage(t *testing.T) {
 		Out int `json:"output_tokens"`
 	}
 	type row struct {
-		ID    string `json:"id"`
+		ID    string `json:"session_id"`
 		Usage usage  `json:"usage"`
 		Summ  *usage `json:"summarizer_usage"`
 	}

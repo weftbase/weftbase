@@ -333,7 +333,8 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 		}
 		return 0, nil, false
 	}
-	page, err := s.db.Turns(r.Context(), obsdb.TurnQuery{Session: obsdb.SessionKey{ID: req.SessionID}, Limit: 1, Newest: true})
+	// The turns that are stored: the ledger's own are read below.
+	page, err := s.db.Turns(obsdb.WithLedger(r.Context(), nil), obsdb.TurnQuery{Session: obsdb.SessionKey{ID: req.SessionID}, Limit: 1, Newest: true})
 	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
 		return unavailable(err)
 	}

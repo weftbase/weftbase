@@ -390,7 +390,7 @@
       {
         "run_id": "r_bp_own",
         "step": 0,
-        "status": "parked",
+        "status": "waiting",
         "reason": "tool_calls",
         "started": "2026-10-01T09:00:00Z",
         "finished": "2026-10-01T09:00:00Z",
@@ -943,7 +943,7 @@
       {
         "run_id": "r_bp_pg",
         "step": 0,
-        "status": "parked",
+        "status": "waiting",
         "reason": "tool_calls",
         "started": "2026-10-01T09:00:00Z",
         "finished": "2026-10-01T09:00:00Z",
@@ -1485,7 +1485,7 @@
       {
         "run_id": "r_park",
         "step": 0,
-        "status": "parked",
+        "status": "waiting",
         "reason": "tool_calls",
         "started": "2026-10-01T09:00:00Z",
         "finished": "2026-10-01T09:00:00Z",

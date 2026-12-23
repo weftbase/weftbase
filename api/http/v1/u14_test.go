@@ -75,12 +75,13 @@ func TestHelperChildSession(t *testing.T) {
 	getUntil(t, ts, "/v1/runs?session=s_lead", &leadRuns, func() bool { return len(leadRuns.Runs) == 2 })
 
 	type sess struct {
-		ID            string     `json:"id"`
+		ID            string     `json:"session_id"`
 		Agent         string     `json:"agent"`
 		Turns         int        `json:"turns"`
 		Usage         core.Usage `json:"usage"`
 		ParentSession string     `json:"parent_session"`
 		ParentTurn    int        `json:"parent_turn"`
+		ParentTurnKey string     `json:"parent_turn_key"`
 		ParentCall    string     `json:"parent_call"`
 		CostUSD       *float64   `json:"cost_usd"`
 	}
@@ -124,5 +125,9 @@ func TestHelperChildSession(t *testing.T) {
 	}
 	if child.ParentTurn != 1 || d.ParentTurn != 1 {
 		t.Errorf("child's parent turn = %d, listed %d, want 1", child.ParentTurn, d.ParentTurn)
+	}
+	fetchJSON(t, ts, "/v1/sessions/s_lead/turns/"+child.ParentTurnKey, nil) // the key names it
+	if child.ParentTurnKey == "" || d.ParentTurnKey != child.ParentTurnKey {
+		t.Errorf("child's parent turn key = %q, listed %q", child.ParentTurnKey, d.ParentTurnKey)
 	}
 }

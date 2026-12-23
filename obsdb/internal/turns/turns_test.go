@@ -98,7 +98,7 @@ func TestFoldTurns(t *testing.T) {
 			runs, events := slices.Clone(c.runs), slices.Clone(c.events)
 			rng.Shuffle(len(runs), func(i, j int) { runs[i], runs[j] = runs[j], runs[i] })
 			rng.Shuffle(len(events), func(i, j int) { events[i], events[j] = events[j], events[i] })
-			if got := words(foldTurns(key, runs, nil, events, at(c.now))); got != c.want {
+			if got := words(foldTurns(key, runs, events, nil, Facts{}, at(c.now))); got != c.want {
 				t.Errorf("%s: %s; want %s", c.name, got, c.want)
 			}
 		}
@@ -120,7 +120,7 @@ func TestNestedRuns(t *testing.T) {
 		nested("m.q/0/q", "m.q", "", 2), nested("deep", "m.q/0/q", "", 3), nested("gen", "", "m.g", 4),
 	}
 	calls := []Call{{ID: "m.q", TraceID: "trace1", Step: 0}, {ID: "m.g", TraceID: "trace1", Step: 1}, {ID: "m.q", TraceID: "a fork's", Step: 7}}
-	ts := foldTurns(key, rows, calls, nil, at(100))
+	ts := foldTurns(key, rows, nil, nil, Facts{Calls: calls}, at(100))
 	if len(ts) != 1 || ts[0].Usage.InputTokens != 2+100 || ts[0].Steps != 2 {
 		t.Fatalf("turns = %s, usage %+v; want one of two steps and 102 tokens", words(ts), ts[0].Usage)
 	}

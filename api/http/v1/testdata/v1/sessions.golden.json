@@ -2,7 +2,7 @@
   "total": 2,
   "sessions": [
     {
-      "id": "s_orders",
+      "session_id": "s_orders",
       "public_id": "pub_orders",
       "agent": "orders",
       "turns": 3,
@@ -37,7 +37,7 @@
       }
     },
     {
-      "id": "s_research",
+      "session_id": "s_research",
       "public_id": "pub_research",
       "agent": "researcher",
       "turns": 1,

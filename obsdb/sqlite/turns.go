@@ -84,7 +84,7 @@ func (l links) TraceCalls(ctx context.Context, traces []string) ([]turns.Call, e
 
 // callsSQL is the calls of the spans where keeps.
 func callsSQL(where string) string {
-	return `SELECT run_id, trace_id, step, span_id, status_code = 2, COALESCE(json_extract(attrs, '$."error.type"'), ''),
+	return `SELECT run_id, trace_id, COALESCE(json_extract(attrs, '$."gen_ai.tool.name"'), ''), step, span_id, status_code = 2, COALESCE(json_extract(attrs, '$."error.type"'), ''),
 		COALESCE(json_extract(attrs, '$."weft.tool.denied"'), '') IN (1, 'true'), COALESCE(json_extract(attrs, '$."weft.tool.truncated_bytes"'), ''),
 		COALESCE(json_extract(attrs, '$."weft.tool.args_repaired"'), '') IN (1, 'true') FROM spans WHERE ` + where + `
 		AND step >= 0 AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.run_id = spans.run_id)`
@@ -98,13 +98,13 @@ func (l links) calls(ctx context.Context, where string, args ...any) ([]turns.Ca
 	defer func() { _ = rs.Close() }()
 	var out []turns.Call
 	for rs.Next() {
-		var id, trace, span, errorType, truncated string
+		var id, trace, tool, span, errorType, truncated string
 		var step int
 		var failed, denied, repaired bool
-		if err := rs.Scan(&id, &trace, &step, &span, &failed, &errorType, &denied, &truncated, &repaired); err != nil {
+		if err := rs.Scan(&id, &trace, &tool, &step, &span, &failed, &errorType, &denied, &truncated, &repaired); err != nil {
 			return nil, err
 		}
-		out = append(out, turns.CallOf(id, trace, step, span, failed, errorType, denied, truncated, repaired))
+		out = append(out, turns.CallOf(id, trace, tool, step, span, failed, errorType, denied, truncated, repaired))
 	}
 	return out, rs.Err()
 }
@@ -177,47 +177,48 @@ type sessions struct {
 
 func (d *DB) sessions() sessions { return sessions{links{d.reads, time.Now()}, d} }
 
-func (s sessions) SessionKeys(ctx context.Context, q obsdb.SessionQuery) ([]obsdb.SessionKey, int, error) {
-	from, args, limit := sessionKeysSQL(q)
-	var total int
-	if err := s.d.reads.QueryRowContext(ctx, `SELECT COUNT(*) FROM (`+from+`)`, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	past, pastArgs := `1 = 1`, []any(nil)
-	if ns := q.Before.UnixNano(); !q.Before.IsZero() {
-		past, pastArgs = `seen < ?`, []any{ns}
-		if !q.BeforeKey.IsZero() {
-			past += ` OR seen = ? AND (session_id, namespace) < (?, ?)`
-			pastArgs = append(pastArgs, ns, q.BeforeKey.ID, q.BeforeKey.Namespace)
-		}
-	}
-	rs, err := s.d.reads.QueryContext(ctx, `SELECT namespace, session_id, seen FROM (`+from+`) WHERE `+past+`
-		ORDER BY seen DESC, session_id DESC, namespace DESC LIMIT ?`, append(append(args, pastArgs...), limit)...)
+func (s sessions) SessionKeys(ctx context.Context, q obsdb.SessionQuery) ([]obsdb.SessionSeen, error) {
+	sql, args := sessionKeysSQL(q)
+	rs, err := s.d.reads.QueryContext(ctx, sql, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
-	var keys []obsdb.SessionKey
-	var last int64
+	var out []obsdb.SessionSeen
 	for rs.Next() {
-		var k obsdb.SessionKey
+		var k obsdb.SessionSeen
 		var seen int64
 		if err := rs.Scan(&k.Namespace, &k.ID, &seen); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
-		if q.Limit > 0 && len(keys) >= q.Limit && seen != last {
-			break // past the page and its ties
-		}
-		keys, last = append(keys, k), seen
+		k.LastSeen = time.Unix(0, seen).UTC()
+		out = append(out, k)
 	}
-	return keys, total, rs.Err()
+	return out, rs.Err()
+}
+
+func (s sessions) OutputRuns(ctx context.Context, ids []string) ([]string, error) {
+	rs, err := s.d.reads.QueryContext(ctx, `SELECT DISTINCT run_id FROM spans WHERE run_id IN (SELECT value FROM json_each(?)) AND run_id <> ''
+		AND json_extract(attrs, '$."weft.output.type"') <> ''`, jsonList(ids))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	var out []string
+	for rs.Next() {
+		var id string
+		if err := rs.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rs.Err()
 }
 
 // sessionKeysSQL groups the sessions' own runs by session: one row per
 // session the query's row filters keep, with when it was last seen
-// (runs_sessions covers it). limit is how many a page may need, -1 for
-// every one.
-func sessionKeysSQL(q obsdb.SessionQuery) (from string, args []any, limit int) {
+// (runs_sessions covers it).
+func sessionKeysSQL(q obsdb.SessionQuery) (sql string, args []any) {
 	where := `session_id <> '' AND parent_run_id = '' AND caller_run_id = ''`
 	add := func(cond string, a ...any) { where, args = where+` AND `+cond, append(args, a...) }
 	if q.PublicID != "" {
@@ -265,19 +266,12 @@ func sessionKeysSQL(q obsdb.SessionQuery) (from string, args []any, limit int) {
 	default:
 		having += ` AND 0`
 	}
-	if !q.Since.IsZero() {
-		having, args = having+` AND MAX(last_seen_ns) >= ?`, append(args, q.Since.UnixNano())
-	}
-	limit = -1
-	if q.Limit > 0 {
-		limit = q.Limit + obsdb.MaxTies
-	}
 	table := `runs`
 	if q.PublicID == "" && len(q.Parents) == 0 && len(q.Keys) == 0 {
 		table = `runs INDEXED BY runs_sessions` // in session order: no sort groups every run
 	}
 	return `SELECT namespace, session_id, MAX(last_seen_ns) AS seen FROM ` + table + ` WHERE ` + where +
-		` GROUP BY namespace, session_id HAVING ` + having, args, limit
+		` GROUP BY namespace, session_id HAVING ` + having, args
 }
 
 // sessionParent is a run's weft.session.parent, the expression

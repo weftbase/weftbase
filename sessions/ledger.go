@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -167,6 +168,7 @@ type Run struct {
 	ParkedAt        *time.Time         `json:"parked_at,omitempty"`
 	PinExpiredAt    *time.Time         `json:"pin_expired_at,omitempty"`
 	FinishedAt      *time.Time         `json:"finished_at,omitempty"`
+	UpdatedAt       time.Time          `json:"-"` // when the ledger last changed the run
 
 	sessionID  string
 	turn       int
@@ -449,16 +451,16 @@ func ItemRunID(payload json.RawMessage) (string, error) {
 
 const selectRun = `SELECT id, tenant_id, agent, agent_version, resolved_via, status, input, metadata, resume_of, resumed_by,
 	decisions, checkpoint, pending, command_id, worker, error, cancel_cause, cancel_requested, input_tokens, output_tokens,
-	created_at, started_at, finished_at, queue_item, parked_at, migrated_to, pin_expired_at, chain_id, session_id, turn FROM runs`
+	created_at, started_at, finished_at, queue_item, parked_at, migrated_to, pin_expired_at, chain_id, session_id, turn, updated_at FROM runs`
 
 func scanRun(r interface{ Scan(...any) error }) (Run, error) {
 	var run Run
-	var input, meta, dec, checkpoint, pending, created string
+	var input, meta, dec, checkpoint, pending, created, updated string
 	var started, finished, parked, pinExpired *string
 	err := r.Scan(&run.ID, &run.TenantID, &run.Agent, &run.AgentVersion, &run.ResolvedVia, &run.Status, &input, &meta,
 		&run.ResumeOf, &run.ResumedBy, &dec, &checkpoint, &pending, &run.commandID, &run.worker, &run.Error, &run.CancelCause,
 		&run.CancelRequested, &run.Usage.InputTokens, &run.Usage.OutputTokens, &created, &started, &finished,
-		&run.queueItem, &parked, &run.MigratedTo, &pinExpired, &run.ChainID, &run.sessionID, &run.turn)
+		&run.queueItem, &parked, &run.MigratedTo, &pinExpired, &run.ChainID, &run.sessionID, &run.turn, &updated)
 	if err != nil {
 		return Run{}, store.NotFound(err)
 	}
@@ -469,7 +471,7 @@ func scanRun(r interface{ Scan(...any) error }) (Run, error) {
 	if checkpoint != "" {
 		run.checkpoint = json.RawMessage(checkpoint)
 	}
-	run.CreatedAt = parseTS(created)
+	run.CreatedAt, run.UpdatedAt = parseTS(created), parseTS(updated)
 	run.StartedAt, run.FinishedAt, run.ParkedAt, run.PinExpiredAt = tsPtr(started), tsPtr(finished), tsPtr(parked), tsPtr(pinExpired)
 	return run, nil
 }
@@ -1369,35 +1371,71 @@ func RootRunID(id string) string {
 	return id
 }
 
-// SessionsLast is each session's newest run the ledger holds (s can
-// read), by session id, in one read: what a list of sessions shows of
-// a turn the trace store does not know yet (a queued turn, one waiting
-// on a person). Sessions it holds no run of are absent.
-func (l *Ledger) SessionsLast(ctx context.Context, s tenant.Scope, sessionIDs []string) (map[string]Run, error) {
-	out := map[string]Run{}
-	if len(sessionIDs) == 0 {
-		return out, nil
-	}
+// SessionQuery keeps the runs of one agent ("" any) whose metadata holds
+// every pair, and of their sessions those with a run in hand or one
+// changed since Since.
+type SessionQuery struct {
+	Agent string
+	Meta  map[string]string
+	Since time.Time
+}
+
+// Sessions are the sessions of the runs q keeps (s can read), each with
+// when the ledger last changed one of those runs.
+func (l *Ledger) Sessions(ctx context.Context, s tenant.Scope, q SessionQuery) (map[string]time.Time, error) {
 	if s.IsZero() {
 		return nil, tenant.ErrZeroScope
 	}
+	out := map[string]time.Time{}
+	err := l.db.Read(ctx, func(tx store.Tx) error {
+		where, args := within(s, "")
+		if q.Agent != "" {
+			where, args = where+` AND agent = ?`, append(args, q.Agent)
+		}
+		for k, v := range q.Meta {
+			where += ` AND EXISTS (SELECT 1 FROM json_each(metadata) WHERE json_each.key = ? AND json_each.value = ?)`
+			args = append(args, k, v)
+		}
+		rows, err := store.Query(tx, `SELECT session_id, MAX(updated_at) FROM runs WHERE `+where+` AND session_id <> ''
+			GROUP BY session_id HAVING MAX(updated_at) >= ? OR MAX(status IN ('queued', 'running') OR status = 'parked' AND resumed_by = '')`,
+			append(args, q.Since.UTC().Format(tsFormat))...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var id, at string
+			if err := rows.Scan(&id, &at); err != nil {
+				return err
+			}
+			out[id] = parseTS(at)
+		}
+		return rows.Err()
+	})
+	return out, err
+}
+
+// RunsOf are the sessions' runs the ledger holds (s can read), oldest
+// first.
+func (l *Ledger) RunsOf(ctx context.Context, s tenant.Scope, sessionIDs []string) ([]Run, error) {
+	if s.IsZero() {
+		return nil, tenant.ErrZeroScope
+	}
+	var out []Run
 	err := l.db.Read(ctx, func(tx store.Tx) error {
 		where, scope := within(s, "")
-		ids := sessionIDs
-		for len(ids) > 0 {
-			n := min(len(ids), 200)
-			args := append([]any{}, scope...)
-			for _, id := range ids[:n] {
+		for ids := range slices.Chunk(sessionIDs, 200) {
+			args := slices.Clone(scope)
+			for _, id := range ids {
 				args = append(args, id)
 			}
-			rows, err := store.Query(tx, selectRun+` WHERE `+where+` AND session_id IN (`+placeholders(n)+`) ORDER BY created_at, id`, args...)
+			rows, err := store.Query(tx, selectRun+` WHERE `+where+` AND session_id IN (`+placeholders(len(ids))+`) ORDER BY created_at, id`, args...)
 			if err != nil {
 				return err
 			}
-			if err := scanRuns(rows, func(r Run) { out[r.sessionID] = r }); err != nil {
+			if err := scanRuns(rows, func(r Run) { out = append(out, r) }); err != nil {
 				return err
 			}
-			ids = ids[n:]
 		}
 		return nil
 	})

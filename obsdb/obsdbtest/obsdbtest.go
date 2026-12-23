@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -1793,6 +1794,10 @@ func transcriptSteps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		if len(empty) != 2 || empty[0].Input || empty[1].Input || empty[0].Step != 0 || empty[1].Step != 1 {
 			t.Errorf("empty-input run batches = %+v, want steps 0 and 1, neither the input", empty)
+		}
+		both, err := db.Transcripts(ctx(), []string{"c1", "c2", "nope"}, []string{"c2"})
+		if err != nil || len(both) != 2 || !reflect.DeepEqual(both["c1"], got[1:]) || !reflect.DeepEqual(both["c2"], empty) {
+			t.Errorf("Transcripts of c1, without its input, and c2 = %+v, %v; want their own batches", both, err)
 		}
 		if _, err := db.TranscriptBatches(ctx(), "nope"); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("TranscriptBatches of an unknown run = %v, want ErrNotFound", err)

@@ -26,6 +26,9 @@ const helperCall = "helper.call"
 const (
 	metaParent = "weft.session.parent"
 	metaCall   = "weft.session.parent_call"
+	// metaPublicID is on the ledger's runs alone: a stored run has its
+	// own column.
+	metaPublicID = "weft.session.public_id"
 	// callsReturned is what ended a session step that asked for calls:
 	// the calls run after the run, and the next step is another run.
 	callsReturned = "calls_returned"
@@ -46,6 +49,11 @@ type Facts struct {
 	// ParentCalls are the HelperCalls of the sessions that started these
 	// (Parents).
 	ParentCalls []obsdb.SessionEvent
+
+	// What read adds. Answered are the runs one of whose calls was the
+	// turn's answer; Ledger the sessions' runs as the ledger has them.
+	Answered map[string]bool
+	Ledger   []obsdb.LedgerRun
 }
 
 // Parents are the sessions that started the ones runs are of.
@@ -62,8 +70,8 @@ func Parents(runs []obsdb.RunRow) []obsdb.SessionKey {
 	return out
 }
 
-// scope is the turns a query sees: those one of whose own runs carries
-// the public id and every pair.
+// scope is the turns a query sees: those one of whose own runs, or the
+// run the ledger alone holds, carries the public id and every pair.
 type scope struct {
 	public string
 	meta   map[string]string
@@ -88,35 +96,41 @@ func (s scope) keeps(r obsdb.RunRow) bool {
 type session struct {
 	row   obsdb.SessionRow
 	turns []*turn
-	first *obsdb.RunRow // the run whose prompt titles the session
+	first *obsdb.RunRow // the first stored run
+	// The run whose prompt titles the session: first's, unless a turn
+	// only the ledger holds came before it.
+	opened string
 }
 
 type turn struct {
 	obsdb.Turn
-	nested []obsdb.NestedRun
-	events []obsdb.SessionEvent
+	nested   []obsdb.NestedRun
+	events   []obsdb.SessionEvent
+	answered bool              // its last step's calls hold its answer
+	ledger   []obsdb.LedgerRun // its runs in the ledger, oldest first
 }
 
-// fold makes the sessions of keys, in their order; nil for one no run
-// of its own is in scope of.
+// fold makes the sessions of keys, in their order; nil for one no turn
+// of which is in scope.
 func fold(keys []obsdb.SessionKey, f Facts, sc scope, now time.Time) []*session {
 	runs := groupBy(f.Runs, obsdb.RunRow.Session)
 	events := groupBy(f.Events, func(e obsdb.SessionEvent) obsdb.SessionKey { return e.Session })
+	ledger := groupBy(f.Ledger, func(r obsdb.LedgerRun) obsdb.SessionKey { return obsdb.SessionKey{ID: r.Session} })
 	helpers := groupBy(f.Helpers, func(r obsdb.RunRow) obsdb.SessionKey {
 		return obsdb.SessionKey{Namespace: r.Namespace, ID: r.Meta[metaParent]}
 	})
 	out := make([]*session, len(keys))
 	for i, k := range keys {
 		s := &session{row: obsdb.SessionRow{Namespace: k.Namespace, ID: k.ID}}
-		s.turns = foldTurns(k, runs[k], f.Calls, events[k], now)
+		s.turns = foldTurns(k, runs[k], events[k], ledger[k], f, now)
 		s.delegate(helpers[k], events[k], sc)
 		s.summarize(events[k], sc)
 		for _, e := range f.ParentCalls {
 			if s.row.ParentSession != "" && e.Session == s.row.Parent() && childOf(e) == k.ID {
-				s.row.ParentTurn = e.Turn
+				s.row.ParentTurn, s.row.ParentTurnKey = e.Turn, e.TurnKey
 			}
 		}
-		if s.first != nil {
+		if s.row.Turns > 0 {
 			out[i] = s
 		}
 	}
@@ -131,8 +145,9 @@ func groupBy[T any](rows []T, key func(T) obsdb.SessionKey) map[obsdb.SessionKey
 	return out
 }
 
-// foldTurns is one session's turns in the order they began.
-func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, calls []Call, events []obsdb.SessionEvent, now time.Time) []*turn {
+// foldTurns is one session's turns in the order they began: its rows,
+// events and ledger runs are key's, the rest is f's.
+func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.SessionEvent, ledger []obsdb.LedgerRun, f Facts, now time.Time) []*turn {
 	rows = slices.Clone(rows)
 	slices.SortFunc(rows, byStart)
 	at := make(map[string]int, len(rows))
@@ -177,7 +192,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, calls []Call, events [
 	for id := range at {
 		stored[id] = true
 	}
-	l := newLinker(stored, calls, rows)
+	l := newLinker(stored, f.Calls, rows)
 	for i := range rows {
 		if Own(rows[i]) {
 			continue
@@ -214,12 +229,17 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, calls []Call, events [
 		for _, n := range t.nested {
 			t.LastSeen = latest(t.LastSeen, n.LastSeen)
 		}
-		t.Steps = len(t.answered())
+		t.Steps = len(t.answeredSteps())
+		t.answered = f.Answered[t.Runs[len(t.Runs)-1].ID]
 		out = append(out, t)
 	}
 	slices.SortFunc(out, func(a, b *turn) int {
 		return cmp.Or(a.Started.Compare(b.Started), cmp.Compare(a.Number, b.Number), strings.Compare(a.Key, b.Key))
 	})
+
+	for _, t := range hold(key, ledger, turnOf) {
+		out = insert(out, t)
+	}
 
 	byKey := make(map[string]*turn, len(out))
 	for _, t := range out {
@@ -244,6 +264,29 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, calls []Call, events [
 		}
 	}
 	return out
+}
+
+// hold gives each turn its runs in the ledger, and returns the turns
+// nothing is stored of. A run the ledger lists is of the turn any run of
+// its chain is.
+func hold(key obsdb.SessionKey, ledger []obsdb.LedgerRun, turnOf map[string]*turn) (unseen []*turn) {
+	byChain := map[string]*turn{}
+	for _, r := range ledger {
+		if t := turnOf[r.ID]; t != nil {
+			byChain[r.Chain] = t
+		}
+	}
+	for _, r := range ledger {
+		t := byChain[r.Chain]
+		if t == nil {
+			t = &turn{Turn: obsdb.Turn{Session: key, Key: r.ID, Number: r.Turn, Started: r.Started}}
+			byChain[r.Chain] = t
+			unseen = append(unseen, t)
+		}
+		t.ledger = append(t.ledger, r)
+		t.LedgerRun, t.LastSeen = r.ID, latest(t.LastSeen, r.LastSeen)
+	}
+	return unseen
 }
 
 // origin is the run that started the turn rows[i] is of: the first of
@@ -297,8 +340,8 @@ func place(t *turn) {
 	t.Runs = runs
 }
 
-// answered is the step indices a model answered in the turn.
-func (t *turn) answered() map[int]bool {
+// answeredSteps is the step indices a model answered in the turn.
+func (t *turn) answeredSteps() map[int]bool {
 	out := map[int]bool{}
 	for _, r := range t.Runs {
 		for i := range r.Steps {
@@ -385,8 +428,14 @@ func insert(ts []*turn, t *turn) []*turn {
 }
 
 // status is how a turn that has a run stands; later is whether another
-// turn began after it.
+// turn began after it. The ledger's word goes first: it decided. A
+// session's own word for the end of a turn would come next, but weft
+// exports none: the turns a limit or a stop condition ended are told
+// from those whose next step was lost by nothing stored (unknown).
 func status(t *turn, later bool, now time.Time) (obsdb.TurnStatus, *obsdb.Waiting) {
+	if n := len(t.ledger); n > 0 {
+		return t.ledger[n-1].Status, t.ledger[n-1].Waiting
+	}
 	last := t.Runs[len(t.Runs)-1]
 	felled := slices.ContainsFunc(t.events, endsTurn)
 	switch {
@@ -402,12 +451,17 @@ func status(t *turn, later bool, now time.Time) (obsdb.TurnStatus, *obsdb.Waitin
 		return obsdb.TurnCancelled, nil
 	case last.Status == obsdb.StatusFailed:
 		return obsdb.TurnFailed, nil
+	case later && t.answered:
+		return obsdb.TurnSucceeded, nil
 	case later:
 		return obsdb.TurnEnded, nil
 	}
 	// The last step asked for calls and no step came after.
 	if w := waiting(t, last, now); w != nil {
 		return obsdb.TurnWaiting, w
+	}
+	if t.answered {
+		return obsdb.TurnSucceeded, nil
 	}
 	if now.Sub(t.LastSeen) <= obsdb.InterruptedAfter {
 		return obsdb.TurnRunning, nil // a call may be running: no record says so
@@ -509,7 +563,17 @@ func (s *session) delegate(runs []obsdb.RunRow, events []obsdb.SessionEvent, sc 
 	}
 }
 
-func (t *turn) in(sc scope) bool { return !sc.set() || slices.ContainsFunc(t.Runs, sc.keeps) }
+func (t *turn) in(sc scope) bool {
+	return !sc.set() || slices.ContainsFunc(t.Runs, sc.keeps) || len(t.Runs) == 0 && slices.ContainsFunc(t.ledger, sc.holds)
+}
+
+// asRun is r as the row it would be stored as, as far as the ledger can
+// say.
+func asRun(r obsdb.LedgerRun) obsdb.RunRow {
+	return obsdb.RunRow{ID: r.ID, SessionID: r.Session, Agent: r.Agent, PublicID: r.Meta[metaPublicID], Meta: r.Meta}
+}
+
+func (s scope) holds(r obsdb.LedgerRun) bool { return s.keeps(asRun(r)) }
 
 // summarize sets the row from the turns in scope. What a compaction
 // spent counts for the session even when no turn is named; under a scope
@@ -517,6 +581,13 @@ func (t *turn) in(sc scope) bool { return !sc.set() || slices.ContainsFunc(t.Run
 func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 	row := &s.row
 	inScope := map[string]bool{}
+	seen := func(from, to time.Time) {
+		if row.FirstSeen.IsZero() || from.Before(row.FirstSeen) {
+			row.FirstSeen = from
+		}
+		row.LastSeen = latest(row.LastSeen, to)
+	}
+	unseenAgent := "" // the first turn's nothing is stored of
 	for _, t := range s.turns {
 		if !t.in(sc) {
 			continue
@@ -534,16 +605,24 @@ func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 			row.CancelledTurns++
 		}
 		row.Outcomes = append(row.Outcomes, t.Status)
+		for _, r := range t.ledger {
+			if sc.holds(r) {
+				seen(r.Started, r.LastSeen)
+			}
+		}
+		if len(t.Runs) == 0 && len(t.ledger) > 0 {
+			r := asRun(t.ledger[0])
+			s.opened, unseenAgent = cmp.Or(s.opened, r.ID), cmp.Or(unseenAgent, r.Agent)
+			row.PublicID = max(row.PublicID, r.PublicID)
+			row.Title = cmp.Or(r.Meta[obsdb.SessionTitleKey], row.Title)
+		}
 		for i := range t.Runs {
 			r := &t.Runs[i]
 			if s.first == nil {
-				s.first = r
+				s.first, s.opened = r, cmp.Or(s.opened, r.ID)
 			}
 			if sc.keeps(*r) {
-				if row.FirstSeen.IsZero() || r.Started.Before(row.FirstSeen) {
-					row.FirstSeen = r.Started
-				}
-				row.LastSeen = latest(row.LastSeen, r.LastSeen)
+				seen(r.Started, r.LastSeen)
 			}
 			row.PublicID, row.Agent = max(row.PublicID, r.PublicID), max(row.Agent, r.Agent)
 			row.Title = cmp.Or(r.Meta[obsdb.SessionTitleKey], row.Title)
@@ -551,7 +630,16 @@ func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 			row.ParentSession = max(row.ParentSession, r.Meta[metaParent])
 			row.ParentCall = max(row.ParentCall, r.Meta[metaCall])
 		}
+		for _, e := range t.events {
+			row.PublicID = max(row.PublicID, e.PublicID)
+		}
 		inScope[t.Key] = true
+	}
+	row.Agent = cmp.Or(row.Agent, unseenAgent)
+	if row.LastSeen.IsZero() { // every turn was dropped
+		for _, t := range s.turns {
+			seen(t.Started, t.LastSeen)
+		}
 	}
 	var models []obsdb.ModelUsage
 	for _, e := range events {

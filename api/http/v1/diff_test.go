@@ -237,7 +237,7 @@ func TestDiffRoute(t *testing.T) {
 		"/v1/diff?a=r_da&b=":        http.StatusBadRequest,
 		"/v1/diff?a=r_da&b=nope":    http.StatusNotFound,
 		"/v1/diff?a=nope&b=r_da":    http.StatusNotFound,
-		"/v1/diff?a=r_da&b=r_db&x=": http.StatusOK,
+		"/v1/diff?a=r_da&b=r_db&x=": http.StatusBadRequest,
 	} {
 		resp, err := http.Get(ts.URL + path)
 		if err != nil {

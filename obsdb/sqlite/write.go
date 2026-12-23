@@ -338,7 +338,8 @@ func upsertDerived(ctx context.Context, tx *sql.Tx, r obsdb.RunRow) error {
 
 // publish sends the batch's frames to the hub before Write returns:
 // every record as ingested (deltas included), the attempt spans
-// (obsdb.AttemptFrame, O17), then the run rows that changed.
+// (obsdb.AttemptFrame, O17), the sessions it changed, then the run rows
+// that did.
 func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []obsdb.RunRow) {
 	if d.hub == nil {
 		return
@@ -351,6 +352,9 @@ func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []
 		if f, ok := obsdb.AttemptFrame(s); ok {
 			d.hub.Publish(ctx, f)
 		}
+	}
+	for _, f := range obsdb.SessionFrames(b) {
+		d.hub.Publish(ctx, f)
 	}
 	ids := append(append([]string{}, ru.order...), derived...)
 	// A resumer's batch changes its parked run's row too — its

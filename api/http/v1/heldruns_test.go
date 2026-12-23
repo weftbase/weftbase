@@ -1,0 +1,206 @@
+package v1
+
+import (
+	"context"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/weftbase/weftbase/client/wire"
+	"github.com/weftbase/weftbase/events"
+	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/sessions"
+)
+
+// admit queues a run of a session the trace store holds turn turns of.
+func (f *ledgerFixture) admit(t *testing.T, session, prompt string, turn int) string {
+	t.Helper()
+	run, err := f.ledger.Admit(context.Background(), f.s, events.System,
+		sessions.AdmitRequest{Agent: "support", SessionID: session, TraceTurn: turn, Input: wire.Input{Prompt: prompt}, Metadata: map[string]string{"team": "refunds"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run.ID
+}
+
+// traceTurn writes the start of a session's run, at at.
+func (f *ledgerFixture) traceTurn(t *testing.T, id, session string, turn int64, at time.Time) (key string) {
+	t.Helper()
+	key = obsdb.TurnTrace(obsdb.SessionKey{ID: session}, "t:"+id)
+	if err := f.traces.Write(context.Background(), obsdb.Batch{Records: []obsdb.Record{{Time: at, EventName: "weft.event", TraceID: key,
+		SpanID: "0102030405060708", Severity: 9, Body: `{"type":"run_start","id":"` + id + `"}`, Service: "support",
+		Attrs: map[string]any{"weft.record": "event", "weft.run.id": id, "weft.event.type": "run_start", "weft.event.pos": int64(0),
+			"gen_ai.agent.name": "support", "weft.session.id": session, "weft.turn": turn},
+		Resource: map[string]any{"service.name": "support"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	return key
+}
+
+// ok is get of a route that must answer 200.
+func (f *ledgerFixture) ok(t *testing.T, path string) map[string]any {
+	t.Helper()
+	code, doc := f.get(t, path)
+	if code != http.StatusOK {
+		t.Fatalf("GET %s: %d %v", path, code, doc)
+	}
+	return doc
+}
+
+func rowsOf(doc map[string]any, key string) (out []map[string]any) {
+	list, _ := doc[key].([]any)
+	for _, v := range list {
+		out = append(out, v.(map[string]any))
+	}
+	return out
+}
+
+const lost = "worker_lost: the worker stopped answering"
+
+// A run lost inside a tool: its trace stops at its start and says
+// nothing of an end. What became of it is the ledger's: the error and
+// when, on the turn, the conversation, the run and its chain.
+func TestLostRunEndsWhereTheLedgerSays(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.admit(t, "s1", "refund", 0)
+	id := f.run(t, wire.Ack{Status: wire.StatusFailed, Error: lost})
+	started := time.Now().Add(-time.Minute)
+	key := f.traceTurn(t, id, "s1", 1, started)
+	lr, err := f.ledger.Get(context.Background(), f.s, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end := lr.FinishedAt.UTC().Format(time.RFC3339Nano)
+
+	turn := f.ok(t, "/v1/sessions/s1/turns/"+key)["turn"].(map[string]any)
+	if turn["status"] != "failed" || turn["finished"] != end || turn["err"] != lost {
+		t.Errorf("the turn = %v at %v, err %v; want failed at %s: %s", turn["status"], turn["finished"], turn["err"], end, lost)
+	}
+	if run := f.ok(t, "/v1/runs/"+id); run["status"] != "failed" || run["finished"] != end || run["err"] != lost {
+		t.Errorf("the run = %v at %v, err %v; want failed at %s: %s", run["status"], run["finished"], run["err"], end, lost)
+	}
+	conv := rowsOf(f.ok(t, "/v1/sessions/s1/conversation"), "turns")
+	if want := float64(lr.FinishedAt.Sub(started).Milliseconds()); len(conv) != 1 || conv[0]["duration_ms"] != want {
+		t.Errorf("the conversation = %v; want one turn of %v ms", conv, want)
+	}
+}
+
+// The ledger's word per turn is taken before anything is read off the
+// turns: the status, the strip, the counts, the filters and the total
+// say the same.
+func TestSessionFiltersTakeTheLedgersWord(t *testing.T) {
+	f := newLedgerFixture(t)
+	at := time.Now().Add(-time.Hour) // a trace this old reads interrupted
+	for _, c := range []struct {
+		session string
+		ack     wire.Ack
+	}{
+		{"s_failed", wire.Ack{Status: wire.StatusFailed, Error: lost}},
+		{"s_cancelled", wire.Ack{Status: wire.StatusCanceled, Cause: "weftbase.cancel"}},
+		{"s_done", wire.Ack{Status: wire.StatusSucceeded}},
+	} {
+		f.admit(t, c.session, "hi", 0)
+		f.traceTurn(t, f.run(t, c.ack), c.session, 1, at)
+	}
+	f.traceTurn(t, "run_apps", "s_apps", 1, at) // no run of the ledger's
+	for q, want := range map[string]string{
+		"status=failed": "s_failed", "failed=1": "s_failed", "status=cancelled": "s_cancelled", "cancelled=1": "s_cancelled",
+		"status=succeeded": "s_done", "status=interrupted": "s_apps", "status=running": "", "status=queued": "",
+	} {
+		doc := f.ok(t, "/v1/sessions?"+q)
+		rows := rowsOf(doc, "sessions")
+		got := ""
+		if len(rows) == 1 {
+			got = rows[0]["session_id"].(string)
+		}
+		if got != want || doc["total"] != float64(len(rows)) || len(rows) > 1 {
+			t.Errorf("?%s = %d of %v, %v; want %q", q, len(rows), doc["total"], rows, want)
+		}
+	}
+	row := f.ok(t, "/v1/sessions/s_failed")
+	if out, _ := row["outcomes"].([]any); row["status"] != "failed" || row["failed_turns"] != 1.0 || len(out) != 1 || out[0] != "failed" {
+		t.Errorf("s_failed = %v, failed_turns %v, outcomes %v", row["status"], row["failed_turns"], row["outcomes"])
+	}
+}
+
+// A run nothing is stored of yet is a turn with no runs, in a new
+// session and in an old one, on every view, and stays one when it is
+// cancelled there. When its trace arrives it is the same turn: once, and
+// still found by the id it had.
+func TestQueuedRunIsATurn(t *testing.T) {
+	f := newLedgerFixture(t)
+	ctx := context.Background()
+	f.traceTurn(t, "run_old", "s_old", 1, time.Now().Add(-time.Hour))
+	for _, session := range []string{"s_new", "s_old"} {
+		t.Run(session, func(t *testing.T) {
+			before := 0
+			if session == "s_old" {
+				before = 1
+			}
+			id := f.admit(t, session, "where is my order?", before)
+			check := func(status string) {
+				t.Helper()
+				if row := f.ok(t, "/v1/sessions/"+session); row["status"] != status || row["turns"] != float64(before+1) || row["agent"] != "support" {
+					t.Errorf("session = %v, %v turns, agent %v", row["status"], row["turns"], row["agent"])
+				}
+				for _, view := range []string{"turns", "timeline", "conversation"} {
+					turns := rowsOf(f.ok(t, "/v1/sessions/"+session+"/"+view), "turns")
+					if len(turns) != before+1 {
+						t.Errorf("%s has %d turns, want %d", view, len(turns), before+1)
+						continue
+					}
+					last := turns[before]
+					if runs, _ := last["runs"].([]any); last["key"] != id || last["status"] != status || len(runs) != 0 ||
+						last["turn"] != float64(before+1) || last["prompt_preview"] != "where is my order?" || last["agent_version"] == nil ||
+						(last["finished"] != nil) != (status == "cancelled") {
+						t.Errorf("%s: the turn = %v", view, last)
+					}
+				}
+				if turn := f.ok(t, "/v1/sessions/"+session+"/turns/"+id)["turn"].(map[string]any); turn["status"] != status {
+					t.Errorf("the turn by its id = %v", turn)
+				}
+				doc := f.ok(t, "/v1/sessions?agent=support&tag.team=refunds&status="+status)
+				if rows := rowsOf(doc, "sessions"); len(rows) != 1 || rows[0]["session_id"] != session || doc["total"] != 1.0 {
+					t.Errorf("the filtered list = %v", doc)
+				}
+			}
+			check("queued")
+			if _, err := f.ledger.Cancel(ctx, f.s, events.System, id, ""); err != nil {
+				t.Fatal(err)
+			}
+			check("cancelled")
+
+			key := f.traceTurn(t, id, session, int64(before+1), time.Now())
+			turns := rowsOf(f.ok(t, "/v1/sessions/"+session+"/turns"), "turns")
+			if len(turns) != before+1 || turns[before]["key"] != key || turns[before]["status"] != "cancelled" {
+				t.Errorf("once its trace is here, the turns = %v; want the one turn %s, cancelled", turns, key)
+			}
+			if turn := f.ok(t, "/v1/sessions/"+session+"/turns/"+id)["turn"].(map[string]any); turn["key"] != key {
+				t.Errorf("the turn by the id it had = %v, want %s", turn["key"], key)
+			}
+			if _, _, err := f.ledger.Delete(ctx, f.s, events.System, []string{id}); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// Under a retention, a ledger run that was over before the horizon is
+// one whose trace was swept: it does not come back as an empty turn.
+func TestSweptTurnStaysGone(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.admit(t, "s1", "hi", 0)
+	f.run(t, wire.Ack{Status: wire.StatusSucceeded})
+	srv := New(DB(f.traces), Ledger(f.ledger), Retain(24*time.Hour))
+	f.h = srv.Handler()
+	if doc := f.ok(t, "/v1/sessions"); doc["total"] != 1.0 {
+		t.Errorf("sessions = %v, want the one the ledger holds", doc)
+	}
+	srv.now = func() time.Time { return time.Now().Add(25 * time.Hour) }
+	if doc := f.ok(t, "/v1/sessions"); doc["total"] != 0.0 {
+		t.Errorf("sessions past the horizon = %v, want none", doc)
+	}
+	if code, _ := f.get(t, "/v1/sessions/s1"); code != http.StatusNotFound {
+		t.Errorf("the session past the horizon: %d, want 404", code)
+	}
+}

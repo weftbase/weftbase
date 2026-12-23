@@ -1,7 +1,7 @@
 {
   "run_id": "r_steps",
   "step": 2,
-  "status": "parked",
+  "status": "waiting",
   "reason": "tool_calls",
   "started": "(time)",
   "finished": "(time)",

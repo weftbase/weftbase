@@ -188,12 +188,15 @@ func writeBatch(
 			}
 		}
 	}
-	// Run frames for the runs the batch touched, when the database
+	// Run and session frames for what the batch touched, when the database
 	// does not publish its own (sqlite's Write already does, through
 	// the shared hub): the runs list can follow the stream without
 	// refetching.
 	if hub != nil {
 		if _, selfPublishing := db.(interface{ Hub() obsdb.Hub }); !selfPublishing {
+			for _, f := range obsdb.SessionFrames(batch) {
+				hub.Publish(context.Background(), f)
+			}
 			publishRuns(r.Context(), db, hub, batch)
 		}
 	}

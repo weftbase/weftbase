@@ -10,6 +10,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/weftbase/weftbase/api/openapi"
 	"github.com/weftbase/weftbase/authz"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 	"github.com/weftbase/weftbase/tenant"
@@ -48,11 +49,18 @@ func (s *Server) Close() error {
 // localPrincipal is the caller every test request runs as.
 var localPrincipal = authz.Principal{Kind: authz.Local, ID: "local", Assurance: "local", AllTenants: true}
 
-// Handler mounts every route (ingest included) on a mux.
+// Handler mounts every route (ingest included) on a mux, with the
+// router's check of the query.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for _, r := range append(s.Routes(), s.IngestRoutes()...) {
-		mux.Handle(r.Method+" "+r.Pattern, r.Handler)
+		mux.HandleFunc(r.Method+" "+r.Pattern, func(w http.ResponseWriter, req *http.Request) {
+			if err := openapi.CheckQuery(r.Method, r.Pattern, req.URL.Query()); err != nil {
+				badRequest(w, req, err.Error())
+				return
+			}
+			r.Handler(w, req)
+		})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, p := mux.Handler(r); p == "" {

@@ -151,10 +151,11 @@ Nothing reads the data of the server this repository held before (branch
 ### The API
 
 - **`/v1`** is the only door: the Console, the CLI and `weftbase mcp`
-  all use it. The contract is `api/openapi/v1.yaml`; a test holds it and
-  the route table to the same operations.
+  all use it. The contract is `api/openapi/v1.yaml`; tests hold it to the
+  route table and to what the routes answer. A query parameter it does
+  not declare is refused with 400, which names it.
 - **Runs**: the list and the search (text, tool, model, error, window,
-  cost, tokens, sort), each row with its `display_status` (queued,
+  cost, tokens, sort), each row with its `status` (queued,
   running, waiting, succeeded, failed, cancelled, interrupted), its
   AgentVersion, how the version was chosen and its placement. A parked
   run and the runs that resumed it are one logical run, the list's and
@@ -162,9 +163,9 @@ Nothing reads the data of the server this repository held before (branch
   one timeline with the waits in it, one set of logs. Queued runs no
   trace names yet are merged into the list by start under one cursor,
   `limit` honoured and counted exactly; a chain whose resume is still
-  queued keeps its row. `status` is always the trace store's word
-  (absent on a queued `ledger_only` row), `display_status` the one to
-  draw; sessions carry a `display_status` too. A read cut by its budget
+  queued keeps its row. `status` is the ledger's word where it holds the
+  run, on runs, turns and sessions alike, and so are the filters and the
+  counts. A read cut by its budget
   says `partial`. A control store that cannot be read answers 503
   `unavailable` instead of guessing a run's state. A project-level
   credential reads every tenant's ledger runs and approvals, and

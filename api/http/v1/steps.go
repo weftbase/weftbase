@@ -33,15 +33,15 @@ import (
 // ordinal (decision 8).
 
 // The step statuses: ok (finished), error (the run failed or stopped
-// reporting inside it), parked (finished with a call awaiting
-// approval), running (started, not finished, the run alive).
+// reporting inside it), waiting (finished with a call that waits for a
+// person), running (started, not finished, the run alive).
 // not_started is reserved for a step a run row counts but nothing
 // records starting; the reader currently answers such a step with the
 // run's outcome and a gap hole instead.
 const (
 	stepOK      = "ok"
 	stepError   = "error"
-	stepParked  = "parked"
+	stepWaiting = "waiting"
 	stepRunning = "running"
 )
 
@@ -183,8 +183,10 @@ type stepMessagesIn struct {
 }
 
 // stepToolCall is one call the step's model made: its arguments, its
-// result (absent while running or parked), its execute_tool span, and
-// the child run it started (a Subagent). Pending is a parked call.
+// result (absent while it runs or waits), its execute_tool span, and
+// the child run it started (a Subagent). Pending is a call that waits
+// for a person: once decided, the result, the span and the child are
+// those of the run that resumed this one.
 // Badge is "max_tokens" on a call of a step cut at the output token
 // limit (never executed: read from the step's transcript, its result
 // the "not executed" text, no span), "stripped" when content-off
@@ -206,9 +208,10 @@ type stepToolCall struct {
 }
 
 // stepToolResult is a call's result as the model saw it. Bytes is the
-// content's length (the span's weft.tool.result_bytes when the content
-// was stripped); Truncated says the result cap cut it (the marker the
-// model sees, core's capResult).
+// length the model saw (the span's weft.tool.result_bytes when the
+// content was stripped); Truncated says it is not the tool's whole
+// answer: the agent's result cap cut it (Content then ends in the marker
+// the model saw), or a destination's cap cut Content below Bytes.
 type stepToolResult struct {
 	Content   string `json:"content"`
 	IsError   bool   `json:"is_error"`
@@ -331,6 +334,7 @@ type stepEvents struct {
 	finish       *obsdb.PosEvent
 	finishBody   core.StepFinish
 	pendingCalls map[string]bool // the calls run_finish says wait for a person, when the walk reached it
+	ahead        int             // how many of events precede the step_start: a resume's, on the calls it decided
 	gaps         []int64
 }
 
@@ -486,41 +490,122 @@ func (sr *stepRun) transcript() ([]obsdb.TranscriptBatch, error) {
 // stoppedCallsReturned is stopped_by of a run that handed its calls back.
 const stoppedCallsReturned = "calls_returned"
 
+func resultOf(content string, isError bool) *stepToolResult {
+	return &stepToolResult{Content: content, IsError: isError, Bytes: int64(len(content)), Truncated: truncatedMarker.MatchString(content)}
+}
+
 // answers fills the results of step n's calls from what the turn's next
-// step was sent.
-func (sr *stepRun) answers(n int, calls map[string]*stepToolCall) error {
+// step was sent, and says why when a call has none and none will come.
+func (sr *stepRun) answers(n int, calls map[string]*stepToolCall) (why string, err error) {
 	if len(calls) == 0 || sr.det.SessionID == "" {
-		return nil
+		return "", nil
 	}
 	turn, first, err := sr.place()
 	if err != nil || turn == nil {
-		return err
+		return "", err
 	}
 	next := first + n - sr.first() + 1
 	i := slices.IndexFunc(turn.Runs, func(r obsdb.RunRow) bool { return r.FirstStep == next })
-	if i < 0 {
-		return nil
-	}
-	batches, err := sr.db.TranscriptBatches(sr.ctx, turn.Runs[i].ID)
-	if err != nil {
-		return &stepReadError{"transcript of run", err}
-	}
-	for _, b := range batches {
-		var msgs []core.Message
-		if !b.Input || json.Unmarshal(b.Messages, &msgs) != nil {
-			continue
+	if i >= 0 {
+		batches, err := sr.db.TranscriptBatches(sr.ctx, turn.Runs[i].ID)
+		if err != nil {
+			return "", &stepReadError{"transcript of run", err}
 		}
-		for _, m := range msgs {
-			for _, p := range m.Content {
-				// A call id may repeat: the last result is this step's.
-				if r, ok := p.(core.ToolResultPart); ok && calls[r.CallID] != nil {
-					calls[r.CallID].Result = &stepToolResult{Content: r.Content, IsError: r.IsError, Bytes: int64(len(r.Content)),
-						Truncated: truncatedMarker.MatchString(r.Content)}
-				}
+		for _, b := range batches {
+			if b.Input {
+				eachResult(b, func(r core.ToolResultPart) {
+					// A call id may repeat: the last result is this step's.
+					if c := calls[r.CallID]; c != nil {
+						c.Result = resultOf(r.Content, r.IsError)
+					}
+				})
 			}
 		}
 	}
-	return nil
+	switch turn.Status {
+	case obsdb.TurnQueued, obsdb.TurnRunning, obsdb.TurnWaiting:
+		return "", nil
+	}
+	for _, c := range calls {
+		if c.Result != nil {
+			continue
+		}
+		if i >= 0 {
+			return "the turn's next step has no record of the result of a call of this one", nil
+		}
+		return "a call's result is recorded with the step it is sent to, and the turn has no step after this one: the call's span, where there is one, says how it went", nil
+	}
+	return "", nil
+}
+
+// decided fills the calls the run waited on from the run that resumed
+// it: their results, the spans they ran in, and the runs they started
+// (kids). why says why one has no result when none will come.
+func (sr *stepRun) decided(calls map[string]*stepToolCall, toolSpans map[string]obsdb.Span) (kids []stepChild, why string, err error) {
+	by := sr.det.ResumedBy
+	batches, err := sr.db.TranscriptBatches(sr.ctx, by)
+	if err != nil {
+		return nil, "", &stepReadError{"transcript of run", err}
+	}
+	spans, err := sr.db.RunSpans(sr.ctx, by)
+	if err != nil {
+		return nil, "", &stepReadError{"spans of run", err}
+	}
+	resume, err := sr.db.Run(sr.ctx, by)
+	if err != nil {
+		return nil, "", &stepReadError{"run", err}
+	}
+	// The resume's first message holds every result; its own steps, whose
+	// calls may bear the same ids, come after it.
+	for _, b := range batches {
+		if !b.Input {
+			eachResult(b, func(r core.ToolResultPart) {
+				if c := calls[r.CallID]; c != nil && c.Result == nil {
+					c.Result = resultOf(r.Content, r.IsError)
+				}
+			})
+			break
+		}
+	}
+	for _, sp := range spans {
+		cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
+		if calls[cid] != nil && (obsdb.AttrTrue(sp.Attrs, "weft.tool.approved") && sp.Attrs["weft.tool.approved_by"] == nil ||
+			sp.Attrs["weft.tool.denied_by"] == "approval") {
+			toolSpans[cid] = sp
+		}
+	}
+	kids = []stepChild{}
+	for _, kid := range resume.Children {
+		if c := calls[kid.ParentCallID]; c != nil && kid.ID == by+"/resume/"+kid.ParentCallID {
+			c.ChildRunID = kid.ID
+			kids = append(kids, stepChildOf(kid))
+		}
+	}
+	for _, c := range calls {
+		if c.Result == nil && resume.Status != obsdb.StatusRunning && !resume.Settling {
+			why = "the run that went on after the decision ended without a record of what the call answered"
+		}
+	}
+	return kids, why, nil
+}
+
+// eachResult calls f with the tool results of a transcript batch.
+func eachResult(b obsdb.TranscriptBatch, f func(core.ToolResultPart)) {
+	var msgs []core.Message
+	if json.Unmarshal(b.Messages, &msgs) != nil {
+		return
+	}
+	for _, m := range msgs {
+		for _, p := range m.Content {
+			if r, ok := p.(core.ToolResultPart); ok {
+				f(r)
+			}
+		}
+	}
+}
+
+func stepChildOf(kid obsdb.RunRow) stepChild {
+	return stepChild{ID: kid.ID, CallID: kid.ParentCallID, Agent: kid.Agent, Status: runWord(kid), Usage: kid.Usage, rec: kid}
 }
 
 // writeStepError answers a failed assembly: 404 for a step nothing records,
@@ -583,7 +668,7 @@ walk:
 				if h.Index == n && !out.found {
 					out.found, startPos = true, pe.Pos
 					out.start = &pe
-					out.events = append(out.events, before...)
+					out.events, out.ahead = append(out.events, before...), len(before)
 					before = nil
 				} else if out.found || h.Index > n {
 					endPos = pe.Pos
@@ -868,9 +953,14 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	// (weft.content stripped or none) — a run written before the request
 	// record has no request records to say it for the step.
 	callStripped := map[string]bool{}
-	for _, pe := range evs.events {
+	decidedHere := map[string]bool{} // the calls of the run it resumes: that run's step has them
+	for i, pe := range evs.events {
 		var h eventHead
 		_ = json.Unmarshal(pe.Event, &h)
+		if i < evs.ahead {
+			decidedHere[h.CallID] = true
+			continue
+		}
 		if (h.Type == "tool_start" || h.Type == "tool_finish") && (pe.Content == "stripped" || pe.Content == "none") {
 			callStripped[h.CallID] = true
 		}
@@ -896,9 +986,9 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		case "tool_finish":
 			c := callOf(h.CallID, h.Name)
 			c.Pending = false
-			c.Result = &stepToolResult{
-				Content: h.Content, IsError: h.IsError, Bytes: int64(len(h.Content)),
-				Truncated: truncatedMarker.MatchString(h.Content),
+			c.Result = resultOf(h.Content, h.IsError)
+			if pe.TruncatedBytes > 0 { // the destination's cap, on the record
+				c.Result.Bytes, c.Result.Truncated = c.Result.Bytes+pe.TruncatedBytes, true
 			}
 		}
 	}
@@ -917,7 +1007,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	var refused []obsdb.Span
 	if !derived && !handedBack {
 		for cid, sp := range toolSpans {
-			if calls[cid] == nil {
+			if calls[cid] == nil && !decidedHere[cid] {
 				refused = append(refused, sp)
 			}
 		}
@@ -956,7 +1046,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 						}
 					case m.Role == "tool" && part.Type == "tool_result":
 						if c, ok := calls[part.CallID]; ok && c.Result == nil {
-							c.Result = &stepToolResult{Content: part.Content, IsError: part.IsError, Bytes: int64(len(part.Content))}
+							c.Result = resultOf(part.Content, part.IsError)
 						}
 					}
 				}
@@ -970,9 +1060,24 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		callOf(cid, name)
 	}
 	if handedBack {
-		if err := sr.answers(n, calls); err != nil {
+		why, err := sr.answers(n, calls)
+		if err != nil {
 			return stepDoc{}, err
 		}
+		if why != "" && !stripped {
+			holes.add(obsdb.HoleNotRecorded, why, "")
+		}
+	}
+	resumed := det.ResumedBy != "" && slices.ContainsFunc(order, func(cid string) bool { return calls[cid].Pending || evs.pendingCalls[cid] })
+	if resumed {
+		kids, why, err := sr.decided(calls, toolSpans)
+		if err != nil {
+			return stepDoc{}, err
+		}
+		if why != "" && !stripped {
+			holes.add(obsdb.HoleNotRecorded, why, "")
+		}
+		doc.Children = kids
 	}
 	if maxTokens && len(order) == 0 && chat != nil {
 		// Content-off: no messages were stored, so the calls' ids,
@@ -1032,6 +1137,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	}
 	for _, cid := range order {
 		c := calls[cid]
+		capped := c.Result != nil && truncatedMarker.MatchString(c.Result.Content) // by the agent's own cap, not a destination's
 		if sp, ok := toolSpans[cid]; ok {
 			c.Span = &stepSpan{ID: sp.SpanID, Started: sp.Start, Finished: sp.End, Status: spanStatus(sp.StatusCode)}
 			if obsdb.AttrTrue(sp.Attrs, "weft.tool.pending") {
@@ -1042,10 +1148,14 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 					c.Result.Bytes = b
 				}
 			}
+			if cut, _ := attrInt64(sp.Attrs["weft.tool.truncated_bytes"]); c.Result != nil && cut > 0 {
+				c.Result.Truncated, capped = true, true
+			}
 		}
 		if c.Result == nil && evs.pendingCalls[cid] {
 			c.Pending = true
 		}
+		c.Pending = c.Pending && !resumed
 		switch {
 		case stripped || callStripped[cid]:
 			c.Badge = string(obsdb.HoleStripped)
@@ -1053,7 +1163,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		case maxTokens && c.Span == nil:
 			c.Badge = string(obsdb.HoleMaxTokens)
 		}
-		if c.Result != nil && c.Result.Truncated {
+		if capped {
 			reason, fix := obsdb.HoleNoteFor(obsdb.HoleTruncated, obsdb.CauseResultCap)
 			holes.add(obsdb.HoleTruncated, reason, fix)
 		}
@@ -1080,9 +1190,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		if ok && c.ChildRunID == "" {
 			c.ChildRunID = kid.ID
 		}
-		doc.Children = append(doc.Children, stepChild{
-			ID: kid.ID, CallID: kid.ParentCallID, Agent: kid.Agent, Status: runWord(kid), Usage: kid.Usage, rec: kid,
-		})
+		doc.Children = append(doc.Children, stepChildOf(kid))
 	}
 	for _, cid := range order {
 		doc.ToolCalls = append(doc.ToolCalls, *calls[cid])
@@ -1094,7 +1202,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		doc.Status = stepOK
 		for _, c := range doc.ToolCalls {
 			if c.Pending {
-				doc.Status = stepParked
+				doc.Status = stepWaiting
 			}
 		}
 	case !evs.found && (det.Status == obsdb.StatusRunning || (det.Settling && det.Status != obsdb.StatusFailed)):

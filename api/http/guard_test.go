@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -467,5 +468,32 @@ func TestSignInLinkFromARunningNode(t *testing.T) {
 	}
 	if resp, body := s.do(t, req{method: "POST", path: "/v1/auth/sessions", body: `{"token":"` + doc.Token + `"}`}); resp.StatusCode != http.StatusCreated {
 		t.Errorf("signing in with the minted link: %d %s", resp.StatusCode, body)
+	}
+}
+
+// TestUnknownQueryParameter: every /v1 route refuses a query parameter
+// the contract does not declare, and names it.
+func TestUnknownQueryParameter(t *testing.T) {
+	s := newStack(t, stackOpts{})
+	wild := regexp.MustCompile(`\{[^}]+\}`)
+	for _, rt := range s.router.Routes() {
+		if !strings.HasPrefix(rt.Pattern, "/v1/") {
+			continue
+		}
+		path := wild.ReplaceAllString(rt.Pattern, "x")
+		resp, body := s.do(t, req{method: rt.Method, path: path + "?display_status=failed", key: s.key})
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "unknown query parameter display_status") {
+			t.Errorf("%s %s?display_status= = %d %s, want 400 naming the parameter", rt.Method, path, resp.StatusCode, body)
+		}
+	}
+	for path, want := range map[string]int{
+		"/v1/runs?status=failed&tag.env=prod": http.StatusOK, // tag.{key} is a family
+		"/v1/runs?tag.=prod":                  http.StatusBadRequest,
+		"/v1/sessions?namespace=":             http.StatusOK,
+		"/v1/meta":                            http.StatusOK,
+	} {
+		if resp, body := s.do(t, req{path: path, key: s.key}); resp.StatusCode != want {
+			t.Errorf("GET %s = %d %s, want %d", path, resp.StatusCode, body, want)
+		}
 	}
 }

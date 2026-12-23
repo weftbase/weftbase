@@ -106,6 +106,10 @@ func (c *runCountingDB) ErrorCounts(ctx context.Context, q obsdb.SearchQuery) ([
 	return c.DB.(obsdb.Aggregator).ErrorCounts(ctx, q)
 }
 
+func (c *runCountingDB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (obsdb.SessionEventPage, error) {
+	return c.DB.(obsdb.SessionEventReader).SessionEvents(ctx, q)
+}
+
 type ledgerFixture struct {
 	control *countingRunner
 	traces  *runCountingDB

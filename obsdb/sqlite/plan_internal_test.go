@@ -157,11 +157,11 @@ func usesIndex(plan, index string) bool {
 // a scan.
 func TestSessionReadsUseTheirIndexes(t *testing.T) {
 	d := planDB(t)
-	from, args, _ := sessionKeysSQL(obsdb.SessionQuery{Limit: 50})
+	from, args := sessionKeysSQL(obsdb.SessionQuery{Limit: 50})
 	if p := queryPlan(t, d, from, args...); p != "SCAN runs USING COVERING INDEX runs_sessions" {
 		t.Errorf("session list plan = %s, want runs_sessions alone", p)
 	}
-	from, args, _ = sessionKeysSQL(obsdb.SessionQuery{PublicID: "pub_1"})
+	from, args = sessionKeysSQL(obsdb.SessionQuery{PublicID: "pub_1"})
 	if p := queryPlan(t, d, from, args...); !usesIndex(p, "runs_public") {
 		t.Errorf("session list scoped to a public id: plan = %s, want runs_public", p)
 	}
@@ -181,6 +181,7 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 		{"events", `SELECT body FROM session_events WHERE ` + of, ofArgs, "session_events_turn"},
 		{"calls", callsSQL(`run_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`), []any{ids}, "spans_run"},
 		{"calls of traces", callsSQL(`trace_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`), []any{ids}, "spans_trace_start"},
+		{"transcripts", transcriptsSQL, []any{ids, ids}, "records_key"},
 		{"call spans", `SELECT ` + spanColumns + ` FROM spans ` + callSpansOf, []any{ids, "t"}, "spans_run"},
 		{"a turn's markers", `SELECT body FROM session_events WHERE namespace = ? AND session_id = ? AND turn_key = ?`, []any{"", "s_1", "t"}, "session_events_turn"},
 	} {

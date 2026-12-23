@@ -541,7 +541,7 @@ type mcpSessionsIn struct {
 	Agent           string `json:"agent,omitempty" jsonschema:"only this agent's sessions"`
 	PublicID        string `json:"public_id,omitempty" jsonschema:"only this public id's sessions"`
 	Namespace       string `json:"namespace,omitempty" jsonschema:"only this namespace's sessions"`
-	Status          string `json:"status,omitempty" jsonschema:"only sessions whose newest turn is running, waiting, succeeded, failed, cancelled, interrupted, ended (by a later message), unknown (nobody can say) or dropped (never ran)"`
+	Status          string `json:"status,omitempty" jsonschema:"only sessions whose newest turn is queued, running, waiting, succeeded, failed, cancelled, interrupted, ended (by a later message), unknown (nobody can say) or dropped (never ran)"`
 	Limit           int    `json:"limit,omitempty" jsonschema:"page size"`
 	Before          string `json:"before,omitempty" jsonschema:"the previous answer's next_before (RFC 3339)"`
 	BeforeID        string `json:"before_id,omitempty" jsonschema:"the previous answer's next_before_id, with before"`
@@ -878,7 +878,7 @@ func (h stepHead) lineDecided(id string, n int, decided map[string]string) strin
 		for _, c := range h.ToolCalls {
 			state := "no result"
 			switch {
-			case c.Pending && decided[c.CallID] != "":
+			case decided[c.CallID] != "":
 				state, _, _ = strings.Cut(decided[c.CallID], ":")
 			case c.Pending:
 				state = "pending"

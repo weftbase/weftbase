@@ -41,6 +41,11 @@ type DB interface {
 	// it is the run's input (weft.messages.input). The bodies are
 	// Transcript's, through DedupTranscript, one per record.
 	TranscriptBatches(ctx context.Context, runID string) ([]TranscriptBatch, error)
+	// Transcripts is TranscriptBatches of several runs in one read, by
+	// run; a run with no batch, or unknown, is absent. The input batch is
+	// left out but for the runs of inputs: it holds the whole conversation
+	// so far, and a turn's runs each have one.
+	Transcripts(ctx context.Context, runs, inputs []string) (map[string][]TranscriptBatch, error)
 	// Compactions returns the compactions a run's records name (ADR
 	// 0028 §8): every run-scope view in index order, then the session
 	// markers thread filed under the run's turn, in emission order — what a reader needs to draw the compaction and
@@ -651,7 +656,7 @@ const MaxGaps = 1000
 // sessions by what their turns in scope say: Awaiting keeps those that
 // wait for a person (SessionRow.Waiting), Failed those with a failed
 // turn (SessionRow.FailedTurns: an ended or a cancelled turn is no
-// failure), Compacted those thread compacted (a compaction marker, under
+// failure), Cancelled those with a cancelled one, Compacted those thread compacted (a compaction marker, under
 // PublicID that public id's), Lineage "child" the sessions another one
 // started (ParentSession) and "fork" the forked ones (ForkedFrom) — any
 // other value keeps none —, Status those whose newest turn stands so,
@@ -672,6 +677,7 @@ type SessionQuery struct {
 	Meta      map[string]string
 	Awaiting  bool
 	Failed    bool
+	Cancelled bool
 	Compacted bool
 	Status    TurnStatus // "" any
 	Lineage   string     // "", LineageChild or LineageFork
@@ -723,14 +729,14 @@ type SessionRow struct {
 	// (SessionContentOff). The list says "(content not captured)" for it
 	// instead of the id.
 	ContentOff bool
-	// ParentSession, ParentCall and ParentTurn are a child session's
-	// lineage: the session that started it, in the same namespace
-	// (weft.session.parent), that session's step that did
-	// (weft.session.parent_call) and the number of the turn it did it
-	// in — 0 when no call of a turn is known to have. "" for a session
-	// no other started.
-	ParentSession, ParentCall string
-	ParentTurn                int
+	// ParentSession, ParentCall, ParentTurn and ParentTurnKey are a child
+	// session's lineage: the session that started it, in the same
+	// namespace (weft.session.parent), that session's step that did
+	// (weft.session.parent_call) and the turn it did it in, by number and
+	// by key — zero when no call of a turn is known to have. "" for a
+	// session no other started.
+	ParentSession, ParentCall, ParentTurnKey string
+	ParentTurn                               int
 	// FailedTurns, EndedTurns and CancelledTurns count the turns of
 	// those statuses; Outcomes are the newest MaxOutcomes turns'
 	// statuses, oldest first.

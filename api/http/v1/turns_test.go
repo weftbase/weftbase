@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
@@ -268,6 +269,31 @@ func TestTurnNested(t *testing.T) {
 	})
 }
 
+// TestStepCallWithoutResult: a session's call has its result in the step
+// after it. Turn 4 was interrupted before there was one: its call says
+// why it has none; turn 2 of the other session went on, and its has.
+func TestStepCallWithoutResult(t *testing.T) {
+	for _, c := range []struct {
+		fixture, session string
+		turn             int
+		result           bool
+	}{{"thread_busy", "s_busy", 3, false}, {"session_turns", "s_turns", 1, true}} {
+		eachStore(t, func(t *testing.T, db obsdb.DB) {
+			h := contractServer(t, db, c.fixture)
+			var doc turnsDoc
+			want200(t, h, "/v1/sessions/"+c.session+"/turns", &doc)
+			var st stepDocT
+			body := want200(t, h, "/v1/sessions/"+c.session+"/turns/"+doc.Turns[c.turn].Key+"/steps/0", &st)
+			hole := slices.ContainsFunc(st.Holes, func(h struct{ Hole, Reason, Fix string }) bool {
+				return h.Hole == "not_recorded" && strings.Contains(h.Reason, "a call's result")
+			})
+			if len(st.ToolCalls) != 1 || (st.ToolCalls[0].Result != nil) != c.result || hole == c.result {
+				t.Errorf("%s: step = %s, want a call with its result (%v), else a hole", c.fixture, body, c.result)
+			}
+		})
+	}
+}
+
 // TestConversationDroppedTurn: the conversation has the dropped message
 // as a turn that never ran, and nothing is skipped; the turns that ended
 // early have no reply.
@@ -295,16 +321,65 @@ func TestConversationDroppedTurn(t *testing.T) {
 	})
 }
 
-// countReads counts the runs whose words a request reads.
+// TestDroppedOnlySession: a session whose one message was dropped has no
+// run, yet it is one turn, dropped, and its public id finds it. Asked
+// for outside its namespace, the answer says a namespace can be named.
+func TestDroppedOnlySession(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		run := "t:1dc0a8fcb42fe9958be91020566a7c64"
+		if err := db.Write(context.Background(), obsdb.Batch{Records: []obsdb.Record{{Time: time.Now().Add(-time.Minute), EventName: "weft.thread.receipt",
+			Severity: 9, Service: "svc", Resource: map[string]any{"service.name": "svc"},
+			Body: `{"kind":"receipt","session":"s_drop","minted_run":"` + run + `","receipt_id":"r1","state":"dropped"}`,
+			Attrs: map[string]any{"weft.record": "thread", "weft.content": "none", "weft.run.id": run, "gen_ai.agent.name": "warroom",
+				"weft.session.id": "s_drop", "weft.session.namespace": "acme", "weft.session.public_id": "pub_drop", "weft.turn": int64(1)}}}}); err != nil {
+			t.Fatal(err)
+		}
+		h := New(DB(db)).Handler()
+		var pub publicResolution
+		want200(t, h, "/v1/public/pub_drop", &pub)
+		var row sessionRow
+		body := want200(t, h, "/v1/sessions/"+pub.SessionID+"?namespace="+pub.Namespace, &row)
+		if pub.SessionID != "s_drop" || row.Status != "dropped" || row.Turns != 1 || row.PublicID != "pub_drop" {
+			t.Errorf("session = %s, want one dropped turn and its public id", body)
+		}
+		if code, _, body := get(t, h, "/weftbase/v1/sessions/s_drop"); code != http.StatusNotFound || !strings.Contains(body, "?namespace=") {
+			t.Errorf("without its namespace = %d %s, want 404 saying a namespace can be named", code, body)
+		}
+	})
+}
+
+// TestForkPointsToItsOrigin: the turns before a fork's first are the
+// session's it was forked from; without that session nothing has them.
+func TestForkPointsToItsOrigin(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := contractServer(t, db, "session_forked")
+		var doc conversationDoc
+		path := "/v1/sessions/s_zoqz3dph6vkaewrlaruzpm3xti/conversation"
+		want200(t, h, path, &doc)
+		if s := doc.SkippedTurns; len(s) != 1 || s[0].Turn != 1 || s[0].To != 1 || s[0].Reason != "forked" || s[0].SessionID != "s_trip" {
+			t.Errorf("skipped = %+v, want turn 1, in s_trip", s)
+		}
+		if err := db.DeleteSession(context.Background(), obsdb.SessionKey{ID: "s_trip"}); err != nil {
+			t.Fatal(err)
+		}
+		doc = conversationDoc{}
+		want200(t, h, path, &doc)
+		if s := doc.SkippedTurns; len(s) != 1 || s[0].Reason != "not_recorded" || s[0].SessionID != "" {
+			t.Errorf("skipped without the origin = %+v, want not recorded", s)
+		}
+	})
+}
+
+// countReads counts the runs whose words a request reads, and the reads.
 type countReads struct {
 	obsdb.DB
 	obsdb.SessionEventReader
-	transcripts int
+	transcripts, reads int
 }
 
-func (c *countReads) TranscriptBatches(ctx context.Context, id string) ([]obsdb.TranscriptBatch, error) {
-	c.transcripts++
-	return c.DB.TranscriptBatches(ctx, id)
+func (c *countReads) Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error) {
+	c.transcripts, c.reads = c.transcripts+len(runs), c.reads+1
+	return c.DB.Transcripts(ctx, runs, inputs)
 }
 
 // TestConversationReadsItsPage: a page reads the words of its own turns,
@@ -324,8 +399,8 @@ func TestConversationReadsItsPage(t *testing.T) {
 	h := Handler(DB(reads))
 	var doc conversationDoc
 	want200(t, h, "/v1/sessions/s_page/conversation?limit=2&offset=4", &doc)
-	if len(doc.Turns) != 2 || doc.Turns[0].Turn != 7 || reads.transcripts != 2 || doc.TotalTurns != 7 {
-		t.Errorf("the page = %d turns of %d, %d transcripts read; want turns 7 and 8 of 7, 2 read", len(doc.Turns), doc.TotalTurns, reads.transcripts)
+	if len(doc.Turns) != 2 || doc.Turns[0].Turn != 7 || reads.transcripts != 2 || reads.reads != 1 || doc.TotalTurns != 7 {
+		t.Errorf("the page = %d turns of %d, %d transcripts in %d reads; want turns 7 and 8 of 7, 2 in one", len(doc.Turns), doc.TotalTurns, reads.transcripts, reads.reads)
 	}
 	if s := doc.SkippedTurns; len(s) != 1 || s[0].Turn != 5 || s[0].To != 6 || s[0].Reason != "not_recorded" {
 		t.Errorf("skipped = %+v, want 5 to 6, not recorded", s)
@@ -347,7 +422,7 @@ func TestSessionStatusWords(t *testing.T) {
 	t.Cleanup(func() { _ = db.Close() })
 	seedRun(t, db, "s_ok-t1", "", "s_ok", "", nil)
 	h := Handler(DB(db))
-	for _, word := range []string{"running", "waiting", "succeeded", "failed", "cancelled", "interrupted", "ended", "unknown", "dropped"} {
+	for _, word := range []string{"queued", "running", "waiting", "succeeded", "failed", "cancelled", "interrupted", "ended", "unknown", "dropped"} {
 		code, _, body := get(t, h, "/weftbase/v1/sessions?status="+word)
 		var page struct{ Sessions []json.RawMessage }
 		if code != http.StatusOK {
@@ -359,7 +434,7 @@ func TestSessionStatusWords(t *testing.T) {
 			t.Errorf("status=%s = %s; want the one session under succeeded alone", word, body)
 		}
 	}
-	for _, word := range []string{"parked", "queued", "done"} {
+	for _, word := range []string{"parked", "done"} {
 		if code, _, body := get(t, h, "/weftbase/v1/sessions?status="+word); code != http.StatusBadRequest {
 			t.Errorf("status=%s: %d %s, want 400", word, code, body)
 		}

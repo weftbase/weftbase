@@ -16,6 +16,9 @@ import (
 //     the run that started the turn and the runs that resumed it;
 //   - in a session with no turn numbers, one root run and its resumes.
 //
+// A turn the ledger holds (WithLedger) and nothing is stored of is a
+// turn with no run too, until its first run is stored.
+//
 // A Subagent child and a Generate inside a tool are runs of the turn's
 // tools: nested runs, never the turn's own.
 
@@ -24,6 +27,7 @@ import (
 type TurnStatus string
 
 const (
+	TurnQueued      TurnStatus = "queued" // the ledger holds it, no worker has it yet
 	TurnSucceeded   TurnStatus = "succeeded"
 	TurnFailed      TurnStatus = "failed"
 	TurnRunning     TurnStatus = "running"
@@ -31,7 +35,7 @@ const (
 	TurnCancelled   TurnStatus = "cancelled"   // its context was canceled: no failure of the agent
 	TurnEnded       TurnStatus = "ended"       // a later message ended it, or a later turn began
 	TurnWaiting     TurnStatus = "waiting"     // a call waits for a person
-	TurnUnknown     TurnStatus = "unknown"     // its last step asked for calls and nothing came after
+	TurnUnknown     TurnStatus = "unknown"     // its last step asked for calls, and no record says what came after
 	TurnDropped     TurnStatus = "dropped"     // its message was dropped: it never started
 )
 
@@ -42,6 +46,8 @@ type Turn struct {
 	// trace in a weft session, else the trace or the id of the run that
 	// started it. Number is weft.turn, 0 when the session numbers none;
 	// a session deleted and started again has two turns of one number.
+	// A turn only the ledger holds is named by its run there, and by the
+	// id of any of its runs Turn finds it later too.
 	Key    string
 	Number int
 	Status TurnStatus
@@ -50,6 +56,9 @@ type Turn struct {
 	// turn: a resume goes on where the run it resumed stopped, -1 when
 	// the run named no step.
 	Runs []RunRow
+	// LedgerRun is the turn's newest run in the ledger, "" when it holds
+	// none: Status and Waiting are then that run's.
+	LedgerRun string
 	// Steps counts the steps that were answered: one per index, however
 	// many attempts it took.
 	Steps             int

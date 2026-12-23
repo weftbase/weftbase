@@ -458,15 +458,20 @@ func TestListCursorsWalkALongTie(t *testing.T) {
 				t.Fatalf("%s: %d %s", list, code, body)
 			}
 			var page struct {
-				Runs         []struct{ ID string } `json:"runs"`
-				Sessions     []struct{ ID string } `json:"sessions"`
-				NextBefore   *time.Time            `json:"next_before"`
-				NextBeforeID *string               `json:"next_before_id"`
+				Runs     []struct{ ID string } `json:"runs"`
+				Sessions []struct {
+					ID string `json:"session_id"`
+				} `json:"sessions"`
+				NextBefore   *time.Time `json:"next_before"`
+				NextBeforeID *string    `json:"next_before_id"`
 			}
 			if err := json.Unmarshal([]byte(body), &page); err != nil {
 				t.Fatal(err)
 			}
-			rows := append(page.Runs, page.Sessions...)
+			rows := page.Runs
+			for _, r := range page.Sessions {
+				rows = append(rows, struct{ ID string }{r.ID})
+			}
 			if len(rows) > limit+obsdb.MaxTies {
 				t.Errorf("%s: a page of %d rows, past limit+MaxTies", list, len(rows))
 			}

@@ -433,6 +433,12 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 	turn := q.Get("turn")
 	eq := obsdb.SessionEventQuery{Session: key, Offset: offset, Limit: limit}
 	if turn != "" {
+		det, err := s.db.Turn(r.Context(), key, turn)
+		if err != nil {
+			dbError(w, r, "turn", turn+" of session "+key.String(), err)
+			return
+		}
+		turn = det.Key
 		eq.TurnKeys = []string{turn}
 	}
 	page, err := er.SessionEvents(r.Context(), eq)
