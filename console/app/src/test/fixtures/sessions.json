@@ -38,7 +38,7 @@
       "cost_usd": null,
       "cost_known": false,
       "cost_badge": "unknown",
-      "cost_reason": "1 of 3 runs' cost not known (the run's end never arrived, or its spans report no usage)",
+      "cost_reason": "1 of 3 runs' cost not known (the run's end never arrived, its spans report no usage, or its records are not stored)",
       "cache": "not_reported",
       "cost_partial": {
         "usd": 0,

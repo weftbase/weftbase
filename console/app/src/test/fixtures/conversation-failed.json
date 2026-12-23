@@ -18,14 +18,14 @@
           "first_step": 0,
           "steps": 3,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T20:31:12.266505993Z",
-          "finished": "2026-12-23T20:31:15.821291047Z"
+          "started": "2026-12-23T23:12:22.266216495Z",
+          "finished": "2026-12-23T23:12:25.822280605Z"
         }
       ],
       "steps": 3,
-      "started": "2026-12-23T20:31:12.266505993Z",
-      "finished": "2026-12-23T20:31:15.821291047Z",
-      "last_seen": "2026-12-23T20:31:15.82153486Z",
+      "started": "2026-12-23T23:12:22.266216495Z",
+      "finished": "2026-12-23T23:12:25.822280605Z",
+      "last_seen": "2026-12-23T23:12:25.82254718Z",
       "waits": [],
       "prompt_preview": "Do you have the blue kettle in stock, and how much is shipping to Austin?",
       "model": {
@@ -33,7 +33,7 @@
         "name": "gpt-4o-mini"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 3554,
+      "duration_ms": 3556,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1711,
@@ -68,14 +68,14 @@
           "first_step": 0,
           "steps": 4,
           "stopped_by": "max_steps",
-          "started": "2026-12-23T20:31:15.836035021Z",
-          "finished": "2026-12-23T20:31:22.243788933Z"
+          "started": "2026-12-23T23:12:25.870745728Z",
+          "finished": "2026-12-23T23:12:32.27851308Z"
         }
       ],
       "steps": 4,
-      "started": "2026-12-23T20:31:15.836035021Z",
-      "finished": "2026-12-23T20:31:22.243788933Z",
-      "last_seen": "2026-12-23T20:31:22.24401381Z",
+      "started": "2026-12-23T23:12:25.870745728Z",
+      "finished": "2026-12-23T23:12:32.27851308Z",
+      "last_seen": "2026-12-23T23:12:32.278715785Z",
       "waits": [],
       "prompt_preview": "Please change the delivery address on order #1090 to 12 Elm St, Austin.",
       "model": {
@@ -121,14 +121,14 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T20:31:22.249614813Z",
-          "finished": "2026-12-23T20:31:22.750823904Z"
+          "started": "2026-12-23T23:12:32.328435868Z",
+          "finished": "2026-12-23T23:12:32.829277785Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T20:31:22.249614813Z",
-      "finished": "2026-12-23T20:31:22.750823904Z",
-      "last_seen": "2026-12-23T20:31:22.751039904Z",
+      "started": "2026-12-23T23:12:32.328435868Z",
+      "finished": "2026-12-23T23:12:32.829277785Z",
+      "last_seen": "2026-12-23T23:12:32.829471413Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -136,7 +136,7 @@
         "name": "gpt-4o-mini"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 501,
+      "duration_ms": 500,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1210,

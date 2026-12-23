@@ -18,8 +18,8 @@
           "first_step": 0,
           "steps": 2,
           "stopped_by": "parked",
-          "started": "2026-12-23T20:32:44.686977089Z",
-          "finished": "2026-12-23T20:32:47.039520032Z"
+          "started": "2026-12-23T23:13:55.123611438Z",
+          "finished": "2026-12-23T23:13:57.475205533Z"
         },
         {
           "id": "run_0000000000000000000000000D",
@@ -28,14 +28,14 @@
           "steps": 2,
           "stopped_by": "final_answer",
           "resumed_from": "run_0000000000000000000000000C",
-          "started": "2026-12-23T20:32:52.082903687Z",
-          "finished": "2026-12-23T20:32:55.185451781Z"
+          "started": "2026-12-23T23:14:02.504506654Z",
+          "finished": "2026-12-23T23:14:05.607665668Z"
         }
       ],
       "steps": 4,
-      "started": "2026-12-23T20:32:44.686977089Z",
-      "finished": "2026-12-23T20:32:55.185451781Z",
-      "last_seen": "2026-12-23T20:32:55.185752721Z",
+      "started": "2026-12-23T23:13:55.123611438Z",
+      "finished": "2026-12-23T23:14:05.607665668Z",
+      "last_seen": "2026-12-23T23:14:05.60796186Z",
       "waits": [
         {
           "approval_id": "appr_00000000000000000000000006",
@@ -44,8 +44,8 @@
           "run_id": "run_0000000000000000000000000C",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-23T20:32:47.039881958Z",
-          "closed_at": "2026-12-23T20:32:52.081510644Z",
+          "requested_at": "2026-12-23T23:13:57.475543283Z",
+          "closed_at": "2026-12-23T23:14:02.502926397Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
@@ -60,7 +60,7 @@
               "via": "key",
               "applied": true,
               "who": "key_00000000000000000000000001",
-              "at": "2026-12-23T20:32:52.081510644Z"
+              "at": "2026-12-23T23:14:02.502926397Z"
             }
           ],
           "not_recorded": [
@@ -74,8 +74,8 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 5455,
-      "waited_ms": 5043,
+      "duration_ms": 5454,
+      "waited_ms": 5029,
       "usage": {
         "input_tokens": 2730,
         "output_tokens": 192
@@ -110,14 +110,14 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T20:32:55.189187867Z",
-          "finished": "2026-12-23T20:32:55.690655669Z"
+          "started": "2026-12-23T23:14:05.622373634Z",
+          "finished": "2026-12-23T23:14:06.124754Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T20:32:55.189187867Z",
-      "finished": "2026-12-23T20:32:55.690655669Z",
-      "last_seen": "2026-12-23T20:32:55.691001074Z",
+      "started": "2026-12-23T23:14:05.622373634Z",
+      "finished": "2026-12-23T23:14:06.124754Z",
+      "last_seen": "2026-12-23T23:14:06.125599624Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -125,7 +125,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 501,
+      "duration_ms": 502,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,

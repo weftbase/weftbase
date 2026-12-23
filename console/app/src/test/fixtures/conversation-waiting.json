@@ -18,14 +18,14 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T20:31:22.772305296Z",
-          "finished": "2026-12-23T20:31:23.273485894Z"
+          "started": "2026-12-23T23:12:32.899848926Z",
+          "finished": "2026-12-23T23:12:33.40062007Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T20:31:22.772305296Z",
-      "finished": "2026-12-23T20:31:23.273485894Z",
-      "last_seen": "2026-12-23T20:31:23.273667338Z",
+      "started": "2026-12-23T23:12:32.899848926Z",
+      "finished": "2026-12-23T23:12:33.40062007Z",
+      "last_seen": "2026-12-23T23:12:33.400889581Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -33,7 +33,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 501,
+      "duration_ms": 500,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,
@@ -68,17 +68,17 @@
           "first_step": 0,
           "steps": 2,
           "stopped_by": "parked",
-          "started": "2026-12-23T20:31:23.321439433Z",
-          "finished": "2026-12-23T20:31:25.674682192Z"
+          "started": "2026-12-23T23:12:33.444198684Z",
+          "finished": "2026-12-23T23:12:35.796918414Z"
         }
       ],
       "steps": 2,
-      "started": "2026-12-23T20:31:23.321439433Z",
+      "started": "2026-12-23T23:12:33.444198684Z",
       "finished": null,
-      "last_seen": "2026-12-23T20:31:25.675041493Z",
+      "last_seen": "2026-12-23T23:12:35.797248159Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T20:31:25.675041493Z"
+        "oldest": "2026-12-23T23:12:35.797248159Z"
       },
       "waits": [
         {
@@ -88,7 +88,7 @@
           "run_id": "run_00000000000000000000000007",
           "step": 1,
           "state": "waiting",
-          "requested_at": "2026-12-23T20:31:25.675121265Z",
+          "requested_at": "2026-12-23T23:12:35.797310067Z",
           "args": {
             "order_id": "1077",
             "amount_usd": 129.00,
