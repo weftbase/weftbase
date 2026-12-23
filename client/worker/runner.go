@@ -488,6 +488,9 @@ func (r *Runner) run(ctx context.Context, run *running, cmd wire.Command) {
 		res, err := run.agent.agent.Generate(ctx, opts...)
 		beat.Stop()
 		close(done)
+		if re := (*core.RunError)(nil); res == nil && errors.As(err, &re) {
+			res = re.Result // how far a run that did not succeed got
+		}
 		if res != nil {
 			ack.Usage = &wire.Usage{InputTokens: res.Usage.InputTokens, OutputTokens: res.Usage.OutputTokens}
 		}

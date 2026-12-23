@@ -581,6 +581,45 @@ func TestPanicIsTheCommandsFailure(t *testing.T) {
 	}
 }
 
+// A run that failed or was cancelled was paid for up to there: its
+// finished ack says so. The error it ended with holds what it used.
+func TestUsageOfARunThatDidNotSucceed(t *testing.T) {
+	for _, status := range []string{wire.StatusFailed, wire.StatusCanceled} {
+		t.Run(status, func(t *testing.T) {
+			started := make(chan struct{}, 1)
+			tool := core.Tool("work", "Work.", func(ctx context.Context, _ struct{}) (string, error) {
+				if status == wire.StatusFailed {
+					return "done", nil
+				}
+				started <- struct{}{}
+				<-ctx.Done()
+				return "", ctx.Err()
+			})
+			first := wefttest.ToolCalls(wefttest.Call{Name: "work"}).WithUsage(core.Usage{InputTokens: 210, OutputTokens: 17})
+			a := core.New(wefttest.Script(first, wefttest.Fail(errors.New("no such model"))), core.Name("a"), tool)
+			r := newRunner(t, nil, Spec(a))
+			cmd := start(t, a, wire.NewCommandID(), "go")
+			if ack := dispatch(r, cmd); ack.State != wire.AckAccepted {
+				t.Fatalf("dispatch = %+v", ack)
+			}
+			if status == wire.StatusCanceled {
+				<-started
+				r.Cancel(wire.Cancel{RunID: cmd.RunID, Cause: wire.CauseUser})
+			}
+			for {
+				ack := nextAck(t, r)
+				if ack.State != wire.AckFinished {
+					continue
+				}
+				if ack.Status != status || ack.Usage == nil || *ack.Usage != (wire.Usage{InputTokens: 210, OutputTokens: 17}) {
+					t.Fatalf("finished = %+v, usage %+v, want %s with 210 and 17 tokens", ack, ack.Usage, status)
+				}
+				return
+			}
+		})
+	}
+}
+
 func TestUndeliveredAcceptedAckRunsNothing(t *testing.T) {
 	model := &modelCalls{Model: wefttest.Script(wefttest.Say("x"), wefttest.Say("y"))}
 	a := core.New(model, core.Name("a"))

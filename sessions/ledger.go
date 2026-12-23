@@ -25,6 +25,7 @@
 package sessions
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -618,9 +619,9 @@ func (l *Ledger) Cancel(ctx context.Context, s tenant.Scope, actor events.Actor,
 			if run.CancelRequested {
 				return nil
 			}
-			run.CancelRequested, run.CancelCause, deliver = true, wire.CauseUser, true
-			_, err := store.Exec(tx, `UPDATE runs SET cancel_requested = 1, cancel_cause = ?, updated_at = ? WHERE id = ?`,
-				wire.CauseUser, l.ts(), runID)
+			run.CancelRequested, run.CancelCause, run.Error, deliver = true, wire.CauseUser, reason, true
+			_, err := store.Exec(tx, `UPDATE runs SET cancel_requested = 1, cancel_cause = ?, error = ?, updated_at = ? WHERE id = ?`,
+				wire.CauseUser, reason, l.ts(), runID)
 			return err
 		}
 		// A queued run already handed to a worker (accepted, not yet
@@ -817,8 +818,9 @@ func (l *Ledger) end(tx store.Tx, s tenant.Scope, actor events.Actor, run *Run, 
 		typ, status = events.RunParked, StatusParked
 	}
 	cause := run.CancelCause
-	if status == StatusCancelled && ack.Cause != "" {
-		cause = ack.Cause
+	if status == StatusCancelled {
+		cause = cmp.Or(ack.Cause, cause)
+		ack.Error = cmp.Or(ack.Error, run.Error) // the reason Cancel was given
 	}
 	pending, _ := json.Marshal(ack.Pending)
 	if len(ack.Pending) == 0 {

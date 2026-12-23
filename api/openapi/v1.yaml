@@ -1585,7 +1585,7 @@ components:
               call_id: { type: string }
               tool: { type: string }
               args: {}
-        error: { type: string }
+        error: { type: string, description: "Why the run failed, or the reason its cancel was given." }
         cancel_cause: { type: string }
         cancel_requested: { type: boolean }
         usage:

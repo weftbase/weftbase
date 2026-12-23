@@ -231,15 +231,18 @@ func TestCancelRules(t *testing.T) {
 	running, _ := f.l.Admit(ctx, f.s, events.System, in)
 	l, _, _ := f.claim(t)
 	f.tx(t, func(tx store.Tx) error { return f.l.Started(tx, l.Scope, running.ID) })
-	r, err = f.l.Cancel(ctx, f.s, events.System, running.ID, "")
+	r, err = f.l.Cancel(ctx, f.s, events.System, running.ID, "wrong customer")
 	if err != nil || r.Status != sessions.StatusRunning || !r.CancelRequested || len(c.got) != 1 || c.got[0] != running.ID+":user" {
 		t.Fatalf("cancel running = %+v, %v, delivered %v", r, err, c.got)
 	}
 	f.tx(t, func(tx store.Tx) error {
 		return f.l.Finished(tx, l.Scope, running.ID, wire.Ack{Status: wire.StatusCanceled, Cause: wire.CauseUser})
 	})
-	if got, _ := f.l.Get(ctx, f.s, running.ID); got.Status != sessions.StatusCancelled {
-		t.Errorf("after the worker's end = %s", got.Status)
+	for _, id := range []string{queued.ID, running.ID} {
+		want := map[string]string{queued.ID: "changed my mind", running.ID: "wrong customer"}[id]
+		if got, _ := f.l.Get(ctx, f.s, id); got.Status != sessions.StatusCancelled || got.Error != want {
+			t.Errorf("a cancelled run is %s, reason %q, want %q", got.Status, got.Error, want)
+		}
 	}
 	if ts := strings.Join(f.types(t, running.ID), ","); ts != "run.queued,run.started,run.cancelled" {
 		t.Errorf("events = %s", ts)
