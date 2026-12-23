@@ -238,19 +238,27 @@ it and the route table to the same operations and actions.
   a second), and the run goes back to its place in the queue. `worker/hub` attaches executors
   (registering their builds creates the versions), claims queue items
   for the versions they serve, dispatches at most once and records the
-  acks; a run whose worker vanished is marked lost once its lease
-  expires, never sent twice. `worker/local` is the one
+  acks of the worker that holds the run. A worker is handed one run at a
+  time, and one that does not answer holds up only the runs it alone can
+  take. A run whose worker vanished is marked lost once its lease
+  expires, whether or not a worker still serves its version, never sent
+  twice. A run cancelled while its build starts is not sent; one that
+  cannot be started ends failed, with the reason. `worker/local` is the one
   executor there is (`App.Local(path)`, `serve --build`): the build
   is copied into `<data>/builds/<sha256>` and run as a supervised child
   over a Unix socket, restarted with backoff when it crashes, retired
   (drained, started again on demand) when a newer build of the same
   agents arrives; at boot every stored build is attached lazily, so a
-  parked run resumes on its pinned build. A child that exits loses the
+  parked run resumes on its pinned build. `App.Local` for a build that
+  was attached so keeps its child and the runs in it, unless it is given
+  an environment or arguments: then a new child starts and the old one is
+  drained. A child that exits loses the
   runs it held (`worker_lost`); every ended link writes
   `worker.disconnected`; a held run unheard for max(10 min, three
   heartbeats) is lost.
 - Timers (the scheduler role): the queue time-to-live (default 24 h)
-  fails a run no worker served; approval expiry (off by default)
+  fails a run no worker served (one on its way to a worker at that
+  moment ends when it comes back unrun); approval expiry (off by default)
   resumes a parked run with its undecided calls denied; maximum pin age
   (default 30 days) migrates a parked run to the agent's prod version
   (`resolved_via migrate`) or cancels it `version_retired`.

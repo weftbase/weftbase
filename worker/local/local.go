@@ -136,6 +136,7 @@ type Executor struct {
 	retired    bool  // drained for a newer build: restart on demand only
 	refused    error // the build can never serve here: never start it again
 	waiters    map[string]chan wire.Ack
+	cancels    map[string]*wire.Cancel // by run id, of the runs being dispatched: a cancel that came meanwhile
 	expectExit bool
 	registered bool // proc registered: it may have been sent runs
 	killed     bool // the node killed proc: it did not end in time
@@ -190,7 +191,7 @@ func New(c Config) (*Executor, error) {
 	if c.Logger == nil {
 		c.Logger = slog.Default()
 	}
-	e := &Executor{c: c, events: make(chan wire.Frame, 1024), waiters: map[string]chan wire.Ack{}, linkUp: make(chan struct{})}
+	e := &Executor{c: c, events: make(chan wire.Frame, 1024), waiters: map[string]chan wire.Ack{}, cancels: map[string]*wire.Cancel{}, linkUp: make(chan struct{})}
 	if c.Known != nil {
 		k := *c.Known
 		if k.Build.Digest != c.Digest {
@@ -806,10 +807,21 @@ func (e *Executor) roundTrip(ctx context.Context, l *link, f wire.Frame, id stri
 // marks it lost (at most once).
 func (e *Executor) Dispatch(ctx context.Context, cmd wire.Command) (wire.Ack, error) {
 	busy := wire.Ack{CommandID: cmd.CommandID, State: wire.AckBusy}
+	e.mu.Lock()
+	e.cancels[cmd.RunID] = nil
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		delete(e.cancels, cmd.RunID)
+		e.mu.Unlock()
+	}()
 	l, err := e.ensure(ctx)
 	e.mu.Lock()
-	refused := e.refused
+	refused, cancelled := e.refused, e.cancels[cmd.RunID]
 	e.mu.Unlock()
+	if cancelled != nil {
+		return wire.Ack{CommandID: cmd.CommandID, State: wire.AckRejected, Error: "cancelled before it was sent"}, nil
+	}
 	if refused != nil {
 		return wire.Ack{CommandID: cmd.CommandID, State: wire.AckRejected, Error: refused.Error()}, nil
 	}
@@ -825,18 +837,34 @@ func (e *Executor) Dispatch(ctx context.Context, cmd wire.Command) (wire.Ack, er
 	if !sent {
 		return busy, nil
 	}
+	e.mu.Lock()
+	cancelled = e.cancels[cmd.RunID]
+	e.mu.Unlock()
+	if cancelled != nil { // it may have reached the child before the run did
+		if cerr := e.sendCancel(l, *cancelled); cerr != nil {
+			e.c.Logger.Warn("local: cancelling a run just sent", "run", cmd.RunID, "err", cerr)
+		}
+	}
 	return a, err
 }
 
 // Cancel sends a cancel to the child; with no child up there is
-// nothing to cancel.
+// nothing to cancel. Of a run that Dispatch is still sending (its child
+// is starting), it ends that: the run is not sent.
 func (e *Executor) Cancel(_ context.Context, c wire.Cancel) error {
 	e.mu.Lock()
 	l := e.link
+	if _, ok := e.cancels[c.RunID]; ok {
+		e.cancels[c.RunID] = &c
+	}
 	e.mu.Unlock()
 	if l == nil {
 		return nil
 	}
+	return e.sendCancel(l, c)
+}
+
+func (e *Executor) sendCancel(l *link, c wire.Cancel) error {
 	f, err := wire.NewFrame(wire.EventCancel, "", c)
 	if err != nil {
 		return err

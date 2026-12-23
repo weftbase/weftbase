@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,10 +32,19 @@ const fakeChildEnv = "WB_LOCAL_FAKE_CHILD"
 //   - "old-weft": registers as a build made with weft 0.24.2, and stops
 //     with the server's words when it is refused (client/worker.Serve).
 //   - "deaf": starts a process of its own, then hears no drain.
-//   - "stillborn": exits before it registers.
+//   - "stillborn": exits before it registers;
+//   - "late": registers once the file LATE names exists.
 func fakeChild(mode string) {
 	if mode == "stillborn" {
 		os.Exit(9)
+	}
+	if mode == "late" {
+		for {
+			if _, err := os.Stat(os.Getenv("LATE")); err == nil {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
 	}
 	conn, err := net.Dial("unix", os.Getenv(buildworker.EnvSocket))
 	if err != nil {
@@ -361,5 +371,41 @@ func TestABuildThatNeverRegisteredTakesNoRun(t *testing.T) {
 	_ = e.Close()
 	if ack, err := e.Dispatch(context.Background(), command(reg, "x")); err != nil || ack.State != wire.AckBusy {
 		t.Errorf("Dispatch after Close = %+v, %v, want busy: nothing was sent", ack, err)
+	}
+}
+
+// A run cancelled while its build starts is not sent: the caller was
+// told that it is cancelled, and its tools must not run.
+func TestARunCancelledWhileItsBuildStartsIsNotSent(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	late := filepath.Join(t.TempDir(), "late")
+	reg := wire.Registration{Build: wire.Build{Digest: "sha256:0"},
+		Agents: []wire.AgentRegistration{{Name: "fake", Manifest: json.RawMessage(`{"name":"fake"}`), ManifestHash: "h1"}}}
+	e := newExec(t, Config{Path: exe, Digest: "sha256:0", Env: []string{fakeChildEnv + "=late", "LATE=" + late}, Known: &reg})
+	cmd := command(reg, "x")
+	type answer struct {
+		ack wire.Ack
+		err error
+	}
+	got := make(chan answer, 1)
+	go func() {
+		ack, err := e.Dispatch(context.Background(), cmd)
+		got <- answer{ack, err}
+	}()
+	waitUntil(t, func() bool { e.mu.Lock(); defer e.mu.Unlock(); return e.proc != nil })
+	if err := e.Cancel(context.Background(), wire.Cancel{CommandID: wire.NewCommandID(), RunID: cmd.RunID, Cause: wire.CauseUser}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(late, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if a := <-got; a.err != nil || a.ack.State != wire.AckRejected {
+		t.Fatalf("the cancelled run: %+v, %v; want it refused, not sent", a.ack, a.err)
+	}
+	if ack, err := e.Dispatch(context.Background(), command(reg, "y")); err != nil || ack.State != wire.AckAccepted {
+		t.Errorf("the next run: %+v, %v", ack, err)
 	}
 }
