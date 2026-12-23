@@ -22,18 +22,31 @@ Before you upgrade a node:
 
 - **Rebuild every agent build made with `client/v0.1.0`**, with weft
   v0.28.0 and the client of this version.
-- **Finish the embedded agents' parked runs first.** Decide or cancel
-  every run of an embedded agent (`App.Agent`) that waits for a person,
-  and let it end. The new executable registers a new AgentVersion, and
-  no worker serves the old one, so a run pinned to it would find none. A
-  fixed `BuildDigest` does not prevent this when the manifest hash
-  changes (below).
+- **Decide or cancel every waiting run first**, and let it end.
+  - *Embedded agents (`App.Agent`)*: the new executable registers a new
+    AgentVersion, and no worker serves the old one, so a run pinned to it
+    would find none. A fixed `BuildDigest` does not prevent this when the
+    manifest hash changes (below).
+  - *Local builds*: a build made with weft before v0.27.0 is refused when
+    it registers, and is not started again. A queued run pinned to it
+    fails, with a sentence that says to rebuild. A parked one keeps
+    waiting; deciding it then fails it, and none of the decided calls
+    run. If you missed one: rebuild and promote the new version, and
+    decide only after the run has moved to it, at the maximum pin age (30
+    days by default). It never moves while the old version is still prod,
+    and is canceled when the agent has no prod version.
 
 Changed:
 
 - **Checkpoints.** The checkpoint of a parked run is weft's `RunResult`
-  as JSON. A run parked by a build on weft v0.24.2 still resumes on a
-  build of this version.
+  as JSON. A worker on this version also reads one written on weft
+  v0.24.2, for a run that moved to it.
+- **A session never goes on without its history.** A turn that sends only
+  its new message is refused with 409 `session_history_missing` when an
+  earlier turn's transcript is not whole in the trace store. It ran on an
+  empty or cut history before.
+- **`weft.session.namespace` is a reserved metadata key** in
+  `POST /v1/runs`.
 - **Agent names.** weft now panics in `weft.New` on a name that is not 1
   to 64 bytes of `A-Z a-z 0-9 . _ : -` starting with a letter or a digit.
   Rename such an agent (`my bot` to `my-bot`); Weftbase registers it as a
