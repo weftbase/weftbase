@@ -90,7 +90,7 @@ type costRow struct {
 	DelegatedCostUSD    *float64 `json:"delegated_cost_usd"`
 	DelegatedCostKnown  bool     `json:"delegated_cost_known"`
 	DelegatedCostReason string   `json:"delegated_cost_reason"`
-	// U7: the models without a price behind each figure.
+	// The models without a price behind each figure.
 	UnpricedModels          []string `json:"unpriced_models"`
 	DelegatedUnpricedModels []string `json:"delegated_unpriced_models"`
 }
@@ -112,8 +112,8 @@ func costDB(t *testing.T) obsdb.DB {
 	return db
 }
 
-// TestCostHandCalculation is the Done line's first two clauses (plan
-// A5): a run on a model in the default table costs what a hand
+// TestCostHandCalculation:
+// a run on a model in the default table costs what a hand
 // calculation from its usage says, exact with the splits and at the
 // input rate (cache "not_reported") without them; a run on an unlisted
 // model is null with the unpriced badge and a reason naming it —
@@ -196,14 +196,14 @@ func TestCostHandCalculation(t *testing.T) {
 	}
 	_, _, body = get(t, h2, "/weftbase/v1/runs/r_unpriced")
 	decode(t, body, &r)
-	// The reason names the model only (UX-A-12); the table's source is
+	// The reason names the model only; the table's source is
 	// api/meta's pricing.source.
 	if r.CostUSD != nil || r.CostReason != "acme/mystery-1 has no price" {
 		t.Errorf("unpriced under a Go table: %s", body)
 	}
 }
 
-// TestCostSubagents is the Done line's third clause: a parent's own
+// TestCostSubagents: a parent's own
 // cost and its subagents' are two numbers — own is the parent's usage
 // minus its children's (the core rolls them up) at its own model's
 // rates, delegated the sum of its descendants' own costs, recursively —
@@ -352,7 +352,7 @@ func TestPricingFile(t *testing.T) {
 }
 
 // TestPricingSettingsGolden pins GET /v1/settings/pricing's shape over
-// a small Go table (setup A on loopback: no path for a Go-built table).
+// a small Go table (an open server on loopback: no path for a Go-built table).
 func TestPricingSettingsGolden(t *testing.T) {
 	cached := 0.1
 	h := Handler(DB(costDB(t)), Pricing(pricing.Table{Dated: "2026-10-01", Note: "test rates", Models: []pricing.ModelPrice{
@@ -470,7 +470,7 @@ func getUntil(t *testing.T, ts *httptest.Server, path string, v any, ok func() b
 }
 
 // TestCostNestedGenerate: another agent's Generate inside a tool
-// handler is linked to the run (weft.caller.run.id, O11: caller_linked,
+// handler is linked to the run (weft.caller.run.id: caller_linked,
 // not children) but never rolled up: the parent's own figure is its own
 // usage, nothing delegated.
 func TestCostNestedGenerate(t *testing.T) {
@@ -649,7 +649,7 @@ func TestCostRunningChildIsUnknown(t *testing.T) {
 	}
 	// An unknown figure says it is not known yet, never "not priced":
 	// the running child has a price, its usage has not arrived.
-	// The session's reason counts its runs and names none (UX-B-27); the
+	// The session's reason counts its runs and names none; the
 	// run's delegated reason names the child.
 	if want := "1 of 2 runs' cost not known yet (running: "; !strings.HasPrefix(sess.CostReason, want) {
 		t.Errorf("session cost reason = %q, want prefix %q", sess.CostReason, want)
@@ -662,7 +662,7 @@ func TestCostRunningChildIsUnknown(t *testing.T) {
 	}
 }
 
-// TestCostScripted (U7: UX-D-21, UX-C-17): a scripted model — wefttest's,
+// TestCostScripted: a scripted model — wefttest's,
 // the old runtime's scripted engine — that no row matches is
 // an exact $0 with the scripted badge, never "unpriced"; a set of
 // scripted turns is scripted too; a row that matches wins. A provider
@@ -693,7 +693,7 @@ func TestCostScripted(t *testing.T) {
 	if arena.CostKnown || arena.CostBadge != costUnpriced || !slices.Equal(arena.UnpricedModels, []string{"weftarena/any-model"}) {
 		t.Errorf("weftarena/any-model: %s; want unpriced (the arena ships its own row)", body)
 	}
-	// Only the scripted engine of weftbase/runtime is scripted.
+	// Only the replay's scripted engine is scripted.
 	_, _, body = get(t, h, "/weftbase/v1/runs/r_other")
 	var r costRow
 	decode(t, body, &r)
@@ -719,7 +719,7 @@ func TestCostScripted(t *testing.T) {
 	}
 }
 
-// TestCostUnpricedOneLine (U7: UX-A-12, UX-B-27): a set's unknown figure
+// TestCostUnpricedOneLine: a set's unknown figure
 // is one line counting its runs and naming the models, deduped — never
 // a clause per run — and unpriced_models carries them for a page's line.
 func TestCostUnpricedOneLine(t *testing.T) {
@@ -741,7 +741,7 @@ func TestCostUnpricedOneLine(t *testing.T) {
 	}
 }
 
-// TestCostScriptedEngineSet (U5U7-fix 4): the old runtime's scripted
+// TestCostScriptedEngineSet: the old runtime's scripted
 // engine reports zero usage, so a set made only of its runs — a session,
 // an experiment — is the scripted badge's exact $0, never a bare "$0.00".
 func TestCostScriptedEngineSet(t *testing.T) {
@@ -764,7 +764,7 @@ func TestCostScriptedEngineSet(t *testing.T) {
 	}
 }
 
-// TestPricingGoRowWithoutProvider (U5U7-fix 8a): a Go-built row with no
+// TestPricingGoRowWithoutProvider: a Go-built row with no
 // provider is the any-provider row, as a file's missing provider loads.
 func TestPricingGoRowWithoutProvider(t *testing.T) {
 	db := costDB(t)
@@ -782,7 +782,7 @@ func TestPricingGoRowWithoutProvider(t *testing.T) {
 	}
 }
 
-// TestCostModelsCapped (U5U7-fix 8b): unpriced_models and the reason's
+// TestCostModelsCapped: unpriced_models and the reason's
 // list stop at five models, the rest one "(+n)" — said, never silent.
 func TestCostModelsCapped(t *testing.T) {
 	db := costDB(t)

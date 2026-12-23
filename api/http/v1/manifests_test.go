@@ -26,7 +26,7 @@ func sameJSON(t *testing.T, got json.RawMessage, want string) bool {
 	return string(x) == string(y)
 }
 
-// TestFileManifestIsStored (U27): the weft.json Manifest(...) serves is
+// TestFileManifestIsStored: the weft.json Manifest(...) serves is
 // stored at New, each agent under the hash its runs carry — a server
 // without a replay still resolves them. Kept forever: deleting
 // the run, and a retention sweep, leave it.
@@ -74,7 +74,7 @@ type noManifests struct {
 	obsdb.Searcher
 }
 
-// TestManifestsFollowTheDB (U27-fix): over a database that is not an
+// TestManifestsFollowTheDB: over a database that is not an
 // obsdb.ManifestStore, GET /v1/manifests/{hash} answers 501.
 func TestManifestsFollowTheDB(t *testing.T) {
 	fx := fixtureDB(t)

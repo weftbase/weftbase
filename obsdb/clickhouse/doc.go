@@ -1,4 +1,4 @@
-// Package clickhouse is obsdb's hosted backend (ADR 0024, S3.6): the
+// Package clickhouse is obsdb's hosted backend (ADR 0024): the
 // observability schema as ClickHouse tables that a stock OTel Collector
 // can also feed.
 //
@@ -8,7 +8,7 @@
 // Collector's ClickHouse exporter INSERT expects — pinned at exporter
 // v0.162.0, the version recorded in migrations/0001_init.sql — with the
 // weft identity materialized beside them (skip-indexed bloom filters on
-// SessionId, PublicId, Agent and TraceId, S3.6). The exporter's README
+// SessionId, PublicId, Agent and TraceId). The exporter's README
 // tells production users to manage their own schema (create_schema:
 // false); ours owns the engines, the TTLs and the weft columns, and a
 // stock collector pinned to that version can write into the same
@@ -23,9 +23,9 @@
 //
 // weft_records is a ReplacingMergeTree(InsertTime) ORDER BY
 // (RunId, Kind, Pos, Namespace, SessionId, TraceId) — the transport
-// idempotency key (I4); two forked sessions share a Subagent child's run id — filled by
+// idempotency key; two forked sessions share a Subagent child's run id — filled by
 // a materialized view from otel_logs where weft.record IN ('event',
-// 'messages'): never 'delta' (D3: counted in weft_runs, never stored)
+// 'messages'): never 'delta' (counted in weft_runs, never stored)
 // and never 'heartbeat' (no position; it only moves last-seen). It
 // carries its own content TTL, because a source table's TTL does not
 // cascade through a view. Exact reads use FINAL or LIMIT 1 BY on the
@@ -41,7 +41,7 @@
 // counts are derived at read from weft_records (uniqExact over the
 // dedup key), which a retry cannot inflate. Sessions are a GROUP BY
 // SessionId over weft_runs. A run derived from stock GenAI spans
-// (docs/record-contract.md §9) has no view: Write derives it in Go from
+// (weft's record contract §9) has no view: Write derives it in Go from
 // the trace's stored spans (obsdb.DeriveStockRuns) and inserts its row
 // with Derived = 1 (migration 0009 says why a view cannot).
 //

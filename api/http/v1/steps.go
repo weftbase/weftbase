@@ -18,7 +18,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The step route (plan A7, with A10's children and A4's attempts):
+// The step route:
 //
 //	GET /v1/runs/{id}/steps/{n}
 //
@@ -28,9 +28,9 @@ import (
 // bytes stay on the transcript route), its events as the events route
 // serves them, its tool calls with their spans and results, the child
 // runs those calls started, its usage, timing, the compaction view it
-// saw, and every hole that applies to it as a badge from ADR 0028 §11's
+// saw, and every hole that applies to it as a badge from weft's ADR 0028 §11's
 // closed table (obsdb.Hole) with a reason and a fix. n is the step
-// ordinal (decision 8).
+// ordinal.
 
 // The step statuses: ok (finished), error (the run failed or stopped
 // reporting inside it), waiting (finished with a call that waits for a
@@ -56,7 +56,7 @@ const maxStepCountedCalls = maxRequestsLimit
 // stepDoc is GET /v1/runs/{id}/steps/{n}. Blocks a step may lack are
 // omitted; when one is missing for a reason, that reason is a badge —
 // on the block (request, attempts_badge, messages_in, compaction) and
-// in holes, deduplicated, in ADR 0028 §11's order.
+// in holes, deduplicated, in weft's ADR 0028 §11's order.
 type stepDoc struct {
 	// RunID and Step are the step's address by run
 	// (/v1/runs/{run_id}/steps/{step}): Step is the run's own index,
@@ -71,7 +71,7 @@ type stepDoc struct {
 	Reason   string     `json:"reason,omitempty"` // step_finish's stop reason
 	Started  *time.Time `json:"started,omitempty"`
 	Finished *time.Time `json:"finished,omitempty"`
-	// LatencyMS and TTFTMS are step_finish's (ADR 0016's A4 note):
+	// LatencyMS and TTFTMS are step_finish's (weft's ADR 0016):
 	// absent when not measured, never 0.
 	LatencyMS int64     `json:"latency_ms,omitempty"`
 	TTFTMS    int64     `json:"ttft_ms,omitempty"`
@@ -91,7 +91,7 @@ type stepDoc struct {
 	ToolCalls []stepToolCall `json:"tool_calls"`
 	Children  []stepChild    `json:"children"`
 	Usage     core.Usage     `json:"usage"`
-	// The step's cost (plan A5): its own model call (usage) at the
+	// The step's cost: its own model call (usage) at the
 	// model it requested, priced at read time by the step route
 	// (priceStep); absent from the diff route's internal use.
 	*costFields
@@ -114,9 +114,9 @@ type stepDoc struct {
 }
 
 // stepModel is the model the step asked for and the one that answered
-// (gen_ai.response.model, A4: the last successful attempt's model);
+// (gen_ai.response.model: the last successful attempt's model);
 // answered is absent when the step did not finish or the run predates
-// A4.
+// attempt reporting.
 type stepTurn struct {
 	Key  string `json:"key"`
 	Turn int    `json:"turn"`
@@ -133,7 +133,7 @@ type stepModel struct {
 }
 
 // stepAttempt is one model-call attempt of the step: the request record
-// of that attempt number joined to its attempt span (ADR 0028 §7) —
+// of that attempt number joined to its attempt span (weft's ADR 0028 §7) —
 // or, when nothing reported attempts, attempt 1 joined to the step's
 // chat span. Outcome is ok or error from the span's status; absent when
 // no span says (attempts_badge then says why).
@@ -146,9 +146,9 @@ type stepAttempt struct {
 	RetryAfterMS int64  `json:"retry_after_ms,omitempty"`
 	// Layer is the attempt span's weft.attempt.layer: "fallback" for a
 	// request mw.Fallback sent to a backup (its own retries included),
-	// "retry" for one mw.Retry sent again (U23.1); absent on a first try.
+	// "retry" for one mw.Retry sent again; absent on a first try.
 	Layer string `json:"layer,omitempty"`
-	// The attempt's cause and wait (U25, O6): the span's
+	// The attempt's cause and wait: the span's
 	// http.response.status_code, its weft.attempt.wait_ms (the backoff
 	// slept before it) and, on a failure, its status description — the
 	// provider's error text the span already exports (never content the
@@ -156,7 +156,7 @@ type stepAttempt struct {
 	HTTPStatus int64  `json:"http_status,omitempty"`
 	WaitMS     int64  `json:"wait_ms,omitempty"`
 	Error      string `json:"error,omitempty"`
-	// GiveUp is the span's weft.attempt.giveup_reason (UX-S2-02): why
+	// GiveUp is the span's weft.attempt.giveup_reason: why
 	// the retrying layer stopped after this failed attempt — budget,
 	// not_retryable, retry_after_too_long; absent otherwise.
 	GiveUp       string     `json:"giveup_reason,omitempty"`
@@ -231,9 +231,9 @@ type stepSpan struct {
 	Status   string    `json:"status"`
 }
 
-// stepChild is a child run one of the step's calls started (ADR 0014's
+// stepChild is a child run one of the step's calls started (weft's ADR 0014's
 // weft.parent.run.id / weft.parent.call.id), with its cost as its run
-// row carries it (plan A5): own and delegated, never folded.
+// row carries it: own and delegated, never folded.
 type stepChild struct {
 	ID     string     `json:"id"`
 	CallID string     `json:"call_id"`
@@ -246,7 +246,7 @@ type stepChild struct {
 }
 
 // stepCompaction is the run-scope compaction view the step's request
-// carried (ADR 0028 §8, obsdb.Compactions): the transcript range
+// carried (weft's ADR 0028 §8, obsdb.Compactions): the transcript range
 // [from_seq, to_seq) replaced by entries messages.
 type stepCompaction struct {
 	Scope    string `json:"scope"`
@@ -278,7 +278,7 @@ type stepHole struct {
 var truncatedMarker = regexp.MustCompile(`\n…\[truncated \d+ bytes\]$`)
 
 // holeSet collects a step's holes, first reason per badge, and lists
-// them in ADR 0028 §11's order.
+// them in weft's ADR 0028 §11's order.
 type holeSet map[obsdb.Hole]stepHole
 
 func (hs holeSet) add(h obsdb.Hole, reason, fix string) {
@@ -312,7 +312,7 @@ func (hs holeSet) note(h obsdb.Hole) {
 	hs.add(h, reason, fix)
 }
 
-// list is the holes in ADR 0028 §11's order; a hole never goes out
+// list is the holes in weft's ADR 0028 §11's order; a hole never goes out
 // without a reason.
 func (hs holeSet) list() []stepHole {
 	out := []stepHole{}
@@ -776,7 +776,7 @@ func (s *Server) writeStep(w http.ResponseWriter, r *http.Request, sr *stepRun, 
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// priceStep sets the step's cost (plan A5): its own model call at the
+// priceStep sets the step's cost: its own model call at the
 // model that answered it (gen_ai.response.model — a Fallback's backup,
 // a UseModel override), else the model it requested, else the run's;
 // and each child's own and delegated figures as its run row carries
@@ -853,7 +853,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	}
 
 	holes := holeSet{}
-	// A derived run (obsdb.RunRow.Derived, docs/record-contract.md §9)
+	// A derived run (obsdb.RunRow.Derived, weft's record contract §9)
 	// recorded no event, request or messages record by construction:
 	// its one reason is derivedBadge's, added first so no later guess
 	// (a gap, an old weft) takes the badge's words.
@@ -1004,7 +1004,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			}
 		}
 	}
-	// A max_tokens step's calls never ran (rule 11): no tool events, no
+	// A max_tokens step's calls never ran: no tool events, no
 	// spans — the step's transcript batches hold the calls and their
 	// "not executed" results.
 	maxTokens := doc.Reason == string(core.StopMaxTokens)
@@ -1127,8 +1127,8 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		// obsdb.StockRunSpans). Each call is badged derived; its
 		// arguments and result are the span's gen_ai.tool.call.arguments
 		// and gen_ai.tool.call.result when the producer captured content
-		// (obsdb.StockToolContent, §9), else unknown (args null, no
-		// result) — never an empty value.
+		// (obsdb.StockToolContent, weft's record contract §9), else unknown
+		// (args null, no result) — never an empty value.
 		var spans []obsdb.Span
 		for _, sp := range toolSpans {
 			spans = append(spans, sp)
@@ -1291,7 +1291,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	}
 
 	// The model: asked for (the request's, else the chat span's, else
-	// the run's — derived), and the one that answered (A4).
+	// the run's — derived), and the one that answered.
 	modelCalled := len(reqs) > 0 || chat != nil || evs.finish != nil
 	var first *obsdb.RequestRecord
 	for i := range reqs {
@@ -1381,7 +1381,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	}
 
 	// Attempts: request records joined to attempt spans on the attempt
-	// number (ADR 0028 §7); without attempt spans, attempt 1 joins the
+	// number (weft's ADR 0028 §7); without attempt spans, attempt 1 joins the
 	// chat span.
 	byAttempt := map[int64]*stepAttempt{}
 	att := func(n int64) *stepAttempt {
@@ -1755,7 +1755,7 @@ func allEvents(ctx context.Context, db obsdb.DB, id string) ([]obsdb.PosEvent, [
 }
 
 // compactedNote is a fixture's "compacted_at" header: the run-scope
-// compaction view (ADR 0028 §8) the step's request carried instead of
+// compaction view (weft's ADR 0028 §8) the step's request carried instead of
 // the plain transcript. wefttest.Replay ignores it (it decodes the
 // fields it knows); it is there for the reviewer, and it is why the
 // fixture's messages differ from the transcript.

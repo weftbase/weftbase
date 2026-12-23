@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
-// Deletion and retention (plan A7, §13.13): every statement below names
+// Deletion and retention: every statement below names
 // one of obsdb's own tables — runs, records, spans, other_logs,
 // run_search, run_tools, runs_fts, session_events — and nothing else. A file that also
 // holds thread's sessions (sessions, entries, session_locks,
@@ -495,7 +495,7 @@ func (d *DB) sweepTurns(ctx context.Context, cut int64) (int, error) {
 // timeout of their own (vacuumCheckpointWait), never the writer's 30 s,
 // so a live server's reader or writer never stalls the vacuum and the
 // vacuum never stalls it: the file's size after a vacuum is its size,
-// not the main file's plus a WAL the size of the database (UX-S5a-12).
+// not the main file's plus a WAL the size of the database.
 // A checkpoint a live reader or writer blocks is not an error — the
 // next one folds the rest.
 func (d *DB) Vacuum(ctx context.Context) (err error) {

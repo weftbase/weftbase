@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// GET /v1/runs?q= (search) (plan A7): runs found by what they said and did —
+// GET /v1/runs?q= (search): runs found by what they said and did —
 // prompt, answer, error, tool names — through the database's
 // obsdb.Searcher, answered as run rows. Capability "search".
 //
@@ -49,7 +49,7 @@ import (
 // snippet.
 
 //
-// Cost (plan A5) is computed at read time, never stored, so min_cost and
+// Cost is computed at read time, never stored, so min_cost and
 // sort=cost are applied here, not in SQL — one rule for both backends:
 // The server reads the match's first costSortCap runs in the order asked
 // (newest first for sort=cost), prices each (its own and its subagent
@@ -80,7 +80,7 @@ type searchPage struct {
 	Facets *searchFacets `json:"facets,omitempty"`
 }
 
-// searchFacets is /v1/runs?q= (search)'s facets block (UX plan A2, UX-C-37).
+// searchFacets is /v1/runs?q= (search)'s facets block.
 // error_class is the match's failures grouped by their normalised
 // error text (obsdb.ErrorClass: numbers N, ids <id>, quoted strings
 // kept), most runs first, at most errorClassFacetMax classes — counted

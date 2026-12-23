@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The writer announces a derived row it drops (I6-fix2): an inner agent
+// The writer announces a derived row it drops: an inner agent
 // without a conversation id, a run while its parent was not stored, is
 // published Removed once the parent's export folds it — after the
 // enclosing run's own frame.

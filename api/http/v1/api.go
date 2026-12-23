@@ -21,7 +21,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The JSON API (S4.2/S4.3). Every response is application/json; errors
+// The JSON API. Every response is application/json; errors
 // are {"error": {"code", "message"}} with the codes not_found,
 // bad_request, unauthorized, forbidden, conflict, unsupported,
 // unavailable and internal. The DTOs below are the contract, written
@@ -57,7 +57,7 @@ func badRequest(w http.ResponseWriter, r *http.Request, msg string) {
 
 // dbError maps an obsdb error onto the API's error codes: unknown ids
 // are 404, everything else is a 500 that names the failure (loud over
-// silent, ADR 0010 §2.5's rule, carried over).
+// silent, weft's ADR 0010 §2.5's rule, carried over).
 func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error) {
 	switch {
 	case errors.Is(err, obsdb.ErrNotFound):
@@ -74,10 +74,10 @@ func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error)
 	}
 }
 
-// ── DTOs (S4.3) ────────────────────────────────────────────────────
+// ── DTOs ────────────────────────────────────────────────────
 
 // runRow is every list and detail: the identity chain, timing, the
-// derived status, usage and the counts (S4.3's RunRow).
+// derived status, usage and the counts.
 type runRow struct {
 	controlFields
 	bill         runCost        // what costFields and delegatedFields say, for a chain's sum
@@ -115,14 +115,14 @@ type runRow struct {
 	turnMarks
 	// ResumedFrom is the parked run this run resumes (its
 	// weft.resumed_from, core.Resume) and ResumedBy, on a parked run,
-	// the run that resumed it (obsdb.RunRow; docs/record-contract.md
-	// §6, UX-E-17). Absent when none: the status word reads
-	// "parked → <resumer>" from resumed_by (lib/status.ts).
+	// the run that resumed it (obsdb.RunRow; weft's record contract
+	// §6). Absent when none: the status word reads
+	// "parked → <resumer>" from resumed_by.
 	ResumedFrom string `json:"resumed_from,omitempty"`
 	ResumedBy   string `json:"resumed_by,omitempty"`
 	// CallerRunID / CallerCallID are the tool call this run was started
 	// from when it is no core Subagent child (obsdb.RunRow.CallerRunID;
-	// weft.caller.*, docs/record-contract.md §2, U14): another
+	// weft.caller.*, weft's record contract §2): another
 	// agent's Generate inside a handler — a link, not parenthood (parent_run_id names a Subagent's parent
 	// alone). Absent when none.
 	CallerRunID  string            `json:"caller_run_id,omitempty"`
@@ -134,7 +134,7 @@ type runRow struct {
 	// Settling marks a run whose root span is stored (status already
 	// succeeded or failed from it) but whose run_finish record is not,
 	// heard from within 30 s by its own timestamps (obsdb.RunRow.Settling,
-	// docs/record-contract.md §6): its records may still arrive, so a
+	// weft's record contract §6): its records may still arrive, so a
 	// client keeps following it as it follows a running one. Absent
 	// otherwise. Derived at read time, never stored.
 	Settling   bool   `json:"settling,omitempty"`
@@ -142,7 +142,7 @@ type runRow struct {
 	Steps      int    `json:"steps"`
 	Pending    int    `json:"pending"`
 	StopReason string `json:"stop_reason"`
-	// StoppedBy names what ended the run (obsdb.RunRow.StoppedBy, U3.2):
+	// StoppedBy names what ended the run (obsdb.RunRow.StoppedBy):
 	// the fired StopWhen condition's manifest name (has_tool_call:submit,
 	// step_count_is:3, output_submitted, a custom name), final_answer,
 	// parked, max_steps, usage_limit, loop_detected,
@@ -155,25 +155,26 @@ type runRow struct {
 	StoppedBy   string `json:"stopped_by,omitempty"`
 	CancelCause string `json:"cancel_cause,omitempty"`
 	// EventsEmitted / MessagesEmitted are what the core emitted (the
-	// root span's weft.run.events / weft.run.messages, U5): beside
+	// root span's weft.run.events / weft.run.messages): beside
 	// event_count / message_count, the denominator of a counted gap.
-	// Omitted when 0 (no root yet, a weft before U5, or nothing emitted).
+	// Omitted when 0 (no root yet, a weft that did not count them, or nothing
+	// emitted).
 	EventsEmitted   int64 `json:"events_emitted,omitempty"`
 	MessagesEmitted int64 `json:"messages_emitted,omitempty"`
-	// ErrorType is a failed run's kind (obsdb.RunRow.ErrorType, U4): the
+	// ErrorType is a failed run's kind (obsdb.RunRow.ErrorType): the
 	// root's error.type — max_steps, usage_limit, loop_detected,
 	// model_retries_exceeded, model_contract, model_error, … — with the
 	// context errors read as "cancelled"; absent when the run did not
 	// fail. The status stays failed: cancelled is a kind, never a status.
 	ErrorType string `json:"error_type,omitempty"`
-	// The problem counters (obsdb.Problems, U4), each omitted when 0:
+	// The problem counters (obsdb.Problems), each omitted when 0:
 	// what went wrong inside a run that may still have succeeded.
 	problemFields
 	Usage core.Usage `json:"usage"`
 	// UsagePartial: the run is still running, and usage (and the cost
 	// figures from it) are what its finished steps reported so far.
 	UsagePartial bool `json:"usage_partial,omitempty"`
-	// The run's cost (plan A5, pricing.go): its own model calls
+	// The run's cost (pricing.go): its own model calls
 	// (cost_usd: its usage minus its subagent children's, at its own
 	// model's rates) and its descendants' (delegated_cost_usd), two
 	// numbers, never folded; null with a badge and a reason when
@@ -185,7 +186,7 @@ type runRow struct {
 	// DeltaCount is the run's streamed deltas: counted, never stored
 	// (obsdb.RunRow.DeltaCount, a high-water mark over their counter).
 	DeltaCount int64 `json:"delta_count"`
-	// The request record's run columns (ADR 0028 §10):
+	// The request record's run columns (weft's ADR 0028 §10):
 	// instructions_hash "" means the run was written before the record
 	// existed, and requests_badge then reads "not_recorded" (absent
 	// otherwise); request_count 0 with an instructions_hash means the
@@ -195,14 +196,14 @@ type runRow struct {
 	RequestCount     int64  `json:"request_count"`
 	RequestsBadge    string `json:"requests_badge,omitempty"`
 	// Derived marks a run the reader built from stock OTel GenAI spans
-	// (obsdb.RunRow.Derived, docs/record-contract.md §9): its id is
+	// (obsdb.RunRow.Derived, weft's record contract §9): its id is
 	// otel-<trace id>-<root span id>, it has no events, transcript or
 	// request records, and requests_badge reads "derived" (the run's
 	// holes carry the words, cause stock_spans). Absent on weft's runs.
 	Derived bool `json:"derived,omitempty"`
 	// PromptPreview is the run's prompt — the turn's own (obsdb.PromptText/TurnPrompt:
 	// the input record's last user text, a resume's new prompt when it
-	// carries one, else the first) — cut to 200 runes (obsdb.RunRow.PromptPreview, plan A7).
+	// carries one, else the first) — cut to 200 runes (obsdb.RunRow.PromptPreview).
 	// Absent when the records carried no content: a content-off run
 	// stores no messages, and the stripped / not_recorded holes the run
 	// document already reports say why — no badge of its own.
@@ -210,26 +211,26 @@ type runRow struct {
 	// ChildrenCount is the runs whose parent_run_id names this one, one
 	// level deep: its core Subagent children (a nested Generate carries
 	// caller_run_id and is in the run page's caller_linked instead) and ChildrenFailed those of them whose status is
-	// failed (H9, UX-A-19: the runs list's "⑂ n" chip). Read time, from
+	// failed (the runs list's "⑂ n" chip). Read time, from
 	// the children read the cost already makes (coster.primeTrees: one
 	// obsdb.TreeReader.ChildRuns read per level of a page, never one per
 	// row); each omitted when 0, and on a row the coster did not price.
 	ChildrenCount  int `json:"children_count,omitempty"`
 	ChildrenFailed int `json:"children_failed,omitempty"`
-	// ChildrenUnknown says the children read failed (P8-fix-b): the
+	// ChildrenUnknown says the children read failed: the
 	// count above is not known — absent, it would read as "no
 	// subagents". Omitted when the count is known.
 	ChildrenUnknown bool `json:"children_unknown,omitempty"`
-	// OwnUsage and DelegatedUsage split Usage (the core's roll-up, rule
-	// 13) where the run delegated (U30.2, UX-A-19: the runs list's
-	// "60/30 +60/30"): its own model calls' usage — Usage less its core
-	// Subagent children's — and theirs, summed over its children. Read
-	// time, from the children read the cost makes; both omitted on a run
-	// with no Subagent child, a running run, or when that read failed.
+	// OwnUsage and DelegatedUsage split Usage (the core's roll-up) where the
+	// run delegated (the runs list's "60/30 +60/30"): its own model calls'
+	// usage — Usage less its core Subagent children's — and theirs, summed over
+	// its children. Read time, from the children read the cost makes; both
+	// omitted on a run with no Subagent child, a running run, or when that read
+	// failed.
 	OwnUsage       *core.Usage `json:"own_usage,omitempty"`
 	DelegatedUsage *core.Usage `json:"delegated_usage,omitempty"`
-	// Holes is set on a run document's children[] rows only (plan
-	// A10): each child's own runHoles, so the parent's page badges a
+	// Holes is set on a run document's children[] rows only:
+	// each child's own runHoles, so the parent's page badges a
 	// content-off or interrupted child before its document is read.
 	// Absent on list rows; a runDoc's own Holes shadows it.
 	Holes []stepHole `json:"holes,omitempty"`
@@ -237,7 +238,7 @@ type runRow struct {
 
 // row maps an obsdb run row onto the DTO. The status is the
 // database's derived one: a crash-orphaned running row reads
-// interrupted and is shown, never hidden (A1).
+// interrupted and is shown, never hidden.
 func row(rec obsdb.RunRow) runRow {
 	out := runRow{
 		ID:            rec.ID,
@@ -302,7 +303,7 @@ func row(rec obsdb.RunRow) runRow {
 func runWord(rec obsdb.RunRow) string { return row(rec).Status }
 
 // problemFields are a run row's problem counters on the wire
-// (obsdb.Problems, docs/record-contract.md §6), each omitted when 0:
+// (obsdb.Problems, weft's record contract §6), each omitted when 0:
 // attempts_retried (failed model attempts), fallbacks (calls another
 // model answered), tool_errors, denied (policy refusals and denied
 // approvals), truncated (results the cap cut), repaired (0 until the
@@ -352,7 +353,7 @@ type runsPage struct {
 	// one started — a page rides a tie along only up to obsdb.MaxTies.
 	// Null on the last page, like next_before.
 	NextBeforeID *string `json:"next_before_id"`
-	// TurnMarksCapped is the turn marks' hole (U16-fix): truncated,
+	// TurnMarksCapped is the turn marks' hole: truncated,
 	// cause response_cap, Count the page's session turns left without
 	// their marks — sessions past turnMarksSessions, or a session whose
 	// marks ran past turnMarksPages pages. Absent when every turn's
@@ -364,7 +365,7 @@ type runsPage struct {
 // (obsdb's RunDetail). Events are deliberately not here — they are
 // paged (ADR 0018 §8); the UI loads each child's events lazily.
 //
-// Holes are the run's own, from ADR 0028 §11's closed table, each with
+// Holes are the run's own, from weft's ADR 0028 §11's closed table, each with
 // its reason and, where one exists, its fix (runHoles) — what the run
 // header badges; [] when the run has none.
 type runDoc struct {
@@ -382,20 +383,20 @@ type runDoc struct {
 }
 
 // runPage is what GET /v1/runs/{id} serves: the run document and the
-// compactions its records name (ADR 0028 §8, obsdb.DB.Compactions) —
+// compactions its records name (weft's ADR 0028 §8, obsdb.DB.Compactions) —
 // [] for a run that never compacted, and for every run written before
-// A9: the record is optional, so its absence is no hole. The export's
-// run block is the bare runDoc; it carries the compactions (with
+// compactions were recorded: the record is optional, so its absence is no hole.
+// The export's run block is the bare runDoc; it carries the compactions (with
 // their messages) in a block of its own.
 type runPage struct {
 	runDoc
 	Compactions []runCompaction `json:"compactions"`
 	// ManifestAvailable: the run's manifest_hash resolves in the
 	// manifest store — GET /v1/manifests/{manifest_hash} answers the
-	// configuration it ran with (U27). Absent when it does not.
+	// configuration it ran with. Absent when it does not.
 	ManifestAvailable bool `json:"manifest_available,omitempty"`
 	// CallerLinked is the runs started from this run's tool calls that
-	// are not its Subagent children (RunQuery.CallerRunID, U14): each another
+	// are not its Subagent children (RunQuery.CallerRunID): each another
 	// agent's Generate inside a handler — links, never parenthood: their usage
 	// is their own, in no figure of this run. In start order, the first
 	// callerLinkedCap (CallerLinkedMore: more were not listed). Absent
@@ -417,7 +418,7 @@ type runPage struct {
 	// a run that never parked, and on one the ledger does not hold.
 	Approvals []approvalDoc `json:"approvals,omitempty"`
 	// Summarizer is, on the last run of a turn, what the turn's
-	// summarizer calls cost (UX-B-13, U15.1-fix): its compaction markers
+	// summarizer calls cost: its compaction markers
 	// that name summarizer_usage, priced as the
 	// session timeline prices its turn (markCost: the recorded
 	// summarizer_model's rates, else the run's model's, an estimate).
@@ -468,9 +469,9 @@ func runCompactions(cs []obsdb.Compaction) []runCompaction {
 }
 
 // posEvent is one event in a paged stream: its 0-based position and
-// time beside the event itself (S4.3's EventsPage entry). Attrs is the
+// time beside the event itself. Attrs is the
 // stored record's weft.content.* attributes and nothing else — what
-// the destination's chain did to the content (ADR 0028 §11: stripped,
+// the destination's chain did to the content (weft's ADR 0028 §11: stripped,
 // a cap's truncated_bytes); absent when it did nothing.
 type posEvent struct {
 	Pos   int64           `json:"pos"`
@@ -565,7 +566,7 @@ type eventsPage struct {
 	// records behind its root may still land.
 	Done bool `json:"done"`
 	// Gaps are durable positions missing below the high-water mark: a
-	// lost batch, never a delta (D3) — the fold's input stays
+	// lost batch, never a delta — the fold's input stays
 	// contiguous unless something was dropped in transit.
 	Gaps []int64 `json:"gaps"`
 	// The badge, on a derived run's page alone (derivedBadge): it has
@@ -575,12 +576,12 @@ type eventsPage struct {
 
 // transcriptBatch is one messages record: the body at its index, the
 // step it joined and whether it is the run's input — all three as
-// obsdb stored them (ADR 0028 §8), never derived from the order of the
+// obsdb stored them (weft's ADR 0028 §8), never derived from the order of the
 // batches. Step is -1 when the record carried no weft.step.index (a
 // ClickHouse row written before migration 0004, a producer that never
 // stamped it); such a batch says so with Badge "not_recorded", and a
 // client that places it anyway infers the step and marks the result
-// derived (ADR 0028 §11's closed table). A batch whose input flag the
+// derived (weft's ADR 0028 §11's closed table). A batch whose input flag the
 // backend inferred carries Badge "derived".
 type transcriptBatch struct {
 	Index    int64           `json:"index"`
@@ -594,7 +595,7 @@ type transcript struct {
 	Batches []transcriptBatch `json:"batches"`
 }
 
-// transcriptAsOf is /v1/runs/{id}/transcript?step=N (ADR 0029): the
+// transcriptAsOf is /v1/runs/{id}/transcript?step=N (weft's ADR 0029): the
 // bare route's batches, then the messages step N's model call carried
 // — the record's truth, assembled by obsdb.MessagesAsOf, and the replay
 // prefix for from_step N > 0. (from_step 0 re-runs step 0's PrepareStep
@@ -603,7 +604,7 @@ type transcript struct {
 // N's request carried (counts, range and hash, as the run page serves
 // compactions), null when the request carried the plain transcript.
 // The badge is "derived" when no request record placed the messages (a
-// run written before ADR 0028: the from_step cut rule did).
+// run written before weft's ADR 0028: the from_step cut rule did).
 type transcriptAsOf struct {
 	transcript
 	Step        int            `json:"step"`
@@ -625,7 +626,7 @@ func spanStatus(code int) string {
 }
 
 // spanKindName names an OTLP span kind the way a reader expects it
-// (S4.3's example writes "kind": "client", not the wire int) — the
+// ("kind": "client", not the wire int) — the
 // same mapping spanStatus makes for the status code.
 func spanKindName(kind int) string {
 	switch kind {
@@ -724,7 +725,7 @@ type sessionRow struct {
 	// survives content-off), absent when none was set. FirstPrompt is the
 	// first turn's prompt_preview, absent when that turn stored no
 	// content. The UI titles the row with the first present of the two,
-	// else the id (lib/title.ts).
+	// else the id.
 	Title       string `json:"title,omitempty"`
 	FirstPrompt string `json:"first_prompt,omitempty"`
 	// ContentOff: the first turn was recorded without content.
@@ -747,7 +748,7 @@ type sessionRow struct {
 	ParentTurn    int    `json:"parent_turn,omitempty"`
 	ParentTurnKey string `json:"parent_turn_key,omitempty"`
 	// Derived marks a session every turn of which the reader built from
-	// stock OTel GenAI spans (docs/record-contract.md §9).
+	// stock OTel GenAI spans (weft's record contract §9).
 	Derived bool `json:"derived,omitempty"`
 	// The session's cost: what usage comes to.
 	costFields
@@ -792,7 +793,7 @@ type sessionsPage struct {
 
 // sessionDoc is GET /v1/sessions/{id}: the row and the sessions it
 // delegated (its turns are /turns). Delegated is the helper sessions its
-// own turns started (SessionQuery.Parents, U14): each a row with its
+// own turns started (SessionQuery.Parents): each a row with its
 // lineage and its own cost, newest first, at most delegatedCap
 // (DelegatedMore past it), [] when none; DelegatedUnknown says the read
 // failed.
@@ -862,7 +863,7 @@ func (r runRow) ownTurnKey() string {
 
 // ── Handlers ───────────────────────────────────────────────────────
 
-// serveRuns answers /v1/runs (S4.2): agent, status, session,
+// serveRuns answers /v1/runs: agent, status, session,
 // public_id, parent ("" top-level only, "*" all, or a run
 // id for its children), all (a boolean: true is parent=*, every run,
 // subagent children included — a parent id given beside it wins),
@@ -875,7 +876,7 @@ func (r runRow) ownTurnKey() string {
 // is below / above it: with session and limit=1, a turn's neighbour and
 // total how many lie that side — the run page's turn stepper, O(1)
 // rows), oldest (true: oldest first, the cursor paging forward),
-// tag.<k>=<v> metadata matches and flow= (the run's weft.flow, U22),
+// tag.<k>=<v> metadata matches and flow= (the run's weft.flow),
 // before (the RFC 3339 paging cursor on started) with before_id (the cursor's run
 // id: exact inside a tie) and limit. next_before / next_before_id are
 // the next page's before / before_id, null on the last page.
@@ -1230,7 +1231,7 @@ func parentParam(q map[string][]string) string {
 // tagParams collects the tag.<k>=<v> metadata matches (the row's
 // metadata — what the store era called tags; core.Metadata and
 // thread's session keys land here) and flow=<f>, the run's weft.flow
-// (scope.FlowKey: a scope's flow is run metadata, U22). An empty value
+// (scope.FlowKey: a scope's flow is run metadata). An empty value
 // is no filter.
 func tagParams(q map[string][]string) map[string]string {
 	var meta map[string]string
@@ -1368,7 +1369,7 @@ func (s *Server) runSummarizer(r *http.Request, rr obsdb.RunRow, turn string) *s
 	return sum.figure()
 }
 
-// callerLinked fills a run page's caller_linked rows (U14): the runs
+// callerLinked fills a run page's caller_linked rows: the runs
 // whose weft.caller.run.id names the run, oldest first, at most
 // callerLinkedCap. The rows' subagent trees are primed before they are
 // priced: one children read per tree level, not one per row.
@@ -1392,7 +1393,7 @@ func (s *Server) callerLinked(ctx context.Context, c *coster, id string, out *ru
 }
 
 // childRows is a run document's children[] rows, each with its own
-// runHoles (plan A10) — the run page's and the export's; kids are the
+// runHoles — the run page's and the export's; kids are the
 // coster's primed ones, never det.Children. A child whose
 // holes cannot be read goes out without them: one unreadable child
 // never fails its parent's page.
@@ -1413,14 +1414,14 @@ func (s *Server) childRows(ctx context.Context, c *coster, kids []obsdb.RunRow) 
 // block (its first) alike, in the table's order:
 //
 //   - gap, cause events_lost: the root span says the core emitted M
-//     events (weft.run.events, U5) — "M of M events were lost — every
+//     events (weft.run.events) — "M of M events were lost — every
 //     one", the counted words in place of the two guesses below;
 //   - gap: the row counts request records (the records arrived, the
 //     events beside them did not), or counts steps with no span to
 //     have counted them (a row whose events were dropped);
 //   - not_recorded, cause no_logger: spans hold the run and no record of
 //     it was stored — the app exported spans only
-//     (obsdb.LostRecordsHole, docs/record-contract.md §7).
+//     (obsdb.LostRecordsHole, weft's record contract §7).
 //
 // Nothing for a run with events, a running one (in flight) or a
 // settling one (obsdb.RunRow.Settling: its records may trail its stored
@@ -1436,7 +1437,7 @@ func lostEvents(rec obsdb.RunRow, hasSpans bool) []badgeFields {
 	}
 	var out []badgeFields
 	if h, cause := obsdb.EventsLostHole(rec); h != "" {
-		// The root counts what was emitted (U5): every one was lost, in
+		// The root counts what was emitted: every one was lost, in
 		// numbers — the counted words replace the guesses below.
 		b := badgeFor(h, cause)
 		return []badgeFields{{Badge: string(h), Reason: obsdb.EventsLostReason(rec, 0), Fix: b.Fix}}
@@ -1453,10 +1454,10 @@ func lostEvents(rec obsdb.RunRow, hasSpans bool) []badgeFields {
 }
 
 // runHoles is the run's own holes, from what obsdb can tell about the
-// whole run (ADR 0028 §11; plan A3):
+// whole run (weft's ADR 0028 §11):
 //
 //   - derived: a run built from stock spans (obsdb.RunRow.Derived,
-//     docs/record-contract.md §9) — derivedBadge's words, first, so
+//     weft's record contract §9) — derivedBadge's words, first, so
 //     every later reason for the badge yields to it;
 //   - not_recorded: no stored record beside its spans (lostEvents,
 //     cause no_logger: the app exported spans only) — read first, so
@@ -1466,13 +1467,13 @@ func lostEvents(rec obsdb.RunRow, hasSpans bool) []badgeFields {
 //   - gap: no stored event (lostEvents) — counted steps or requests
 //     whose events were dropped;
 //   - gap, cause events_lost: the root span says the core emitted M
-//     events (weft.run.events, U5) and fewer are stored — "N of M events
+//     events (weft.run.events) and fewer are stored — "N of M events
 //     were lost", split into positions missing below the last stored
 //     one and the run's tail ("the last K events were lost"), the
 //     counter-hole words below folded in (obsdb.EventsLostHole through
 //     TailLostHole, obsdb.EventsLostReason; raised once the run stopped
 //     settling);
-//   - gap, cause tail_lost: a root without the count (a weft before U5)
+//   - gap, cause tail_lost: a root without the count (an older weft)
 //     ended (succeeded) with events stored and no run_finish — a
 //     destination dropped the record tail (obsdb.TailLostHole's
 //     fallback; raised once the run stopped settling);
@@ -1489,7 +1490,7 @@ func lostEvents(rec obsdb.RunRow, hasSpans bool) []badgeFields {
 //     a live run's missing positions may still be in flight — and only
 //     where the root carries no count (the counted gap says them);
 //   - derived: a replay whose prefix no request record
-//     placed — its weft.replay.view metadata (ADR 0029 §2) is derived
+//     placed — its weft.replay.view metadata (weft's ADR 0029 §2) is derived
 //     or unknown (replayViewHole); never a child run, which inherits
 //     the mark but not the prefix.
 //
@@ -1511,7 +1512,7 @@ func (s *Server) runHoles(ctx context.Context, rec obsdb.RunRow) ([]stepHole, er
 			holes.add(obsdb.Hole(b.Badge), b.Reason, b.Fix)
 		}
 	}
-	// The counted gap (U5, cause events_lost) is worded below, where the
+	// The counted gap (cause events_lost) is worded below, where the
 	// event walk gives the positions missing under the high-water mark.
 	tailHole, tailCause := obsdb.TailLostHole(rec)
 	if tailHole != "" && tailCause != obsdb.CauseEventsLost {
@@ -1528,7 +1529,7 @@ func (s *Server) runHoles(ctx context.Context, rec obsdb.RunRow) ([]stepHole, er
 		holes.also(obsdb.HoleDerived, reason, fix)
 	}
 	if n := rec.Problems.MetadataDropped; n > 0 {
-		// The core's metadata limits dropped pairs (UX-E-42): the
+		// The core's metadata limits dropped pairs: the
 		// table's truncated hole, cause metadata_cap, counted.
 		b := badgeFor(obsdb.HoleTruncated, obsdb.CauseMetadataCap)
 		holes.also(obsdb.HoleTruncated, obsdb.MetadataCapReason(n), b.Fix)
@@ -1563,7 +1564,7 @@ func (s *Server) runHoles(ctx context.Context, rec obsdb.RunRow) ([]stepHole, er
 		}
 	}
 	if h, cause := obsdb.MessagesLostHole(rec); h != "" {
-		// Transcript batches the root counts and the store lacks (R7-prep):
+		// Transcript batches the root counts and the store lacks:
 		// "K of N transcript batches were lost" — last, so an events gap
 		// keeps its words first and this one joins it, never in its place.
 		b := badgeFor(h, cause)
@@ -1573,7 +1574,7 @@ func (s *Server) runHoles(ctx context.Context, rec obsdb.RunRow) ([]stepHole, er
 }
 
 // attrReplayView is the runtime's mark on a replay from a
-// step > 0 (ADR 0029 §2): transcript | compacted:<index> | derived |
+// step > 0 (weft's ADR 0029 §2): transcript | compacted:<index> | derived |
 // unknown — how its prefix knows what the source's model saw there.
 const attrReplayView = "weft.replay.view"
 
@@ -1685,9 +1686,9 @@ func (s *Server) serveRunEvents(w http.ResponseWriter, r *http.Request, id strin
 }
 
 // isDerivedID says an id is a derived run's (obsdb.ParseStockRunID: a
-// run built from stock spans, docs/record-contract.md §9). The routes
+// run built from stock spans, weft's record contract §9). The routes
 // that do not read the run row badge an empty answer by it; the shape
-// is reserved, so a weft run never carries it (§2).
+// is reserved, so a weft run never carries it (weft's record contract §2).
 func isDerivedID(id string) bool {
 	_, _, ok := obsdb.ParseStockRunID(id)
 	return ok
@@ -1699,12 +1700,12 @@ func isDerivedID(id string) bool {
 // no events"), its fix naming the record contract.
 func derivedBadge() badgeFields { return badgeFor(obsdb.HoleDerived, obsdb.CauseStockSpans) }
 
-// serveRunTranscript answers /v1/runs/{id}/transcript (S4.3): the
+// serveRunTranscript answers /v1/runs/{id}/transcript: the
 // messages bodies, in order, one batch per messages record — the
 // replay-grade record of what the run saw and said (what replaces
 // the store's result document; the fold takes finished text from
 // here, because deltas are not stored). With ?step=N it also answers
-// the messages step N's model call carried (transcriptAsOf, ADR 0029);
+// the messages step N's model call carried (transcriptAsOf, weft's ADR 0029);
 // a step the run never reached is 404, as steps/{n} answers it.
 func (s *Server) serveRunTranscript(w http.ResponseWriter, r *http.Request, id string) {
 	step := -1
@@ -1780,10 +1781,10 @@ func (s *Server) serveRunTranscript(w http.ResponseWriter, r *http.Request, id s
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// serveRunSpans answers /v1/runs/{id}/spans (S4.3): the run's timed
+// serveRunSpans answers /v1/runs/{id}/spans: the run's timed
 // spans — the chat calls, tool executions and the invoke_agent span
-// itself, with times — each with run_id the run's. With tree=1 (U9.1,
-// capability spans_tree: obsdb.TreeReader) the spans of every
+// itself, with times — each with run_id the run's. With tree=1
+// (capability spans_tree: obsdb.TreeReader) the spans of every
 // descendant run come beside them — the subagent tree, by the
 // weft.parent.run.id chain and core's id rule, found from the run rows
 // and read by run id (obsdb.TreeReader.RunTreeSpans) — each keyed by
@@ -1923,7 +1924,7 @@ func (s *Server) treeSpans(ctx context.Context, tr obsdb.TreeReader, id string) 
 }
 
 // treeSpansDoc is /v1/runs/{id}/spans?tree=1: the tree's spans and its
-// holes (U9.1-fix) — truncated (cause response_cap) past
+// holes — truncated (cause response_cap) past
 // obsdb.TreeSpanCap spans, and again, for a derived run, past the
 // trace's first obsdb.TreeTraceCap; not_recorded (cause no_spans, runs
 // naming the first obsdb.TreeMissingCap, count all of them) for
@@ -1941,7 +1942,7 @@ type treeSpansDoc struct {
 	Waits []waitDoc `json:"waits,omitempty"`
 }
 
-// treeHole is one hole of a run tree: the A3 table's badge and cause,
+// treeHole is one hole of a run tree: the closed table's badge and cause,
 // the reader's reason with the tree's numbers in it, the table's fix
 // where it has one, and the runs it names with their count (no_spans
 // only: runs at most obsdb.TreeMissingCap, count every one).
@@ -1970,7 +1971,7 @@ func missingRunsReason(n, named int) string {
 
 // traceDoc is /v1/traces/{trace_id}'s body: the trace's spans, the runs
 // they make — run_ids, the weft runs their weft.run.id names and the
-// runs derived from stock GenAI spans (docs/record-contract.md §9,
+// runs derived from stock GenAI spans (weft's record contract §9,
 // obsdb.DeriveStockRuns: otel-<trace>-<root span>), sorted; [] for
 // none — and, when they make none, not_run: why (obsdb.StockNotRun),
 // with the fix a stock producer applies.
@@ -2015,7 +2016,7 @@ func (s *Server) traceRunIDs(ctx context.Context, list []obsdb.Span) ([]string, 
 	return out, nil
 }
 
-// serveTrace answers /v1/traces/{trace_id} (S4.3): any trace, weft or
+// serveTrace answers /v1/traces/{trace_id}: any trace, weft or
 // not — a stock OTel application's spans pass through obsdb whole,
 // which is the polyglot promise — with the runs they make and, when
 // none, why (traceDoc).
@@ -2044,19 +2045,19 @@ func (s *Server) serveTrace(w http.ResponseWriter, r *http.Request, id string) {
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// serveSessions answers /v1/sessions (S4.2): public_id and agent
+// serveSessions answers /v1/sessions: public_id and agent
 // filters, awaiting / failed / compacted / status / lineage / since
-// (obsdb.SessionQuery's turn-state filters, U16), q (obsdb.SessionQuery.Q: every term in the title, the first
-// turn's prompt, the id, the public id or the agent), tag.<k>=<v>
-// (obsdb.SessionQuery.Meta: the turns carrying every pair, grouped —
-// thread.Metadata's tags; U12.2, D6, I4), before (RFC
+// (obsdb.SessionQuery's turn-state filters), q (obsdb.SessionQuery.Q: every
+// term in the title, the first turn's prompt, the id, the public id or the
+// agent), tag.<k>=<v> (obsdb.SessionQuery.Meta: the turns carrying every pair,
+// grouped — thread.Metadata's tags), before (RFC
 // 3339, on last-seen) with before_id and before_namespace (the
 // cursor's session), namespace (one namespace's sessions; present and
 // empty: those of none) and limit.
 func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	query := obsdb.SessionQuery{Agent: q.Get("agent"), PublicID: q.Get("public_id"), Q: strings.TrimSpace(q.Get("q")), Meta: tagParams(q),
-		IDPrefix: q.Get("id_prefix")} // U30.2: the ⌘K palette's lookup
+		IDPrefix: q.Get("id_prefix")} // The ⌘K palette's lookup
 	if v := q.Get("before"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
 		if err != nil {
@@ -2070,7 +2071,7 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 		ns := q.Get("namespace")
 		query.Namespace = &ns
 	}
-	// The turn-state filters (U16, UX-B-28): awaiting / failed /
+	// The turn-state filters: awaiting / failed /
 	// cancelled / compacted booleans, lineage child|fork, since (RFC
 	// 3339, on last-seen), status its newest turn's.
 	for _, f := range []struct {
@@ -2147,7 +2148,7 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// delegatedSessions fills a session document's delegated block (U14):
+// delegatedSessions fills a session document's delegated block:
 // its direct delegated sessions as rows (SessionQuery.Parents), newest first,
 // the first delegatedCap of them, and the usage and cost of every
 // session delegated under it, walked breadth first — one paged
@@ -2248,7 +2249,7 @@ type sessionPublicID struct {
 	badgeFields
 }
 
-// serveSessionPublicID answers /v1/sessions/{id}/public_id (plan C4):
+// serveSessionPublicID answers /v1/sessions/{id}/public_id:
 // the reverse of /v1/public — the weft.session.public_id the session's
 // runs carry (thread.PublicID at Start stamps one value on every run).
 // The public id is MAX(weft.session.public_id) over the session's top-level
@@ -2270,7 +2271,7 @@ func (s *Server) serveSessionPublicID(w http.ResponseWriter, r *http.Request, id
 	writeJSON(w, r, http.StatusOK, out)
 }
 
-// servePublic answers /v1/public/{public_id} (S4.3): the public id
+// servePublic answers /v1/public/{public_id}: the public id
 // resolves to its session — the app's handle, never the internal
 // session id, is what a browser carries.
 func (s *Server) servePublic(w http.ResponseWriter, r *http.Request, id string) {

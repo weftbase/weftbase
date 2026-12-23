@@ -32,8 +32,8 @@ func deltaBatch(runID string, positions ...int64) obsdb.Batch {
 	return obsdb.Batch{Records: records}
 }
 
-// The delta rule's storage half: counted, never stored by default
-// (Q4); KeepDeltas turns direct weft_deltas rows on, on their own
+// The delta rule's storage half: counted, never stored by default;
+// KeepDeltas turns direct weft_deltas rows on, on their own
 // counter, and nothing else feeds that table.
 func TestKeepDeltasStorage(t *testing.T) {
 	db, dsn := openFresh(t)
@@ -255,12 +255,11 @@ func TestRunsMetaFilterBehaviour(t *testing.T) {
 	}
 }
 
-// A span event's attributes round-trip typed (S3.1/S3.3): an int64
+// A span event's attributes round-trip typed: an int64
 // event attribute written through Write reads back int64 from both
 // span reads, exactly like the top-level span attributes — the
-// WeftEvents JSON column decoded with the UseNumber rule. (T17 review
-// fix 2: the plain json.Unmarshal decode read int64(3) back as
-// float64(3); sqlite keeps int64.)
+// WeftEvents JSON column decoded with the UseNumber rule. (The plain
+// json.Unmarshal decode read int64(3) back as float64(3); sqlite keeps int64.)
 func TestSpanEventAttrsTypedRoundTrip(t *testing.T) {
 	db, _ := openFresh(t)
 	at := time.Unix(0, 1790845923120000000).UTC()
@@ -316,15 +315,14 @@ func mustTrace(t *testing.T, db obsdb.DB, traceID string) []obsdb.Span {
 	return spans
 }
 
-// Write is idempotent on (trace, span) — S3.2, the promise doc.go
+// Write is idempotent on (trace, span) — the promise doc.go
 // makes ("FINAL or LIMIT 1 BY on the dedup key") and sqlite keeps with
 // INSERT OR IGNORE. otel_traces is a plain MergeTree and keeps the
 // retried batch's duplicate rows, so this pins the read-side dedup:
 // the identical batch written twice yields one copy of each span from
 // both RunSpans and Trace, and distinct spans are never collapsed.
-// (obsdbtest's Idempotence subtest never reads spans back; merge-B is
-// asked to add that read — notes-lane-b2 §9. This is the pin until
-// then.)
+// (obsdbtest's Idempotence subtest never reads spans back; this
+// does.)
 func TestSpanWritesAreIdempotent(t *testing.T) {
 	db, _ := openFresh(t)
 	at := time.Unix(0, 1790845923120000000).UTC()
@@ -374,7 +372,7 @@ func TestSpanWritesAreIdempotent(t *testing.T) {
 }
 
 // A write is visible to the very next read: wait_for_async_insert=1 on
-// the connection (S3.6), pinned here so a settings regression on the
+// the connection, pinned here so a settings regression on the
 // driver or server cannot quietly make writes lag.
 func TestAsyncInsertsAreWaited(t *testing.T) {
 	db, dsn := openFresh(t)
@@ -404,7 +402,7 @@ func TestAsyncInsertsAreWaited(t *testing.T) {
 	}
 }
 
-// Migration 0004 (ADR 0028) on a live server: the run views fill
+// Migration 0004 (weft's ADR 0028) on a live server: the run views fill
 // InstructionsHash (run_start), CatalogHash (request index 0) and
 // RequestCount (the request high-water mark) and keep the new keys out
 // of Meta; weft_records_mv keeps request, prompt and tools records
@@ -540,7 +538,7 @@ func inputRecs() []obsdb.Record {
 	}
 }
 
-// TestRecordsDroppedNotStoredInMeta (U5U7-fix 6): a destination's loss
+// TestRecordsDroppedNotStoredInMeta: a destination's loss
 // count on run_start / run_finish (weft.records.dropped) stays out of
 // the stored weft_runs.Meta — the logs view's tuple (migration 0014) —
 // not only out of the row MetaOf reads back.

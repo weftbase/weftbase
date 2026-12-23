@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestCutConsistency (P9-pre-go-fix4) closes the retention cut's class:
+// TestCutConsistency closes the retention cut's class:
 // one database, merges stopped (the expired rows stay on disk, so only
 // the reads' cut leaves them out), the cut's clock moved a window less
 // an hour ahead, so a run last seen two hours ago is past weft_runs'
@@ -28,7 +28,7 @@ import (
 //   - runs cc_e's tools started, one cut, one kept (weft.caller.run.id);
 //   - a kept parked run cc_parked whose resume cc_resume is cut, and a
 //     session s_pk whose newest turn t2 is the cut resume of its kept,
-//     parked t1 (P9-pre-go-fix5).
+//     parked t1.
 //
 // Every read — Run, Runs (top-level, all, SessionID, CallerRunID,
 // IDPrefix), Search, ChildRuns, RunTreeSpans, Sessions, Session,
@@ -36,7 +36,7 @@ import (
 // cut run is in none of them, a kept run in every one that lists it.
 // The cut child's descendants are out of cc_e's tree, by either link,
 // though their own rows are kept (they open on their own). A cut
-// resume is no resumer anywhere (P9-pre-go-fix5): its parked run reads
+// resume is no resumer anywhere: its parked run reads
 // parked — no resumed_by, no decided block, in Runs/Search
 // status=parked — and s_pk awaits a decision in Sessions (Awaiting,
 // Status, Pending, Outcomes), Session and their routes, as SQLite reads

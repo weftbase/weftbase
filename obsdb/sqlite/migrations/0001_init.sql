@@ -1,4 +1,4 @@
--- 0001 — the obsdb schema (ADR 0024, S3.4). One logical schema for two
+-- 0001 — the obsdb schema (ADR 0024). One logical schema for two
 -- dialects: this one and obsdb/clickhouse's.
 --
 -- Tenancy: every table carries project_id, env and tenant_id, and those
@@ -9,7 +9,7 @@
 -- The lookup indexes on the old keys (spans_key, records_key, runs_id,
 -- …) serve the reads, which do not filter by tenant yet.
 --
--- The dedup key is the transport-level idempotency (I4): (run, kind,
+-- The dedup key is the transport-level idempotency: (run, kind,
 -- pos) for records, (trace, span) for spans — a retried batch is a
 -- no-op (INSERT OR IGNORE). Deltas and heartbeats are never inserted
 -- (their rules live in Write); KeepDeltas turns delta rows on for
@@ -91,7 +91,7 @@ CREATE TABLE runs (
   finished_ok INTEGER NOT NULL DEFAULT 0,   -- a run_finish arrived
   failed INTEGER NOT NULL DEFAULT 0,        -- the invoke_agent span ended in error
   root_ended INTEGER NOT NULL DEFAULT 0,    -- the invoke_agent span is stored
-  derived INTEGER NOT NULL DEFAULT 0,       -- built from stock GenAI spans (record contract §9)
+  derived INTEGER NOT NULL DEFAULT 0,       -- built from stock GenAI spans (weft's record contract §9)
   err TEXT NOT NULL DEFAULT '', error_type TEXT NOT NULL DEFAULT '',
   first_step INTEGER NOT NULL DEFAULT -1,   -- the lowest weft.step.index of the run, -1 for none
   steps INTEGER NOT NULL DEFAULT 0, pending INTEGER NOT NULL DEFAULT 0, stop_reason TEXT NOT NULL DEFAULT '',

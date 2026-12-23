@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The raw record fixture (ADR 0028 §12): a two-step run whose step 1
+// The raw record fixture (weft's ADR 0028 §12): a two-step run whose step 1
 // was retried, with raw records for step 0's attempt and both of step
 // 1's — attempt 2 carrying two exchanges (an SDK transport retry), the
 // later of which is the attempt's — and a cut response.

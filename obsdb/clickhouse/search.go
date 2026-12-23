@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// Search (plan A7, obsdb.Searcher) without a migration: the tables a
+// Search (obsdb.Searcher) without a migration: the tables a
 // stock collector can also feed hold everything a search reads, so the
 // search fields are derived at read from weft_records — the prompt and
 // answer from the growth messages records' bodies, the tool names from

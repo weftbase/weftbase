@@ -24,7 +24,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestStatusFilterWords pins issue 003 (I3) on both routes and both
+// TestStatusFilterWords, on both routes and both
 // backends: /v1/runs and /v1/search share one status parser —
 // ?status=bogus is a 400 naming the allowed words on both, never an
 // empty 200 — and a filter lists the rows that show its word: waiting

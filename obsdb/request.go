@@ -7,13 +7,13 @@ import (
 	"time"
 )
 
-// Hole is one badge of ADR 0028 §11's closed table: the one word a
+// Hole is one badge of weft's ADR 0028 §11's closed table: the one word a
 // reader shows wherever a record is missing, cut or derived. The
 // vocabulary is closed — a new badge is an amendment to that ADR — and
 // Holes lists it. The zero value means no hole.
 type Hole string
 
-// The closed table, in ADR 0028 §11's order.
+// The closed table, in weft's ADR 0028 §11's order.
 const (
 	HoleTruncated   Hole = "truncated"    // a destination's cap cut the content (weft.content.truncated_bytes)
 	HoleStripped    Hole = "stripped"     // the destination's chain is content-off (weft.content = stripped)
@@ -38,7 +38,7 @@ func Holes() []Hole {
 
 // HoleNote is a badge's one-line reason and, where one exists, its
 // one-line fix ("" when the hole has none: a redaction is by design,
-// a derived value has nothing to repair) — ADR 0028 §11's table in
+// a derived value has nothing to repair) — weft's ADR 0028 §11's table in
 // words, the one source every surface renders (its golden,
 // holes.golden.json, is what a client's table is checked against). A reader that knows more (a step's own gap, a
 // run built from spans) says so in its own reason and keeps this fix.
@@ -87,13 +87,13 @@ const (
 	// the run holds more than it read (truncated: nothing was lost; the
 	// rest is a read away).
 	CauseResponseCap HoleCause = "response_cap"
-	// CauseRawOff: the attempt has no raw record (ADR 0028 §12) — wire
+	// CauseRawOff: the attempt has no raw record (weft's ADR 0028 §12) — wire
 	// bodies are recorded only under otel.RawBodies(true) with
 	// WEFT_ENV=dev (or otel.DevMode()), by an adapter that reports them (not_recorded: the
 	// requests row's raw, the wire tab).
 	CauseRawOff HoleCause = "raw_off"
 	// CauseStockSpans: the run was built by the reader from stock OTel
-	// GenAI spans (RunRow.Derived, docs/record-contract.md §9) — its
+	// GenAI spans (RunRow.Derived, weft's record contract §9) — its
 	// producer is not weft, so it recorded no events, transcript or
 	// request records (derived: every pane those would fill).
 	CauseStockSpans HoleCause = "stock_spans"
@@ -109,20 +109,20 @@ const (
 	// TailLostHole decides it).
 	CauseTailLost HoleCause = "tail_lost"
 	// CauseEventsLost: a weft run's invoke_agent span says how many
-	// event records the core emitted (weft.run.events, U5) and fewer
+	// event records the core emitted (weft.run.events) and fewer
 	// were stored — a destination dropped them (gap: EventsLostHole
 	// decides it, EventsLostReason counts them, "N of M events were
 	// lost"). It replaces tail_lost and no_logger's guess wherever the
 	// root carries the count.
 	CauseEventsLost HoleCause = "events_lost"
 	// CauseMessagesLost: a weft run's invoke_agent span says how many
-	// growth messages records the core emitted (weft.run.messages, U5)
+	// growth messages records the core emitted (weft.run.messages)
 	// and the store holds some, but fewer — a destination dropped
 	// transcript batches (gap: MessagesLostHole decides it,
 	// MessagesLostReason counts them, "K of N transcript batches were
 	// lost"). A store holding none is not called lost: a content-off
 	// destination stores no messages record by design and obsdb cannot
-	// tell it from one that lost every one (docs/record-contract.md §7).
+	// tell it from one that lost every one (weft's record contract §7).
 	CauseMessagesLost HoleCause = "messages_lost"
 	// CauseMetadataCap: the core's metadata limits dropped pairs of the
 	// run's Metadata (64 keys, a key over 128 bytes, a value over
@@ -142,7 +142,7 @@ func MetadataCapReason(n int64) string {
 	return fmt.Sprintf("%d metadata %s dropped (limit 64 keys, 128-byte keys, 1 KiB values): no span or record of the run carries them", n, pairs)
 }
 
-// queueFix is the knob every gap's fix names (UX-A-41): the destination
+// queueFix is the knob every gap's fix names: the destination
 // queue the records waited in, the dev-only wait, the app's own WARN
 // and the counter the server heard.
 const queueFix = "raise the destination's queue: otel.QueueSize(n) (the server destination's default 16,384), or otel.Blocking() under WEFT_ENV=dev (or otel.DevMode()); the app's WARN \"weft/otel: destination queue full\" names it, weftbase doctor the drops (weft.records.dropped)"
@@ -304,7 +304,7 @@ func (q RequestQuery) PageLimit() int {
 	return q.Limit
 }
 
-// RequestRecord is one stored request record (ADR 0028 §3): one model
+// RequestRecord is one stored request record (weft's ADR 0028 §3): one model
 // call attempt. Index is weft.request.index, Step the stored
 // weft.step.index (-1 when absent), Attempt the body's attempt. The
 // record's weft.system.hash and weft.catalog.hash attributes win over
@@ -312,7 +312,7 @@ func (q RequestQuery) PageLimit() int {
 // disagree; SystemHash and CatalogHash fall back to the body's where
 // the attribute is absent. Raw is the body verbatim.
 //
-// Content is the record's hole, from ADR 0028 §11's table:
+// Content is the record's hole, from weft's ADR 0028 §11's table:
 //
 //   - "": stored as emitted;
 //   - HoleStripped: it came through a content-off chain (weft.content =
@@ -326,9 +326,9 @@ func (q RequestQuery) PageLimit() int {
 // A request record is never capped (only prompt and tools records
 // are), and a destination's Redact over params.stop is not marked on
 // the record: HoleRedacted is reserved for the readers that can tell
-// (ADR 0028 §11, A3).
+// (weft's ADR 0028 §11).
 //
-// Wire is the attempt's raw record (ADR 0028 §12: the provider request
+// Wire is the attempt's raw record (weft's ADR 0028 §12: the provider request
 // and response on the wire, recorded only under otel.RawBodies in
 // development), nil when the run holds none for this attempt
 // (AttachRaw).
@@ -346,7 +346,7 @@ type RequestRecord struct {
 	Wire           *RawRecord
 }
 
-// RequestBody is the request record's body (ADR 0028 §3), keys as the
+// RequestBody is the request record's body (weft's ADR 0028 §3), keys as the
 // core writes them; an absent field is unset.
 type RequestBody struct {
 	Step            int                `json:"step"`
@@ -357,7 +357,7 @@ type RequestBody struct {
 	ToolChoice      *RequestToolChoice `json:"tool_choice,omitempty"`
 	Thinking        *RequestThinking   `json:"thinking,omitempty"`
 	SequentialTools bool               `json:"sequential_tools"`
-	// Parallelism is the step's Parallelism dial (UX-S2-07, record
+	// Parallelism is the step's Parallelism dial (weft's record
 	// contract §4): how many of its tool calls may run at once. 0 on a
 	// record written before it.
 	Parallelism int           `json:"parallelism,omitempty"`
@@ -365,11 +365,11 @@ type RequestBody struct {
 	Model       RequestModel  `json:"model"`
 	Stream      bool          `json:"stream"`
 	// Prepared names the parts the run's PrepareStep chain changed
-	// (O9, record contract §4): system, messages, tools, tool_choice,
+	// (weft's record contract §4): system, messages, tools, tool_choice,
 	// params, thinking, sequential_tools. Absent when none did.
 	Prepared []string `json:"prepared,omitempty"`
 	// Wire is how the adapter's escape hatches shape the request
-	// (UX-S2-09, record contract §4): names only. Nil when the model
+	// (weft's record contract §4): names only. Nil when the model
 	// declares none.
 	Wire *RequestWire `json:"wire,omitempty"`
 }
@@ -410,7 +410,7 @@ type RequestToolChoice struct {
 type RequestThinking struct {
 	Level  string `json:"level"`
 	Budget int64  `json:"budget,omitempty"`
-	// Wire is how the adapter sends the level (O16): the provider field
+	// Wire is how the adapter sends the level: the provider field
 	// it writes, or "none"; absent when the model declares none.
 	Wire string `json:"wire,omitempty"`
 }
@@ -431,14 +431,14 @@ type RequestModel struct {
 	Name     string `json:"name,omitempty"`
 }
 
-// PromptRecord is one stored prompt record (ADR 0028 §4): the composed
+// PromptRecord is one stored prompt record (weft's ADR 0028 §4): the composed
 // system text of one distinct system hash. Index is weft.prompt.index.
 // Content is HoleTruncated when a destination's cap cut Text
 // (TruncatedBytes > 0), HoleDerived when the body did not parse (a
 // malformed producer; Hash is then the weft.system.hash attribute). Hash
 // is over the text before the cut. Segments attribute Text to its
-// sources — the instructions and each tool's PromptSnippet (UX-S2-11;
-// docs/record-contract.md §4) — nil when the producer sent none (no
+// sources — the instructions and each tool's PromptSnippet
+// (weft's record contract §4) — nil when the producer sent none (no
 // tool contributed a snippet, a cap cut the text, or a writer before
 // the field).
 type PromptRecord struct {
@@ -458,7 +458,7 @@ type PromptSegment struct {
 	Text   string `json:"text"`
 }
 
-// ToolsRecord is one stored tools record (ADR 0028 §5): the catalog of
+// ToolsRecord is one stored tools record (weft's ADR 0028 §5): the catalog of
 // one distinct catalog hash, tools in name order. Content is
 // HoleTruncated when a destination's cap dropped entries from the end
 // (TruncatedBytes > 0), HoleDerived when the body did not parse (a
@@ -472,7 +472,7 @@ type ToolsRecord struct {
 	Content        Hole
 	TruncatedBytes int64
 	// Skipped are the tools an importer left out of the offered
-	// sources (record contract §4, O8: weft/mcp's ImportError), at most
+	// sources (weft's record contract §4: weft/mcp's ImportError), at most
 	// 64; SkippedMore counts the rest. Nil when none was skipped.
 	Skipped     []SkippedTool
 	SkippedMore int
@@ -487,7 +487,7 @@ type SkippedTool struct {
 	Source string `json:"source,omitempty"`
 }
 
-// SourceDetail is a tool's origin in parts (record contract §4, O8):
+// SourceDetail is a tool's origin in parts (weft's record contract §4):
 // weft/mcp's server name, transport, import prefix and the tool's name
 // on the server.
 type SourceDetail struct {
@@ -498,7 +498,7 @@ type SourceDetail struct {
 }
 
 // ToolEntry is one tool of a catalog: the model-visible triple and the
-// policy chips (ADR 0028 §5).
+// policy chips (weft's ADR 0028 §5).
 type ToolEntry struct {
 	Name           string          `json:"name"`
 	Description    string          `json:"description"`
@@ -510,9 +510,9 @@ type ToolEntry struct {
 	Sequential     bool            `json:"sequential"`
 	Source         string          `json:"source"`
 	// Output marks the tool Output registered (submit_output): the
-	// run's typed answer (record contract §4, UX-S1-06).
+	// run's typed answer (weft's record contract §4).
 	Output bool `json:"output,omitempty"`
-	// SourceDetail is the tool's origin in parts (O8): nil when the
+	// SourceDetail is the tool's origin in parts: nil when the
 	// producer set none.
 	SourceDetail *SourceDetail `json:"source_detail,omitempty"`
 }
@@ -521,7 +521,7 @@ type ToolEntry struct {
 // reader knows why the record is missing: errors.Is(err, ErrNotFound)
 // holds, and errors.As yields the badge. Hole is one of:
 //
-//   - HoleNotRecorded: the run was written before ADR 0028 (its
+//   - HoleNotRecorded: the run was written before weft's ADR 0028 (its
 //     InstructionsHash is ""), so no such record ever existed;
 //   - HoleStripped: a request naming the hash came through a
 //     content-off chain, which drops prompt and tools records;
@@ -549,7 +549,7 @@ func (e *HoleError) Error() string {
 // Is makes a HoleError an ErrNotFound.
 func (e *HoleError) Is(target error) bool { return target == ErrNotFound }
 
-// RequestsHole is ADR 0028 §10's reading table over a run row:
+// RequestsHole is weft's ADR 0028 §10's reading table over a run row:
 // HoleNotRecorded when InstructionsHash is "" and no request record
 // exists (written before the request record existed: no request,
 // prompt or tools records), "" otherwise — with RequestCount 0 the run
@@ -559,7 +559,7 @@ func (e *HoleError) Is(target error) bool { return target == ErrNotFound }
 // and a prompt or catalog they name but the store lacks is a gap
 // (ExplainMissing), never not_recorded — "upgrade weft" would be the
 // wrong fix for a run this weft wrote. A derived run (RunRow.Derived:
-// built from stock spans, docs/record-contract.md §9) reads HoleDerived
+// built from stock spans, weft's record contract §9) reads HoleDerived
 // instead: its records are absent because its producer is not weft, so
 // "upgrade weft" would be the wrong fix there too (the badge's words
 // are HoleNoteFor(HoleDerived, CauseStockSpans)). A weft run whose root
@@ -600,7 +600,7 @@ func (r RunRow) RequestsHoleCause() (Hole, HoleCause) {
 // LostRecordsHole is the hole of a weft run whose spans were stored
 // and none of whose records was (no event, messages or request record).
 // When the root says the core emitted records (EventsEmitted or
-// MessagesEmitted > 0, U5) every one of them was lost on the way: HoleGap
+// MessagesEmitted > 0) every one of them was lost on the way: HoleGap
 // with CauseEventsLost. Otherwise — the root says it emitted none, or
 // predates the count — the app exported spans only: not_recorded with
 // CauseNoLogger. "" for any other run: one with a record, one with no
@@ -609,7 +609,7 @@ func (r RunRow) RequestsHoleCause() (Hole, HoleCause) {
 // root span was stored moments ago and its records may still be on the
 // way — decided once InterruptedAfter has passed) and a derived run
 // (RunRow.Derived: stock spans are no weft app, its badge is derived's
-// own, docs/record-contract.md §9).
+// own, weft's record contract §9).
 func LostRecordsHole(r RunRow, hasSpans bool) (Hole, HoleCause) {
 	if r.Derived || !hasSpans || r.Status == StatusRunning || r.Settling {
 		return "", CauseDefault
@@ -625,10 +625,10 @@ func LostRecordsHole(r RunRow, hasSpans bool) (Hole, HoleCause) {
 
 // TailLostHole is the hole of a weft run whose event records a
 // destination dropped, read from its row alone. Where the root span
-// carries the count (EventsEmitted > 0, U5) the rule is the count's:
+// carries the count (EventsEmitted > 0) the rule is the count's:
 // fewer events stored than emitted is HoleGap with CauseEventsLost
 // (EventsLostHole) — a lost tail, a lost middle, a failed run's lost
-// records alike. Where it does not (a weft before U5), the old reading:
+// records alike. Where it does not (an older weft), the older reading:
 // its invoke_agent span is stored (RootEnded, an Ok or Unset root — the
 // run reads succeeded), some of its events are (EventCount > 0) and its
 // run_finish is not (FinishRecorded false) — HoleGap with CauseTailLost.
@@ -647,7 +647,7 @@ func TailLostHole(r RunRow) (Hole, HoleCause) {
 	return HoleGap, CauseTailLost
 }
 
-// EventsLostHole is the counted gap (U5): a weft run whose root span is
+// EventsLostHole is the counted gap: a weft run whose root span is
 // stored and says it emitted EventsEmitted event records, of which the
 // store holds fewer — HoleGap with CauseEventsLost, worded by
 // EventsLostReason. "" while the run settles (its records may still
@@ -665,12 +665,12 @@ func EventsLostHole(r RunRow) (Hole, HoleCause) {
 // records (weft.run.messages), of which the store holds some but fewer —
 // HoleGap with CauseMessagesLost, worded by MessagesLostReason. Some,
 // not none: a content-off destination stores no messages record by
-// design (docs/record-contract.md §5) and nothing on the row says a
+// design (weft's record contract §5) and nothing on the row says a
 // destination was content-off, so a store holding none is never called
 // lost — a content-on destination that lost every messages record reads
-// like a content-off one (§7 says so). "" while the run settles, for a
-// derived run, a run whose root is not stored or carries no count, and a
-// run whose transcript batches all arrived.
+// like a content-off one (weft's record contract §7 says so). "" while the run
+// settles, for a derived run, a run whose root is not stored or carries no
+// count, and a run whose transcript batches all arrived.
 func MessagesLostHole(r RunRow) (Hole, HoleCause) {
 	if r.Derived || !r.RootEnded || r.Settling || r.MessageCount == 0 || r.MessageCount >= r.MessagesEmitted {
 		return "", CauseDefault

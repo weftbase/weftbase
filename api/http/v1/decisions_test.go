@@ -39,7 +39,7 @@ func runBlocks(t testing.TB, h http.Handler, id, bearer string) (decided, resume
 }
 
 // TestRunDecisions pins the run document's decided / resumes blocks
-// (U13.2; UX-B-03, UX-H-17, UX-S3-04) of a run that waited and the run
+// of a run that waited and the run
 // that resumed it, over the record contract's fixtures: a deny with its
 // reason and one without (approval_denied); rw.support-desk's approve +
 // resolve with the actor in metadata (resumed). A run that neither waited

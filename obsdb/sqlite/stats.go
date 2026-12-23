@@ -15,7 +15,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
-// The aggregates (obsdb.Aggregator; UX plan D7, A4, A2) over the
+// The aggregates (obsdb.Aggregator) over the
 // span_stats rollup (migration 0023): Stats joins the runs a query
 // keeps — runWhere, the /v1/runs filters, the window on started_ns —
 // to their rollup rows and lets SQLite group them; ErrorCounts groups
@@ -445,7 +445,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		// The descendant c is held to the query's scope as a listed run
 		// is: its public id, and every meta pair on its own row
 		// (RunQuery.Meta's json_each rule) — a tag filter never sums an
-		// untagged child (I4-fix).
+		// untagged child.
 		scope, sargs := "", []any{}
 		if q.PublicID != "" {
 			scope, sargs = " AND c.public_id = ?", append(sargs, q.PublicID)
@@ -456,7 +456,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 		if q.PublicID != "" || len(q.Meta) > 0 {
 			// The tree's rule (obsdb's scopeTree, the run document's
-			// hidden children, I4-fix2): a descendant under an
+			// hidden children): a descendant under an
 			// out-of-scope run between it and the group's run is hidden
 			// with that run's whole subtree, so it is no part of the
 			// delegated bill either. a is such an intermediate: in r's

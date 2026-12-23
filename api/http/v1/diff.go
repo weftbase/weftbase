@@ -14,20 +14,19 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The step-aligned diff (plan E3, E3.1):
+// The step-aligned diff:
 //
 //	GET /v1/diff?a=<run id>&b=<run id>
 //
-// Two runs, aligned by the SOURCE's step ordinal (decision 8: the
-// ordinal is the step's id everywhere, here the alignment key; A8,
-// UX-C-04). A replay numbers its own steps from 0 — its step 0 is the
-// fresh step from_step of its source — so when one side's run row
-// carries weft.forked_from "<other side>#<n>" (weftbase/runtime stamps it,
-// ADR 0029) that side's step k aligns with the other's step n+k, and
-// the source's steps before n are rows marked kept: not re-run, the
-// replay's prefix (the replay side null, nothing compared, never a
-// change). The response says so in aligned (which side is the replay
-// and its from_step), and each row names both sides' own ordinals
+// Two runs, aligned by the SOURCE's step ordinal (the
+// ordinal is the step's id everywhere, here the alignment key). A replay
+// numbers its own steps from 0 — its step 0 is the fresh step from_step of its
+// source — so when one side's run row carries weft.forked_from "<other
+// side>#<n>" (weft's ADR 0029) that side's step k
+// aligns with the other's step n+k, and the source's steps before n are rows
+// marked kept: not re-run, the replay's prefix (the replay side null, nothing
+// compared, never a change). The response says so in aligned (which side is the
+// replay and its from_step), and each row names both sides' own ordinals
 // (a_step, b_step) beside the aligned one (step) — a link to a side's
 // step is by its own ordinal. Runs with no such lineage align by
 // their own ordinals, as before. Two replays of one source from
@@ -44,11 +43,11 @@ import (
 // in call order), the assistant text (exact), the usage (the numbers).
 // A step one run has and the other lacks is changed with "missing".
 // A usage difference where a side reported no tokens at all (the
-// scripted engine's 0→0, UX-D-15) is not a change: the column is listed
+// scripted engine's 0→0) is not a change: the column is listed
 // in the row's differs, the numbers kept on both sides.
 //
 // A compaction view and a subagent call are marks on their side, never
-// alignment changes (decision 12): they flip nothing by themselves.
+// alignment changes: they flip nothing by themselves.
 // What a side lacks is a hole from obsdb.HoleNote's table in its holes,
 // never an empty field without a reason. An unknown run is 404.
 //
@@ -148,7 +147,7 @@ type diffRow struct {
 	Unknown []string `json:"unknown"`
 	// Differs lists the columns that differ but do not count as a
 	// change: usage when a side reported no tokens (the scripted
-	// engine's zero usage, UX-D-15). [] otherwise.
+	// engine's zero usage). [] otherwise.
 	Differs []string `json:"differs"`
 }
 
@@ -549,7 +548,7 @@ func diffSideOf(doc stepDoc, text *string, readable bool) *diffSide {
 }
 
 // derivedSide is a step of a derived run (obsdb.RunRow.Derived,
-// docs/record-contract.md §9) as the diff states it: no column was
+// weft's record contract §9) as the diff states it: no column was
 // recorded — no events, no transcript, no request record — so every
 // one is unknown against any other side (compareSides), and its one
 // hole is derivedBadge's, whatever the step assembly guessed from the
@@ -579,7 +578,7 @@ func derivedSide(side *diffSide) {
 // a subagent call marks its side and changes nothing by itself. A
 // usage that differs where a side reported no tokens (zero usage: the
 // scripted engine replays recorded answers and bills nothing) is in
-// differs, not changes (UX-D-15): the numbers stay on both sides.
+// differs, not changes: the numbers stay on both sides.
 func compareSides(a, b *diffSide) (changes, unknown, differs []string) {
 	changes, unknown, differs = []string{}, []string{}, []string{}
 	if a.derived || b.derived {

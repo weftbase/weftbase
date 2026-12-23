@@ -9,8 +9,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// statusWords pins the read-time status words on every backend (I3,
-// issue 003; docs/record-contract.md §6): RunQuery.Status parked lists
+// statusWords pins the read-time status words on every backend
+// (weft's record contract §6): RunQuery.Status parked lists
 // the open parks — succeeded, pending > 0, no run whose resumed_from
 // names it — and cancelled the failed runs whose error_type is
 // cancelled; the four derived words are unchanged; Runs and Search

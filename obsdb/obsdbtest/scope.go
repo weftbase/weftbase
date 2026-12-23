@@ -166,7 +166,7 @@ func sessionsFiltered(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if other, err := db.Sessions(ctx(), obsdb.SessionQuery{PublicID: "pub_a", Agent: "other"}); err != nil || other.Total != 0 {
 			t.Errorf("pub_a + agent other = %+v (%v), want empty: the derived agent is not pub_a's", other, err)
 		}
-		// IDPrefix (U30.2, the ⌘K palette): bytes, no wildcard, no case
+		// IDPrefix (the ⌘K palette): bytes, no wildcard, no case
 		// folding, composing with the filter.
 		for _, c := range []struct {
 			q    obsdb.SessionQuery

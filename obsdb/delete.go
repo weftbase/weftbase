@@ -101,7 +101,7 @@ func DeletedSpans(all []SpanLink, deleted map[string]bool) []SpanKey {
 	set := map[SpanKey]bool{}
 	var reached []SpanKey
 	for _, s := range all {
-		// A derived run's root carries no run id (docs/record-contract.md
+		// A derived run's root carries no run id (weft's record contract
 		// §9): it is named by its derived id, otel-<trace>-<span>.
 		if s.Own || (s.RunID != "" && deleted[s.RunID]) || (s.RunID == "" && deleted[StockRunID(s.TraceID, s.SpanID)]) {
 			k := SpanKey{s.TraceID, s.SpanID}
@@ -128,8 +128,8 @@ func DeletedSpans(all []SpanLink, deleted map[string]bool) []SpanKey {
 // StockRunsOf is the derived run ids (StockRunID) of the deleted span
 // keys that are non-weft spans (no run id in all) and not already in
 // deleted: the derived runs whose root a deletion takes — a stock agent
-// under a deleted weft run's tool, whose row is no child of it (§9: the
-// walk stops at a weft span) yet would outlive every span it was
+// under a deleted weft run's tool, whose row is no child of it (weft's record
+// contract §9: the walk stops at a weft span) yet would outlive every span it was
 // derived from. A key that is no root names no row; deleting by its id
 // deletes nothing.
 func StockRunsOf(all []SpanLink, keys []SpanKey, deleted map[string]bool) []string {

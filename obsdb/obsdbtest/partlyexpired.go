@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// sessionsPartlyExpired (P9-pre-go-fix2; SessionsOldDated's sibling):
+// sessionsPartlyExpired (sessionsOldDated's sibling):
 // one session whose first turn failed years ago — past a backend's
 // retention (ClickHouse's weft_runs TTL), on disk or merged away — and
 // whose second turn is fresh. Every read sees the same turns: the

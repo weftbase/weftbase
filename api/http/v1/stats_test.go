@@ -15,7 +15,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// The arena's real failure texts (weft-arena runs, v0.18.x): two
+// Failure texts of real runs (weft v0.18.x): two
 // usage-limit failures over different token counts at different steps,
 // a retry give-up, a loop detection and a provider 429.
 const (
@@ -33,7 +33,7 @@ var statsT0 = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 
 const statsWindow = "since=2020-01-01T00:00:00Z&until=2020-01-02T00:00:00Z"
 
-// statsRun is one arena-shaped fixture run.
+// statsRun is one fixture run.
 type statsRun struct {
 	id, agent, public, provider, model string
 	at                                 time.Duration // after statsT0
@@ -128,7 +128,7 @@ func (r statsRun) batch() obsdb.Batch {
 	return obsdb.Batch{Spans: spans}
 }
 
-// statsFixtureRuns: the arena's day in nine runs — researcher on an
+// statsFixtureRuns: a day in nine runs — researcher on an
 // unpriced zai model (one ok, two usage-limit failures, a loop), the
 // director on a priced anthropic model (one ok, a retry give-up, a
 // 429), orders on the scripted wefttest model (an exact $0, two tools),
@@ -187,7 +187,7 @@ func statsFixtureDB(t *testing.T) obsdb.DB {
 }
 
 // TestStatsGoldens pins GET /v1/stats' shape, one golden per by, over
-// the arena-shaped fixture: researcher's unpriced zai model reads
+// that fixture (statsFixtureRuns): researcher's unpriced zai model reads
 // unknown (never $0), director's haiku priced, orders' scripted model
 // an exact $0; the retry give-up's three attempts and the 429 under
 // director; the tools' p50 and failure rate.
@@ -265,8 +265,8 @@ func TestStatsRoute(t *testing.T) {
 	checkRunsQueries(t, h)
 }
 
-// TestErrorClassFacet is the Done line's second half (UX-C-37): the
-// search's error_class facet groups the arena's two usage-limit
+// TestErrorClassFacet: the
+// search's error_class facet groups the fixture's two usage-limit
 // failures — different token counts, different steps — into one class,
 // whose string filters /v1/search and /v1/runs to exactly those runs.
 func TestErrorClassFacet(t *testing.T) {
@@ -391,7 +391,7 @@ func checkRunsQueries(t *testing.T, h http.Handler) {
 	}
 }
 
-// TestStatsScriptedZeroUsage (P10a-pre-go-fix item 4): an all-scripted
+// TestStatsScriptedZeroUsage: an all-scripted
 // group — the scripted engine reports no usage by design — reads the
 // exact $0 its runs read, never "no model usage recorded".
 func TestStatsScriptedZeroUsage(t *testing.T) {
@@ -417,7 +417,7 @@ func TestStatsScriptedZeroUsage(t *testing.T) {
 	}
 }
 
-// TestStatsScriptedBesideIdleModel (P10a-pre-go carried LOW): a group
+// TestStatsScriptedBesideIdleModel: a group
 // whose scripted calls sit beside a real model's calls that reported no
 // usage is not the scripted $0 — the real model's part is unknown, so
 // the group's cost is too.

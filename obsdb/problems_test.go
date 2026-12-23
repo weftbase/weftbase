@@ -6,11 +6,11 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// CountProblems' fold (docs/record-contract.md §6, U4-fix): a failed
+// CountProblems' fold (weft's record contract §6): a failed
 // attempt counts only below its call's highest attempt index — a
 // non-retryable failure (one attempt) and an exhausted call's last
 // attempt never; denied_approval keys by span, its count the last
-// field; U4's replaced kinds count nowhere.
+// field; the replaced kinds count nowhere.
 func TestCountProblemsFold(t *testing.T) {
 	for _, c := range []struct {
 		name   string

@@ -154,7 +154,7 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		!strings.HasPrefix(spanOf[line(1)["span_id"].(string)], "execute_tool") || logsDoc["partial"] != nil || logsDoc["badge"] != nil {
 		t.Errorf("the real run's app logs = %v (spans %v), want the Tap's line under invoke_agent, then the tool's two under execute_tool, nothing partial or badged", logsDoc, spanOf)
 	}
-	// The run document counts them by severity (U4-fix: one
+	// The run document counts them by severity (one
 	// severity-narrowed scan, obsdb.DB.CountLogs): the tool's WARN, no
 	// ERROR, nothing capped — the INFO lines are not counted.
 	if d := fetch("/v1/runs/" + url.PathEscape(res.ID)).(map[string]any); d["log_warn"] != float64(1) || d["log_error"] != nil || d["logs_capped"] != nil {
@@ -176,48 +176,49 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		// of its own.
 		absent []string
 	}{
-		// U7: the fixture's subagent is unpriced (openai/kimi-k2.7-code);
+		// The fixture's subagent is unpriced (openai/kimi-k2.7-code);
 		// the real run's models are wefttest's, scripted: an exact $0.
 		{"run-sub.golden.json", "/v1/runs/" + url.PathEscape(res.ID), []string{".own_usage", ".delegated_usage", ".children[]", ".children_count", ".meta.cwd", ".delegated_cost_reason", ".delegated_cost_usd=<nil>", ".delegated_unpriced_models[]"}},
-		// The run documents A9.2 pins from runs that compacted (a
+		// The run documents pinned from runs that compacted (a
 		// PrepareStep trim, thread's session marker): every field but the
 		// compactions themselves is the plain run's.
-		// The fixture's run reports attempts and a fallback (U4's
+		// The fixture's run reports attempts and a fallback (the
 		// problem counters); TestProblemCountersFromARealRun pins those
 		// fields from real runs that have them.
 		{"run-compacted.golden.json", "/v1/runs/" + url.PathEscape(res.ID), []string{".own_usage", ".delegated_usage", ".children[]", ".children_count", ".compactions[]", ".holes[]", ".delegated_cost_reason", ".delegated_cost_usd=<nil>", ".attempts_retried", ".fallbacks", ".chain"}}, // the fixture's run waits on a person: a chain
-		// The session marker's turn also carries its summarizer figure
-		// (UX-B-13, U15.1-fix); the plain real run is no session turn.
+		// The session marker's turn also carries its summarizer figure;
+		// the plain real run is no session turn.
 		{"run-session-compacted.golden.json", "/v1/runs/" + url.PathEscape(res.ID), []string{".compactions[]", ".summarizer"}},
-		// own_usage / delegated_usage (U30.2): the real run delegates
+		// own_usage / delegated_usage: the real run delegates
 		// nothing; run-sub.golden.json pins the split from a delegating run.
 		{"runs.golden.json", "/v1/runs", []string{".runs[].own_usage", ".runs[].delegated_usage", ".runs[].children_count", ".runs[].finished=<nil>", ".runs[].meta.cwd", ".runs[].delegated_cost_reason", ".runs[].delegated_cost_usd=<nil>", ".runs[].cost_usd=<nil>", ".runs[].delegated_unpriced_models[]"}},
 		{"runs-children.golden.json", "/v1/runs?all=1", []string{".runs[].meta.cwd", ".runs[].cost_usd=<nil>", ".runs[].unpriced_models[]"}},
-		// Search (plan A7): run rows, prompt_preview included, from the
+		// Search: run rows, prompt_preview included, from the
 		// real run's prompt "where is order 42?".
 		// The real run failed nothing: its error_class facet is empty.
 		{"search.golden.json", "/v1/runs?q=order&sort=tokens", []string{".runs[].own_usage", ".runs[].delegated_usage", ".facets.error_class[]", ".runs[].children_count", ".runs[].meta.cwd", ".runs[].delegated_cost_reason", ".runs[].delegated_cost_usd=<nil>", ".runs[].delegated_unpriced_models[]"}},
 		{"events-ok.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/events", nil},
 		{"events-ok-paged.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/events?after=2&limit=3", nil},
 		{"transcript-ok.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/transcript", nil},
-		// ?step= (ADR 0029), pinned from A9's compacted step run: this run
+		// ?step= (weft's ADR 0029), pinned from a compacted step run: this run
 		// never compacted, so its compacted_at is null (and its tool arguments
 		// are its own).
 		{"transcript-as-of-step.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/transcript?step=1", []string{".compacted_at", ".batches[].messages[].content[][tool_call].args", ".messages[].content[][tool_call].args"}},
 		{"spans-sub.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/spans", nil},
 		{"spans-tree.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/spans?tree=1", []string{".holes[]", ".spans[].parent_run_id"}}, // the real run delegates to no child; the holes come from TestSpansTreeGolden,
 		{"trace.golden.json", "/v1/traces/" + trace, nil},
-		// The trace list (plan A7): the real run's trace has its root; the
+		// The trace list: the real run's trace has its root; the
 		// fixture's orphan trace pins the missing root's null and badge.
 		// The real run failed nothing (failed_runs is omitted at 0).
 		{"traces.golden.json", "/v1/traces", []string{".traces[].root=<nil>", ".traces[].badge", ".traces[].reason", ".traces[].fix", ".traces[].failed_runs"}},
-		// The fixture's s_orders holds a thread summarizer span (§3); this
-		// run summarized nothing, so its sessions carry no summarizer_usage
-		// (TestSessionSummarizerUsage pins it from obsdb, scoped and not).
-		// The fixture's s_orders failed a turn; this run failed none, so its
-		// sessions carry no failed_turns (U16; obsdbtest's
+		// The fixture's s_orders holds a thread summarizer span (weft's record
+		// contract §3); this run summarized nothing, so its sessions carry no
+		// summarizer_usage (TestSessionSummarizerUsage pins it from obsdb,
+		// scoped and not). The fixture's s_orders failed a turn; this run
+		// failed none, so its sessions carry no failed_turns (obsdbtest's
 		// SessionTurnFacts pins the counts on every backend).
-		// cost_partial (U33.2): only on an unknown set figure with a priced part; the real run is priced.
+		// cost_partial: only on an unknown set figure with a priced part; the
+		// real run is priced.
 		{"sessions.golden.json", "/v1/sessions", []string{".sessions[].cost_usd=<nil>", ".sessions[].summarizer_usage", ".sessions[].summarizer_cost", ".sessions[].failed_turns", ".sessions[].cost_partial"}},
 		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".cost_usd=<nil>", ".summarizer_usage", ".summarizer_cost", ".failed_turns", ".cost_partial"}},
 		// The real session's one turn answered.
@@ -231,11 +232,11 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		// The app's two log lines, attributed through the tool's span.
 		{"logs-ok.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/logs", nil},
 		{"logs-ok-paged.golden.json", "/v1/runs/" + url.PathEscape(res.ID) + "/logs?limit=1", nil},
-		// The step-aligned diff (plan E3.1), the real run against itself:
+		// The step-aligned diff, the real run against itself:
 		// no change, no instructions (system ""), the golden's lookup a
 		// result of its own.
 		{"diff.golden.json", "/v1/diff?a=" + res.ID + "&b=" + res.ID, []string{".summary.first_changed", ".summary.changed_steps[]", ".steps[].changes[]"}},
-		// The aggregates (A4): the real run is one scripted run of orders
+		// The aggregates: the real run is one scripted run of orders
 		// — priced an exact $0, its tool succeeded; the fixture's
 		// unpriced, unknown and failed groups carry what it does not.
 		{"stats-agent.golden.json", "/v1/stats?by=agent", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>", ".groups[].delegated.cost_", ".groups[].delegated.unpriced_models[]",
@@ -281,7 +282,7 @@ func TestGoldensMatchARealRun(t *testing.T) {
 // TestTranscriptStepsFromARealRun: a run with a steered message and a
 // parked call, then the run that resumes it, both driven through the
 // real pipeline (otel → OTLP ingest → obsdb). Every transcript batch
-// carries the step the core stamped on its messages record (ADR 0028
+// carries the step the core stamped on its messages record (weft's ADR 0028
 // §8) and the input flag of its record — never a step derived from the
 // batches' order: the steered batch joins the step that just finished,
 // and the resumed run's rebuilt tool message joins its step 0.
@@ -452,7 +453,7 @@ func TestTranscriptStepsFromARealRun(t *testing.T) {
 		{0, false, "assistant"}, // step 0: echo and refund
 		{0, false, "tool"},      // echo's result; the refund parked
 	})
-	// The partial resume (ADR 0028 §8): the input record stops at the
+	// The partial resume (weft's ADR 0028 §8): the input record stops at the
 	// assistant message with calls; the rebuilt tool message — echo's
 	// result and the approved refund's — is the next batch, step 0, not
 	// the input.
@@ -506,8 +507,8 @@ func TestTranscriptStepsFromARealRun(t *testing.T) {
 }
 
 // TestReplayViewGoldenMatchesARealRun is the shape row of
-// run-replay-view.golden.json (ADR 0029 §2): a run carrying
-// weftbase/runtime's replay marks (weft.replay, weft.forked_from,
+// run-replay-view.golden.json (weft's ADR 0029 §2): a run carrying
+// a replay's marks (weft.replay, weft.forked_from,
 // weft.replay.view = unknown) driven through the real pipeline reads
 // back with every field the golden pins, the derived hole among its
 // holes with the golden's reason.
@@ -583,7 +584,7 @@ func TestReplayViewGoldenMatchesARealRun(t *testing.T) {
 	}
 }
 
-// TestProblemCountersFromARealRun pins U4's run-row fields from real
+// TestProblemCountersFromARealRun pins the problem counters' run-row fields from real
 // runs through the real pipeline (otel → OTLP ingest → obsdb): a run
 // whose model call is retried twice then falls back, whose tools panic,
 // are cut by the result cap and refused by policy, and which then fails

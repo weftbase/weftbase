@@ -13,10 +13,9 @@ import (
 	pricing "github.com/weftbase/weftbase/observe/cost"
 )
 
-// TestHelperChildSession (O11, D3; UX-B-05, UX-E-21, UX-B-35):
-// investment-lead, a session's turn, delegates through a thread.Helper
-// (call d1) to market-analyst. The child session's run carries no link
-// to a run — its lineage is the session's (weft.session.parent, and
+// TestHelperChildSession: investment-lead, a session's turn, delegates through
+// a thread.Helper (call d1) to market-analyst. The child session's run carries
+// no link to a run — its lineage is the session's (weft.session.parent, and
 // weft.session.parent_call, the parent's step) — so it is no child run
 // of the lead's; its session is listed with that lineage, and under the
 // lead's session (delegated), whose own usage and cost stay its own

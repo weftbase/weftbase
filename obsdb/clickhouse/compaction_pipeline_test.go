@@ -21,7 +21,7 @@ import (
 	"github.com/weftbase/weftbase/observe/local"
 )
 
-// ADR 0028 §8 through the real pipeline, on both backends: a run whose
+// weft's ADR 0028 §8 through the real pipeline, on both backends: a run whose
 // PrepareStep trimmed the middle at step 3, and a thread session that
 // compacted manually. Each backend returns the plain
 // transcript unchanged (the growth records concatenate to the run's

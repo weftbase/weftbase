@@ -16,7 +16,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestDelegatedOverflow (U14-fix): a session delegating more sessions
+// TestDelegatedOverflow: a session delegating more sessions
 // than a document lists. The rows stop at delegatedCap with
 // delegated_more, but the delegated figures are the whole tree's — the
 // direct level paged whole, a deeper level read once (Parents IN) —
@@ -215,7 +215,7 @@ func (f failDeepSessions) Sessions(ctx context.Context, q obsdb.SessionQuery) (o
 	return f.DB.Sessions(ctx, q)
 }
 
-// TestDelegatedCache (U14-fix2): delegated_sessions_cache is kept from
+// TestDelegatedCache: delegated_sessions_cache is kept from
 // each delegated session's own cost, never from the summed usage — one
 // session with a cache split and one without read not_reported, though
 // the sum carries a split; only an all-exact set reads exact.

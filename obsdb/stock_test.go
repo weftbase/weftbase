@@ -14,7 +14,7 @@ var stockEpoch = time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
 func stockAt(ms int) time.Time { return stockEpoch.Add(time.Duration(ms) * time.Millisecond) }
 
 // A Python agent's stock GenAI spans — no weft.* attribute — are a run
-// (docs/record-contract.md §9): the invoke_agent span with a
+// (weft's record contract §9): the invoke_agent span with a
 // conversation id is its root, its chat spans its steps, its
 // execute_tool spans its tool calls.
 func ExampleDeriveStockRuns() {
@@ -77,9 +77,9 @@ func TestStockRunID(t *testing.T) {
 	}
 }
 
-// What makes a root on its own (§9): the operation (attribute, else the
-// name), no weft.run.id, a conversation id. Without one, the trace
-// decides (TestDeriveTopLevelWithoutConversation).
+// What makes a root on its own (weft's record contract §9): the operation
+// (attribute, else the name), no weft.run.id, a conversation id. Without one,
+// the trace decides (TestDeriveTopLevelWithoutConversation).
 func TestIsStockRootAndCandidate(t *testing.T) {
 	for _, c := range []struct {
 		name      string
@@ -105,9 +105,9 @@ func TestIsStockRootAndCandidate(t *testing.T) {
 	}
 }
 
-// The usage rule (§9): the root's gen_ai.usage.* verbatim when it
-// carries any key — the cache and reasoning splits included — else the
-// sum over its chat spans; a cycle a malformed producer made attributes
+// The usage rule (weft's record contract §9): the root's gen_ai.usage.*
+// verbatim when it carries any key — the cache and reasoning splits included —
+// else the sum over its chat spans; a cycle a malformed producer made attributes
 // nothing and does not hang; a chain broken by a missing parent
 // attributes nothing yet; duplicates are read once.
 func TestDeriveStockRunsRules(t *testing.T) {
@@ -147,9 +147,9 @@ func TestDeriveStockRunsRules(t *testing.T) {
 	}
 }
 
-// A failed root with no status description still says why (§9): the
-// reader's words, never an empty error. An empty gen_ai.operation.name
-// is unset: the span's name decides.
+// A failed root with no status description still says why (weft's record
+// contract §9): the reader's words, never an empty error. An empty
+// gen_ai.operation.name is unset: the span's name decides.
 func TestDeriveStockFailedNoDescriptionAndEmptyOp(t *testing.T) {
 	const tr = "0000000000000000000000000000000b"
 	root := obsdb.Span{TraceID: tr, SpanID: "0000000000000001", Name: "invoke_agent a", Start: stockAt(0), End: stockAt(10),
@@ -166,8 +166,8 @@ func TestDeriveStockFailedNoDescriptionAndEmptyOp(t *testing.T) {
 	}
 }
 
-// An invoke_agent span without gen_ai.conversation.id (§9, I6): at the
-// top of its trace — under an HTTP span, or with its parent not stored —
+// An invoke_agent span without gen_ai.conversation.id (weft's record contract
+// §9): at the top of its trace — under an HTTP span, or with its parent not stored —
 // it is a run with no session; nested under another agent span it folds
 // into the enclosing run, its calls that run's steps, as before.
 func TestDeriveTopLevelWithoutConversation(t *testing.T) {

@@ -129,7 +129,7 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		// ContentOff waits for the first turn to be over: running (a
 		// run_start alone, fresh) or settling (its root span stored, the
-		// run_finish not yet) may still store its messages records (D7).
+		// run_finish not yet) may still store its messages records.
 		now := time.Now().UTC()
 		live := func(sid, pub string) map[string]any {
 			return map[string]any{"weft.session.id": sid, "weft.session.public_id": pub, "weft.turn": int64(1), "gen_ai.agent.name": "watch"}

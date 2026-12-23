@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// The stock_genai fixture's two derived runs (docs/record-contract.md
+// The stock_genai fixture's two derived runs (weft's record contract
 // §9): a succeeded one with two steps and a tool call, a failed one.
 const (
 	derivedOK   = "otel-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7"
@@ -65,7 +65,7 @@ func (b badged) derived() bool {
 }
 
 // A stock app's spans get the runs list, the run header, the
-// waterfall and the session view (plan I1): every route a derived run
+// waterfall and the session view: every route a derived run
 // reaches answers what spans can say, and every pane spans cannot fill
 // carries the derived badge with its reason and its fix.
 func TestDerivedRunRoutes(t *testing.T) {
@@ -324,7 +324,7 @@ func TestDerivedNoTwinForWeftRuns(t *testing.T) {
 	}
 }
 
-// The step route for a derived run (docs/record-contract.md §9): the
+// The step route for a derived run (weft's record contract §9): the
 // step is its chat span — its usage, priced like any other, and its
 // tool calls from the execute_tool spans — and its one hole is derived,
 // in the stock_spans words: never a gap ("a destination dropped") or
@@ -382,7 +382,7 @@ func TestDerivedSteps(t *testing.T) {
 			st.ToolCalls[0].Seq != 1 || st.ToolCalls[0].Badge != "derived")) {
 			t.Errorf("steps/%s tool calls = %+v, want %d (call_abc, lookup_order, seq 1, derived)", c.n, st.ToolCalls, c.calls)
 		}
-		// I6 (UX-H-01): the producer captured content — the call's
+		// The producer captured content — the call's
 		// arguments and result are its span's gen_ai.tool.call.*.
 		if c.calls == 1 {
 			if tc := st.ToolCalls[0]; string(tc.Args) != `{"id":"4411"}` || tc.Result == nil ||
@@ -408,8 +408,8 @@ type badge struct {
 
 // stockVariant is the stock_genai export with every span attribute for
 // which drop answers true removed (or, under empty, set to ""): the
-// producers §9 still reads — no gen_ai.operation.name (the span name
-// decides), no gen_ai.tool.call.id (only recommended), no usage.
+// producers weft's record contract §9 still reads — no gen_ai.operation.name
+// (the span name decides), no gen_ai.tool.call.id (only recommended), no usage.
 func stockVariant(t *testing.T, drop func(key string) bool, empty bool) string {
 	return stockVariantWith(t, drop, func(kv map[string]any) map[string]any {
 		if empty {
@@ -465,8 +465,8 @@ func variantFixture(t *testing.T, body string) http.Handler {
 	return h
 }
 
-// §9's name fallback and its optional call id reach the step route: a
-// producer that sets no gen_ai.operation.name (or sets it empty) and no
+// weft's record contract §9's name fallback and its optional call id reach the
+// step route: a producer that sets no gen_ai.operation.name (or sets it empty) and no
 // gen_ai.tool.call.id still gets each step's usage, times and its call
 // (call_id "", keyed by its span, badged derived).
 func TestDerivedStepsNameOnly(t *testing.T) {
@@ -560,7 +560,7 @@ func noUsageCostUnknown(t *testing.T, h http.Handler) {
 
 // A producer that captured no content (no gen_ai.tool.call.* on the
 // tool span): the derived call's arguments and result stay unknown —
-// args null, no result — never an empty value (§9, I6).
+// args null, no result — never an empty value (weft's record contract §9).
 func TestDerivedStepsNoContent(t *testing.T) {
 	h := variantFixture(t, stockVariant(t, func(k string) bool {
 		return strings.HasPrefix(k, "gen_ai.tool.call.a") || strings.HasPrefix(k, "gen_ai.tool.call.r")
@@ -579,8 +579,8 @@ func TestDerivedStepsNoContent(t *testing.T) {
 	}
 }
 
-// The trace routes name the runs a trace makes, derived ones included
-// (UX-H-03), and a trace that makes none says why (UX-H-02): the
+// The trace routes name the runs a trace makes, derived ones included,
+// and a trace that makes none says why: the
 // stock_genai_noconv fixture's TypeScript agent with no conversation
 // id is a run with no session; its Flask app's lone chat span is not a
 // run.
@@ -661,9 +661,9 @@ func TestDerivedTraceRuns(t *testing.T) {
 	}
 }
 
-// The trace list names a derived trace's root run by its row (the I6
-// review): a nested derived run whose span id sorts before its parent's
-// is never the root; the failures count every derived run of the trace.
+// The trace list names a derived trace's root run by its row: a nested derived
+// run whose span id sorts before its parent's is never the root; the failures
+// count every derived run of the trace.
 func TestDerivedTraceRootRun(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -711,7 +711,7 @@ func TestDerivedTraceRootRun(t *testing.T) {
 	}
 }
 
-// A stock conversation reads as one (UX-H-35): the sessions list and
+// A stock conversation reads as one: the sessions list and
 // the session document mark it derived, and its turns are listed in the
 // order they began, each by its key and with the number 0: stock spans
 // name no turn number, and none is made up.

@@ -1,6 +1,6 @@
 {
   "case": "remote_caller",
-  "description": "a caller link across MCP (U33.1-fix, §2): a lead imports a helper agent served with mcp.Serve, under mcp.CallerMeta, and calls it (d1). The tools/call's params._meta carries the lead's execute_tool traceparent and ai.weftbase/caller {run_id, call_id}; the served run's invoke_agent span and run_start record carry weft.caller.run.id (the lead's run), weft.caller.call.id d1 and weft.caller.remote \"true\", and the span an OpenTelemetry link to the lead's tool span — its own trace, never the lead's child. Readers never place a run by a remote link: both runs are top-level, the served run's row has no caller columns, and weft.caller.remote stays out of meta",
+  "description": "a caller link across MCP (weft's record contract §2): a lead imports a helper agent served with mcp.Serve, under mcp.CallerMeta, and calls it (d1). The tools/call's params._meta carries the lead's execute_tool traceparent and ai.weftbase/caller {run_id, call_id}; the served run's invoke_agent span and run_start record carry weft.caller.run.id (the lead's run), weft.caller.call.id d1 and weft.caller.remote \"true\", and the span an OpenTelemetry link to the lead's tool span — its own trace, never the lead's child. Readers never place a run by a remote link: both runs are top-level, the served run's row has no caller columns, and weft.caller.remote stays out of meta",
   "runs": [
     {
       "id": "a1100000000000000000000000000001",

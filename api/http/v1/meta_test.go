@@ -62,7 +62,7 @@ func runThrough(t *testing.T, ts *httptest.Server, agentOpts []core.Option, dest
 	return res.ID
 }
 
-// TestMetaContent pins meta.content (plan B5): server's ingest policy
+// TestMetaContent pins meta.content: server's ingest policy
 // is "as_received", and latest is the newest run's content mark with
 // Server's note and the fix naming its cause — null before any run.
 func TestMetaContent(t *testing.T) {
@@ -140,7 +140,7 @@ func TestMetaManifestCheck(t *testing.T) {
 		if got == nil || got.Agents != 2 || got.Checked != 1 || strings.Join(got.Stale, ",") != strings.Join(c.stale, ",") {
 			t.Errorf("manifest_check = %+v, want 2 agents, 1 checked, stale %v", got, c.stale)
 		}
-		// latest names the hash the stale badge quotes (U20.1): the
+		// latest names the hash the stale badge quotes: the
 		// run's own, the v1 build's, whichever manifest is configured;
 		// billing has no run, so no entry.
 		if got != nil && (len(got.Latest) != 1 || got.Latest["orders"] != hashes[0].hash) {
@@ -179,7 +179,7 @@ func (f failingDB) Events(ctx context.Context, runID string, after int64, limit 
 	return f.DB.Events(ctx, runID, after, limit)
 }
 
-// TestMetaReadErrors pins the review's finding 2: a failed read is not
+// TestMetaReadErrors: a failed read is not
 // "no run stored" — content.error and manifest_check.error say what
 // failed (the logger too), and meta still answers 200.
 func TestMetaReadErrors(t *testing.T) {
@@ -250,10 +250,10 @@ func TestDBFileClean(t *testing.T) {
 	}
 }
 
-// TestMetaContentNoneNamesBothCauses pins the none mark's words (D5
-// review): the core marks none when weft.Content(false) is set and also
-// when no destination takes content (core/observe.go's captureOn), so
-// the note and the fix name both — never the option alone.
+// TestMetaContentNoneNamesBothCauses pins the none mark's words: the core marks
+// none when weft.Content(false) is set and also when no destination takes
+// content (weft's captureOn), so the note and the fix name both — never the
+// option alone.
 func TestMetaContentNoneNamesBothCauses(t *testing.T) {
 	n := contentNotes[markNone]
 	for _, want := range []string{"weft.Content(false)", "no destination takes content"} {

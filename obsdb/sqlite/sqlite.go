@@ -55,7 +55,7 @@ type openOption func(*openConfig)
 
 func (f openOption) apply(c *openConfig) { f(c) }
 
-// KeepDeltas turns delta storage on for debugging (Q4, closed): deltas
+// KeepDeltas turns delta storage on for debugging: deltas
 // are counted but never stored by default, on their own counter, so
 // storing them can never open a hole in the durable event sequence.
 func KeepDeltas() Option {
@@ -217,7 +217,7 @@ func openHandles(path string) (*DB, *sql.DB, error) {
 }
 
 // Hub returns the DB's in-process live hub: every Write publishes its
-// frames to it before returning (D4 — what a server sharing the
+// frames to it before returning (what a server sharing the
 // exporter's local database subscribes to).
 func (d *DB) Hub() obsdb.Hub { return d.hub }
 

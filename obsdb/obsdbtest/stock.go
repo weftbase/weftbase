@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The derived-run fixture (docs/record-contract.md §9): one stock trace
+// The derived-run fixture (weft's record contract §9): one stock trace
 // — no weft.* attribute — holding a planner root, a worker root nested
 // under the planner's execute_tool span (a child run), an
 // invoke_agent span without a conversation id (not a root: its spans
@@ -80,7 +80,7 @@ func stockBatches() [][]obsdb.Span {
 }
 
 // derivedStock: a stock span tree with gen_ai.conversation.id is a run
-// row on every backend (docs/record-contract.md §9) — converging over
+// row on every backend (weft's record contract §9) — converging over
 // several exports, children before roots, the nested root a child run,
 // the no-conversation-id agent's calls the enclosing run's, usage own
 // only — and a weft span with the GenAI mirrors is never derived.
@@ -196,7 +196,7 @@ func derivedStock(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 
 		// The trace list names every run the trace makes, derived ones
 		// included (no span carries their id) — the helper folded, no
-		// row of its own (I6 keeps a nested agent folded).
+		// row of its own (a nested agent stays folded).
 		if tp, err := db.Traces(ctx(), obsdb.TraceQuery{}); err != nil || len(tp.Traces) != 1 ||
 			!equalStrings(tp.Traces[0].RunIDs, sortedStrings(plannerID, workerID)) {
 			t.Errorf("traces = %+v (%v), want the stock trace naming its two derived runs", tp.Traces, err)
@@ -298,8 +298,8 @@ func equalStrings(a, b []string) bool {
 }
 
 // derivedMixed: weft spans and stock GenAI spans in one trace. A weft
-// span is never a root and stops a stock subtree (§9): a weft run with
-// a stock agent under its tool yields the weft row and the stock root's
+// span is never a root and stops a stock subtree (weft's record contract §9): a
+// weft run with a stock agent under its tool yields the weft row and the stock root's
 // derived row — top-level, since the walk stops at the weft span — and
 // a stock root with a weft run under it yields the derived row (its
 // steps its own chat spans only) beside the weft row, never a derived
@@ -468,7 +468,7 @@ func derivedSweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// derivedTopLevel (I6, docs/record-contract.md §9): a top-level
+// derivedTopLevel (weft's record contract §9): a top-level
 // invoke_agent span without gen_ai.conversation.id is a derived run
 // with no session on every backend; one nested under it folds into it.
 // Exported inner agent first (its parent not stored yet), the inner one
@@ -529,7 +529,7 @@ func derivedTopLevel(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("traces = %+v (%v), want the planner's", tp.Traces, err)
 		}
 
-		// O → tool → M → tool → N over two exports (the I6-fix2 review):
+		// O → tool → M → tool → N over two exports:
 		// M (no conversation id) arrives first with its child N (a
 		// conversation of its own), M's parent not stored — M is a run
 		// and N its child for a while. Then O and its tool: M folds into

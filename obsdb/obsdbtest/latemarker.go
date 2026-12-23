@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// lateMarkerIsNotRunFact (P9-pre-go-fix2; record contract §4, §6): a
+// lateMarkerIsNotRunFact (weft's record contract §4, §6): a
 // session's compaction marker is filed under the session's turn and may
 // land long after its runs — a manual Compact between turns. It is
 // stored and the summarizer usage reads sum it, but it is never a run's

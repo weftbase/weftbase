@@ -83,10 +83,9 @@ func TestCanPerRoute(t *testing.T) {
 	}
 }
 
-// TestLocalPrincipalGuards (the DNS-rebinding guard, carried from the
-// old open API): without a credential the API answers only a loopback
-// Host or an AllowOrigins one, and an unsafe method only from its own
-// origin. The Console carries no data and answers any Host; a key's
+// TestLocalPrincipalGuards (the DNS-rebinding guard): without a credential the
+// API answers only a loopback Host or an AllowOrigins one, and an unsafe method
+// only from its own origin. The Console carries no data and answers any Host; a key's
 // request is never Host-checked.
 func TestLocalPrincipalGuards(t *testing.T) {
 	s := newStack(t, stackOpts{open: true, origins: []string{"http://myapp.internal:8080"}})

@@ -5,12 +5,11 @@ import (
 	"strings"
 )
 
-// Problems are a run's problem counters (docs/record-contract.md §6;
-// U4): what went wrong inside a run that may still have succeeded —
-// the runs list badges them, the run page's stats strip counts them.
-// The span-derived counters are folded at read time from a set of
-// tokens the writers derive at ingest (SpanProblems: one token per
-// problem span, keyed by its span id), so a retried batch that stores a
+// Problems are a run's problem counters (weft's record contract §6): what went
+// wrong inside a run that may still have succeeded — the runs list badges them,
+// the run page's stats strip counts them. The span-derived counters are folded
+// at read time from a set of tokens the writers derive at ingest (SpanProblems:
+// one token per problem span, keyed by its span id), so a retried batch that stores a
 // span twice never counts it twice, on either backend — SQLite merges
 // the set into runs.problems, ClickHouse into weft_runs.Problems
 // (groupUniqArrayArray).
@@ -47,18 +46,18 @@ type Problems struct {
 	Truncated int64
 	// Repaired counts the tool calls whose arguments a model
 	// middleware repaired before the loop saw them (mw.RepairJSON):
-	// execute_tool spans carrying weft.tool.args_repaired true (U23.1).
+	// execute_tool spans carrying weft.tool.args_repaired true.
 	Repaired int64
 	// TapPanics counts the observer panics the run contained — taps,
 	// OnMessages observers, a record the pipeline failed to build, and
 	// every call into the run's TracerProvider or LoggerProvider that
-	// panicked (P9-core-panic) — from its invoke_agent span's
-	// weft.tap.panics (U32.1, UX-E-51). The run is unchanged; an
+	// panicked — from its invoke_agent span's
+	// weft.tap.panics. The run is unchanged; an
 	// observer the app relies on saw less.
 	TapPanics int64
 	// MetadataDropped counts the metadata pairs the core's limits
 	// dropped (64 keys, 128-byte keys, 1 KiB values), from the
-	// invoke_agent span's weft.metadata.dropped (U32.1, UX-E-42): the
+	// invoke_agent span's weft.metadata.dropped: the
 	// run document's truncated hole, cause metadata_cap — not a
 	// problem badge.
 	MetadataDropped int64
@@ -75,8 +74,8 @@ type Problems struct {
 func (p Problems) Any() bool { return p != Problems{} }
 
 // The problem token kinds SpanProblems derives, "<kind>:<span id>[:…]".
-// The rules U4 first stored under "retried", "fallback", "tool_error"
-// and a one-field "denied_approval:<n>" were replaced (U4-fix): those
+// The rules an earlier release stored under "retried", "fallback", "tool_error"
+// and a one-field "denied_approval:<n>" were replaced: those
 // tokens count nowhere, and the stores re-derive the set from the
 // stored spans (SQLite 0016, ClickHouse 0017).
 const (
@@ -89,14 +88,14 @@ const (
 	problemDenied         = "denied"
 	problemTruncated      = "truncated"
 	// "repaired:<span>": a call whose arguments a model middleware
-	// repaired (U23.1; ClickHouse 0029).
+	// repaired (ClickHouse 0029).
 	problemRepaired = "repaired"
 	// "denied_approval:<span>:<n>": an invoke_agent span's
 	// weft.run.denied, keyed by its span like every other token.
 	problemDeniedApproval = "denied_approval"
 	// "tap_panics:<span>:<n>" and "metadata_dropped:<span>:<n>": an
 	// invoke_agent span's weft.tap.panics and weft.metadata.dropped
-	// (U32.1; SQLite 0017, ClickHouse 0018).
+	// (SQLite 0017, ClickHouse 0018).
 	problemTapPanics       = "tap_panics"
 	problemMetadataDropped = "metadata_dropped"
 )
@@ -115,7 +114,7 @@ const ErrorTypeCancelled = "cancelled"
 // RunErrorType is the run row's error_type for an invoke_agent span's
 // error.type: the span's value — max_steps, usage_limit, loop_detected,
 // model_retries_exceeded, model_contract, model_error, … (the core's
-// closed table, record contract §3) — with the two context errors read
+// closed table, weft's record contract §3) — with the two context errors read
 // as ErrorTypeCancelled. "" for "".
 func RunErrorType(errorType string) string {
 	switch errorType {
@@ -126,7 +125,7 @@ func RunErrorType(errorType string) string {
 }
 
 // SpanProblems derives the problem tokens one weft span contributes to
-// its run's Problems (record contract §6): an attempt (every one, keyed
+// its run's Problems (weft's record contract §6): an attempt (every one, keyed
 // by its chat span and index, so the fold counts the failed ones a later
 // attempt followed), a fallback layer's answer, an execute_tool span
 // that failed (tool_failed, or denied for error.type DENIED; none for
@@ -153,7 +152,7 @@ func SpanProblems(s Span) []string {
 			out = append(out, key(problemFallbackAnswer))
 		}
 	case op == "execute_tool":
-		// A resume's denied call (UX-E-17): a zero-length span marked
+		// A resume's denied call: a zero-length span marked
 		// weft.tool.denied, error.type DENIED. Its root's
 		// weft.run.denied counts it already (denied_approval), so the
 		// span adds no token of its own — never counted twice.
@@ -196,7 +195,7 @@ func SpanProblems(s Span) []string {
 // CountProblems folds a run's problem tokens into its counters
 // (LogWarn and LogError stay 0: read time). Duplicate tokens count
 // once; an unknown kind counts nowhere (a newer writer's, or one of
-// U4's replaced kinds). A failed attempt counts when its chat span has
+// the replaced kinds). A failed attempt counts when its chat span has
 // an attempt of a higher index in the set.
 func CountProblems(tokens []string) Problems {
 	var p Problems
@@ -239,7 +238,7 @@ func CountProblems(tokens []string) Problems {
 			p.Repaired++
 		case problemDeniedApproval:
 			if len(f) != 3 {
-				continue // U4's one-field form: re-derived, never counted
+				continue // the replaced one-field form: re-derived, never counted
 			}
 			if n, err := strconv.ParseInt(f[2], 10, 64); err == nil && n > 0 {
 				p.Denied += n

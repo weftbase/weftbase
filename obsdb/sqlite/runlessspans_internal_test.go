@@ -13,7 +13,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
 )
 
-// TestSweepTakesRunlessSpans (P9-pre-go-fix3): a call's span landing
+// TestSweepTakesRunlessSpans: a call's span landing
 // after DeleteRun is stored under the gone run id — Write cannot tell a
 // deleted run from one whose records are still on their way, and it
 // creates no row — and Sweep takes it once it is older than the cutoff.
@@ -74,7 +74,7 @@ func TestSweepTakesRunlessSpans(t *testing.T) {
 	}
 }
 
-// TestSweepRunlessSpansInBatches (P9-pre-go-fix4): the runless spans go
+// TestSweepRunlessSpansInBatches: the runless spans go
 // in transactions of at most caps.SweepBatch parts (lowered to 3
 // here), looping until a short batch — ten in batches of 3, 3, 3, 1 —
 // so a write waits on one batch, never on every one at once. A kept

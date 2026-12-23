@@ -14,10 +14,10 @@ func treeTestSpan(id, parentSpan string, attrs map[string]any) obsdb.Span {
 	return obsdb.Span{TraceID: "t1", SpanID: id, ParentSpanID: parentSpan, Name: id, Attrs: attrs}
 }
 
-// TestCutRunTree (U9.1): the cut follows the stored parents first and
+// TestCutRunTree: the cut follows the stored parents first and
 // the spans' weft.parent.run.id where a run has no row, takes derived
-// runs (§9) by their derivation's parent, leaves out sibling runs and
-// run-less spans, keeps the input order, and ends a parent loop.
+// runs (weft's record contract §9) by their derivation's parent, leaves out
+// sibling runs and run-less spans, keeps the input order, and ends a parent loop.
 func TestCutRunTree(t *testing.T) {
 	spans := []obsdb.Span{
 		treeTestSpan("s1", "", map[string]any{"weft.run.id": "root"}),
@@ -48,13 +48,13 @@ func TestCutRunTree(t *testing.T) {
 	if got := obsdb.CutRunTree(nil, "root", nil); got == nil || len(got) != 0 {
 		t.Errorf("CutRunTree(nil) = %#v, want empty, non-nil", got)
 	}
-	// The id rule (U9.1-fix): a run no row, span or derivation places —
+	// The id rule: a run no row, span or derivation places —
 	// a running child whose run_start was lost, its spans carrying no
 	// weft.parent.run.id, a row with no parent — is in the tree when
 	// core's id names it a descendant, under its nearest known ancestor
 	// (a call id holding "/" included). A run whose span or row names
-	// a parent outside the tree is that parent's, whatever its id says
-	// (U9.1-fix2), and an id of no core child shape is never placed.
+	// a parent outside the tree is that parent's, whatever its id says,
+	// and an id of no core child shape is never placed.
 	idRule := []obsdb.Span{
 		treeTestSpan("r1", "", map[string]any{"weft.run.id": "root"}),
 		treeTestSpan("r2", "r1", map[string]any{"weft.run.id": "root/0/call_a"}),
@@ -79,7 +79,7 @@ func TestCutRunTree(t *testing.T) {
 		{"a/0/c", "a", true}, {"a/0/c/1/d", "a/0/c", true}, {"a/0/c/resume/d", "a/0/c", true},
 		{"a/0/c/x/1/d", "a", true}, // a/0/c's child would be a/0/c/<step>/…: the call id is "c/x/1/d"
 		{"a/1/e", "a", true}, {"a/resume/e", "a", true}, {"a", "", false}, {"ab/0/c", "", false}, {"b/0/c", "", false},
-		// U9.1-fix2: an app's own hierarchical ids are not core's shape.
+		// An app's own hierarchical ids are not core's shape.
 		{"a/1", "", false}, {"a/retry/2", "", false}, {"a/0/", "", false}, {"a//c", "", false}, {"a/1x/c", "", false},
 	} {
 		if p, ok := obsdb.TreeIDRule("a", c.id, known); p != c.parent || ok != c.ok {
@@ -101,7 +101,7 @@ func TestCutRunTree(t *testing.T) {
 
 	// CapTree: past the cap the first TreeSpanCap, Truncated, no
 	// Missing; under it, Missing names each finished member row with no
-	// span — a running one is not missing yet (U9.1-fix2).
+	// span — a running one is not missing yet.
 	q := obsdb.TreeQuery{RunID: "root"}
 	read := make([]obsdb.Span, obsdb.TreeSpanCap+1)
 	for i := range read {
@@ -120,7 +120,7 @@ func TestCutRunTree(t *testing.T) {
 	}
 
 	// Missing is bounded: the first TreeMissingCap by start, the count
-	// whole (U9.1-fix2).
+	// whole.
 	manyRows := []obsdb.TreeRun{{ID: "root"}}
 	manyParents := map[string]string{"root": ""}
 	for i := range obsdb.TreeMissingCap + 5 {
@@ -133,7 +133,7 @@ func TestCutRunTree(t *testing.T) {
 		t.Errorf("CapTree(105 missing) = %d named, count %d; want %d named, count %d", len(got.Missing), got.MissingCount, obsdb.TreeMissingCap, obsdb.TreeMissingCap+5)
 	}
 
-	// The scope cut comes before the cap (U9.1-fix2): a hidden run's
+	// The scope cut comes before the cap: a hidden run's
 	// spans never take a visible one's place, nor make the tree read
 	// truncated while the visible tree fits; a hidden run is not read.
 	scoped := obsdb.TreeQuery{RunID: "root", PublicID: "pub"}
@@ -163,8 +163,8 @@ func TestCutRunTree(t *testing.T) {
 		t.Errorf("CapTree(unscoped) = truncated %v, hidden %v; want truncated, not hidden", un.Truncated, un.Hidden)
 	}
 
-	// A derived run (§9) nested under another: its spans are its own,
-	// its parent its derivation's.
+	// A derived run (weft's record contract §9) nested under another: its spans
+	// are its own, its parent its derivation's.
 	stock := []obsdb.Span{
 		treeTestSpan("a1", "", map[string]any{"gen_ai.operation.name": "invoke_agent", "gen_ai.conversation.id": "c"}),
 		treeTestSpan("a2", "a1", map[string]any{"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": "call_1"}),
@@ -234,7 +234,7 @@ func ExampleTreeMembers() {
 	// nested_turn (parent "d/0/c1", id rule "")
 }
 
-// TestTreeMembersStopAtACutRun (P9-pre-go-fix4): a run a backend found
+// TestTreeMembersStopAtACutRun: a run a backend found
 // but cut (mapped to obsdb.TreeCutParent) is no member, and neither is
 // any descendant of it — one whose row names it, and one of core's id
 // shape under it whose row names no parent, which the id rule would

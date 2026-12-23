@@ -10,12 +10,12 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The request record's read routes (ADR 0028 §10, plan A1):
+// The request record's read routes (weft's ADR 0028 §10):
 //
 //	GET /v1/runs/{id}/requests?step=&from=&limit=&refs=1
 //	GET /v1/runs/{id}/tools
 //
-// Every hole is a badge from ADR 0028 §11's
+// Every hole is a badge from weft's ADR 0028 §11's
 // closed table (obsdb.Hole) with a reason and, where one exists, a fix:
 // a run written before the record reads not_recorded, a content-off
 // run's catalogs read stripped — never an empty pane without a word.
@@ -24,7 +24,7 @@ import (
 // RequestQuery.PageLimit cap): a larger limit is clamped, not refused.
 const maxRequestsLimit = 1000
 
-// holeFix is the table's fix for a hole (obsdb.HoleNote: ADR 0028
+// holeFix is the table's fix for a hole (obsdb.HoleNote: weft's ADR 0028
 // §11's words, the one source both surfaces render), for a reader that
 // words its own reason.
 func holeFix(h obsdb.Hole) string {
@@ -82,12 +82,11 @@ type requestRow struct {
 }
 
 // requestWire is a requests row as GET /v1/runs/{id}/requests serves
-// it: the request record plus its attempt's raw record (ADR 0028 §12,
-// plan A6) — the provider request and response on the wire, credential
-// headers stripped and named, each body capped at 256 KiB — or null
-// with raw_badge not_recorded (cause raw_off) and its reason and fix
-// when the run holds none for the attempt. The export keeps the plain
-// requestRow: wire bodies are served here alone.
+// it: the request record plus its attempt's raw record (weft's ADR 0028 §12) —
+// the provider request and response on the wire, credential headers stripped
+// and named, each body capped at 256 KiB — or null with raw_badge not_recorded
+// (cause raw_off) and its reason and fix when the run holds none for the
+// attempt. The export keeps the plain requestRow: wire bodies are served here alone.
 type requestWire struct {
 	requestRow
 	Raw       *obsdb.RawRecord `json:"raw"`
@@ -121,7 +120,7 @@ type promptDoc struct {
 	Hash string `json:"hash"`
 	Text string `json:"text"`
 	// Segments attribute Text to the instructions and each tool's
-	// prompt snippet (UX-S2-11), absent when the record carries none.
+	// prompt snippet, absent when the record carries none.
 	Segments       []obsdb.PromptSegment `json:"segments,omitempty"`
 	Content        string                `json:"content"`
 	TruncatedBytes int64                 `json:"truncated_bytes"`
@@ -134,7 +133,7 @@ type catalogDoc struct {
 	Tools          []obsdb.ToolEntry `json:"tools"`
 	Content        string            `json:"content"`
 	TruncatedBytes int64             `json:"truncated_bytes"`
-	// Skipped are the tools an importer left out (O8: the tools
+	// Skipped are the tools an importer left out (the tools
 	// record's skipped[]), SkippedMore the count past its bound; each
 	// omitted when none.
 	Skipped     []obsdb.SkippedTool `json:"skipped,omitempty"`

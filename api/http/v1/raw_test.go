@@ -1,6 +1,6 @@
 package v1
 
-// The requests row's raw (ADR 0028 §12, plan A6.1): the attempt's wire
+// The requests row's raw (weft's ADR 0028 §12): the attempt's wire
 // exchange inline, null with not_recorded where the run holds none, and
 // never to a read-scoped scoped token (the route refuses it, hidden).
 
@@ -131,10 +131,8 @@ func seedRawGoldenRun(t *testing.T, db obsdb.DB) {
 	}
 }
 
-// TestRequestsRawGolden pins the requests row's raw (plan A6) as the web
-// client reads it (src/lib/api.ts's RawRecord/RawSide, the Wire tab's
-// tests read this golden): every field of both sides, a response not
-// read to its end, a cut request, a base64 body, a missing response,
+// TestRequestsRawGolden pins the requests row's raw: every field of both sides,
+// a response not read to its end, a cut request, a base64 body, a missing response,
 // and a malformed record's row (raw null, not_recorded, raw_off).
 func TestRequestsRawGolden(t *testing.T) {
 	srv := New(Open(t.TempDir() + "/rawg.db"))

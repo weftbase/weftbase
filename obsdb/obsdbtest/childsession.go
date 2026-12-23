@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// childSession (U14; O11, D3; record contract §2): a helper's child
+// childSession (weft's record contract §2): a helper's child
 // session is a session of its own. The lead's run lead has a core
 // Subagent child (weft.parent.*, the lead's session id inherited) and
 // two Generates inside a handler (weft.caller.*, the session id
@@ -134,7 +134,7 @@ func childSession(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("top-level runs = %v (total %d), want each session's own: a caller-linked run is on its caller's page", ids, top.Total)
 		}
 
-		// A session's top-level runs are its own (D3); the lead's
+		// A session's top-level runs are its own; the lead's
 		// Subagent child and nested Generates are not.
 		for sid, want := range map[string]string{"s_child": "s_child-t1", "s_lead": "s_lead-t1"} {
 			sp, err := db.Runs(ctx(), obsdb.RunQuery{Session: obsdb.SessionKey{ID: sid}})
@@ -220,7 +220,7 @@ func childSession(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("sessions delegated by s_lead under pub_lead = %+v (%v), want s_child alone", scoped.Sessions, err)
 		}
 
-		// SessionQuery.Keys (U15.2-fix): a known set of sessions in one
+		// SessionQuery.Keys: a known set of sessions in one
 		// read — an id no turn carries is absent, each row its whole
 		// grouping (s_lead's one turn and its own usage).
 		known, err := db.Sessions(ctx(), obsdb.SessionQuery{Keys: []obsdb.SessionKey{{ID: "s_lead"}, {ID: "s_child"}, {ID: "s_never"}}})

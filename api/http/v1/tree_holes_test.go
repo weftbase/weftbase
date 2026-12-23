@@ -61,7 +61,7 @@ func treeTestSpan(trace, spanID, runID, parentRun, pub string, base time.Time, m
 		Attrs: attrs, Resource: map[string]any{"service.name": "svc"}}
 }
 
-// TestTreeRunningChildNotMissing (U9.1-fix2): a child with a row and no
+// TestTreeRunningChildNotMissing: a child with a row and no
 // span that is still running is not a no_spans hole — spans export
 // when they end, so every live delegation would otherwise read as a
 // loss; once it finished with no span it is one.
@@ -99,8 +99,7 @@ func TestTreeRunningChildNotMissing(t *testing.T) {
 }
 
 // goldenTreeDB answers RunTreeSpans with a fixed tree holding every
-// hole the answer can carry, so the golden pins each field the web
-// reads (lib/api.ts's SpansDoc / TreeHole).
+// hole the answer can carry, so the golden pins each field.
 type goldenTreeDB struct {
 	obsdb.DB
 	tree obsdb.RunTree
@@ -114,9 +113,8 @@ func (g goldenTreeDB) ChildRuns(ctx context.Context, ids []string) (map[string][
 	return g.DB.(obsdb.TreeReader).ChildRuns(ctx, ids)
 }
 
-// TestSpansTreeGolden (U9.1-fix2) pins api/runs/{id}/spans?tree=1 as
-// the web client reads it (testdata/v1/spans-tree.golden.json; the
-// TS mirror's test, src/lib/spans-tree.test.ts, reads the same file):
+// TestSpansTreeGolden pins /v1/runs/{id}/spans?tree=1
+// (testdata/v1/spans-tree.golden.json):
 // a span with run_id and parent_run_id, and the holes — truncated
 // (the span cap and a derived run's trace cap), not_recorded/no_spans
 // with runs and count (the list capped).

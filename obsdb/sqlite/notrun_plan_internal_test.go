@@ -9,8 +9,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The runs page's count of GenAI traces that make no run (I6-fix2,
-// UX-H-02) asks TraceQuery{NotRun, Since: 7 days ago}: the window
+// The runs page's count of GenAI traces that make no run
+// asks TraceQuery{NotRun, Since: 7 days ago}: the window
 // narrows by the spans_start index and each trace's spans by its key,
 // never a scan of every span; the derived runs' traces come off the
 // runs_derived_trace index.

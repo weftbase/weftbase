@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// The run reads' retention cut (U31.1). weft_runs' TTL drops a row
+// The run reads' retention cut. weft_runs' TTL drops a row
 // past its window only when ClickHouse merges the part that holds it —
 // seconds or hours after it expired, at a moment no reader chooses — so
 // the session list's two queries (the count, then the page) could
@@ -27,7 +27,7 @@ import (
 // too; treeChildRows, treeSpansByIDRule; the id-rule rows cut in Go,
 // runsCut.keeps, a cut one kept as obsdb.TreeCutParent so the id rule
 // stops at it) and ResolvePublicID — and, under each of these, the
-// resumers (P9-pre-go-fix5): fillResumedByOf's resumed_by, the parked
+// resumers: fillResumedByOf's resumed_by, the parked
 // filter's and Sessions' Awaiting subquery (resumedFromSet), so a cut
 // resume is no resumer and its parked run reads parked — no
 // resumed_by, kept by status parked and Awaiting, its session's
@@ -46,7 +46,7 @@ import (
 // collapsed rows above them then decide. DeleteRun, DeleteSession and
 // Sweep (delete.go) are writes: they remove what is stored, cut or not.
 //
-// The boundary is computed once per obsdb call, in Go (P9-pre-go-fix3):
+// The boundary is computed once per obsdb call, in Go:
 // the window read once, the cutoff computed once, and every statement
 // of the call compares LastSeen with that one instant — never now64(9)
 // per statement — so a run crossing the boundary between Sessions'
@@ -58,7 +58,7 @@ import (
 // fragment lands.
 //
 // The boundary follows the server's clock, as the TTL merges that drop
-// a row do (P9-pre-go-fix4): the window's read takes the server's
+// a row do: the window's read takes the server's
 // now64(9) beside engine_full in one statement, the offset (server −
 // host, at the read's midpoint) is kept with the window, and the cutoff
 // is host now + offset − window — one host clock read per call, so

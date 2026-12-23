@@ -23,7 +23,7 @@ func ExampleAttrTrue() {
 	// Output: true true false
 }
 
-// The sessions list's state filters (U16, U16-fix) and a session's
+// The sessions list's state filters and a session's
 // events of a few kinds: a session thread compacted, its newest turn
 // succeeded — SessionQuery's Compacted and Status keep it — and its
 // compaction marker read alone among its events (SessionEventQuery.Kinds,
@@ -68,7 +68,7 @@ func ExampleSessionQuery_states() {
 	// 1 1 compaction
 }
 
-// A status filter as the read API takes it (I3): the four derived
+// A status filter as the read API takes it: the four derived
 // statuses and the read-time parked and cancelled are filters; any other
 // word is an error naming them, never an empty list. A read-time word
 // narrows its derived status (Stored) with a condition of its own.
@@ -186,12 +186,12 @@ func ExampleDB_Requests() {
 	// true true
 }
 
-// ADR 0028 §8's worked example, read back as the model saw it: growth
+// weft's ADR 0028 §8's worked example, read back as the model saw it: growth
 // records 0 (the input, u1), 1 (a1) and 2 (t1), then step 1's
 // PrepareStep sent [u1, s] — the core recorded view 3 replacing seqs
 // [1, 3) with s, and step 1's request names it. MessagesAsOf answers
 // each step's messages: step 0 the plain transcript, step 1 the view
-// applied (the replay prefix for from_step 1, ADR 0029).
+// applied (the replay prefix for from_step 1, weft's ADR 0029).
 func ExampleMessagesAsOf() {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -400,7 +400,7 @@ func ExampleErrorClass() {
 	// tool "lookup_42" retried N times, past MaxModelRetries(N)
 }
 
-// SessionQuery.Meta scopes the turns a session is grouped over (I4): a
+// SessionQuery.Meta scopes the turns a session is grouped over: a
 // session whose turns carry a tag only partly — a batch that started
 // mid-conversation — lists its tagged turns alone, as PublicID scopes
 // a session to one public id's turns.

@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// What ended a busy-felled turn rides its row (U16-fix): the
+// What ended a busy-felled turn rides its row: the
 // interrupt record filed under it names the turn and the policy — thread_busy's turn 4 interrupted by turn 5, turn 6 rolled back
 // by turn 7 —
 // so the Console's chip never guesses the next turn.
@@ -60,7 +60,7 @@ func TestRunsTurnMarksEndedBy(t *testing.T) {
 	}
 }
 
-// The marks are never silently capped (U16-fix): a session's marks
+// The marks are never silently capped: a session's marks
 // past one SessionEvents page (1,000) are read by offset, and other
 // kinds of session events never crowd them out (the read names its
 // kinds); a page of more sessions than turnMarksSessions marks the
@@ -173,7 +173,7 @@ func (f failEvents) SessionEvents(context.Context, obsdb.SessionEventQuery) (obs
 	return obsdb.SessionEventPage{}, errors.New("session events unreadable")
 }
 
-// TestRunsTurnMarksReadFails (P9-pre-go-fix2): a SessionEvents read
+// TestRunsTurnMarksReadFails: a SessionEvents read
 // that fails on its first page leaves the session's turns unmarked and
 // says so — the turn_marks_capped hole counting them — never a page
 // that reads as fully marked.

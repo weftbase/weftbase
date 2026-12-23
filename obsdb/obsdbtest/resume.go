@@ -7,8 +7,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// resumeLink pins docs/record-contract.md §6's approval link on every
-// backend (U13.1, UX-E-17): a resuming run's weft.resumed_from (its
+// resumeLink pins weft's record contract §6's approval link on every
+// backend: a resuming run's weft.resumed_from (its
 // invoke_agent span and run_start record) is its resumed_from column,
 // and the parked run's resumed_by names it — whichever of the two runs
 // a store ingests first, on the single-run read and the list alike. A

@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// DefaultContentTTL and DefaultMetaTTL are S3.6's retention defaults:
+// DefaultContentTTL and DefaultMetaTTL are the retention defaults:
 // content-bearing rows (otel_logs, weft_records, weft_deltas,
 // weft_session_events) 30 days,
 // spans and runs 90 days.
@@ -49,7 +49,7 @@ type openOption func(*openConfig)
 
 func (f openOption) apply(c *openConfig) { f(c) }
 
-// KeepDeltas turns delta storage on for debugging (Q4, closed): deltas
+// KeepDeltas turns delta storage on for debugging: deltas
 // are counted in weft_runs' DeltaCount high-water mark but never stored
 // by default — the weft_records view filters them out by construction.
 // With this option Write also inserts each delta into weft_deltas
@@ -100,7 +100,7 @@ func Open(dsn string, opts ...Option) (obsdb.DB, error) {
 	if options.Settings == nil {
 		options.Settings = ch.Settings{}
 	}
-	// S3.6: writes use async inserts, batched. wait_for_async_insert=1
+	// Writes use async inserts, batched. wait_for_async_insert=1
 	// keeps write-then-read exact for a caller that just wrote.
 	options.Settings["async_insert"] = 1
 	options.Settings["wait_for_async_insert"] = 1

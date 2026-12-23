@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weft/core"
 )
 
-// Compaction is one compaction a run's records name (ADR 0028 §8),
+// Compaction is one compaction a run's records name (weft's ADR 0028 §8),
 // read by DB.Compactions. Two scopes:
 //
 //   - CompactionRun: a compaction view, the messages record the core
@@ -49,7 +49,7 @@ type Compaction struct {
 }
 
 // The two compaction scopes (weft.compaction.scope) and the one
-// weft.messages.reason ADR 0028 §8 defines.
+// weft.messages.reason weft's ADR 0028 §8 defines.
 const (
 	CompactionRun     = "run"
 	CompactionSession = "session"
@@ -57,7 +57,7 @@ const (
 	// RecordCompaction is the weft.record of thread's session marker.
 	RecordCompaction = "compaction"
 	// RecordThread is the weft.record of thread's session records (the
-	// state log's family, event names weft.thread.<kind>; record
+	// state log's family, event names weft.thread.<kind>; weft's record
 	// contract §4). Stored as plain records under the run they concern.
 	RecordThread = "thread"
 )
@@ -86,7 +86,7 @@ func MarkerUsage(body []byte) (u ModelUsage, ok bool) {
 // numbers or numeric strings) and body its body. ok is false for a
 // record that names no compaction — a growth messages record, any
 // other kind. A messages record whose weft.messages.reason is not one
-// this build knows is an error: ADR 0028 §8 has readers fail loudly
+// this build knows is an error: weft's ADR 0028 §8 has readers fail loudly
 // rather than mistake a view they cannot apply for something else.
 func CompactionOf(kind string, index int64, step int, attrs map[string]any, body []byte) (c Compaction, ok bool, err error) {
 	switch kind {

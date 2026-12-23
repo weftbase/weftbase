@@ -6,11 +6,10 @@ import (
 )
 
 // The record contract's retries_taps fixture through server's own
-// ingest (U32.1): the run document carries tap_panics (UX-E-51) and the
-// truncated hole with cause metadata_cap's counted words (UX-E-42); the
-// requests route serves the prompt record's segments (UX-S2-11); the
-// spans carry the retry count and budget the story's pill reads
-// (UX-S2-10).
+// ingest: the run document carries tap_panics and the
+// truncated hole with cause metadata_cap's counted words; the
+// requests route serves the prompt record's segments; the
+// spans carry the retry count and budget.
 func TestRetriesTapsFixture(t *testing.T) {
 	srv := New(Open(t.TempDir() + "/u32.db"))
 	t.Cleanup(func() { _ = srv.Close() })

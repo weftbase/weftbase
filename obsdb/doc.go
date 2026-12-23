@@ -1,6 +1,6 @@
 // Package obsdb is the observability database: what weft/otel's local
 // sink writes and the weftbase server reads, so neither owns the
-// schema (ADR 0024, S3).
+// schema (ADR 0024).
 //
 // The model is OTLP-shaped — spans and log records, resource included —
 // so a stock OpenTelemetry pipeline's data and weft's own land in the

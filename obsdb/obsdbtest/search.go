@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The search table (plan A7, obsdb.Searcher): both backends hold the
+// The search table (obsdb.Searcher): both backends hold the
 // same answers over one fixture — the phase-5 gate's "search 'refund
 // failed' across runs" among them.
 

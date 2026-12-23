@@ -12,17 +12,17 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// Ingest health (U5, UX-E-38): what the apps exporting here said about
+// Ingest health: what the apps exporting here said about
 // their own losses. Each weft/otel destination stamps its cumulative
 // lost-record count on its heartbeats and on every run's run_start and
-// run_finish event records (weft.records.dropped, record contract §4);
+// run_finish event records (weft.records.dropped, weft's record contract §4);
 // the server keeps the largest value heard per service.name — in memory,
 // like registered manifests: a restart forgets it until the next such
 // record. The max is per service, not per process: the pipeline's
 // resource carries no process identity (no service.instance.id, no
 // pid), so an app restarted under the same name, whose count starts
 // again from zero, reads the earlier process's larger count until
-// the server restarts. GET /api/meta serves it as ingest.dropped,
+// the server restarts. GET /v1/meta serves it as ingest.dropped,
 // `weftbase doctor` prints it. Heard on the OTLP
 // ingest path (`weftbase dev`): a Local destination writes its own
 // heartbeats into the database directly, and never overflows (it has no
@@ -135,7 +135,7 @@ type Report struct {
 	// this server answered 2xx and 4xx/5xx since it started; LastError
 	// is the last refusal — "<status> <code>: <reason>", the reason its
 	// server log line names — and LastAt its time, both omitted before
-	// the first (UX-E-37; internal/reqlog, in memory).
+	// the first (internal/reqlog, in memory).
 	Accepted  int64      `json:"accepted"`
 	Refused   int64      `json:"refused"`
 	LastError string     `json:"last_error,omitempty"`

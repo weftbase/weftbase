@@ -12,7 +12,7 @@ import (
 
 // A transport's re-delivery of a batch changes nothing the search index
 // holds: run_search, run_tools and runs_fts keep their rows and their
-// content (I4's rule, extended to the index).
+// content.
 func TestSearchIndexIgnoresARedeliveredBatch(t *testing.T) {
 	db, err := Open(":memory:")
 	if err != nil {

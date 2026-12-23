@@ -16,8 +16,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// checkSessionEvents holds a contract case's session_events index (U12.2,
-// record contract §6) to the session records its logs.json carries (want,
+// checkSessionEvents holds a contract case's session_events index
+// (weft's record contract §6) to the session records its logs.json carries (want,
 // threadRecordsOf): read back per session through obsdb.SessionEventReader,
 // in the order the logs carry them, each line rebuilt from the stored event
 // exactly as threadRecordsOf builds it from the OTLP record (turn id, kind,

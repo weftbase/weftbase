@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The manifest store (U27, obsdb.ManifestStore): an agent's one-agent
+// The manifest store (obsdb.ManifestStore): an agent's one-agent
 // manifest under its sha256, the first write kept, and never deleted
 // by the run deletions — a run that remains always resolves its
 // manifest_hash. A backend that does not implement it is skipped: the

@@ -80,7 +80,7 @@ func fiftySteps(t *testing.T, p *otel.Pipeline) string {
 	return res.ID
 }
 
-// ADR 0028 through the real pipeline, on SQLite: a 50-step run whose
+// weft's ADR 0028 through the real pipeline, on SQLite: a 50-step run whose
 // prompt and catalog never change is stored as exactly one prompt, one
 // tools and 50 request records, the run row's three columns filled; the
 // same run through a content-off destination reads its 50 requests

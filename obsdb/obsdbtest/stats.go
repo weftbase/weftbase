@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The aggregates table (obsdb.Aggregator; UX plan D7, A4, A2): both
+// The aggregates table (obsdb.Aggregator): both
 // backends answer the same numbers over one fixture — SQLite from its
 // span_stats rollup written at ingest, ClickHouse with native GROUP BY
 // over otel_traces — percentiles included: both are nearest-rank and
@@ -278,7 +278,7 @@ func statsTable(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			"0 runs=5/3 calls=5/1 retried=2 denied=0 tok=177/47 dur=1000/2000/5 ttft=300/500/3 models=[p/m-big 30/15, p/m-small 147/32] series=[1/0 1/0 100/20 | 4/3 4/1 77/27]",
 			"1 runs=1/0 calls=1/0 retried=0 denied=0 tok=50/10 dur=500/500/1 ttft=100/100/1 models=[p/m-small 50/10] series=[1/0 1/0 50/10 | 0/0 0/0 0/0]")
 
-		// The /api/runs filters, with their meaning there.
+		// The /v1/runs filters, with their meaning there.
 		q := statsQ(obsdb.StatsByAgent)
 		q.Agent = "alpha"
 		wantStats(t, a, q, alpha)
@@ -344,7 +344,7 @@ func statsDeleted(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 
 // errorCounts: the error-class facet's reads — the distinct texts of a
 // search match, folded into classes in Go, and a class's texts back as
-// RunQuery.Errs (UX-C-37): the two usage-limit failures are one class.
+// RunQuery.Errs: the two usage-limit failures are one class.
 func errorCounts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -482,7 +482,7 @@ func statsDelegated(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		// Each run's tag stats.batch on its spans (run metadata on every
 		// span), so its row's meta; "" none. dl-p/2/call_4 carries the
 		// key with another value (b2); dl-p/3/call_5 is untagged with a
-		// tagged child (I4-fix2: tagged → untagged → tagged).
+		// tagged child (tagged → untagged → tagged).
 		tags := map[string]string{"dl-p": "b1", "dl-p/0/call_1": "b1", "dl-p/0/call_1/0/call_2": "b1",
 			"dl-p/2/call_4": "b2", "dl-p/3/call_5/0/call_6": "b1", "dl-q": "b1"}
 		run := func(id, agent, public string, at time.Duration, in, out int64) statRun {
@@ -553,11 +553,11 @@ func statsDelegated(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if got := delegated(q); !slices.Equal(got, want) {
 			t.Errorf("delegated under pub_d =\n %v\nwant\n %v", got, want)
 		}
-		// A tag filter (RunQuery.Meta, I4-fix)
+		// A tag filter (RunQuery.Meta)
 		// holds the descendants to it as the public id does: below dl-p
 		// the untagged helpers (call_3, call_5) and the b2 one (call_4)
 		// are not delegated, and neither is the tagged scout under the
-		// untagged call_5 (I4-fix2: the tree's rule — a run under a
+		// untagged call_5 (the tree's rule — a run under a
 		// hidden one is hidden with its subtree, as the run document
 		// and the span tree show it), with or without a public id. The
 		// scout's own run is still its own group's: it carries the tag.
@@ -577,7 +577,7 @@ func statsDelegated(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if got, want := delegated(q), []string{"helper own=4/1 delegated=0/0 runs=0 []"}; !slices.Equal(got, want) {
 			t.Errorf("delegated under tag stats.batch=b2 =\n %v\nwant\n %v", got, want)
 		}
-		// U23.2-fix2: an out-of-scope intermediate that started before
+		// An out-of-scope intermediate that started before
 		// the window still hides its subtree, on both backends (the
 		// tree has no window): zw-p (pub_d) in the window, its helper
 		// (pub_other) 90 minutes ago, the scout under it (pub_d) in the

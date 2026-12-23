@@ -272,7 +272,7 @@ func TestSpanStatsLongTrace(t *testing.T) {
 // BenchmarkSpanStatsIngest pins the rollup's per-span cost at ingest:
 // the derivation is prepared once per Write (spanStatWriter), not
 // parsed per span. Measured in 450-span batches: 37 µs/span with the
-// rollup off, 54 µs prepared (the review measured 213 µs re-parsed).
+// rollup off, 54 µs prepared (213 µs re-parsed).
 // Reports µs/span; TestSpanStatsIngestCost holds the bound.
 func BenchmarkSpanStatsIngest(b *testing.B) {
 	d, err := Open(filepath.Join(b.TempDir(), "bench.db"))
@@ -446,7 +446,7 @@ func TestStatsDelegatedScale(t *testing.T) {
 	}
 }
 
-// TestSpanStatsFailureKeepsTheBatch (P10a-pre-go-fix item 2): a
+// TestSpanStatsFailureKeepsTheBatch: a
 // span_stats write that fails (here: spans_attempt dropped, so the
 // derivation's INDEXED BY cannot prepare) rolls back to its savepoint —
 // the spans and the run are stored, the rollup skips them, and one WARN

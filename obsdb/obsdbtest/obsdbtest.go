@@ -1,7 +1,7 @@
 // Package obsdbtest is the shared conformance table for obsdb.DB
-// backends — the executable form of S3.5's promises, the storetest
-// pattern. Every backend runs it (sqlite here, clickhouse in its own
-// module); Run takes a factory so each subtest gets a fresh database.
+// backends — the executable form of the interface's promises. Every backend
+// runs it (sqlite here, clickhouse in its own module); Run takes a factory so
+// each subtest gets a fresh database.
 package obsdbtest
 
 import (
@@ -266,7 +266,7 @@ func roundTrip(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 }
 
 // idempotence: the same batch twice is a no-op — the transport-level
-// retry (I4) must not double counts or rows.
+// retry must not double counts or rows.
 func idempotence(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -385,7 +385,7 @@ func gaps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 }
 
 // eventContentAttrs: an event carries the content attributes its
-// destination's chain stamped (ADR 0028 §11) — weft.content from a
+// destination's chain stamped (weft's ADR 0028 §11) — weft.content from a
 // content-off chain, weft.content.truncated_bytes from a cap — as a
 // number or a numeric string; an event with neither reads zero.
 func eventContentAttrs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
@@ -420,7 +420,7 @@ func eventContentAttrs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// rootSpanEndsTheRun pins docs/record-contract.md §6's status rule's
+// rootSpanEndsTheRun pins weft's record contract §6's status rule's
 // root-span branch on every backend: a stored invoke_agent span ends the
 // run (RunRow.RootEnded) — its Error status is failed, any other status
 // succeeded with or without a run_finish, whatever the last-seen says —
@@ -522,9 +522,8 @@ func rootSpanEndsTheRun(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// rootBeforeRecords pins docs/record-contract.md §6's settling window
-// and EventPage.Done for a root-ended run on every backend (the U2
-// review's findings 2, 3 and 5):
+// rootBeforeRecords pins weft's record contract §6's settling window
+// and EventPage.Done for a root-ended run on every backend:
 //
 //   - a root span stored before the records that trail it: the run
 //     reads succeeded from its root, Settling, and neither
@@ -578,7 +577,7 @@ func rootBeforeRecords(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if page.Done {
 			t.Error("settling run's event page is Done before its records landed")
 		}
-		// A failed root never settles (R7-prep): it is terminal, so the row
+		// A failed root never settles: it is terminal, so the row
 		// and the event page give one answer at once — settling false,
 		// Done true — even inside the window.
 		failed := root("r_failfresh", '3', now, nil)
@@ -680,9 +679,9 @@ func rootBeforeRecords(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// emittedCounts pins docs/record-contract.md §6's events_emitted /
-// messages_emitted rows and §7's counted gap on every backend (U5): the
-// root's weft.run.events and weft.run.messages fill the row; past the
+// emittedCounts pins weft's record contract §6's events_emitted /
+// messages_emitted rows and weft's record contract §7's counted gap on every
+// backend: the root's weft.run.events and weft.run.messages fill the row; past the
 // settling window fewer events stored than emitted is gap/events_lost
 // with its numbers — a lost tail ("the last K events were lost") and a
 // lost middle alike, on a failed run too — a root that emitted records
@@ -767,8 +766,8 @@ func emittedCounts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// messagesLost pins docs/record-contract.md §7's counted transcript gap
-// on every backend (R7-prep): past the settling window a root that says
+// messagesLost pins weft's record contract §7's counted transcript gap
+// on every backend: past the settling window a root that says
 // it emitted N growth messages records (weft.run.messages), of which the
 // store holds some but fewer, is gap/messages_lost, "K of N transcript
 // batches were lost" — on a failed run too. A store holding none is not
@@ -845,8 +844,8 @@ func messagesLost(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// errorTypeAndProblems pins docs/record-contract.md §6's error_type and
-// problem counters on every backend (U4): error_type is the root's
+// errorTypeAndProblems pins weft's record contract §6's error_type and
+// problem counters on every backend: error_type is the root's
 // error.type with the context errors read as "cancelled"; the counters
 // come from the run's spans — a failed attempt a later attempt of its
 // call followed (the last attempt of a call never counts: nothing
@@ -856,8 +855,7 @@ func messagesLost(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 // result, each root's weft.run.denied (two roots of one run id with
 // the same count both count) — each span once however often it is
 // written (the batch is written twice); none of the new keys is caller
-// metadata; the error_type filter is exact on Runs and Search (U4,
-// U4-fix).
+// metadata; the error_type filter is exact on Runs and Search.
 func errorTypeAndProblems(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -975,8 +973,8 @@ func errorTypeAndProblems(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// stoppedBy pins docs/record-contract.md §6's stopped_by and
-// cancel_cause rows on every backend (U3.2): a failed run's from its
+// stoppedBy pins weft's record contract §6's stopped_by and
+// cancel_cause rows on every backend: a failed run's from its
 // invoke_agent span alone (no run_finish), a succeeded run's from either
 // carrier — run_finish alone, the span alone, both — and none on a
 // failure no control decided. Neither key is caller metadata. The
@@ -1327,7 +1325,7 @@ func idPrefix(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 
 // turnBounds: RunQuery.TurnBelow / TurnAbove keep a session's turns
 // below / above a turn number — with Limit 1 a turn's neighbour, the
-// page's Total how many lie that side (U15.1-fix: a turn page's stepper
+// page's Total how many lie that side (a turn page's stepper
 // reads O(1) rows) — and compose with the session's own-turn rule: a
 // Subagent child carrying a turn number is no turn, another session's
 // turn is not listed.
@@ -1458,7 +1456,7 @@ func paging(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 }
 
 // the delta rule: counted, never stored; their absence never opens a
-// gap in the durable sequence (D3).
+// gap in the durable sequence.
 func deltaRule(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -1716,7 +1714,7 @@ func sessionPaging(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 }
 
 // transcriptSteps: a messages record's weft.step.index is stored and
-// read back by TranscriptBatches (ADR 0028 §8) — the step it joined,
+// read back by TranscriptBatches (weft's ADR 0028 §8) — the step it joined,
 // whatever its neighbours hold — with the input flag and the index; a
 // record without the attribute reads -1, never a guess. The resumed
 // run's rebuilt tool message joins step 0 before any assistant message
@@ -1731,7 +1729,7 @@ func transcriptSteps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		step := func(n int) map[string]any { return map[string]any{"weft.step.index": int64(n)} }
 		if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
 			record("c1", "event", "run_start", 0, `{"type":"run_start","id":"c1"}`, nil),
-			// A partial resume (ADR 0028 §8): the input record stops at
+			// A partial resume (weft's ADR 0028 §8): the input record stops at
 			// the last assistant message with tool calls; the rebuilt
 			// tool message is the next growth record, step 0, not input.
 			record("c1", "messages", "", 0, `[{"role":"user","content":[{"type":"text","text":"q"}]},`+
@@ -1806,7 +1804,7 @@ func transcriptSteps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// compactions: ADR 0028 §8's two compaction records. A run whose
+// compactions: weft's ADR 0028 §8's two compaction records. A run whose
 // PrepareStep trimmed the middle at step 3 holds a compaction view —
 // a messages record with weft.messages.reason = compacted, its index
 // on the one counter — beside its growth records: the plain transcript
@@ -1985,8 +1983,8 @@ func compactions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 
 		// A view selected by its reason alone — no weft.compaction.scope
-		// (a producer that stamped only §8's required pair): both
-		// backends find it, and its scope reads run.
+		// (a producer that stamped only weft's record contract §8's required
+		// pair): both backends find it, and its scope reads run.
 		if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{
 			record("k5", "event", "run_start", 0, `{"type":"run_start","id":"k5"}`, nil),
 			record("k5", "messages", "", 0, msg("user", "u"), step(0)),
@@ -2044,7 +2042,7 @@ func compactions(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 }
 
 // transcriptRebuilt: a resume that rebuilds a partial tool message,
-// stored in the shape a core before ADR 0028 §8 wrote — the input as
+// stored in the shape a core before weft's ADR 0028 §8 wrote — the input as
 // fed (partial tool message included) and then the rebuilt message.
 // The current core ends the input record at the last assistant message
 // with tool calls and records the rebuilt message as step 0's growth,

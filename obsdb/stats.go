@@ -15,8 +15,8 @@ import (
 	"github.com/weftbase/weft/core"
 )
 
-// Aggregator is the optional aggregates capability of a DB (UX plan
-// D7, A4, A2): numbers across runs rather than one run's records. Both
+// Aggregator is the optional aggregates capability of a DB:
+// numbers across runs rather than one run's records. Both
 // first-party backends implement it — obsdb/sqlite over its span_stats
 // rollup (a derived index written at ingest beside every stored weft
 // span, rebuildable from the spans table: migration 0023), obsdb/clickhouse
@@ -521,7 +521,7 @@ func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts [
 	return page
 }
 
-// The error-class facet (UX plan A2, UX-C-37): failures grouped by
+// The error-class facet: failures grouped by
 // their error text with the numbers and ids taken out, so the seven
 // runs that exceeded their usage limit by different token counts are
 // one class. Computed at read time from RunRow.Err — nothing stored —

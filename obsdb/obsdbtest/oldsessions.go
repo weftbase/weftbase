@@ -7,7 +7,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// sessionsOldDated (U31.1): a session whose turns are years old — the
+// sessionsOldDated: a session whose turns are years old — the
 // API fixtures' 2020 clock — reads the same through the count and
 // the page: Sessions' Total is the page's row count when one page holds
 // the match, scoped, with a Since and with a limit. A backend with

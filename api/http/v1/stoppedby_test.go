@@ -10,11 +10,11 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestStoppedByOnTheRunRow pins U3.2's API half: every run row (list,
+// TestStoppedByOnTheRunRow pins the API half: every run row (list,
 // search, the run document) carries stopped_by from its run_finish, and
 // cancel_cause beside it, both omitted when empty; ?stopped_by= filters
 // /v1/runs and /v1/search exactly, or by prefix for a value ending in
-// ':' (docs/record-contract.md §6).
+// ':' (weft's record contract §6).
 func TestStoppedByOnTheRunRow(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {

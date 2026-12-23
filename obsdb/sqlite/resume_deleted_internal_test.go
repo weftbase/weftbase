@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestDeletedResumeReadsParked (P9-pre-go-fix5) is SQLite's side of
+// TestDeletedResumeReadsParked is SQLite's side of
 // the ClickHouse retention cut's resumer rule: SQLite cuts nothing, so
 // the analogue of a cut resume is a deleted one. After DeleteRun of the
 // resume, the parked run reads parked — no resumed_by, in Runs and

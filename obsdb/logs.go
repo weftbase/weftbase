@@ -156,7 +156,7 @@ type LogPage struct {
 }
 
 // attrLogsBridged is the pipeline's bridge mark on a run's invoke_agent
-// span (weft.logs.bridged, record contract §3): present, whatever its
+// span (weft.logs.bridged, weft's record contract §3): present, whatever its
 // value, when the app's slog was bridged as the run began.
 const attrLogsBridged = "weft.logs.bridged"
 
@@ -191,11 +191,11 @@ type LogCandidates func(ctx context.Context, traceIDs []string, from, to time.Ti
 //
 // While the run is running the page is Partial and its indexes may
 // shift (LogPage): a client paging with From may re-read lines and
-// miss as many. TODO(phase 2): a stable cursor — (time, span, seq)
+// miss as many. TODO: a stable cursor — (time, span, seq)
 // rather than an index — so a live walk neither repeats nor skips.
 //
 // At most MaxLogCandidates records are read (Truncated past it), chosen
-// before attribution. TODO(phase 2): filter by the attributed span set
+// before attribution. TODO: filter by the attributed span set
 // in the backends' SQL, so the cap counts this run's lines only.
 // Lines naming a span never stored are counted, not shown (Gap).
 func ReadOtherLogs(ctx context.Context, db DB, runID string, q LogQuery, candidates LogCandidates) (LogPage, error) {

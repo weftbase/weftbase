@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// TestExportTree pins &tree=1 (UX-A-31): a delegation exports whole —
+// TestExportTree pins &tree=1: a delegation exports whole —
 // json carries every subagent run's own document under "subagents"
 // (with "subagent_holes" [] when the tree is whole), jsonl each run's
 // lines after its own "run" record, otlp every run in the same two

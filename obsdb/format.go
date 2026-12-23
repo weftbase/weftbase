@@ -9,7 +9,7 @@ import (
 )
 
 // RecordFormat is the weft.record.v this build reads: the format of a
-// weft producer's spans and records, a resource attribute (record
+// weft producer's spans and records, a resource attribute (weft's record
 // contract §1). A producer that names none is read by the same names.
 const RecordFormat = 2
 

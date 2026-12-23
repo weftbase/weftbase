@@ -35,7 +35,7 @@ type metaDoc struct {
 	CapabilitiesOff []capabilityOff `json:"capabilities_off"`
 	// Principal is who is asking and the scope it acts in.
 	Principal metaPrincipal `json:"principal"`
-	// Ingest is the ingest health (U5): the services whose heartbeats
+	// Ingest is the ingest health: the services whose heartbeats
 	// and run brackets reported records their destination lost on the
 	// way here, and the batches this node accepted and refused.
 	Ingest *ingest.Report `json:"ingest,omitempty"`
@@ -125,7 +125,7 @@ type metaManifest struct {
 	Checked int      `json:"checked"` // of those, agents with a stored run carrying a manifest hash
 	Stale   []string `json:"stale"`   // checked agents whose latest run's hash differs; never null
 	// Latest is each checked agent's latest run's manifest hash, by
-	// agent name (U20.1): what a stale badge names — "the latest run
+	// agent name: what a stale badge names — "the latest run
 	// ran d2151022, not this manifest". Absent when nothing was
 	// checked.
 	Latest map[string]string `json:"latest,omitempty"`
@@ -151,7 +151,7 @@ var contentNotes = map[string][2]string{
 	markStripped: {"a content-off destination stripped the latest run's content before it reached weftbase",
 		"drop otel.NoContent() from the destination that sends to weftbase"},
 	// none is the core's capture-off mark: weft.Content(false), or no
-	// destination takes content (core/observe.go's captureOn) — the
+	// destination takes content (weft's captureOn) — the
 	// note names both, never only the option.
 	markNone: {"the latest run captured no content: weft.Content(false) on the agent, or no destination takes content",
 		"drop weft.Content(false) from the agent, or install a destination that takes content (exporter.Local, or one without otel.NoContent())"},
@@ -344,7 +344,7 @@ type agentDoc struct {
 // manifestAgentDocs splits a manifest into its agents' one-agent
 // documents, each re-encoded as core.Manifest encodes it (two-space
 // indent, a trailing newline) — what manifestAgentHashes hashes and
-// the manifest store keeps (U27).
+// the manifest store keeps.
 func manifestAgentDocs(manifest []byte) ([]agentDoc, error) {
 	var doc struct {
 		Version int               `json:"weft"`

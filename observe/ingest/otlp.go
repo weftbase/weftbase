@@ -1,4 +1,4 @@
-// Package ingest is weftbase's OTLP/HTTP receiver (S4.4): POST
+// Package ingest is weftbase's OTLP/HTTP receiver: POST
 // /otlp/v1/traces and /otlp/v1/logs (OTEL_EXPORTER_OTLP_ENDPOINT is
 // http://host:7331/otlp), protobuf and JSON, optional gzip, a 16 MiB
 // limit on the decompressed body, and the write-then-publish pipeline —
@@ -38,7 +38,7 @@ import (
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 )
 
-// MaxBody is the request-body limit after decompression (S4.4): 16
+// MaxBody is the request-body limit after decompression: 16
 // MiB. Above it the receiver answers 413.
 const MaxBody = 16 << 20
 
@@ -100,7 +100,7 @@ func capEcho(s string) string {
 
 // decode reads the request body and unmarshals it into msg as
 // protobuf or JSON per the Content-Type. The limit is 16 MiB after
-// decompression (S4.4): a gzip stream is capped past the gunzip, the
+// decompression: a gzip stream is capped past the gunzip, the
 // raw body at the wire. It answers the client itself on failure and
 // reports whether decoding succeeded.
 func decode(w http.ResponseWriter, r *http.Request, msg proto.Message) bool {
@@ -166,7 +166,7 @@ func decode(w http.ResponseWriter, r *http.Request, msg proto.Message) bool {
 // publishes nothing. The 200 response is an Export…ServiceResponse in the
 // request's own format: empty, or answer's partial success with the rows
 // Guard left out. The rows Health.readable left out are not in it: a
-// retry would change nothing, and GET /api/meta names them.
+// retry would change nothing, and GET /v1/meta names them.
 func writeBatch(
 	w http.ResponseWriter, r *http.Request,
 	db obsdb.DB, hub obsdb.Hub, batch obsdb.Batch, answer func(partial) proto.Message,
@@ -185,7 +185,7 @@ func writeBatch(
 		for _, rec := range batch.Records {
 			hub.Publish(ctx, obsdb.RecordFrame(rec))
 		}
-		// The attempt spans (O17): a retrying step's word before its
+		// The attempt spans: a retrying step's word before its
 		// chat span ends. A self-publishing database sends them too;
 		// the live route dedups on (run, step, attempt).
 		for _, sp := range batch.Spans {
@@ -212,7 +212,7 @@ func writeBatch(
 // publishRuns re-reads each run the batch touched and publishes its
 // row as a run frame. Best effort: a run that cannot be read yet is
 // simply not announced (its records already were). The derived runs
-// (docs/record-contract.md §9) of every trace the batch brought a stock
+// (weft's record contract §9) of every trace the batch brought a stock
 // GenAI span of are among them: their ids are read from the trace's
 // stored spans (obsdb.DeriveStockRuns, the derivation the writer ran),
 // so a later batch that grows a run's steps announces it again. A run's
@@ -229,8 +229,8 @@ func publishRuns(ctx context.Context, db obsdb.DB, hub obsdb.Hub, batch obsdb.Ba
 				for _, r := range obsdb.DeriveStockRuns(spans) {
 					seen[r.Row.ID] = struct{}{}
 				}
-				// The interim rows the batch folded (§9): announced
-				// Removed, so an open list drops them.
+				// The interim rows the batch folded (weft's record contract
+				// §9): announced Removed, so an open list drops them.
 				for _, r := range obsdb.StockFoldedRuns(spans) {
 					hub.Publish(ctx, obsdb.RunFrame(r))
 				}
@@ -292,7 +292,7 @@ func respond(w http.ResponseWriter, r *http.Request, answer func(partial) proto.
 	_, _ = w.Write(b)
 }
 
-// writeIngestError answers with the API's error shape (S4.2): the
+// writeIngestError answers with the API's error shape: the
 // exporter retries on the status code; the body is for the human.
 // The refusal's reason is the request's in the server log
 // (internal/reqlog: one WARN line per refused batch, ERROR on a

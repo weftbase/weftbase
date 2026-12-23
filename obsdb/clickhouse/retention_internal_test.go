@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestSessionsCutAtTheRunsTTL (U31.1): a session whose runs are past
+// TestSessionsCutAtTheRunsTTL: a session whose runs are past
 // weft_runs' TTL is neither counted nor paged while the expired rows
 // are still on disk — merges stopped, so no TTL merge has dropped them
 // — and Session reads it not found: the count and the page agree
@@ -69,7 +69,7 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 		t.Errorf("Session(s_new) = %v", err)
 	}
 
-	// P9-pre-go-fix2: one session, an expired failed t1 beside a fresh
+	// One session, an expired failed t1 beside a fresh
 	// t2, the expired rows still on disk. Every read cuts t1 alike: the
 	// row's turn facts, the Failed filter, Session's runs, Runs and Run.
 	writeTurn := func(sid string, turn int64, at time.Time, failed bool) {

@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// heldMarker (U31.1): a session compaction marker thread emitted at
+// heldMarker: a session compaction marker thread emitted at
 // Close for want of a run (held: true in its body, no weft.run.id,
 // keyed by the session's metadata alone) is read as the thread records
 // held for no run are: SessionEvents lists it under no run, of kind

@@ -151,7 +151,7 @@ func getJSON(t *testing.T, url string, v any) int {
 	return resp.StatusCode
 }
 
-// TestSpansTreeFromARealRun (U9.1; UX-A-01, UX-E-34): the director run
+// TestSpansTreeFromARealRun: the director run
 // of rw.deep-delegation's shape, recorded through the real pipeline:
 // GET /v1/runs/{id}/spans?tree=1 answers its own spans and
 // ops-manager's and worker's beside them — each keyed by run_id +
@@ -253,7 +253,7 @@ func TestSpansTreeFromARealRun(t *testing.T) {
 	}
 }
 
-// TestRunsListReadsChildrenPerLevel (U9.1; UX-E-24): the runs list
+// TestRunsListReadsChildrenPerLevel: the runs list
 // prices a page's subagent trees from one ChildRuns read per tree level
 // — the page, then its children, then theirs — never a children read
 // per row; the run document's tree alike. The figures are the per-row
@@ -335,7 +335,7 @@ func TestRunsListReadsChildrenPerLevel(t *testing.T) {
 	}
 }
 
-// TestDelegatedCostReasonsOldestFirst (U9.1-fix): a parent with two
+// TestDelegatedCostReasonsOldestFirst: a parent with two
 // unpriced children and a running one — the runs list row and the run
 // document say the same delegated figure, reason and unpriced models,
 // byte for byte, the children read oldest-first on both (ChildRuns'

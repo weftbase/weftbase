@@ -26,19 +26,19 @@ import (
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 )
 
-// The run export (plan A7):
+// The run export:
 //
 //	GET /v1/runs/{id}/export?format=json|jsonl|otlp
 //
 // The whole run as one download, read from obsdb's tables and nothing
-// else (decision 13: the export reads, never writes, and the server
+// else (the export reads, never writes, and the server
 // never runs your agent — an export is data). Three formats:
 //
 //   - json: one document — the run as /v1/runs/{id} serves it, every
 //     event, the transcript batches, the compactions, the request
 //     records with the prompts and catalogs they name (keyed by hash),
 //     the spans, and the holes. A block the run does not have is
-//     badged from ADR 0028 §11's closed table, never silently empty: a
+//     badged from weft's ADR 0028 §11's closed table, never silently empty: a
 //     run written before the request record reads not_recorded, a
 //     content-off run's prompts and catalogs {hash, badge: stripped}.
 //   - jsonl: the same records, one per line, in a stable order: the
@@ -55,7 +55,7 @@ import (
 //     start time (obsdb keeps none of its own), and one heartbeat at
 //     the run's last-seen keeps the derived status.
 //
-// With &tree=1 (UX-A-31) json, jsonl and otlp export the delegation
+// With &tree=1 json, jsonl and otlp export the delegation
 // whole: the run, then every subagent run under it (breadth first, at
 // most exportTreeCap), each its own export — json a "subagents" list
 // beside "subagent_holes", jsonl each run's lines after its "run"
@@ -131,7 +131,7 @@ func (s *Server) serveRunExport(w http.ResponseWriter, r *http.Request, id strin
 // exportTreeCap bounds the subagent runs one ?tree=1 export reads.
 const exportTreeCap = 200
 
-// collectSubtree reads every subagent run under x (UX-A-31: ?tree=1),
+// collectSubtree reads every subagent run under x (?tree=1),
 // breadth first by the run documents' children — each child's whole
 // export, its own children queued after it — at most exportTreeCap of
 // them, with the tree's holes: truncated (cause response_cap) past the
@@ -607,7 +607,7 @@ func (x *runExport) requestsBlock() exportRequests {
 	return out
 }
 
-// holes lists every hole the export carries, once each, in ADR 0028
+// holes lists every hole the export carries, once each, in weft's ADR 0028
 // §11's order.
 func (x *runExport) holes(blocks []exportBlock) []stepHole {
 	hs := holeSet{}

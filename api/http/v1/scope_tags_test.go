@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// The tag scope (U22: UX-D-05, UX-E-27, A5, user decision 2): tag.<k>=<v>
+// The tag scope: tag.<k>=<v>
 // and flow= — the run's weft.flow — on the read API and the live stream.
 
 // batchRun is one top-level run of the tag fixture: its public id
@@ -102,8 +102,8 @@ func runIDsOf(t *testing.T, body string) ([]string, int) {
 	return ids, page.Total
 }
 
-// The Done line's flow clause on the read API: a page declaring
-// ;flow=f_checkout lists only runs stamped weft.flow=f_checkout —
+// The read API's filters:
+// flow=f_checkout lists only runs stamped weft.flow=f_checkout —
 // runs, search and traces alike; tag.<k>=<v> and flow ANDed, and with
 // agent and public_id.
 func TestFlowAndTagFilterTheReadAPI(t *testing.T) {
@@ -169,9 +169,9 @@ func TestFlowAndTagFilterTheReadAPI(t *testing.T) {
 	}
 }
 
-// The Done line's live clause (A5): /v1/runs/stream takes tag.<k>=<v> and
+// The live stream's filters: /v1/runs/stream takes tag.<k>=<v> and
 // flow= as a selector over run frames — alone (every run's frames,
-// filtered: setup A on loopback here) or narrowing another selector —
+// filtered: an open server on loopback here) or narrowing another selector —
 // and passes the record frames of the runs it admitted.
 func TestLiveTagAndFlowSelector(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
@@ -267,7 +267,7 @@ func TestLiveTagResumeBackfillsTheBatch(t *testing.T) {
 	}
 }
 
-// U22-fix 1: agent= beside another selector narrows it — a Console page
+// agent= beside another selector narrows it — a Console page
 // scoped pub_1;agent=director opens public_id + agent and gets only
 // that agent's runs of the conversation (record frames by their own
 // agent); the backfill and the grant (bound to it) alike.

@@ -159,7 +159,7 @@ func TestSweepYieldsBetweenPasses(t *testing.T) {
 	}
 }
 
-// TestVacuumCheckpointNeverStalls (U33.1-fix; UX-S5a-12): Vacuum's WAL
+// TestVacuumCheckpointNeverStalls: Vacuum's WAL
 // checkpoint waits a short busy timeout of its own, never the writer's
 // 30 s — a live reader holding a snapshot (a running server's) costs the
 // vacuum at most that wait, the WAL folded later — and the writer's own

@@ -54,7 +54,7 @@ import (
 	"github.com/weftbase/weftbase/observe/local"
 )
 
-// The record contract's conformance set (docs/record-contract.md):
+// The record contract's conformance set (weft's record contract):
 // testdata/contract/<case>/ holds an OTLP/JSON export (traces.json,
 // logs.json — the request bodies the server's /otlp/v1/traces and /otlp/v1/logs
 // accept) and expect.json, the run rows any conforming store derives
@@ -119,8 +119,8 @@ type expectDoc struct {
 	Sessions []contractSession `json:"sessions,omitempty"`
 	Turns    []contractTurn    `json:"turns,omitempty"`
 	Waits    []contractWait    `json:"waits,omitempty"`
-	// Traces is each trace the case's spans make, by trace id (§9,
-	// UX-H-02/03): "<trace id> runs <run id>,…" — the trace list's
+	// Traces is each trace the case's spans make, by trace id (weft's record contract
+	// §9): "<trace id> runs <run id>,…" — the trace list's
 	// run_ids, the weft runs its spans name and the runs derived from
 	// them — or, making none, "<trace id> not a run: <reason>"
 	// (obsdb.StockNotRun on the trace's spans). Omitted: not asserted
@@ -153,7 +153,7 @@ type contractSession struct {
 	DelegatedUsage   *contractUsage       `json:"delegated_usage,omitempty"`
 	SummarizerUsage  *contractUsage       `json:"summarizer_usage,omitempty"`
 	SummarizerModels []contractModelUsage `json:"summarizer_models,omitempty"`
-	// The turn facts (§6): each omitted
+	// The turn facts (weft's record contract §6): each omitted
 	// when zero but the outcome strip, the newest turns' statuses.
 	FailedTurns int                `json:"failed_turns,omitempty"`
 	EndedTurns  int                `json:"ended_turns,omitempty"`
@@ -220,11 +220,11 @@ type contractUsage struct {
 // contractRun is one run row as the contract states it: the run row's
 // identity, timing, status and totals, the run's model calls (its chat
 // spans, the waterfall's steps) and tool calls (its execute_tool
-// spans), and the run-level badges (ADR 0028 §11's words).
+// spans), and the run-level badges (weft's ADR 0028 §11's words).
 type contractRun struct {
 	ID string `json:"id"`
-	// Derived is §9's mark: the reader built the row from stock spans
-	// (obsdb.RunRow.Derived); omitted for every weft run.
+	// Derived is weft's record contract §9's mark: the reader built the row
+	// from stock spans (obsdb.RunRow.Derived); omitted for every weft run.
 	Derived bool `json:"derived,omitempty"`
 	// ParentRunID is the run whose step asked for this Subagent child; a
 	// nested run's CallerRunID is the run whose step asked for its tool.
@@ -240,12 +240,12 @@ type contractRun struct {
 	PublicID     string `json:"public_id,omitempty"`
 	Turn         int    `json:"turn,omitempty"`
 	ForkedFrom   string `json:"forked_from,omitempty"`
-	// ResumedFrom / ResumedBy are the approval link (§6, U13.1): the
+	// ResumedFrom / ResumedBy are the approval link (weft's record contract §6): the
 	// run a resume names (weft.resumed_from) and, on the parked run,
 	// the run that resumed it (read time).
 	ResumedFrom string `json:"resumed_from,omitempty"`
 	ResumedBy   string `json:"resumed_by,omitempty"`
-	// CallerRunID / CallerCallID are the caller link (§2, U14; O11): the
+	// CallerRunID / CallerCallID are the caller link (weft's record contract §2): the
 	// tool call a run that is no Subagent child was started from (a
 	// Generate inside a handler).
 	CallerRunID      string            `json:"caller_run_id,omitempty"`
@@ -271,63 +271,64 @@ type contractRun struct {
 	CatalogHash      string            `json:"catalog_hash,omitempty"`
 	RequestCount     int64             `json:"request_count"`
 	// EventsEmitted / MessagesEmitted are the root span's weft.run.events
-	// / weft.run.messages (§3, §6; U5): 0 where it carried none.
+	// / weft.run.messages (weft's record contract §3, §6): 0 where it carried none.
 	EventsEmitted   int64 `json:"events_emitted"`
 	MessagesEmitted int64 `json:"messages_emitted"`
-	// ErrorType is a failed run's kind (§6, U4): the root's error.type,
-	// the context errors read as cancelled; Problems its problem
+	// ErrorType is a failed run's kind (weft's record contract §6): the root's
+	// error.type, the context errors read as cancelled; Problems its problem
 	// counters, omitted when every one is 0.
 	ErrorType string            `json:"error_type,omitempty"`
 	Problems  *contractProblems `json:"problems,omitempty"`
 	Chat      []contractLLM     `json:"chat"`
 	Tools     []contractRPC     `json:"tools"`
-	// Tree is the run's descendants as its run tree reads them (§6,
-	// U9.1: obsdb.TreeReader.RunTreeSpans), "<run id> child of <parent run
+	// Tree is the run's descendants as its run tree reads them (weft's record
+	// contract §6: obsdb.TreeReader.RunTreeSpans), "<run id> child of <parent run
 	// id>: <n> spans" per run in first-span order, then "<run id> child
 	// of <parent>: no span (missing)" per RunTree.Missing; omitted for a run
 	// with no descendant (the tree holds its own spans alone — their
 	// count is chat + tools + the root).
 	Tree []string `json:"tree,omitempty"`
 	// Logs are the run's app log records as DB.OtherLogs attributes them
-	// (§4's app log records, U11.1): "<SEVERITY> <body> · <span name>"
-	// per line, the span its trace and span ids name, then its attribute
+	// (weft's record contract §4's app log records): "<SEVERITY> <body> · <span
+	// name>" per line, the span its trace and span ids name, then its attribute
 	// keys sorted in brackets; omitted for a run with none.
 	Logs []string `json:"logs,omitempty"`
-	// Layers are the run's development detail layer spans (§3, U23.1:
+	// Layers are the run's development detail layer spans (weft's record contract §3:
 	// otel.DevDetail), "<kind> <index> <name> under <parent span name>
 	// <status>[ <error.type>]", sorted; Repairs its chat spans'
 	// weft.repair events, "<call id> <kind> <bytes before>→<bytes
 	// after>[ original <text>]", and its weft.panic events, "panic on
 	// <span name>: stack <text>". Each omitted when none.
 	Layers []string `json:"layers,omitempty"`
-	// Wire is the run's request records' wire facts (§4, UX-S2-09),
+	// Wire is the run's request records' wire facts (weft's record contract §4),
 	// "<server> keys=<k,…> headers=<h,…>" per distinct record body
 	// value, sorted; omitted when none carries one.
 	Wire    []string `json:"wire,omitempty"`
 	Repairs []string `json:"repairs,omitempty"`
-	// Parallelism is the run's request records' Parallelism dials (§4,
-	// UX-S2-07), distinct values ascending; omitted when none carries one.
+	// Parallelism is the run's request records' Parallelism dials (weft's
+	// record contract §4), distinct values ascending; omitted when none carries one.
 	Parallelism []int `json:"parallelism,omitempty"`
-	// Attempts are the run's attempt spans (§3, UX-S2-02): "step <s>
+	// Attempts are the run's attempt spans (weft's record contract §3): "step <s>
 	// attempt <n> <status>[ <error.type>][ giveup <reason>]" in step and
 	// attempt order; omitted when the chain reported none.
 	Attempts []string `json:"attempts,omitempty"`
-	// OutputType is the root's weft.output.type (§3, UX-S1-06).
+	// OutputType is the root's weft.output.type (weft's record contract §3).
 	OutputType string `json:"output_type,omitempty"`
-	// Sources are the run's tools records' origins in parts (§4, U23.2:
-	// O8), as obsdb.ToolsRecordOf reads them: "<tool> <source>
+	// Sources are the run's tools records' origins in parts (weft's record contract
+	// §4), as obsdb.ToolsRecordOf reads them: "<tool> <source>
 	// server=<s> transport=<t> prefix=<p> remote=<r>" per tool carrying
 	// a source_detail, then "skipped <name> from <source>: <reason>",
 	// distinct lines sorted; omitted when none.
 	Sources []string     `json:"sources,omitempty"`
 	Holes   []obsdb.Hole `json:"holes"`
 	// HoleCauses names the cause of each run-level hole the row's rules
-	// decide (§7: LostRecordsHole, TailLostHole), "<hole>:<cause>".
+	// decide (weft's record contract §7: LostRecordsHole, TailLostHole),
+	// "<hole>:<cause>".
 	HoleCauses []string `json:"hole_causes,omitempty"`
 }
 
-// contractProblems is obsdb.Problems' ingest-time counters (§6, U4);
-// the log counters are read time, on the run document, so not here.
+// contractProblems is obsdb.Problems' ingest-time counters (weft's record
+// contract §6); the log counters are read time, on the run document, so not here.
 type contractProblems struct {
 	AttemptsRetried int64 `json:"attempts_retried,omitempty"`
 	Fallbacks       int64 `json:"fallbacks,omitempty"`
@@ -336,7 +337,7 @@ type contractProblems struct {
 	Truncated       int64 `json:"truncated,omitempty"`
 	Repaired        int64 `json:"repaired,omitempty"`
 	// TapPanics and MetadataDropped are the root's weft.tap.panics and
-	// weft.metadata.dropped (§6, U32.1).
+	// weft.metadata.dropped (weft's record contract §6).
 	TapPanics       int64 `json:"tap_panics,omitempty"`
 	MetadataDropped int64 `json:"metadata_dropped,omitempty"`
 }
@@ -359,30 +360,30 @@ type contractRPC struct {
 	Step   int    `json:"step"`
 	Seq    int64  `json:"seq"`
 	Status string `json:"status"`
-	// The failure's kind and the attributes beside it (§3, U4).
+	// The failure's kind and the attributes beside it (weft's record contract §3).
 	ErrorType      string `json:"error_type,omitempty"`
 	PanicLayer     string `json:"panic_layer,omitempty"`
 	InputError     string `json:"input_error,omitempty"`
 	TruncatedBytes int64  `json:"truncated_bytes,omitempty"`
-	// A counted RETRY's place in its budget (§3, U32.1).
+	// A counted RETRY's place in its budget (weft's record contract §3).
 	Retry       int64 `json:"retry,omitempty"`
 	RetryBudget int64 `json:"retry_budget,omitempty"`
-	// The approval marks (§3): a call resumed by Approve, and a
-	// resume's denied call's zero-length span (U13.1).
+	// The approval marks (weft's record contract §3): a call resumed by
+	// Approve, and a resume's denied call's zero-length span.
 	Approved   bool   `json:"approved,omitempty"`
 	Denied     bool   `json:"denied,omitempty"`
 	DeniedKind string `json:"denied_kind,omitempty"`
-	// The card facts (§3, U25): why a call parked, the deadline it ran
-	// under, a parked Subagent child's calls.
+	// The card facts (weft's record contract §3): why a call parked, the
+	// deadline it ran under, a parked Subagent child's calls.
 	PendingSource   string `json:"pending_source,omitempty"`
 	TimeoutMS       int64  `json:"timeout_ms,omitempty"`
 	SubagentPending string `json:"subagent_pending,omitempty"`
-	// What a tool layer decided (§3, U23.1): the refusing layer, the
+	// What a tool layer decided (weft's record contract §3): the refusing layer, the
 	// error kind a layer hid, arguments a model middleware repaired.
 	DeniedBy     string `json:"denied_by,omitempty"`
 	ErrorMasked  string `json:"error_masked,omitempty"`
 	ArgsRepaired bool   `json:"args_repaired,omitempty"`
-	// The tool's Origin when it is not local (§3, U23.2: O8).
+	// The tool's Origin when it is not local (weft's record contract §3).
 	Origin string `json:"origin,omitempty"`
 }
 
@@ -439,7 +440,7 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 				t.Run("traces", func(t *testing.T) { diffJSON(t, backend, dir, observeTraces(t, db), want.Traces) })
 			}
 			// The session records as the backend stored them, read back per
-			// session (U12.2's index): what the case's logs.json carries.
+			// session: what the case's logs.json carries.
 			t.Run("events", func(t *testing.T) { checkSessionEvents(t, backend, dir, db, threadRecordsOf(t, dir)) })
 			// Every read of a session against its turns.
 			t.Run("filters", func(t *testing.T) { obsdbtest.CheckTurnFactFilters(t, db) })
@@ -1032,11 +1033,11 @@ func intAttr(m map[string]any, k string, def int64) int64 {
 	return def
 }
 
-// runHoles is the run-level badge set a reader shows (ADR 0028 §11),
+// runHoles is the run-level badge set a reader shows (weft's ADR 0028 §11),
 // sorted: not_recorded from the run row's reading table
 // (RunRow.RequestsHole) or a spans-only run (LostRecordsHole), gap from
 // a dropped record tail (TailLostHole) or transcript batch
-// (MessagesLostHole), derived from the row's mark (§9),
+// (MessagesLostHole), derived from the row's mark (weft's record contract §9),
 // interrupted from the derived status,
 // max_tokens from the stop reason, stripped and truncated from the
 // events' content marks, gap from the event counter's holes, compacted
@@ -1048,24 +1049,25 @@ func runHoles(t testing.TB, db obsdb.DB, r obsdb.RunRow, hasSpans bool) ([]obsdb
 	var causes []string
 	if h, cause := obsdb.LostRecordsHole(r, hasSpans); h != "" {
 		// not_recorded, cause no_logger: spans stored, no record, nothing
-		// emitted; gap, cause events_lost: the root says some were (§7)
+		// emitted; gap, cause events_lost: the root says some were (weft's
+		// record contract §7)
 		set[h] = true
 		causes = append(causes, string(h)+":"+string(cause))
 	}
 	if h, cause := obsdb.TailLostHole(r); h != "" {
 		// gap, cause events_lost: fewer stored than the root's
-		// weft.run.events; tail_lost before the count (§7)
+		// weft.run.events; tail_lost before the count (weft's record contract §7)
 		set[h] = true
 		causes = append(causes, string(h)+":"+string(cause))
 	}
 	if h, cause := obsdb.MessagesLostHole(r); h != "" {
 		// gap, cause messages_lost: some growth messages records stored,
-		// fewer than the root's weft.run.messages (§7)
+		// fewer than the root's weft.run.messages (weft's record contract §7)
 		set[h] = true
 		causes = append(causes, string(h)+":"+string(cause))
 	}
 	if h := r.RequestsHole(); h != "" {
-		set[h] = true // derived for a derived run, in place of not_recorded (§9)
+		set[h] = true // derived for a derived run, in place of not_recorded (weft's record contract §9)
 	}
 	if r.Derived {
 		set[obsdb.HoleDerived] = true
@@ -1078,7 +1080,7 @@ func runHoles(t testing.TB, db obsdb.DB, r obsdb.RunRow, hasSpans bool) ([]obsdb
 	}
 	if r.Problems.MetadataDropped > 0 {
 		// truncated, cause metadata_cap: the core's metadata limits
-		// dropped pairs (§7, U32.1)
+		// dropped pairs (weft's record contract §7)
 		set[obsdb.HoleTruncated] = true
 		causes = append(causes, string(obsdb.HoleTruncated)+":"+string(obsdb.CauseMetadataCap))
 	}
@@ -1185,7 +1187,7 @@ func freshClickHouse(t testing.TB) (obsdb.DB, driver.Conn) {
 
 // --- the doc pin ---
 
-// TestRecordContractDocNames pins docs/record-contract.md to the code
+// TestRecordContractDocNames pins weft's record contract to the code
 // both ways: every weft.* and gen_ai.* name the doc spells in
 // backticks is a string the emitters or the readers spell or build
 // (weft's core, otel, thread and internal, builtNames; obsdb, and the read server api/http/v1, where the step 3 move
@@ -1325,7 +1327,7 @@ func threadKinds(t *testing.T) []string {
 	return kinds
 }
 
-// docAttrNames is every weft.* and gen_ai.* name docs/record-contract.md
+// docAttrNames is every weft.* and gen_ai.* name weft's record contract
 // spells in backticks (a `weft.x.*` family as written; the first word
 // of `weft.content = stripped`).
 func docAttrNames(doc []byte) map[string]bool {
@@ -1343,7 +1345,7 @@ func docAttrNames(doc []byte) map[string]bool {
 }
 
 // TestRecordContractMigrationNames pins the stores' schemas to
-// docs/record-contract.md (UX-E-55): every weft.* or gen_ai.* attribute
+// docs/record-contract.md: every weft.* or gen_ai.* attribute
 // name a SQLite or ClickHouse migration spells in a string literal —
 // a materialised column, a backfill, a view's filter — is a name the doc
 // gives in backticks. A prefix (a LIKE 'weft.thread.%' pattern,
@@ -1421,8 +1423,8 @@ type genCase struct {
 	dest    []otel.DestOption
 	// firstParty marks the OTLP destination otel.FirstParty (content
 	// on, raw bodies eligible), and start adds pipeline options: the
-	// development detail level reaches a first-party destination alone
-	// (U23.1).
+	// development detail level reaches a first-party destination
+	// alone.
 	firstParty bool
 	start      []otel.Option
 	run        func(t *testing.T, ctx context.Context, p *otel.Pipeline, c *otlpCapture) []string
@@ -1660,7 +1662,7 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 			}
 		}
 	}
-	// A span's links (a remote caller's, U33.1-fix) name spans of
+	// A span's links (a remote caller's) name spans of
 	// another trace the capture may hold: renumbered after every span.
 	for _, rs := range tr.GetResourceSpans() {
 		for _, ss := range rs.GetScopeSpans() {
@@ -2421,7 +2423,7 @@ func genCases() []genCase {
 				sameName := pipelineAgent(p, "support", wefttest.Script(wefttest.Fail(core.ErrStreamIdle)),
 					core.Instructions("You are a support agent."), core.WrapModel(mw.Fallback(twin)))
 				ids = append(ids, re.Result.ID, mustRun(t, ctx, sameName, core.Prompt("hi")).ID)
-				// U23.1-fix: a backup under its own Retry, failing once —
+				// A backup under its own Retry, failing once —
 				// both its requests read fallback, and the answer counts.
 				shaky := namedModel{wefttest.Script(wefttest.Fail(core.ErrStreamIdle), wefttest.Say("Hello from the retried backup.")),
 					core.ModelInfo{Provider: "wefttest", Name: "backup"}}
@@ -2940,7 +2942,7 @@ var (
 	}
 	onlyInWeft = map[string]string{
 		"pool_child":         "thread/pool is gone: helper_child",
-		"pre_upgrade":        "a run of a weft before record version 2, which the store does not read (D3)",
+		"pre_upgrade":        "a run of a weft before record version 2, which the store does not read",
 		"thread_approvals":   "written by the 0.25 thread runtime (approval.refused): wait_closed",
 		"thread_branches":    "weft.turn.parent and weft.session.branch are no longer sent; the branch record is in thread_compaction",
 		"thread_content_off": "written by the 0.25 thread runtime: wait_closed_content_off",
@@ -3077,7 +3079,7 @@ func runCards(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCaptur
 }
 
 // wiredModel is a scripted model that declares its thinking wire form
-// (the optional ThinkingWire method an adapter implements, O16).
+// (the optional ThinkingWire method an adapter implements).
 type wiredModel struct{ core.Model }
 
 func (wiredModel) ThinkingWire(core.ThinkingConfig) string { return "reasoning_effort" }

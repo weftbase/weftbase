@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestRunlessSessionRecordsFollowTheirSession (U12.2-fix): a thread
+// TestRunlessSessionRecordsFollowTheirSession: a thread
 // record filed under no run, riding a run's trace and span, stays in
 // otel_logs and weft_session_events alike when DeleteRun takes that run
 // (it is the session's, not the run's app line), and goes from both

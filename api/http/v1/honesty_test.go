@@ -17,7 +17,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// The honesty surface (plan A3, ADR 0028 §11): events and live frames
+// The honesty surface (weft's ADR 0028 §11): events and live frames
 // carry the weft.content.* attributes the destination's chain stamped,
 // and the run document carries the run's own holes, each with the
 // reason and fix of obsdb.HoleNote's table.
@@ -69,8 +69,8 @@ type holesDoc struct {
 
 // msNorm puts a fixed 1 for the measured milliseconds a real run's
 // events stamp (latency_ms, ttft_ms: wall clock, 1 on one run and 5 on
-// the next), as stepNorm does, so the events goldens are byte-stable
-// (P8-fix-b #18). The JSON type is kept; the test reads no value.
+// the next), as stepNorm does, so the events goldens are byte-stable.
+// The JSON type is kept; the test reads no value.
 func msNorm(body string) string {
 	return msRe.ReplaceAllString(body, `"$1":1`)
 }
@@ -186,7 +186,7 @@ func TestLiveFrameAttrs(t *testing.T) {
 // TestRunHolesInterrupted: a run that stopped reporting reads
 // interrupted, and the event position its lost batch left reads gap —
 // in the table's order. A run whose invoke_agent span arrived and no
-// record did is over — succeeded, never interrupted (contract §6) — and
+// record did is over — succeeded, never interrupted (weft's record contract §6) — and
 // reads not_recorded in no_logger's words (the app exported spans
 // only); a run with a chat span alone and no record never ended
 // (interrupted) and reads the same not_recorded. Derived is a stock-span
@@ -428,8 +428,8 @@ func TestStepHolesBothCuts(t *testing.T) {
 }
 
 // TestRunHolesReplayView: a replay whose prefix no request
-// record placed — weftbase/runtime's weft.replay.view derived or unknown
-// (ADR 0029 §2) — carries the derived hole on its run document, its
+// record placed — its weft.replay.view derived or unknown
+// (weft's ADR 0029 §2) — carries the derived hole on its run document, its
 // reason naming the mark and the source step (weft.forked_from), with a
 // fix; a replay on a placed prefix (transcript, compacted:<index>)
 // carries none. The unknown run's document is the golden

@@ -241,7 +241,7 @@ func (f *ledgerFixture) get(t *testing.T, path string) (int, map[string]any) {
 	return rec.Code, out
 }
 
-// B8: a 50-row page of 2-run chains asks each store a bounded number of
+// A 50-row page of 2-run chains asks each store a bounded number of
 // times, not a few per row.
 func TestChainPageReadsAreBounded(t *testing.T) {
 	f := newLedgerFixture(t)
@@ -288,7 +288,7 @@ func TestStatsReadNoRunPages(t *testing.T) {
 	}
 }
 
-// B5: a control store that cannot be read is never guessed around: the
+// A control store that cannot be read is never guessed around: the
 // run views answer 503 unavailable rather than the trace store's word.
 func TestControlStoreDownIsUnavailable(t *testing.T) {
 	f := newLedgerFixture(t)
@@ -323,7 +323,7 @@ func TestControlStoreDownIsUnavailable(t *testing.T) {
 	}
 }
 
-// B10: each run-state conflict has its own code and a stable message.
+// Each run-state conflict has its own code and a stable message.
 func TestStateConflictCodes(t *testing.T) {
 	f := newLedgerFixture(t)
 	head, resume := f.chain(t)
@@ -357,7 +357,7 @@ func TestStateConflictCodes(t *testing.T) {
 	}
 }
 
-// B2: queued runs page with the trace store's rows, merged by start,
+// Queued runs page with the trace store's rows, merged by start,
 // limit honoured, a real cursor both ways, counted exactly.
 func TestQueuedRowsPage(t *testing.T) {
 	f := newLedgerFixture(t)
@@ -418,7 +418,7 @@ func TestQueuedRowsPage(t *testing.T) {
 	}
 }
 
-// B2: a chain whose current run is a queued resume (no trace yet) is
+// A chain whose current run is a queued resume (no trace yet) is
 // still one row: at its first run in the list, under queued, and in the
 // statistics.
 func TestQueuedResumeKeepsItsChain(t *testing.T) {
@@ -460,7 +460,7 @@ func TestQueuedResumeKeepsItsChain(t *testing.T) {
 	}
 }
 
-// B11: a search cursor never points past the deepest offset the search
+// A search cursor never points past the deepest offset the search
 // accepts; the page says partial instead.
 func TestSearchCursorStopsAtItsMaximum(t *testing.T) {
 	if next, cut := searchCursor(obsdb.MaxSearchOffset+5, false); next != nil || !cut {
@@ -474,7 +474,7 @@ func TestSearchCursorStopsAtItsMaximum(t *testing.T) {
 	}
 }
 
-// B13: without runs.content a row's prompt preview and session title,
+// Without runs.content a row's prompt preview and session title,
 // and the spans' content attributes, are left out.
 func TestContentRedaction(t *testing.T) {
 	c := &control{content: false}
@@ -496,7 +496,7 @@ func TestContentRedaction(t *testing.T) {
 	}
 }
 
-// B9: a live stream reads the ledger once per controlTTL, not once per
+// A live stream reads the ledger once per controlTTL, not once per
 // run frame.
 func TestLiveFramesShareOneControl(t *testing.T) {
 	f := newLedgerFixture(t)
@@ -529,7 +529,7 @@ func authzContext() context.Context {
 	return authz.With(context.Background(), localPrincipal, tenant.Default())
 }
 
-// B3: a session's next turn over HTTP — refused while the previous one
+// A session's next turn over HTTP — refused while the previous one
 // is queued (the ledger knows; no trace does), refused with
 // session_settling while the turn that just ended has no trace yet
 // (its history would lose it), and 503 when the trace store cannot be

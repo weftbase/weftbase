@@ -254,7 +254,7 @@ type preStepSet struct {
 
 // preStepResults reads a resume's pre-step tool results — the step-0
 // output batches holding tool messages before the model's first
-// assistant message (the decided calls, ADR 0007) — and every call's
+// assistant message (the decided calls, weft's ADR 0007) — and every call's
 // tool name the transcript names.
 func preStepResults(batches []obsdb.TranscriptBatch) (preStepSet, map[string]string) {
 	out := preStepSet{by: map[string]string{}}

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// AttemptFrame (O17): an `attempt` span naming a run is a frame with the
+// AttemptFrame: an `attempt` span naming a run is a frame with the
 // span's identity — matched by a run selector like any frame — and any
 // other span, or an attempt span naming no run, is none.
 func TestAttemptFrame(t *testing.T) {

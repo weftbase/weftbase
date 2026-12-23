@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The ClickHouse floor (P9-pre-go-fix3; README.md): 25.6. Migration
+// The ClickHouse floor (README.md): 25.6. Migration
 // 0001's TTLs are on DateTime64(9) columns, which 25.5 and older refuse
 // ("TTL expression result column should have DateTime or Date type, but
 // has DateTime64(9)": 23.3, 23.8, 24.8, 25.3, 25.4 and 25.5 tried); 25.6

@@ -104,10 +104,10 @@ type diffOrderIn struct {
 	OrderID string `json:"order_id" jsonschema:"the order"`
 }
 
-// recordDiffRun records the E3 scenario through the real pipeline
+// recordDiffRun records the diff scenario through the real pipeline
 // (otel → OTLP ingest → obsdb): steps 0..calls-1 each call lookup_order
 // for order k (call id c<k>), the last step says "all looked up". Order
-// 3's result is third — the one thing two runs of the Done line differ
+// 3's result is third — the one thing two compared runs differ
 // in. extra adds agent options (a PrepareStep compaction).
 func recordDiffRun(t *testing.T, url, runID, third string, calls int, meta map[string]string, extra ...core.Option) {
 	t.Helper()
@@ -170,7 +170,7 @@ func getDiff(t *testing.T, ts *httptest.Server, a, b, bearer string) (diffDocT, 
 	return d, body
 }
 
-// TestDiffRoute is plan E3's Done line on the API: two runs that
+// TestDiffRoute, on the API: two runs that
 // differ only in a tool result at step 3 answer one changed step — 3,
 // changes [tool_results] — and identical rows elsewhere, every column
 // present on both sides. Pinned as a golden (the response both the
@@ -252,7 +252,7 @@ func TestDiffRoute(t *testing.T) {
 }
 
 // TestDiffMarks: a compaction view and a subagent call are marks on
-// their side, never changes by themselves (decision 12) — a compaction
+// their side, never changes by themselves — a compaction
 // on one side, on both, and a call that is a Subagent on one side and
 // a plain tool with the same answer on the other. Unequal step counts
 // are rows with one side null and changes [missing].
@@ -345,7 +345,7 @@ func TestDiffMarks(t *testing.T) {
 	}
 }
 
-// TestDiffUnknownColumns (review finding 1): a column one side could
+// TestDiffUnknownColumns: a column one side could
 // not record is never compared with the other side's value — it is
 // listed in unknown, neither changed nor the same. A content-off run
 // against its content-on twin; a run whose step 1 lost its step_start against
@@ -379,7 +379,7 @@ func TestDiffUnknownColumns(t *testing.T) {
 		}
 	}
 
-	// A lost step_start inside the run (finding 5): the row is the gap
+	// A lost step_start inside the run: the row is the gap
 	// on its side, unknown for calls, results and usage, not changed.
 	t0 := time.Now().UTC()
 	evs := func(id string, lost bool) []handRec {
@@ -412,7 +412,7 @@ func TestDiffUnknownColumns(t *testing.T) {
 	}
 }
 
-// TestDiffStepCap (finding 3): a run with more steps than the diff
+// TestDiffStepCap: a run with more steps than the diff
 // reads is compared that far; the top-level hole is truncated with the
 // table's response-cap cause — its reason and fix, not a destination
 // cap's — and each side's steps is the run's own count.
@@ -439,7 +439,7 @@ func TestDiffStepCap(t *testing.T) {
 	}
 }
 
-// TestDiffUnreadableTranscript (finding 4): a messages record that
+// TestDiffUnreadableTranscript: a messages record that
 // does not parse makes every step's text unknown, said as such — never
 // "no messages record was stored".
 func TestDiffUnreadableTranscript(t *testing.T) {
@@ -484,7 +484,7 @@ func TestDiffUnreadableTranscript(t *testing.T) {
 	}
 }
 
-// TestDiffWalkResumes (finding 2): assembling a run's steps in order
+// TestDiffWalkResumes: assembling a run's steps in order
 // starts each step's event walk where the last one stopped — never at
 // page 0 — and yields exactly what assembling each step alone does.
 func TestDiffWalkResumes(t *testing.T) {
@@ -530,7 +530,7 @@ func TestDiffWalkResumes(t *testing.T) {
 	}
 }
 
-// TestCanonicalJSON pins the args rule (finding 5): object keys sorted
+// TestCanonicalJSON pins the args rule: object keys sorted
 // at every depth, array order kept, a \u escape and its literal
 // character equal, numbers as written — 1 and 1.0 differ.
 func TestCanonicalJSON(t *testing.T) {
@@ -616,7 +616,7 @@ func TestDiffWalkResumesPastLostStepStart(t *testing.T) {
 	}
 }
 
-// recordReplayOf records what weftbase/runtime's scripted replay of
+// recordReplayOf records what a scripted replay of
 // recordDiffRun's two-step run (calls 1: lookup_order at step 0, "all
 // looked up" at step 1) from step 1 records: the source's input and
 // step 0 as the prefix, the recorded reply as the one fresh step, zero
@@ -642,8 +642,8 @@ func recordReplayOf(t *testing.T, url, source, runID string) {
 	})
 }
 
-// TestDiffAlignsAReplayOnItsSource is A8's Done line on the API
-// (UX-C-04, UX-D-15): an identical scripted replay of a two-step run
+// TestDiffAlignsAReplayOnItsSource, on the API:
+// an identical scripted replay of a two-step run
 // from step 1 reads kept at step 0 (the source's, not re-run: the
 // replay side null, nothing compared) and the same at step 1 — the
 // replay's own step 0 aligned on the source's step 1 by its
@@ -692,7 +692,7 @@ func TestDiffAlignsAReplayOnItsSource(t *testing.T) {
 	check(swapped, "a")
 
 	// No lineage between the two: own ordinals, the replay's step 0
-	// against the source's step 0 — changed, as before A8.
+	// against the source's step 0 — changed.
 	recordDiffRun(t, ts.URL, "r_other", "unused", 1, nil)
 	waitRun(t, ts, "r_other", 2, "")
 	plain, _ := getDiff(t, ts, "r_other", "pg_replay", "")
@@ -738,7 +738,7 @@ func ordersPrefix(n int) []core.Message {
 }
 
 // recordFork records a scripted replay of recordDiffRun's agent as
-// weftbase/runtime would: forked_from ff, the prefix as its input, turns
+// a replay would: forked_from ff, the prefix as its input, turns
 // answered at zero usage.
 func recordFork(t *testing.T, url, runID, ff string, prefix []core.Message, turns ...wefttest.Step) {
 	t.Helper()
@@ -796,7 +796,7 @@ func rowWords(d diffDocT) []string {
 	return out
 }
 
-// TestDiffFollowsTheForkChain (U19-fix 2, 4): a replay of a replay
+// TestDiffFollowsTheForkChain: a replay of a replay
 // against the root aligns on the root's ordinals through both links
 // (offsets summed: x2's step 0 is r3's step 2); two replays of one
 // source from different steps align on it (offset by their difference),
@@ -838,7 +838,7 @@ func TestDiffFollowsTheForkChain(t *testing.T) {
 	}
 }
 
-// TestDiffFromStepPastTheSource (U19-fix 3): a forked_from naming a
+// TestDiffFromStepPastTheSource: a forked_from naming a
 // step past the source's last is no alignment — no phantom kept rows —
 // and a gap hole says why.
 func TestDiffFromStepPastTheSource(t *testing.T) {
@@ -856,7 +856,7 @@ func TestDiffFromStepPastTheSource(t *testing.T) {
 	}
 }
 
-// TestDiffSiblingsCompareAgainstTheSource (U24.2-fix 3): two replays of
+// TestDiffSiblingsCompareAgainstTheSource: two replays of
 // one source from different steps — q1 from step 1 diverging there, s2
 // from step 2 — row 1 is q1's re-run against the source's step 1 (s2's
 // kept copy): changed, so first_changed is 1 — the old rule called it
@@ -878,7 +878,7 @@ func TestDiffSiblingsCompareAgainstTheSource(t *testing.T) {
 	golden(t, "diff-siblings.golden.json", body)
 }
 
-// TestDiffSiblingsSourceUnreadable (U24.2-fix 3): a source server
+// TestDiffSiblingsSourceUnreadable: a source server
 // cannot read leaves the sibling rows not compared — every column
 // unknown, never kept, never a change.
 func TestDiffSiblingsSourceUnreadable(t *testing.T) {

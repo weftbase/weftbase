@@ -11,9 +11,9 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// sessionEvents (U12.2, D6; record contract §4, §6): the session_events
-// index. acme-support's session (the arena's thread.support-approvals
-// shape) is six turns, each with its thread records filed under the run
+// sessionEvents (weft's record contract §4, §6): the session_events
+// index. acme-support's session (a support desk that asks for
+// approvals) is six turns, each with its thread records filed under the run
 // it concerns — t1 parks issue_refund and is denied, t3 parks it again
 // and is approved, t5 parks send_email and is approved always, minting
 // a grant — a compaction marker under t4, a label under t6, and one
@@ -22,7 +22,7 @@ import (
 // runless one among them, pages by offset, dedups a retried batch and
 // answers an unknown session empty; the tag filter (SessionQuery.Meta)
 // selects the session by a tag one of its turns carries and lists those
-// turns alone (I4); DeleteRun removes a run's events, DeleteSession every
+// turns alone; DeleteRun removes a run's events, DeleteSession every
 // one, the runless one included.
 func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
@@ -138,7 +138,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		// TurnKeys: the named turns' events alone — Total and offsets count
 		// them alone, an unknown id
-		// selects nothing (a session's decisions read t1 + t2, U13.2).
+		// selects nothing (a session's decisions read t1 + t2).
 		key := func(turn int) string {
 			return obsdb.TurnTrace(obsdb.SessionKey{ID: sid}, fmt.Sprintf("%s-t%d", sid, turn))
 		}
@@ -175,7 +175,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				t.Errorf("SessionEvents(TurnKeys %q) = %q (total %d), want %q", c.keys, got, n, c.want)
 			}
 		}
-		// Kinds (U16-fix): SessionEventKind's values alone — the marker by
+		// Kinds: SessionEventKind's values alone — the marker by
 		// its record kind, a thread record by its event name's kind — with
 		// TurnKeys and paging alike; Total counts them alone.
 		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Kinds: []string{"compaction", "grant.mint", "grant.revoke"}}); !slices.Equal(got, []string{
@@ -199,7 +199,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("Sessions(Compacted, another public id) = %+v, %v; want none", c.Sessions, err)
 		}
 
-		// The tag filter scopes turns as the public id does (I4): t6
+		// The tag filter scopes turns as the public id does: t6
 		// carries no tag, so the session lists its five tagged turns —
 		// their count, their last seen (t5's, not t6's) — never t6.
 		tagged, err := db.Sessions(ctx(), obsdb.SessionQuery{Meta: map[string]string{"arena.batch": "b_u122"}})

@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weft/otel"
 )
 
-// TestSubagentsOnThePage pins plan A10's share of the record over the
+// TestSubagentsOnThePage pins the subagent facts of the record over the
 // subagent example run through the real pipeline (recordStepsRun: the
 // research Subagent at step 1): the runs list is top-level only by
 // default, parent=<run id> lists the child with its parent linkage,
@@ -46,7 +46,7 @@ func TestSubagentsOnThePage(t *testing.T) {
 	if got := list(""); len(got) != 1 || got[0].ID != "r_steps" {
 		t.Errorf("runs (default) = %+v, want the parent alone: top-level only", got)
 	}
-	// The delegation shape on the row (H9, UX-A-19): the parent counts
+	// The delegation shape on the row: the parent counts
 	// its one child, none failed; the child counts none. Search's rows
 	// carry the same.
 	for _, q := range []string{"/v1/runs?all=1", "/v1/runs?sort=started&all=1"} {
@@ -107,7 +107,7 @@ func TestSubagentsOnThePage(t *testing.T) {
 }
 
 // TestChildRowHoles: the run document's children[] rows carry each
-// child's own holes (runHoles, plan A10), so the parent's page badges a
+// child's own holes (runHoles), so the parent's page badges a
 // content-off child before the child's document is read; a child with
 // none carries no holes field (list rows never do). The content-off
 // parent's document is the golden run-children-holes.golden.json.

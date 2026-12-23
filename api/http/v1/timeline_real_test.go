@@ -24,8 +24,8 @@ import (
 	"github.com/weftbase/weftbase/observe/local"
 )
 
-// TestSessionTimelineFromARealRun (U12.2's done line): acme-support's
-// session — the arena's thread.support-approvals shape — driven through
+// TestSessionTimelineFromARealRun: acme-support's
+// session, a support desk that asks for approvals, driven through
 // a real thread session and a Local pipeline into SQLite, read back
 // through GET /v1/sessions/{id}/timeline: the three turns in order, the
 // marks in order under the turns they concern (each request, its decision
@@ -154,9 +154,10 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 		// The fixture holds what this session does not: a stripped
 		// receipt (the stripped hole), a compaction marker (no fact_at),
 		// a session-level mark (turn_key/turn null), a parked turn, a priced summarizer
-		// call (a turn's and the session's summarizer, U15.1), an unpriced
+		// call (a turn's and the session's summarizer), an unpriced
 		// model, a wait no step is known of (it has no spans); a mark's
-		// fields are its kind's (data, not shape: the field set is §4's table).
+		// fields are its kind's (data, not shape: the field set is weft's
+		// record contract §4's table).
 		{"session-timeline.golden.json", doc, []string{".marks[].turn_key=<nil>", ".marks[].turn=<nil>", ".holes[]", ".marks[].fields.", ".summarizer", ".turns[].summarizer", ".turns[].session_compactions", ".turns[].cost_usd=<nil>", ".turns[].waits[].step=<nil>"}},
 		{"session-entries.golden.json", entries, []string{".holes[]", ".entries[].fields."}},
 	} {
@@ -189,7 +190,7 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 			t.Errorf("%s pins fields a real thread session's answer does not carry: %v", c.golden, missing)
 		}
 	}
-	// The tag filter (D6) finds the session by its WithRunMetadata tag.
+	// The tag filter finds the session by its WithRunMetadata tag.
 	_, list := fetch("/v1/sessions?tag.arena.batch=b_u122")
 	if !strings.Contains(list, `"session_id":"`+sid+`"`) || !strings.Contains(list, `"total":1`) {
 		t.Errorf("sessions?tag.arena.batch=b_u122 = %s, want the session", list)

@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The hole vocabulary is ADR 0028 §11's closed table, in its order:
+// The hole vocabulary is weft's ADR 0028 §11's closed table, in its order:
 // a new badge is an amendment to that ADR, so this list changes only
 // with it (and with a client's twin of it).
 func TestHolesClosedTable(t *testing.T) {
@@ -24,7 +24,7 @@ func TestHolesClosedTable(t *testing.T) {
 	}
 }
 
-// The badge table in words (ADR 0028 §11, plan A3): every hole has a
+// The badge table in words (weft's ADR 0028 §11): every hole has a
 // one-line reason; a fix exactly where one exists. The golden is the
 // one file a client's table (the Console's) is checked against key by
 // key, so the two cannot drift.
@@ -81,7 +81,7 @@ func TestHoleNotesGolden(t *testing.T) {
 	wefttest.Golden(t, "testdata/holes.golden.json", append(b, '\n'))
 }
 
-// The reading table (ADR 0028 §10) over a run row.
+// The reading table (weft's ADR 0028 §10) over a run row.
 func TestRequestsHoleReadingTable(t *testing.T) {
 	for _, c := range []struct {
 		row  obsdb.RunRow

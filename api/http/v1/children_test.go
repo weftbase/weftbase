@@ -25,7 +25,7 @@ func (f failingChildren) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunP
 	return f.DB.Runs(ctx, q)
 }
 
-// TestChildrenCountKnown (P8-fix-b #8): a row whose children read
+// TestChildrenCountKnown: a row whose children read
 // failed carries children_unknown (the UI's "⑂ ?"), never an absent
 // count that reads as "no subagents"; a known count omits it, the
 // failures counted in children_failed.
@@ -106,8 +106,9 @@ func TestChildrenPrimeCapped(t *testing.T) {
 	}
 }
 
-// TestSessionTurnChildren (P8-fix-b #8): a session's run rows count every parent-linked run, as the runs list's do — one that carries another
-// session id included, which the session's own walk does not hold.
+// TestSessionTurnChildren: a session's run rows count every parent-linked run,
+// as the runs list's do — one that carries another session id included, which
+// the session's own walk does not hold.
 func TestSessionTurnChildren(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -138,7 +139,7 @@ func TestSessionTurnChildren(t *testing.T) {
 	t.Fatalf("no s_a-t1 among the session's runs: %s", body)
 }
 
-// TestOwnDelegatedUsage (U30.2-fix, UX-A-19): own_usage / delegated_usage
+// TestOwnDelegatedUsage: own_usage / delegated_usage
 // split a delegating run's usage only where every Subagent child is
 // read; a failed or capped children read omits both.
 func TestOwnDelegatedUsage(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
 )
 
-// The run tree (U9.1, obsdb.TreeReader): a run's spans with every
+// The run tree (obsdb.TreeReader): a run's spans with every
 // descendant run's, keyed by run id and span id, cut from one trace by
 // the parent chain; and the children of many runs in one read. A
 // backend that does not implement it is skipped: the capability is
@@ -132,7 +132,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if tree, err := tr.RunTreeSpans(ctx(), obsdb.TreeQuery{RunID: app}); err != nil || len(tree.Spans) != 1 || tree.Spans[0].RunID != app {
 			t.Errorf("RunTreeSpans(app) = %v, %v; want its own span alone", keys(tree.Spans), err)
 		}
-		// The descendants the parent chain alone cannot place (U9.1-fix):
+		// The descendants the parent chain alone cannot place:
 		// a Subagent child whose run_start was lost (only its chat span,
 		// no weft.parent.run.id — its row names no parent; the id rule
 		// places it), a nested Generate inside a tool handler (its own id,
@@ -140,7 +140,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		// run's child stored under another trace (its row's parent), a
 		// finished child with a row and no span (Missing, with its public
 		// id), and a running child with no span yet (not missing: spans
-		// export when they end, U9.1-fix2).
+		// export when they end).
 		const (
 			deepTrace = "0102030405060708090a0b0c0d0e0f21"
 			farTrace  = "0102030405060708090a0b0c0d0e0f22"
@@ -212,7 +212,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if got.MissingCount != 1 || got.Hidden || got.TraceTruncated {
 			t.Errorf("RunTreeSpans(deep) = missing count %d, hidden %v, trace truncated %v; want 1, neither", got.MissingCount, got.Hidden, got.TraceTruncated)
 		}
-		// Scoped to pub_t (U9.1-fix2): the nested turn (pub_other) and its
+		// Scoped to pub_t: the nested turn (pub_other) and its
 		// child are left out, Hidden; the rest as unscoped.
 		sc, err := tr.RunTreeSpans(ctx(), obsdb.TreeQuery{RunID: deep, PublicID: "pub_t"})
 		if err != nil {
@@ -225,7 +225,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if sc.HiddenCount != 2 || got.HiddenCount != 0 {
 			t.Errorf("RunTreeSpans(deep, pub_t).HiddenCount = %d (unscoped %d), want 2 (the nested turn and its child), 0", sc.HiddenCount, got.HiddenCount)
 		}
-		// Filtered to the tag tree.batch=tb (I4):
+		// Filtered to the tag tree.batch=tb:
 		// the same cut — the nested turn carries no tag — with PublicID
 		// or without; a tag no run carries leaves the root alone.
 		for _, q := range []obsdb.TreeQuery{
@@ -246,7 +246,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("RunTreeSpans(deep, tree.batch=nope) = %v, hidden %d, %v; want the root's span alone, its 5 descendants hidden", keys(mt.Spans), mt.HiddenCount, err)
 		}
 
-		// The id rule is core's shape alone (U9.1-fix2): an app's own
+		// The id rule is core's shape alone: an app's own
 		// hierarchical ids — "tree_job/1" and "tree_job/1/retry/2", rows
 		// naming no parent — are not each other's tree.
 		const jobTrace = "0102030405060708090a0b0c0d0e0f24"
@@ -276,7 +276,7 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("RunTreeSpans(tree_j) = %v, missing %d, %v; want %v", keys(jt.Spans), jt.MissingCount, err, want)
 		}
 
-		// A derived run late in a large trace (U9.1-fix2): the subtree is
+		// A derived run late in a large trace: the subtree is
 		// cut from the trace before the cap, so TreeSpanCap + 5 earlier
 		// spans of other work never push it out.
 		const noiseTrace = "0102030405060708090a0b0c0d0e0f25"
@@ -406,8 +406,8 @@ func runTree(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("RunTreeSpans(wide) = truncated %v, missing %d, %v; want truncated, no missing", wt.Truncated, wt.MissingCount, err)
 		}
 
-		// The row cap counts members, never the id range's superset
-		// (U31.1): obsdb.TreeRowCap + 5 app-shaped rows under a run's
+		// The row cap counts members, never the id range's superset:
+		// obsdb.TreeRowCap + 5 app-shaped rows under a run's
 		// id ("<run>/job/N": hierarchical ids of the app's own, no
 		// parent, never in its tree), started before its one real
 		// descendant — a Subagent child whose run_start named no parent,

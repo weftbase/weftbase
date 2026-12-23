@@ -79,16 +79,16 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{sid: "s_tf_child", pub: "pub_tfc", n: 1, status: 1, extra: map[string]any{"weft.session.parent": "s_tf"}},
 			{sid: "s_tf_child", pub: "pub_tfc", n: 2, status: 2, extra: failed("thread.interrupted"), ended: true},
 			// Cancelled for another reason (thread.closed): counted apart,
-			// never a failure — the Failed filter skips it (U16-fix).
+			// never a failure — the Failed filter skips it.
 			{sid: "s_tf_cancel", pub: "pub_tfx", n: 1, status: 2, extra: failed("thread.closed")},
 			// A newest turn that failed for real: the one Status failed
-			// keeps (P9-pre-web-fix).
+			// keeps.
 			{sid: "s_tf_bad", pub: "pub_tfb", n: 1, status: 1},
 			{sid: "s_tf_bad", pub: "pub_tfb", n: 2, status: 2, extra: map[string]any{"error.type": "model_error"}},
 		} {
 			add(tr)
 		}
-		// A long session (U16-fix): the counts are every turn's, the strip
+		// A long session: the counts are every turn's, the strip
 		// and the open park the newest MaxOutcomes' — t1 failed, out of
 		// the strip and still counted; t60 parked.
 		const long = obsdb.MaxOutcomes + 20

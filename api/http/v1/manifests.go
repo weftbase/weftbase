@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The manifest store's route (U27; UX-E-16): GET /v1/manifests/{hash}
+// The manifest store's route: GET /v1/manifests/{hash}
 // answers the agent configuration a run's manifest_hash names — the
 // one-agent core.Manifest document stored under that sha256 — after it
 // stopped being the current one. The server writes the store from the

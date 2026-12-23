@@ -120,7 +120,7 @@ func TestOlderSchemaRefused(t *testing.T) {
 	}
 }
 
-// TestRunSpansUseTheTraceAndRunIndexes (U27; UX-E-35): a run's spans
+// TestRunSpansUseTheTraceAndRunIndexes: a run's spans
 // are read with `TraceId = ? AND RunId = ?` when the run row names its
 // trace — idx_trace_id (0001) skips the granules — and with `RunId = ?`
 // otherwise, which idx_weft_run_id (0016) serves; EXPLAIN indexes = 1
@@ -224,7 +224,7 @@ func explainIndexes(t *testing.T, db *DB, q string, args ...any) string {
 	return strings.Join(out, "\n")
 }
 
-// TestRunTreeAndChildRunsUseTheirIndexes (U9.1; UX-E-34, UX-E-24): a
+// TestRunTreeAndChildRunsUseTheirIndexes: a
 // run tree is found from the rows — the run and the id rule's on
 // weft_runs' primary key, their children on idx_parent_run (0020) —
 // and its spans read by RunId on idx_weft_run_id (0016), never by the
@@ -284,7 +284,7 @@ func TestRunTreeAndChildRunsUseTheirIndexes(t *testing.T) {
 	if p := explain(stockTreeSpans, trace, 10); !strings.Contains(p, "idx_trace_id") {
 		t.Errorf("a derived tree's trace read names no idx_trace_id:\n%s", p)
 	}
-	// U9.1-fix: the tree is found from the rows — the id rule's on the
+	// The tree is found from the rows — the id rule's on the
 	// primary key, their children on idx_parent_run — and its spans read
 	// by run id on idx_weft_run_id, never the whole trace.
 	if p := explain(treeIDRows(), treeIDArgs("tr_p")...); !strings.Contains(p, "Keys:\nRunId") || strings.Contains(p, "Condition: true") {

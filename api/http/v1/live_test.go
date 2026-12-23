@@ -226,7 +226,7 @@ func TestLiveSelectorValidation(t *testing.T) {
 	}
 }
 
-// TestLiveRecordAndRunFrames pins the wire shape (S4.5): record
+// TestLiveRecordAndRunFrames pins the wire shape: record
 // frames with the hub's Seq as the id and the record's derived
 // identity beside its body, run frames with the row, and the kinds
 // filter (deltas only when asked; heartbeats never).
@@ -256,7 +256,7 @@ func TestLiveRecordAndRunFrames(t *testing.T) {
 	publish("event", 0, `{"type":"run_start","id":"r_1"}`)
 	publish("delta", 4, `{"type":"text_delta","run_id":"r_1","text":"Your order"}`)
 	publish("messages", 0, `[{"role":"user","content":[]}]`)
-	// A heartbeat: never a record frame (S4.5).
+	// A heartbeat: never a record frame.
 	hb := fxRecord("r_1", "heartbeat", "", 0, base, `{}`)
 	delete(hb.Attrs, "weft.event.type")
 	delete(hb.Attrs, "weft.event.pos")
@@ -300,7 +300,7 @@ func TestLiveRecordAndRunFrames(t *testing.T) {
 }
 
 // TestLiveDefaultKindsExcludesDeltas pins the default (event,run):
-// deltas are opt-in (S4.5).
+// deltas are opt-in.
 func TestLiveDefaultKindsExcludesDeltas(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -344,7 +344,7 @@ func TestLivePing(t *testing.T) {
 	}
 }
 
-// TestLiveOverflow pins the drop contract (S4.5): a subscriber whose
+// TestLiveOverflow pins the drop contract: a subscriber whose
 // queue overflows is told (event: overflow) and the stream closes;
 // the client refetches pages and reconnects.
 func TestLiveOverflow(t *testing.T) {
@@ -373,7 +373,7 @@ func TestLiveOverflow(t *testing.T) {
 	}
 }
 
-// TestLiveResumeExactlyOnce is the S7 step-6 gate: Last-Event-ID
+// TestLiveResumeExactlyOnce: Last-Event-ID
 // resume across a two-run session returns every durable record
 // exactly once. The session's two runs are stored; the client
 // reconnects with the seq it last saw; the backfill delivers every
@@ -493,7 +493,7 @@ var eventTypes = []string{
 // TestLiveIngestToEndToEnd pins the whole lane through the server:
 // POST /otlp/v1/logs while the database write is blocked, and the record
 // frame reaches the subscriber's stream only once the write is done
-// (write before publish, served over S4.5's transport).
+// (write before publish).
 func TestLiveIngestToEndToEnd(t *testing.T) {
 	inner, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -547,7 +547,7 @@ func (d *slowWriteDB) Write(ctx context.Context, b obsdb.Batch) error {
 	return d.DB.Write(ctx, b)
 }
 
-// A run holding a compaction view (ADR 0028 §8): the catch-up sends
+// A run holding a compaction view (weft's ADR 0028 §8): the catch-up sends
 // the growth records under their stored index (never a slot number,
 // which would shift past the view and collide with the live frames of
 // the records after it), and the view itself is never forwarded — not
@@ -634,8 +634,8 @@ func liveRunIDs(t *testing.T, frames []sseFrame) []string {
 	return ids
 }
 
-// TestLiveAllSeesEveryPublicID pins the all selector (plan A7, the Live
-// page) in setup A on a loopback Host: one all stream carries the runs
+// TestLiveAllSeesEveryPublicID pins the all selector (the Live
+// page) of an open server on a loopback Host: one all stream carries the runs
 // of two public ids and a subagent child (a run of its own); a record
 // that names no run is no run's and is not forwarded; a public_id
 // stream beside it still sees its own runs alone.
@@ -805,7 +805,7 @@ func TestLiveResumeSaysAnUnreadableRun(t *testing.T) {
 	}
 }
 
-// A derived run folded into another (I6-fix2, obsdb.RunRow.Removed) is
+// A derived run folded into another (obsdb.RunRow.Removed) is
 // announced on the live lane as a run frame whose row is its id and
 // removed — no priced row — so an open list drops it; an agent stream
 // sees it by the row's agent.

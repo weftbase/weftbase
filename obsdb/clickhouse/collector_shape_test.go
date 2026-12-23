@@ -116,7 +116,7 @@ const collectorLogsInsert = `INSERT INTO ` + "`%s`" + `.` + "`%s`" + ` (
     ?
 )`
 
-// TestCollectorShapeInserts pins S3.6's compatibility promise: a stock
+// TestCollectorShapeInserts pins the compatibility promise: a stock
 // collector pinned to v0.162.0, pointed at this database with
 // create_schema: false, writes spans and logs whose INSERTs land — and
 // land in the weft tables too, because the views read the very columns

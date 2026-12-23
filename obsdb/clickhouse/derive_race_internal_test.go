@@ -51,7 +51,7 @@ func freshDeriveDB(t *testing.T) *DB {
 	return db.(*DB)
 }
 
-// Two writers racing on one trace (the I6-fix2 review): writer A
+// Two writers racing on one trace: writer A
 // derives the inner agent top-level before the outer agent's spans are
 // visible; writer B inserts the outer agent's spans and derives — A's
 // row not inserted yet, nothing to drop — then A inserts its interim
@@ -155,7 +155,7 @@ func (c *delayConn) Exec(ctx context.Context, query string, args ...any) error {
 	return c.Conn.Exec(ctx, query, args...)
 }
 
-// The probe's shape (the I6-fix3 review): N, a conversation under M's
+// The probe's shape: N, a conversation under M's
 // tool, and M (no conversation id) are stored first — M a run, N its
 // child. Writer A brings O above M: M folds, N must be rewritten under
 // O. Between A's SELECT and its DELETE, writer B lands N's second chat
@@ -202,7 +202,7 @@ func TestRewriteAfterDeleteKeepsLargerRow(t *testing.T) {
 }
 
 // The derived-row reads go by id prefix — weft_runs' primary key — not a
-// TraceID scan (the I6-fix2 review): the writer's reconcile, the trace
+// TraceID scan: the writer's reconcile, the trace
 // list's derived lookup and NotRun's derived traces each read a key
 // range (EXPLAIN indexes = 1 names the RunId condition).
 func TestDerivedReadsUseThePrimaryKey(t *testing.T) {

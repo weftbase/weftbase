@@ -34,7 +34,7 @@ type namedModel struct {
 
 func (m namedModel) Info() core.ModelInfo { return core.ModelInfo{Provider: "wefttest", Name: m.name} }
 
-// recordStepsRun drives the A7 step scenario through the real pipeline
+// recordStepsRun drives the step scenario through the real pipeline
 // (otel → OTLP ingest → obsdb): three steps under mw.Retry over
 // mw.Fallback(glm-b), primary glm-a.
 //
@@ -57,7 +57,7 @@ func recordStepsRun(t *testing.T, url, runID string, meta map[string]string, des
 		OrderID string `json:"order_id" jsonschema:"the order"`
 	}
 	// The app's own WARN line under the lookup's span (what an slog
-	// bridge emits): the run document's log_warn (U4-fix's CountLogs).
+	// bridge emits): the run document's log_warn (obsdb.CountLogs).
 	appLog := p.LoggerProvider().Logger("orders-app")
 	lookup := core.Tool("lookup_order", "Look up an order.", func(ctx context.Context, _ orderIn) (string, error) {
 		var rec otellog.Record
@@ -233,8 +233,8 @@ func (d stepDocT) holes() []string {
 	return out
 }
 
-// TestStepRoute pins GET /v1/runs/{id}/steps/{n} (plan A7, A4's
-// attempts, A10's children) over a run recorded through the real
+// TestStepRoute pins GET /v1/runs/{id}/steps/{n} (with
+// attempts and children) over a run recorded through the real
 // pipeline: step 0's four attempts (glm-a, glm-b, glm-a, glm-b — three
 // errors, glm-b answering) joined to their request records, step 1's
 // Subagent child, step 2's compaction view and parked call. Goldens for
@@ -466,7 +466,7 @@ func getStep(t testing.TB, ts *httptest.Server, path string, cond func(string) b
 }
 
 // TestStepMaxTokensCalls: a step that hit the output token limit with
-// tool calls runs none of them (rule 11) — no tool events, no spans —
+// tool calls runs none of them — no tool events, no spans —
 // yet the step lists each call from its transcript batch with the
 // "not executed" result and the max_tokens badge; content-off, the
 // stripped badge.
@@ -687,11 +687,11 @@ func TestStepLostStepStart(t *testing.T) {
 	}
 }
 
-// TestStepInterruptedAndPreA4: a run that stopped reporting inside step
+// TestStepInterruptedBeforeAttemptReporting: a run that stopped reporting inside step
 // 0 reads status error with the interrupted hole; its chat span has no
-// weft.stream and no attempt spans (a weft before A4), so attempts come
-// from the chat span under the not_recorded badge.
-func TestStepInterruptedAndPreA4(t *testing.T) {
+// weft.stream and no attempt spans (a weft before attempt reporting), so
+// attempts come from the chat span under the not_recorded badge.
+func TestStepInterruptedBeforeAttemptReporting(t *testing.T) {
 	ts, srv := requestsServer(t)
 	chat := obsdb.Span{SpanID: "c000000000000009", Name: "chat m", Kind: 3, StatusCode: 1,
 		Attrs: map[string]any{"gen_ai.operation.name": "chat", "weft.step.index": int64(0), "gen_ai.request.model": "m"}}

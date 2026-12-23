@@ -51,15 +51,15 @@ func runListSQL(q obsdb.RunQuery) (count, page string, args []any) {
 		`SELECT run_id FROM runs WHERE ` + where + runOrder(q) + ` LIMIT 50`, args
 }
 
-// TestRunListsUseTheirIndexes (U27; UX-E-23, UX-E-36): each run list is
+// TestRunListsUseTheirIndexes: each run list is
 // planned on the index made for it (migration 0014), never a scan of
 // runs or of every top-level run:
 //
 //   - the public id's list and a session's runs on the
 //     partial indexes runs_public and runs_session_turns (0021: a session's
-//     runs by start, its own-turn rule a filter, U14-fix) — runWhere
+//     runs by start, its own-turn rule a filter) — runWhere
 //     states their own condition (<> ”) beside the equality, without
-//     which sqlite never uses a partial index (the finding: both were
+//     which sqlite never uses a partial index (both were once
 //     planned on runs_started, every top-level run walked);
 //   - the all-runs list (all=1) in runs_all's order, no temp B-tree;
 //   - the top-level list in runs_started's whole order (run_id
@@ -67,9 +67,9 @@ func runListSQL(q obsdb.RunQuery) (count, page string, args []any) {
 //   - the live backfill's LastSeenAfter window on runs_last_seen, the
 //     page too: runOrder spells its order +started_ns so runs_all's
 //     order cannot win, and the few matches sort in a temp B-tree (the
-//     finding, U27-fix: the page walked runs_all, testing every row
+//     page once walked runs_all, testing every row
 //     until the LIMIT filled).
-//   - not under a public id or session equality (P7-fix): runOrder
+//   - not under a public id or session equality: runOrder
 //     keeps the plain spelling there and runs_public /
 //     runs_session_started narrow the read, each in its order under a
 //     parent equality (a session's runs with all=1 on
@@ -90,7 +90,7 @@ func runListSQL(q obsdb.RunQuery) (count, page string, args []any) {
 // index (runs_all / runs_started) and test the CASE per row — no
 // covering index helps a CASE over four columns, and their counts read
 // every candidate row (pinned below so a change is seen). Tag (meta)
-// filters scan through json_each; a tag table is UX-E-27's (U22).
+// filters scan through json_each; there is no tag table.
 func TestRunListsUseTheirIndexes(t *testing.T) {
 	d := planDB(t)
 	for _, c := range []struct {
@@ -196,7 +196,7 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 	}
 }
 
-// TestTracesWindowUsesSpansStart (U32.2, UX-E-64): the traces list's
+// TestTracesWindowUsesSpansStart: the traces list's
 // Since window — the count and the page alike — narrows on spans_start
 // (0001), a SEARCH over the range, each candidate trace's group then
 // read on spans_key; without a window the list is one scan in trace
@@ -220,7 +220,7 @@ func TestTracesWindowUsesSpansStart(t *testing.T) {
 	}
 }
 
-// TestResumedByUsesItsIndex (U13.1-fix): the run row's resumed_by is a
+// TestResumedByUsesItsIndex: the run row's resumed_by is a
 // correlated lookup per row read — the latest resumer by start time —
 // planned on runs_resumed_from (0018) by its equality, never a scan of
 // runs per listed row. The few resumers the equality finds are sorted.
@@ -235,7 +235,7 @@ func TestResumedByUsesItsIndex(t *testing.T) {
 	}
 }
 
-// TestRunSpansUseTheirIndexes (U9.1; UX-E-22, UX-E-34): a run's spans
+// TestRunSpansUseTheirIndexes: a run's spans
 // are planned on the partial index spans_run (0001) — runSpansWhere
 // states its condition (run_id <> ”) beside the equality, without
 // which sqlite scanned the whole spans table and sorted it — and a run
@@ -248,7 +248,7 @@ func TestRunSpansUseTheirIndexes(t *testing.T) {
 	if p := queryPlan(t, d, `SELECT `+spanColumns+` FROM spans WHERE `+runSpansWhere, "r_1"); !strings.HasPrefix(p, "SEARCH spans USING INDEX spans_run (run_id=?)") {
 		t.Errorf("RunSpans plan = %s, want a SEARCH on spans_run", p)
 	}
-	// U9.1-fix: the tree is found from the rows — the recursive walk on
+	// The tree is found from the rows — the recursive walk on
 	// runs_started, the id rule's range and each row on runs_id — and
 	// its spans read by run id on spans_run, never by trace.
 	rows := queryPlan(t, d, treeRowsSQL, "r_1", "r_1/", "r_10", 10_001, `["m1.q1"]`, "t")
@@ -267,7 +267,7 @@ func TestRunSpansUseTheirIndexes(t *testing.T) {
 	}
 }
 
-// TestChildRunsUseTheIndex (U9.1; UX-E-24): the runs list's children —
+// TestChildRunsUseTheIndex: the runs list's children —
 // a page's parents in one statement — are planned on runs_started
 // (0014: parent_run_id leads it), never a scan of runs.
 func TestChildRunsUseTheIndex(t *testing.T) {
@@ -278,7 +278,7 @@ func TestChildRunsUseTheIndex(t *testing.T) {
 	}
 }
 
-// TestIDPrefixIsAClosedRange (P8-fix-b #11): an id prefix bounds the
+// TestIDPrefixIsAClosedRange: an id prefix bounds the
 // primary-key range on both sides — at or after the prefix, before its
 // successor (prefixEnd) — so a one-character prefix never walks every
 // id above it; an all-0xFF prefix has no upper bound.

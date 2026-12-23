@@ -40,7 +40,7 @@ func (b *syncBuf) String() string {
 	return b.buf.String()
 }
 
-// TestEventStormGapNamesTheQueue is U5's Done line, end to end: an event
+// TestEventStormGapNamesTheQueue, end to end: an event
 // storm (thousands of deltas, hundreds of events) through a server
 // destination whose queue is smaller than the storm. The app logs one
 // WARN for the destination, naming it and the knob; the run reaches

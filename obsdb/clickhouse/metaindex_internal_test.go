@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestTagFilterUsesTheMetaIndex (P9-pre-go-fix2; migrations 0026, 0034): the
+// TestTagFilterUsesTheMetaIndex (migrations 0026, 0034): the
 // tag filters' row-level narrowing — Sessions' tag.<k>=<v> and
 // RunQuery.Meta — asks idx_meta_kv, the ngram bloom filter over a row's
 // metadata union (rowMetaJSON), through metaNarrow's LIKE on the pair's

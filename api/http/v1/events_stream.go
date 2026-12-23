@@ -11,8 +11,8 @@ import (
 	"github.com/weftbase/weftbase/events"
 )
 
-// GET /v1/events: the control store's outbox as a resource stream
-// (plan §6.4). Each SSE frame is one event: `id:` is its seq, `event:`
+// GET /v1/events: the control store's outbox as a resource stream.
+// Each SSE frame is one event: `id:` is its seq, `event:`
 // its type, `data:` the event as JSON. A reconnect sends Last-Event-ID
 // (or ?after=) and gets every stored event after it, then the live
 // ones, each once, in seq order. With no cursor the stream starts at

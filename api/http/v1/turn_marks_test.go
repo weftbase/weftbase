@@ -5,8 +5,8 @@ import (
 	"testing"
 )
 
-// A conversation's runs page carries each session turn's marks (U16,
-// UX-B-30: the Console's ⌗ and ↳ chips): the session compaction
+// A conversation's runs page carries each session turn's marks
+// (the Console's ⌗ and ↳ chips): the session compaction
 // markers filed under it and the sessions its calls delegated — read
 // only on a page narrowed by public_id or session, absent elsewhere.
 func TestRunsTurnMarks(t *testing.T) {

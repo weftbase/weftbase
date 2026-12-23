@@ -18,8 +18,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
-// The conformance table (S3.5) runs against a live server, gated on
-// WEFT_CLICKHOUSE_DSN (S3.6). Each subtest gets a fresh database: the
+// The conformance table runs against a live server, gated on
+// WEFT_CLICKHOUSE_DSN. Each subtest gets a fresh database: the
 // helper creates one from the DSN's server, opens the backend on it,
 // and drops it on cleanup. See the README for the container recipe.
 func TestConformance(t *testing.T) {
@@ -125,8 +125,8 @@ func openRaw(t *testing.T, dsn string) ch.Conn {
 // (thread mints it as metadata, the core stamps metadata values as
 // attribute.String). The views derive Turn through
 // toInt32OrZero over the stringified attrs, so the hosted backend must
-// read "3" as 3 — the programme audit's P1-1 read turn 0 on the Go
-// side; this pins the backend's half against the live server.
+// read "3" as 3 — the Go side once read turn 0;
+// this pins the backend's half against the live server.
 func TestTurnStringAttrDerives(t *testing.T) {
 	if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {
 		t.Skip("WEFT_CLICKHOUSE_DSN not set: needs a clickhouse server (README has the one-line container recipe)")
@@ -172,10 +172,9 @@ func TestTurnStringAttrDerives(t *testing.T) {
 // positional time.Time bind at Seconds scale, so a `Started < ?`
 // cursor carrying S.<nanos> compared against S.000000000 and every
 // row in the same second before the boundary was skipped forever —
-// rows silently dropped at essentially every page boundary (the
-// programme audit's P1-4). The fix compares in integer nanoseconds;
-// this pin writes two runs (and two sessions) started within one wall
-// second with distinct nanos and pages through the boundary.
+// rows silently dropped at essentially every page boundary. The fix compares in
+// integer nanoseconds; this pin writes two runs (and two sessions) started
+// within one wall second with distinct nanos and pages through the boundary.
 func TestCursorSubSecondPaging(t *testing.T) {
 	if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {
 		t.Skip("WEFT_CLICKHOUSE_DSN not set: needs a clickhouse server (README has the one-line container recipe)")
@@ -254,7 +253,7 @@ func idsOf(rows []obsdb.RunRow) []string {
 }
 
 // Session(id) reads the session's own row directly on the hosted
-// backend too (the P2-1 fix): a session older than the newest 500
+// backend too: a session older than the newest 500
 // must still resolve while the list still shows it.
 func TestSessionBeyondNewestPage(t *testing.T) {
 	if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {

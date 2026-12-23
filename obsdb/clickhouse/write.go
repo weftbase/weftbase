@@ -23,7 +23,7 @@ import (
 // weft_deltas directly — the option lives in Write, not the schema,
 // because a view cannot be option-gated.
 //
-// Idempotence (I4) is the engines' job: otel_logs tolerates duplicate
+// Idempotence is the engines' job: otel_logs tolerates duplicate
 // rows, weft_records' ReplacingMergeTree collapses the (RunId, Kind,
 // Pos) duplicates at merge (exact reads use FINAL), and weft_runs'
 // min/max aggregates are unchanged by identical values, so a retried
@@ -32,7 +32,7 @@ import (
 //
 // A stock GenAI span (no weft.run.id, obsdb.StockCandidate) re-derives
 // its trace's derived runs after the spans are stored (deriveStock,
-// docs/record-contract.md §9): no view can, migration 0009 says why.
+// weft's record contract §9): no view can, migration 0009 says why.
 func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 	if err := d.checkOpen(); err != nil {
 		return err
@@ -194,7 +194,7 @@ const reconcileSelect = `SELECT RunId, max(ParentRunID), max(Agent), max(Session
 	WHERE startsWith(RunId, ?) AND Derived = 1 GROUP BY RunId`
 
 // reconcileDerived brings the trace's stored derived rows to runs, the
-// latest derivation (§9). The rows are read by their id prefix
+// latest derivation (weft's record contract §9). The rows are read by their id prefix
 // (obsdb.StockRunPrefix: weft_runs' primary key, a key range — never a
 // scan for TraceID). A stored row runs no longer has is stale: an agent
 // without a conversation id that was top-level while its parent was not
@@ -392,7 +392,7 @@ func (d *DB) insertRecords(ctx context.Context, records []obsdb.Record) error {
 }
 
 // insertDeltas is the KeepDeltas path: delta rows straight into
-// weft_deltas, keyed by their own counter (D3) so they can never touch
+// weft_deltas, keyed by their own counter so they can never touch
 // the durable sequence.
 func (d *DB) insertDeltas(ctx context.Context, records []obsdb.Record) error {
 	var deltas []obsdb.Record

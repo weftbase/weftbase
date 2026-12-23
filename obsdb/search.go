@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// Searcher is the optional search capability of a DB (plan A7): runs
+// Searcher is the optional search capability of a DB: runs
 // found by what they said and did, not only by who ran them. Both
 // first-party backends implement it — obsdb/sqlite through an FTS5
 // trigram index maintained on write, obsdb/clickhouse through

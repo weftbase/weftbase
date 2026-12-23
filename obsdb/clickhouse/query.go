@@ -24,7 +24,7 @@ import (
 // The read side. Status is derived on read through obsdb.DeriveStatus —
 // never stored — and every SQL condition that filters by status says
 // the same thing the derivation does (statusCase). Lists read through
-// GROUP BY RunId over weft_runs' aggregates (S3.6); single-run pages
+// GROUP BY RunId over weft_runs' aggregates; single-run pages
 // read FINAL, which is exact for ReplacingMergeTree duplicates and for
 // unmerged AggregatingMergeTree parts alike.
 
@@ -108,7 +108,7 @@ const statusCase = `CASE WHEN Failed = 1 THEN 'failed'
 
 // statusConds is a status filter over the grouped rows (Runs and
 // Search alike): statusCase equal to the derived status, and for a
-// read-time word (I3) its own condition — parked an open park (Pending
+// read-time word its own condition — parked an open park (Pending
 // above 0 and no run whose ResumedFrom names it: resumed_by's rule — the
 // NOT IN set is built from every row's ResumedFrom, a column scan the
 // bloom idx_resumed_from cannot narrow (it serves lookups of given ids;
@@ -133,7 +133,7 @@ func statusConds(st obsdb.Status, now time.Time, cut runsCut) ([]string, []any) 
 }
 
 // resumedFromSet is the set of parked-run ids the runs cut keeps a
-// resumer of: each kept resumer's ResumedFrom (P9-pre-go-fix5). With no
+// resumer of: each kept resumer's ResumedFrom. With no
 // window known it is every row's ResumedFrom, a column scan; under a cut
 // the resumers are collapsed first (each one's newest LastSeen, the
 // cut's column), the collapse narrowed to the runs some row of which
@@ -346,7 +346,7 @@ func runsInner(q obsdb.RunQuery, names linkNames, cut runsCut) (string, []any) {
 	}
 	switch q.ParentRunID {
 	case "":
-		// Top-level: no Subagent parent, no caller link (O11).
+		// Top-level: no Subagent parent, no caller link.
 		conds = append(conds, ownTurnCH)
 	case "*":
 	default:
@@ -575,8 +575,8 @@ type runScan struct {
 	Problems                                           []string
 	ResumedFrom                                        string
 	CallerRunID, CallerCallID                          string
-	// DerivedMessages is a derived run's MessageCount (§9): its chat
-	// spans carrying message content; it has no messages record.
+	// DerivedMessages is a derived run's MessageCount (weft's record contract
+	// §9): its chat spans carrying message content; it has no messages record.
 	DerivedMessages int64
 }
 
@@ -696,7 +696,7 @@ func (d *DB) fillCounts(ctx context.Context, rows []*obsdb.RunRow, cut runsCut) 
 	return nil
 }
 
-// fillResumedByOf loads ResumedBy (contract §6, U13.1): for each of the
+// fillResumedByOf loads ResumedBy (weft's record contract §6): for each of the
 // rows' runs, the latest run by start time whose ResumedFrom names it
 // (a tie on Started goes to the larger RunId; never the largest id
 // alone — a core run id is random hex, a thread turn's <session>-t10
@@ -706,7 +706,7 @@ func (d *DB) fillCounts(ctx context.Context, rows []*obsdb.RunRow, cut runsCut) 
 // partial rows are merged first (min Started), the way every run read
 // does; idx_resumed_from skips the granules no resumer names. A
 // resumer the call's cut drops (cut, the caller's DB.runsCut) is no
-// resumer (P9-pre-go-fix5): Run and every list leave it out, so the
+// resumer: Run and every list leave it out, so the
 // parked run reads parked and names no resumed_by — the SQLite
 // backend's reading once the resume is deleted.
 func (d *DB) fillResumedByOf(ctx context.Context, ids []string, byID map[string]*obsdb.RunRow, cut runsCut) error {
@@ -930,7 +930,7 @@ func (d *DB) transcripts(ctx context.Context, runs, inputs []string, out map[str
 	if len(inputs) > 0 {
 		wanted, args = `(Input != 1 OR RunId IN (`+placeholders(len(inputs))+`))`, append(args, anys(inputs)...)
 	}
-	// Growth records only (Reason = ''): a compaction view (ADR 0028
+	// Growth records only (Reason = ''): a compaction view (weft's ADR 0028
 	// §8) is not transcript; Compactions reads it.
 	// Step is weft_records.Step and Input weft_records.Input (0004;
 	// -1 on rows written before it). A row without a stored input flag
@@ -967,7 +967,7 @@ func (d *DB) transcripts(ctx context.Context, runs, inputs []string, out map[str
 	return rs.Err()
 }
 
-// Compactions reads the run's views (ADR 0028 §8) from otel_logs, the
+// Compactions reads the run's views (weft's ADR 0028 §8) from otel_logs, the
 // one table that keeps their attributes — weft_records holds a view's
 // Reason but not its range or hash — and the session's markers filed
 // under the run's turn from weft_session_events: thread knows no run of
@@ -1078,7 +1078,7 @@ func (d *DB) RunSpans(ctx context.Context, runID string) (_ []obsdb.Span, err er
 		return nil, err
 	}
 	if trace, _, ok := obsdb.ParseStockRunID(runID); ok {
-		// A derived run (docs/record-contract.md §9) names no span by
+		// A derived run (weft's record contract §9) names no span by
 		// run id: its spans are its root's subtree, read from the
 		// trace (obsdb.StockRunSpans).
 		spans, err := d.querySpans(ctx, "SELECT "+spanColumns+" FROM otel_traces WHERE TraceId = ?"+
@@ -1166,7 +1166,7 @@ func (d *DB) RunTreeSpans(ctx context.Context, q obsdb.TreeQuery) (_ obsdb.RunTr
 		return obsdb.RunTree{}, err
 	}
 	defer d.closedErr(&err)
-	// The cut first, for every run — a derived one too (P9-pre-go-fix4):
+	// The cut first, for every run — a derived one too:
 	// a run Run reads not found is not found here.
 	cut := d.runsCut(ctx)
 	seen, err := d.runLastSeen(ctx, runID)
@@ -1187,7 +1187,7 @@ func (d *DB) RunTreeSpans(ctx context.Context, q obsdb.TreeQuery) (_ obsdb.RunTr
 		return tree, nil
 	}
 	// The id-rule rows are read uncut, and a row the cut holds is kept
-	// in parents as obsdb.TreeCutParent (P9-pre-go-fix4): no member, so
+	// in parents as obsdb.TreeCutParent: no member, so
 	// out of the tree, and the id rule stops at it — a descendant of a
 	// cut child stays out whether its row names the child or only its id
 	// does, never re-attached to the root above the cut child.
@@ -1718,9 +1718,9 @@ func (d *DB) Traces(ctx context.Context, q obsdb.TraceQuery) (_ obsdb.TracePage,
 }
 
 // fillDerivedTraceRuns adds to each trace row the runs derived from its
-// stock GenAI spans (§9): no span names them by run id, so they are read
-// by their ids' trace prefix (a primary-key range per trace), merged into
-// RunIDs sorted, each once.
+// stock GenAI spans (weft's record contract §9): no span names them by run id,
+// so they are read by their ids' trace prefix (a primary-key range per trace),
+// merged into RunIDs sorted, each once.
 func (d *DB) fillDerivedTraceRuns(ctx context.Context, rows []obsdb.TraceRow) error {
 	if len(rows) == 0 {
 		return nil
@@ -1932,8 +1932,8 @@ func attrsFromJSONOrMap(js string, m map[string]string) map[string]any {
 // eventsFromJSONOrNested restores span events: the weft JSON column
 // when this package wrote the row — decoded through unmarshalAttrs, so
 // an int64 event attribute survives as int64 exactly as on the
-// top-level Attrs (S3.1/S3.3; plain json.Unmarshal would produce
-// float64, the bug T17's review proved) — and the collector's nested
+// top-level Attrs (plain json.Unmarshal would produce
+// float64) — and the collector's nested
 // arrays otherwise (string values, what a stock collector stored).
 func eventsFromJSONOrNested(js string, times []time.Time, names []string, attrs []map[string]string) []obsdb.SpanEvent {
 	if js != "" {
@@ -2037,12 +2037,12 @@ var contractKeys = []string{
 	"gen_ai.usage.cache_creation.input_tokens", "gen_ai.usage.reasoning.output_tokens",
 	"gen_ai.tool.name", "gen_ai.tool.call.id", "gen_ai.conversation.id",
 	"session.id", "user.id", "error.type",
-	// ADR 0028 (migration 0004's tuple; 0001's and 0003's end above).
+	// weft's ADR 0028 (migration 0004's tuple; 0001's and 0003's end above).
 	"weft.request.index", "weft.prompt.index", "weft.tools.index",
 	"weft.system.hash", "weft.catalog.hash", "weft.attempt.index",
 	"weft.instructions.hash", "weft.messages.reason", "weft.messages.from_seq",
 	"weft.messages.to_seq", "weft.compaction.hash", "weft.compaction.scope",
-	// Plan A4 (ADR 0016's A4 note), the same restatement of 0004.
+	// The step timing and the answering model, the same restatement of 0004.
 	"gen_ai.response.model", "weft.stream", "weft.ttft_ms", "weft.latency_ms",
 	// The attempt span's retry-after ask and the experiment
 	// fingerprint's fields, the same restatement of 0004.
@@ -2051,65 +2051,65 @@ var contractKeys = []string{
 	"weft.override.parallelism", "weft.override.params", "weft.override.park_all_except",
 	"weft.override.park_on", "weft.override.thinking", "weft.override.tool_choice",
 	"weft.override.tools",
-	// ADR 0028 §12: the raw record's position (migration 0005's
+	// weft's ADR 0028 §12: the raw record's position (migration 0005's
 	// restatement of the logs view).
 	"weft.raw.index",
-	// U3.2: what ended the run, the run row's stopped_by and
+	// What ended the run, the run row's stopped_by and
 	// cancel_cause columns (migration 0011's restatement of both views).
 	"weft.run.stopped_by", "weft.cancel.cause",
-	// U5: what the core emitted, the run row's events_emitted and
+	// What the core emitted, the run row's events_emitted and
 	// messages_emitted columns (migration 0013's restatement of the
 	// traces view; span attributes only, so the logs view keeps 0011's).
 	"weft.run.events", "weft.run.messages",
-	// U5-fix: a destination's loss count on run_start / run_finish
+	// A destination's loss count on run_start / run_finish
 	// (ingest health; migration 0014's restatement of the logs view).
 	"weft.records.dropped",
-	// U4: the run row's problem counters and the call's badges
+	// The run row's problem counters and the call's badges
 	// (migration 0015's restatement of both views).
 	"weft.run.denied", "weft.tool.truncated_bytes", "weft.tool.input_error",
 	"weft.panic.layer",
-	// U4-fix: a fallback layer's attempt, the fallbacks counter's key
+	// A fallback layer's attempt, the fallbacks counter's key
 	// (migration 0017's restatement of the traces view; a span
 	// attribute only, so the logs view keeps 0015's).
 	"weft.attempt.layer",
-	// U32.1: a RETRY's count and budget, the run's observer panics
+	// A RETRY's count and budget, the run's observer panics
 	// (migration 0018's restatement of both views).
 	"weft.tool.retry", "weft.tool.retry_budget", "weft.tap.panics",
-	// U13.1: the approval link — the run row's resumed_from, a resume's
+	// The approval link — the run row's resumed_from, a resume's
 	// decisions per parked call, a denied call's span marks (migration
 	// 0019's restatement of both views).
 	"weft.resumed_from", "weft.resume.calls", "weft.tool.denied", "weft.tool.denied_kind",
-	// U11.1: the slog bridge's count — on the heartbeat (the logs view)
+	// The slog bridge's count — on the heartbeat (the logs view)
 	// and a run's invoke_agent span (the traces view) — the logs route's
 	// hint, never metadata (migration 0021's restatement of both views).
 	"weft.logs.bridged",
-	// U25: the cards' facts — attempt, tool and run span attributes
+	// The cards' facts — attempt, tool and run span attributes
 	// (migration 0022's restatement of both views).
 	"weft.attempt.wait_ms", "http.response.status_code", "weft.tool.pending.source",
 	"weft.tool.timeout_ms", "weft.tool.queue_ms", "weft.subagent.pending", "weft.output.submitted",
-	// U14 (O11): the caller link of a run started on a tool call that is
+	// The caller link of a run started on a tool call that is
 	// no Subagent child — the run row's CallerRunID / CallerCallID
 	// (migration 0023's restatement of both views).
 	"weft.caller.run.id", "weft.caller.call.id",
-	// U12.1 (audit O15): weft/thread's summarizer chat spans' role, a span
+	// weft/thread's summarizer chat spans' role, a span
 	// attribute (migration 0024's restatement of the traces view).
 	"weft.chat.role",
-	// UX-B-14: an approved call's provenance, span
+	// An approved call's provenance, span
 	// attributes on execute_tool (the same restatement).
 	"weft.tool.approved_by", "weft.grant.id",
-	// U23.1: the onion recorded — a tool layer's decisions on
+	// The onion recorded — a tool layer's decisions on
 	// execute_tool and a development detail layer span's names, span
 	// attributes (migration 0029's restatement of the traces view).
 	"weft.tool.denied_by", "weft.tool.error_masked", "weft.tool.args_repaired",
 	"weft.layer.name", "weft.layer.kind", "weft.layer.index",
-	// U23.2 (O8): the tool's Origin on execute_tool (migration 0030's
+	// The tool's Origin on execute_tool (migration 0030's
 	// restatement of the traces view).
 	"weft.tool.origin",
-	// U33.1-fix: a caller link from another process (core.WithCaller),
+	// A caller link from another process (core.WithCaller),
 	// beside weft.caller.* — the run row's caller columns stay empty
 	// (migration 0032's restatement of both views).
 	"weft.caller.remote",
-	// U30.3 (UX-S2-02, UX-S1-06): an attempt's give-up reason and an
+	// An attempt's give-up reason and an
 	// Output run's type name (migration 0033's restatement of both
 	// views).
 	"weft.attempt.giveup_reason", "weft.output.type",

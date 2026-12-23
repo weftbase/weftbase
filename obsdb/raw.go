@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// RecordRaw is the raw record kind (ADR 0028 §12, plan A6): one model
+// RecordRaw is the raw record kind (weft's ADR 0028 §12): one model
 // call attempt's wire exchange — the provider request and response a
 // first-party adapter sent and received — emitted only under
 // otel.RawBodies(true) with WEFT_ENV=dev (or otel.DevMode()), to the

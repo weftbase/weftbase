@@ -25,7 +25,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// requestsServer is a loopback server (setup A) over a fresh sqlite
+// requestsServer is an open loopback server over a fresh sqlite
 // file, fed by the real pipeline: otel → OTLP ingest → obsdb.
 func requestsServer(t *testing.T) (*httptest.Server, *Server) {
 	t.Helper()
@@ -36,7 +36,7 @@ func requestsServer(t *testing.T) (*httptest.Server, *Server) {
 	return ts, srv
 }
 
-// recordRequestsRun drives the A1 scenario through the pipeline: three
+// recordRequestsRun drives the requests scenario through the pipeline: three
 // steps; a PrepareStep rewrite of step 1's system text (two prompts); a
 // ToolSource that grows a tool after step 0 (two catalogs); mw.Retry
 // over a script whose step-1 call fails once (step 1 has two attempts)
@@ -96,7 +96,7 @@ func fetchJSON(t testing.TB, ts *httptest.Server, path string, cond func(string)
 }
 
 // fetchJSONAs is fetchJSON with a bearer token (the header: a token in
-// the URL is refused, plan C5).
+// the URL is refused).
 func fetchJSONAs(t testing.TB, ts *httptest.Server, path, bearer string, cond func(string) bool) string {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
@@ -170,8 +170,8 @@ func decode(t testing.TB, body string, v any) {
 	}
 }
 
-// TestRequestsRoutes pins GET /v1/runs/{id}/requests and /tools (ADR
-// 0028 §10, plan A1) over a run recorded through the real pipeline:
+// TestRequestsRoutes pins GET /v1/runs/{id}/requests and /tools (weft's ADR
+// 0028 §10) over a run recorded through the real pipeline:
 // four attempts over three steps, two prompts, two catalogs, each
 // distinct hash resolved inline; refs=1 drops the inline objects;
 // paging and the step filter; the run document's three columns.
@@ -311,10 +311,10 @@ func TestRequestsRoutes(t *testing.T) {
 // destination keeps its request records (stripped) but no prompt or
 // tools record — each inline object is {hash, badge: stripped}, and
 // the tools route is an empty list with the stripped badge and its fix.
-// TestRequestsStepsGolden records the A7 step scenario (recordStepsRun:
+// TestRequestsStepsGolden records the step scenario (recordStepsRun:
 // step 0's mw.Retry over mw.Fallback, four attempts glm-a, glm-b, glm-a,
 // glm-b) and goldens its request record: the rows the web client's
-// attempt line reads (plan A4.2) — one per attempt, each naming the
+// attempt line reads — one per attempt, each naming the
 // model that attempt asked.
 func TestRequestsStepsGolden(t *testing.T) {
 	ts, _ := requestsServer(t)
@@ -379,7 +379,7 @@ func TestRequestsContentOff(t *testing.T) {
 
 // TestRequestsNoModelCall: a run that recorded its instructions hash
 // but made no model call (PrepareStep failed at step 0) reads an empty
-// list on both routes, with no badge — ADR 0028 §10's second reading.
+// list on both routes, with no badge — weft's ADR 0028 §10's second reading.
 func TestRequestsNoModelCall(t *testing.T) {
 	ts, _ := requestsServer(t)
 	ctx := context.Background()

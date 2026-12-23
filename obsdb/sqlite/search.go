@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// Search (plan A7, obsdb.Searcher) over migration 0004's tables: the
+// Search (obsdb.Searcher) over migration 0004's tables: the
 // writer keeps run_search (prompt and answer), run_tools (the tool
 // names) and runs_fts (the trigram index over prompt, answer, error and
 // tool names) beside runs; a search is the runs WHERE of Runs plus one

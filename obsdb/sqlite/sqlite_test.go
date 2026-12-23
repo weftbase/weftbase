@@ -44,7 +44,7 @@ func openMem(t *testing.T) obsdb.DB {
 }
 
 // fixture helpers: one scripted run's spans and records, shaped exactly
-// as the core emits them (S1.2/S1.3 attribute names).
+// as the core emits them.
 
 func spanAttrs(extra map[string]any) map[string]any {
 	attrs := map[string]any{
@@ -248,7 +248,7 @@ func TestWriteThenRead(t *testing.T) {
 	}
 }
 
-// Idempotence (I4): the same batch twice changes nothing — no double
+// Idempotence: the same batch twice changes nothing — no double
 // counts, no duplicate rows.
 func TestWriteIdempotent(t *testing.T) {
 	db := openMem(t)
@@ -272,7 +272,7 @@ func TestWriteIdempotent(t *testing.T) {
 	}
 }
 
-// The delta rule: counted, never stored (Q4). KeepDeltas turns storage
+// The delta rule: counted, never stored. KeepDeltas turns storage
 // on, keyed by the delta's own counter.
 func TestDeltaRule(t *testing.T) {
 	db := openMem(t)
@@ -457,7 +457,7 @@ func TestFailedRunFromSpan(t *testing.T) {
 	}
 }
 
-// Sessions and public-id resolution (S3.4): a GROUP BY over top-level
+// Sessions and public-id resolution: a GROUP BY over top-level
 // runs.
 func TestSessions(t *testing.T) {
 	db := openMem(t)
@@ -547,8 +547,7 @@ func TestChildren(t *testing.T) {
 	}
 }
 
-// A hub subscriber sees a record before Write returns (the S7 step-4
-// gate; setup A's live lane).
+// A hub subscriber sees a record before Write returns.
 func TestHubSeesRecordBeforeWriteReturns(t *testing.T) {
 	db := openMem(t)
 	ctx := context.Background()
@@ -892,7 +891,7 @@ func TestNonWeftRecords(t *testing.T) {
 // stamps every metadata value as attribute.String (observe.go) — the
 // int64 fixtures everywhere else are a spelling the pipeline never
 // produces. The row must carry turn 3, not the 0 that made every
-// run row read "t0" (the programme audit's P1-1).
+// run row read "t0".
 func TestTurnStringAttrEndToEnd(t *testing.T) {
 	db := openMem(t)
 	ctx := context.Background()
@@ -921,8 +920,7 @@ func TestTurnStringAttrEndToEnd(t *testing.T) {
 
 // Session(id) reads the session's own row directly: the old
 // implementation scanned the newest 500 sessions, so an older session
-// 404'd in the detail while the list still showed it (the audit's
-// P2-1).
+// 404'd in the detail while the list still showed it.
 func TestSessionBeyondNewestPage(t *testing.T) {
 	db := openMem(t)
 	ctx := context.Background()
@@ -1318,7 +1316,7 @@ func TestOpenPathWithLeadingDoubleSlash(t *testing.T) {
 	}
 }
 
-// Migration 0003 (ADR 0028): a fresh file carries the request record's
+// Migration 0003 (weft's ADR 0028): a fresh file carries the request record's
 // run columns at their "not recorded" defaults, records.step stays, and
 // the three new record kinds land under their own per-run index with
 // their step.
@@ -1400,7 +1398,7 @@ func TestRequestRecordSchema(t *testing.T) {
 		Scan(&instructions, &catalog, &requests); err != nil {
 		t.Fatal(err)
 	}
-	// The write path fills them (ADR 0028 §10): scriptedRun's run_start
+	// The write path fills them (weft's ADR 0028 §10): scriptedRun's run_start
 	// carries no instructions hash (a pre-0028 shape) and request 0 no
 	// catalog hash, so only the high-water mark moves — 2 requests, the
 	// index-less tools record counting nothing.

@@ -25,7 +25,7 @@ const (
 	FrameRecord = "record"
 	FrameRun    = "run"
 	// FrameAttempt is an `attempt` span (one try inside a model call,
-	// docs/record-contract.md §3) published as it lands (O17, UX-E-30):
+	// weft's record contract §3) published as it lands:
 	// the live lane's word that a step is retrying or falling back
 	// before its chat span ends. Live only: the span is stored as any
 	// span is, and the frame is never backfilled.

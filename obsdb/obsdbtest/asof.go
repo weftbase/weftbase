@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// messagesAsOf: ADR 0029's reader (obsdb.MessagesAsOf) answers alike on
+// messagesAsOf: weft's ADR 0029's reader (obsdb.MessagesAsOf) answers alike on
 // every backend. A three-step run whose step 2 request carried a
 // PrepareStep view (index 5, replacing transcript seqs [1, 3) with a
 // summary): step 0 is the input, step 1 the plain transcript through

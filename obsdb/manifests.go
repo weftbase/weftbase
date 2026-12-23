@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// ManifestStore is the optional manifest capability of a DB (U27): each
+// ManifestStore is the optional manifest capability of a DB: each
 // agent's configuration by its hash, so a run's ManifestHash — the
-// weft.manifest.hash its root span carried (docs/record-contract.md §2)
+// weft.manifest.hash its root span carried (weft's record contract §2)
 // — resolves to the configuration it ran with, after that configuration
 // stopped being the current one.
 //

@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
 )
 
-// otherLogs pins DB.OtherLogs (plan A7): a run's app log records — the
+// otherLogs pins DB.OtherLogs: a run's app log records — the
 // non-weft records of its traces — attributed through the spans they
 // were emitted under, in time order, paged, filtered by severity, with
 // a retried duplicate read once. The run's own spans and the app's
@@ -139,7 +139,7 @@ func otherLogs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatalf("severity >= 17 from 2 = %+v, %v", rows(errOnly.Logs), err)
 		}
 
-		// CountLogs (U4-fix): the same attribution, counted in one
+		// CountLogs: the same attribution, counted in one
 		// severity-narrowed scan — the duplicate once, the child's,
 		// the spanless and the other trace's lines never.
 		if c, err := db.CountLogs(ctx(), "r_logs", 13); err != nil || c != (obsdb.LogCounts{Total: 2, Warn: 1, Error: 1}) {
@@ -173,7 +173,7 @@ func otherLogs(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil || none.Logs == nil || len(none.Logs) != 0 || none.Gap != 0 || none.Partial || !none.NoBridge {
 			t.Errorf("a run without app logs = %#v, %v; want an empty slice, NoBridge (its root carries no weft.logs.bridged), nothing else", none, err)
 		}
-		// The same run recorded with the slog bridge on (U11.1): its root
+		// The same run recorded with the slog bridge on: its root
 		// carries weft.logs.bridged, so the empty page is the app's
 		// silence, no hint.
 		hushed := invokeSpan("r_hushed", 1, map[string]any{"weft.logs.bridged": int64(0)})

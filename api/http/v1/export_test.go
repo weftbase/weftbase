@@ -156,7 +156,7 @@ func settled(id string) func(string) bool {
 	}
 }
 
-// TestExportJSON pins format=json over the A7 steps run (retries, a
+// TestExportJSON pins format=json over recordStepsRun's run (retries, a
 // subagent, a compaction view, a parked call): every block present and
 // its golden shape, the attachment headers, the prompts and catalogs by
 // hash; 400 for an unknown format, 404 for an unknown run.
@@ -366,9 +366,9 @@ func withoutChildren(t testing.TB, body []byte) string {
 	decode(t, string(body), &doc)
 	run, _ := doc["run"].(map[string]any)
 	delete(run, "children")
-	delete(run, "children_count") // H9: the children it counts are not in the copy
+	delete(run, "children_count") // The children it counts are not in the copy
 	delete(run, "children_failed")
-	// The run's cost split reads its children (plan A5: own usage is its
+	// The run's cost split reads its children (own usage is its
 	// usage minus theirs, delegated is theirs), which the copy lacks.
 	for _, k := range []string{"cost_usd", "cost_known", "cost_badge", "cost_reason", "cache",
 		"delegated_cost_usd", "delegated_cost_known", "delegated_cost_reason", "own_usage", "delegated_usage"} {

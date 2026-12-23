@@ -20,7 +20,7 @@ import (
 	"github.com/weftbase/weftbase/store"
 )
 
-// The Phase 1 write surface: agents and their versions (registry),
+// The write surface: agents and their versions (registry),
 // labels (promote), and the run ledger's admit, cancel and steer
 // (sessions). A parked run resumes through its approvals
 // (POST /v1/approvals/{id}/decision), never on its own route. Without
@@ -175,8 +175,8 @@ func (s *Server) serveAgentVersions(w http.ResponseWriter, r *http.Request, name
 	writeJSON(w, r, http.StatusOK, map[string]any{"agent": name, "versions": vs})
 }
 
-// servePromote is POST /v1/agents/{name}/labels/{label}: move a label
-// (P§5.4). expected must name what the label holds ("" for a new
+// servePromote is POST /v1/agents/{name}/labels/{label}: move a label.
+// expected must name what the label holds ("" for a new
 // label); a mismatch is 409.
 func (s *Server) servePromote(w http.ResponseWriter, r *http.Request) {
 	if !s.needRegistry(w, r) {
@@ -265,7 +265,7 @@ func (s *Server) serveRunStatus(w http.ResponseWriter, r *http.Request, id strin
 	writeJSON(w, r, http.StatusOK, s.ledgerDoc(r, run))
 }
 
-// serveCancel is POST /v1/runs/{id}/cancel (P§7.5): 202, or 409 for a
+// serveCancel is POST /v1/runs/{id}/cancel: 202, or 409 for a
 // run that has finished.
 func (s *Server) serveCancel(w http.ResponseWriter, r *http.Request, id string) {
 	if !s.needLedger(w, r) {
@@ -286,7 +286,7 @@ func (s *Server) serveCancel(w http.ResponseWriter, r *http.Request, id string) 
 	writeJSON(w, r, http.StatusAccepted, s.ledgerDoc(r, run))
 }
 
-// serveSteer is POST /v1/runs/{id}/steer (P§7.5): user messages for a
+// serveSteer is POST /v1/runs/{id}/steer: user messages for a
 // running run, delivered at its next drain point. 202; 409 when the run
 // is not running; 400 invalid_steer for a message that is not a user
 // message.

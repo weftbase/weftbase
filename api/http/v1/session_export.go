@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The conversation export (UX-B-29):
+// The conversation export:
 //
 //	GET /v1/sessions/{id}/export?format=jsonl
 //

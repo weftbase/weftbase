@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
 )
 
-// TreeReader is the run tree's reads (U9.1), an optional capability of
+// TreeReader is the run tree's reads, an optional capability of
 // a DB: a run's spans with every descendant run's beside them, and the
 // children of many runs at once. Both first-party backends implement
 // it and the obsdbtest conformance table holds them to the same
@@ -28,7 +28,7 @@ type TreeReader interface {
 	// any trace — the run's trace is consulted only for its runs that
 	// have no row — so a leaf of a large app-level trace reads its own
 	// subtree, never the whole trace; a derived run (§9 of
-	// docs/record-contract.md), whose spans carry no run id, is cut
+	// weft's record contract), whose spans carry no run id, is cut
 	// from its trace. At most TreeSpanCap spans, in start order then
 	// span id; RunTree.Truncated says the tree holds more. Each span
 	// names the run it belongs to and that run's parent: the key a
@@ -54,8 +54,8 @@ type TreeReader interface {
 type TreeQuery struct {
 	// RunID is the tree's root run.
 	RunID string
-	// PublicID, when not "", filters the tree to one public id
-	// (U9.1-fix): the root run's spans stay, and a descendant
+	// PublicID, when not "", filters the tree to one public id:
+	// the root run's spans stay, and a descendant
 	// run stays when its row and each of its spans carry PublicID and
 	// its parent run stays; any other descendant is left out with its
 	// whole subtree, unnamed but counted (RunTree.Hidden, HiddenCount). The
@@ -63,7 +63,7 @@ type TreeQuery struct {
 	// cap counts the visible spans alone.
 	PublicID string
 	// Meta, when not empty, filters the tree to the runs carrying every
-	// pair (I4) by PublicID's rule: a
+	// pair by PublicID's rule: a
 	// descendant run stays when its row's metadata and each of its spans'
 	// attributes carry every pair — run metadata rides every weft span
 	// verbatim — and its parent run stays. With PublicID both apply.
@@ -108,7 +108,7 @@ func (q TreeQuery) admitsSpan(attrs map[string]any) bool {
 const TreeSpanCap = 10_000
 
 // TreeTraceCap bounds the spans a derived run's tree (§9 of
-// docs/record-contract.md: its spans carry no run id) reads of its
+// weft's record contract: its spans carry no run id) reads of its
 // trace before it cuts the run's subtree out: 50,000, the first in
 // start order. A trace with more is read that far and says so
 // (RunTree.TraceTruncated). The subtree is cut from what was read,
@@ -192,7 +192,7 @@ const TreeCutParent = "\x00cut"
 
 // TreeSpan is one span of a run tree (TreeReader.RunTreeSpans): the
 // span, the run it belongs to — its weft.run.id, or the derived run
-// (§9 of docs/record-contract.md) whose subtree holds it — and that
+// (§9 of weft's record contract) whose subtree holds it — and that
 // run's parent run ("" for the tree's root run when it has none, and
 // when no row, span or id names one).
 type TreeSpan struct {

@@ -29,7 +29,7 @@ func exportLines(t *testing.T, body string) ([]string, []map[string]any) {
 	return kinds, lines
 }
 
-// TestSessionExport pins GET /v1/sessions/{id}/export (UX-B-29): one
+// TestSessionExport pins GET /v1/sessions/{id}/export: one
 // "session" line, then each turn's run export in turn order (each
 // beginning with its "run" record), then the state log's marks in
 // record-time order, then the holes, then one "session_end" line with
@@ -135,7 +135,7 @@ func lastLine(body string) string {
 	return body[i+1:]
 }
 
-// TestSessionExportByteCap (P9-pre-go-fix2): past sessionExportByteCap
+// TestSessionExportByteCap: past sessionExportByteCap
 // the export stops before the turn that would pass it — every turn it
 // carries whole — and says so: a truncated hole, cause response_cap,
 // counting the turns left, one for the marks, and the session_end line

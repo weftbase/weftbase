@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The request record fixture (ADR 0028), synthetic records in the
+// The request record fixture (weft's ADR 0028), synthetic records in the
 // shape core emits them (core/request.go; the bodies in its struct
 // field order, request 0's and the prompt's and tools' values those of
 // core/testdata/records/*.golden.json).
@@ -139,7 +139,7 @@ func strippedFixture(id string) []obsdb.Record {
 	return f.recs
 }
 
-// requestRecords: ADR 0028's three kinds read back alike on every
+// requestRecords: weft's ADR 0028's three kinds read back alike on every
 // backend — the run row's three columns, Requests' paging and step
 // filter, Prompt, Tools and Catalogs, and the holes: stripped (a
 // content-off chain), gap (a dropped prompt), not_recorded (a run
@@ -176,7 +176,7 @@ func requestRecords(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatal(err)
 		}
 
-		// The run rows and ADR 0028 §10's reading table.
+		// The run rows and weft's ADR 0028 §10's reading table.
 		for _, c := range []struct {
 			id, instructions, catalog string
 			count                     int64
@@ -353,7 +353,7 @@ func requestRecords(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
-// requestsManySteps: ADR 0028's dedupe on every backend — a 50-step run
+// requestsManySteps: weft's ADR 0028's dedupe on every backend — a 50-step run
 // whose prompt and catalog never change holds one prompt, one tools
 // and 50 request records, readable with the right hashes, the run row
 // counting 50.

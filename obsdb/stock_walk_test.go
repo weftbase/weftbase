@@ -46,7 +46,7 @@ func walkSpan(tr string, i int, parent int, name string) Span {
 
 // A deep chain is derived in O(n) parent hops, not O(n·depth): a
 // 5,000-deep chain re-derived on every ingest batch held SQLite's
-// single writer for seconds (the review's 22 s over 50 batches). The
+// single writer for seconds (22 s over 50 batches). The
 // bound is on the hops counted, so it never flakes on a slow machine.
 func TestDeriveDeepChainLinear(t *testing.T) {
 	const tr, n = "000000000000000000000000000000dd", 5000

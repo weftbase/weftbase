@@ -34,9 +34,9 @@ type runCompactionT struct {
 // id, turn key and last_seen a run stamps differently each time.
 var runNorm = regexp.MustCompile(`"(last_seen|trace_id|turn_key)": ?"[^"]*"`)
 
-// TestRunCompactionsView (plan A9.2): the run document of A7's step
-// run — whose step 2 has a PrepareStep trim — names the run-scope view
-// with its step, index, the replaced range [1, 3) and the counts (2
+// TestRunCompactionsView: the run document of the step
+// run (recordStepsRun) — whose step 2 has a PrepareStep trim — names the
+// run-scope view with its step, index, the replaced range [1, 3) and the counts (2
 // messages rewritten into 1), the hash the step route's compaction
 // block carries, and no message body. The run's events and transcript
 // are pinned beside it: the page's tests draw the marker from these
@@ -76,7 +76,7 @@ func TestRunCompactionsView(t *testing.T) {
 	stepGolden(t, "transcript-compacted.golden.json", fetchJSON(t, ts, "/v1/runs/r_steps/transcript", nil))
 }
 
-// TestRunCompactionsSession (plan A9.2): thread's session marker
+// TestRunCompactionsSession: thread's session marker
 // through the real pipeline (thread.Memory → otel → OTLP ingest →
 // obsdb): two turns, then a manual Compact keeping one recent message.
 // The marker is filed under turn 2 — the turn whose context was

@@ -28,9 +28,9 @@ type transcriptAsOfT struct {
 	Badge       string            `json:"badge"`
 }
 
-// TestTranscriptAsOfStep (ADR 0029): GET /v1/runs/{id}/transcript
+// TestTranscriptAsOfStep (weft's ADR 0029): GET /v1/runs/{id}/transcript
 // with ?step=N answers the bare route's batches and the messages step
-// N's model call carried. A9's step run compacts step 2 (a PrepareStep
+// N's model call carried. The step run compacts step 2 (a PrepareStep
 // trim): step 2's messages are the compacted ones — the user's prompt,
 // the summary, step 1's call and result — and compacted_at names the
 // view (index, range [1, 3), 2 → 1, hash; counts only, no body); step 1
@@ -85,7 +85,7 @@ func TestTranscriptAsOfStep(t *testing.T) {
 	}
 }
 
-// TestTranscriptAsOfStepHoles (ADR 0029): a step whose messages the
+// TestTranscriptAsOfStepHoles (weft's ADR 0029): a step whose messages the
 // records cannot rebuild is 409 with the hole by cause — gap when the
 // growth record a request names was never stored, stripped for a
 // content-off run (no messages captured) — never derived, which the
@@ -170,7 +170,7 @@ func recordAnsweredRun(t *testing.T, url, runID, shape string) {
 	}
 }
 
-// TestFromStepAtTheStepCount (ADR 0029): a run that failed (or hit its
+// TestFromStepAtTheStepCount (weft's ADR 0029): a run that failed (or hit its
 // step budget) after step 1's refund errored serves transcript?step=2:
 // the failed call's own request, or a derived whole transcript when no
 // request was recorded.

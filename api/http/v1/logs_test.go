@@ -13,12 +13,12 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestLogsRoute pins GET /v1/runs/{id}/logs (plan A7) over the
+// TestLogsRoute pins GET /v1/runs/{id}/logs over the
 // fixture database: r_ok's two app log lines in time order, each with
 // its index, severity name and number, body, attributes and span; the
 // page, the severity filter that keeps indexes, the bad parameters, a
 // run with spans and no logs recorded with no slog bridge (the
-// not_recorded hint naming otel.Slog(), U11.1), a bridged run that
+// not_recorded hint naming otel.Slog()), a bridged run that
 // logged nothing (empty, no badge), a run with no span
 // (the not_recorded badge with this route's reason and the tracer
 // fix) and an unknown run (404).
@@ -105,7 +105,7 @@ func TestLogsRoute(t *testing.T) {
 	}
 }
 
-// TestLogsEventName (UX-H-10): a GenAI log event — an OTLP record with
+// TestLogsEventName: a GenAI log event — an OTLP record with
 // an EventName, its body the event's JSON — keeps its name on the logs
 // route as event_name; a plain line carries none.
 func TestLogsEventName(t *testing.T) {
@@ -185,7 +185,7 @@ func TestLogsLiveGapTruncated(t *testing.T) {
 	now := time.Now().UTC()
 	const liveTrace = "11111111111111111111111111111111"
 	// Its span is a chat span: a stored invoke_agent span ends the run
-	// (contract §6), and r_live is still running.
+	// (weft's record contract §6), and r_live is still running.
 	liveSpan := span("r_live", liveTrace, "1111111111111111", now)
 	liveSpan.Name, liveSpan.Attrs["gen_ai.operation.name"] = "chat script", "chat"
 	write(obsdb.Batch{Spans: []obsdb.Span{liveSpan}, Records: []obsdb.Record{

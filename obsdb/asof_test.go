@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weft/core"
 )
 
-// TestAssembleStep pins ADR 0029's reader over ADR 0028 §8's records:
+// TestAssembleStep pins weft's ADR 0029's reader over weft's ADR 0028 §8's records:
 // a request naming a growth record carries the growth up to it; one
 // naming a view carries the growth below the view with its range
 // replaced, and only that request (a later step's plain ref ignores
@@ -79,7 +79,7 @@ func TestAssembleStep(t *testing.T) {
 	if _, err := AssembleStep(batches[:2], reqs, cs, 2); !isHole(err, HoleGap) {
 		t.Errorf("missing growth = %v, want ErrStepMessages", err)
 	}
-	// No request records (a run before ADR 0028): the cut rule.
+	// No request records (a run before weft's ADR 0028): the cut rule.
 	sm, err := AssembleStep(batches, nil, nil, 2)
 	if err != nil || !sm.Derived || len(sm.Messages) != 4 {
 		t.Errorf("cut rule = %+v %v, want 4 derived messages", sm, err)
@@ -126,7 +126,7 @@ func TestAssembleStep(t *testing.T) {
 // and no request at step n (the run stopped after step n−1's calls were
 // answered): step n is the whole growth transcript, derived, with no
 // view — a view applies to its own request alone and never carries into
-// a later step (ADR 0028 §8, ADR 0029).
+// a later step (weft's ADR 0028 §8, weft's ADR 0029).
 func TestAssembleStepAtTheCountAfterAView(t *testing.T) {
 	body := func(msgs ...core.Message) json.RawMessage {
 		b, err := json.Marshal(msgs)

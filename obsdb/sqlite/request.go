@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/reqread"
 )
 
-// The request record's readers (ADR 0028). The three kinds live in
+// The request record's readers (weft's ADR 0028). The three kinds live in
 // records beside event and messages, under their own per-run index;
 // the content mark, the cut and the two hashes are read from the
 // attribute column.
@@ -37,7 +37,7 @@ func (d *DB) Requests(ctx context.Context, runID string, q obsdb.RequestQuery) (
 		out[i] = obsdb.RequestRecordOf(r)
 	}
 	if lo, hi, ok := obsdb.StepRange(out); ok {
-		// The attempts' raw records (ADR 0028 §12), when the run holds any.
+		// The attempts' raw records (weft's ADR 0028 §12), when the run holds any.
 		raws, err := d.storedRecords(ctx, runID, `run_id = ? AND kind = 'raw' AND step BETWEEN ? AND ? ORDER BY pos`, runID, lo, hi)
 		if err != nil {
 			return nil, err

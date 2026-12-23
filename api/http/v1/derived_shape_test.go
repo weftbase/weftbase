@@ -24,7 +24,7 @@ import (
 )
 
 // TestDerivedGoldensMatchAStockApp is TestGoldensMatchARealRun for the
-// derived goldens (docs/record-contract.md §9): their fixture is the
+// derived goldens (weft's record contract §9): their fixture is the
 // hand-written stock_genai export, so a real stock producer — the OTel
 // Go SDK with no weft anywhere, the GenAI conventions' attributes set
 // by hand, exporting OTLP/HTTP to server — must yield every field they

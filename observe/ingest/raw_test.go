@@ -1,11 +1,11 @@
 package ingest
 
-// A raw record (ADR 0028 §12) through the OTLP ingest: the pipeline's
+// A raw record (weft's ADR 0028 §12) through the OTLP ingest: the pipeline's
 // Remote destination under RawBodies posts it to /otlp/v1/logs,
 // obsdb stores it, DB.Requests attaches it — and a burst of
 // near-maximal records arrives in batches every one of which stays under
 // MaxBody (under RawBodies the destination splits each log export at
-// 12 MiB by its records' estimated size, ADR 0028 §12).
+// 12 MiB by its records' estimated size, weft's ADR 0028 §12).
 
 import (
 	"context"

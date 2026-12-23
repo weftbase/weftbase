@@ -10,7 +10,7 @@ import (
 // bodies in index order, as a backend's Transcript reads them; every
 // backend's Transcript returns its result through this.
 //
-// One stored shape needs it: a run recorded before ADR 0028 §8's
+// One stored shape needs it: a run recorded before weft's ADR 0028 §8's
 // partial-resume shape. A resume whose input already holds a partial
 // tool message (some calls of the step answered, the rest parked) was
 // recorded with that input as fed — index 0 — and then the tool message

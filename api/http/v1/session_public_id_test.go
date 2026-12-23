@@ -16,8 +16,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
-// TestSessionPublicID pins GET /v1/sessions/{id}/public_id (plan C4,
-// the reverse of api/public) on setup A's open loopback API: a session
+// TestSessionPublicID pins GET /v1/sessions/{id}/public_id
+// (the reverse of /v1/public/{id}) on an open loopback API: a session
 // created with thread.PublicID answers {session_id, public_id}; one
 // whose turns carry none answers 200 with public_id "" and the
 // not_recorded badge in the table's words (never an empty answer

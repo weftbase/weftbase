@@ -37,7 +37,7 @@ type DB interface {
 	// 100, max 1000.
 	Events(ctx context.Context, runID string, after int64, limit int) (EventPage, error)
 	// Transcript returns the messages bodies in index order, one per
-	// growth messages record (a compaction view, ADR 0028 §8, is not
+	// growth messages record (a compaction view, weft's ADR 0028 §8, is not
 	// transcript: see Compactions), read through DedupTranscript — so
 	// they concatenate to the transcript the run held.
 	Transcript(ctx context.Context, runID string) ([]json.RawMessage, error)
@@ -52,7 +52,7 @@ type DB interface {
 	// left out but for the runs of inputs: it holds the whole conversation
 	// so far, and a turn's runs each have one.
 	Transcripts(ctx context.Context, runs, inputs []string) (map[string][]TranscriptBatch, error)
-	// Compactions returns the compactions a run's records name (ADR
+	// Compactions returns the compactions a run's records name (weft's ADR
 	// 0028 §8): every run-scope view in index order, then the session
 	// markers thread filed under the run's turn, in emission order — what a reader needs to draw the compaction and
 	// rebuild a request's messages. Transcript and TranscriptBatches
@@ -62,7 +62,7 @@ type DB interface {
 	// for a run that never compacted.
 	Compactions(ctx context.Context, runID string) ([]Compaction, error)
 
-	// The request record (ADR 0028). Requests pages a run's request
+	// The request record (weft's ADR 0028). Requests pages a run's request
 	// records in index order, one per model-call attempt
 	// (RequestQuery). Prompt and Tools return the run's prompt or tools
 	// record of one hash: ErrNotFound when the run holds none, as a
@@ -109,7 +109,7 @@ type DB interface {
 	Turn(ctx context.Context, session SessionKey, turn string) (TurnDetail, error)
 	ResolvePublicID(ctx context.Context, publicID string) (SessionKey, error)
 
-	// Deletion and retention (plan A7, §13.13). Every one touches the
+	// Deletion and retention. Every one touches the
 	// observability tables alone — never another module's tables
 	// sharing the file (thread's sessions in one SQLite file stay
 	// byte-identical).
@@ -120,7 +120,7 @@ type DB interface {
 	// index rows, the spans named by DeletedSpans and the app log
 	// records emitted under those spans.
 	// The derived run of a stock agent under the run's tool goes too
-	// (docs/record-contract.md §9): it is no child of the run — the
+	// (weft's record contract §9): it is no child of the run — the
 	// derivation stops at weft spans — but its root is among the spans
 	// deleted, and its row would otherwise outlive every span it was
 	// derived from (StockRunsOf).
@@ -175,12 +175,12 @@ type DB interface {
 	Close() error
 }
 
-// TranscriptBatch is one messages record as stored (ADR 0028 §8):
+// TranscriptBatch is one messages record as stored (weft's ADR 0028 §8):
 // readers place a batch by its Step, never by its neighbours. Step is
 // -1 when the record carried no weft.step.index — a ClickHouse row
 // written before migration 0004, or a producer that never stamped it;
 // a reader that places such a batch anyway infers the step and says
-// so (the derived badge, ADR 0028 §11). Input is the record's
+// so (the derived badge, weft's ADR 0028 §11). Input is the record's
 // weft.messages.input: the input record — on a partial resume a prefix
 // of what the run was fed, ending at the last assistant message with
 // tool calls; the tail (the rebuilt tool message and what follows it)
@@ -272,7 +272,7 @@ type RunQuery struct {
 	// / above them (0 = no bound): with Session, a turn's neighbours —
 	// TurnBelow N, Limit 1 the newest-started turn before N, and the
 	// page's Total how many there are; TurnAbove N with Oldest the
-	// first after it (U15.1-fix: a turn page's stepper reads O(1) rows,
+	// first after it (a turn page's stepper reads O(1) rows,
 	// never the whole session).
 	TurnBelow, TurnAbove int
 	// Oldest turns the list around: oldest first, in start order (run
@@ -299,7 +299,7 @@ type TraceQuery struct {
 	// (core.Metadata, core.WithMetadata). Empty: no filter.
 	Meta map[string]string
 	// NotRun keeps the GenAI traces that make no run
-	// (docs/record-contract.md §9, UX-H-02): a span without
+	// (weft's record contract §9): a span without
 	// weft.run.id whose GenAI operation StockCandidate reads
 	// (invoke_agent, chat, execute_tool, by attribute or name), no span
 	// carrying weft.run.id, and no derived run row of the trace — the
@@ -323,7 +323,7 @@ type TraceQuery struct {
 // range they cover, how many there are (each (trace, span) once,
 // whatever a retried batch duplicated), whether any ended with status
 // error, the distinct weft.run.id values they carry and the ids of the
-// runs derived from its stock GenAI spans (docs/record-contract.md §9;
+// runs derived from its stock GenAI spans (weft's record contract §9;
 // sorted: a subagent child shares its parent's trace, so both are
 // here) and the root —
 // the earliest span with no parent span id, nil when none arrived (only
@@ -373,9 +373,9 @@ const (
 	StatusInterrupted Status = "interrupted"
 )
 
-// The read-time status words (I3):
+// The read-time status words:
 // never a row's Status, only a RunQuery filter, each mapped onto the
-// stored columns by both backends (docs/record-contract.md §6).
+// stored columns by both backends (weft's record contract §6).
 const (
 	// StatusParked is an open park: succeeded, pending > 0, and no run
 	// whose resumed_from names it (RunRow.ResumedBy empty).
@@ -438,15 +438,15 @@ type RunRow struct {
 	// the parked RunResult.ID) — and ResumedBy, on a parked run, the
 	// run that resumed it: the latest run by start time whose
 	// ResumedFrom names this run (a tie: the larger id), derived at read time on both backends, so a resumer
-	// stored before or after the parked run links it alike (record
-	// contract §6, UX-E-17). "" when none.
+	// stored before or after the parked run links it alike (weft's record
+	// contract §6). "" when none.
 	ResumedFrom, ResumedBy string
 	// CallerRunID / CallerCallID are the tool call this run was started
 	// from when it is no core Subagent child (weft.caller.run.id /
-	// weft.caller.call.id, O11; record contract §2): another
+	// weft.caller.call.id; weft's record contract §2): another
 	// agent's Generate inside a handler. A link, never parenthood:
 	// ParentRunID names a Subagent's parent alone, the run whose usage
-	// includes this one's (rule 13). "" when none, a helper's child
+	// includes this one's. "" when none, a helper's child
 	// session's runs included: they name their caller by session
 	// (weft.session.parent and weft.session.parent_call).
 	CallerRunID, CallerCallID string
@@ -471,8 +471,8 @@ type RunRow struct {
 	CalledSubagent           bool
 	LostUsage                core.Usage
 	EventCount, MessageCount int64
-	DeltaCount               int64 // deltas are counted, never stored (Q4)
-	// ADR 0028 §10: run_start's weft.instructions.hash ("" on a run
+	DeltaCount               int64 // deltas are counted, never stored
+	// weft's ADR 0028 §10: run_start's weft.instructions.hash ("" on a run
 	// written before the request record — RequestsHole reads the
 	// table), request index 0's weft.catalog.hash ("" when it offered
 	// no tools) and the request records' high-water mark (max
@@ -486,7 +486,7 @@ type RunRow struct {
 	// (a content-off run stores no messages) or no user text.
 	PromptPreview string
 	// Derived marks a run the reader built from stock GenAI spans
-	// (DeriveStockRuns; docs/record-contract.md §9): an invoke_agent
+	// (DeriveStockRuns; weft's record contract §9): an invoke_agent
 	// span with gen_ai.conversation.id and no weft.run.id, its id
 	// otel-<trace id>-<root span id>. Such a run has no events, no
 	// transcript and no request records (its counts and hashes are
@@ -497,13 +497,13 @@ type RunRow struct {
 	// Removed marks a run frame's row that no longer exists: a derived
 	// run the latest derivation folded into another (a top-level agent
 	// without a conversation id whose enclosing agent arrived in a later
-	// export, docs/record-contract.md §9). Only a live frame carries it
+	// export, weft's record contract §9). Only a live frame carries it
 	// (StockFoldedRuns, the writers' dropped rows) — so an open list drops
 	// the row; no store returns such a row.
 	Removed bool
 	// RootEnded marks a run whose invoke_agent span was stored: the span
 	// is exported only once it ended, so the run is over whatever records
-	// are missing (docs/record-contract.md §6). Its error status is
+	// are missing (weft's record contract §6). Its error status is
 	// failed; any other status reads succeeded with or without a
 	// run_finish (DeriveStatus's ended). LostRecordsHole reads it too.
 	RootEnded bool
@@ -537,7 +537,7 @@ type RunRow struct {
 	// caller's own core.CancelCause kind); "" on a plain cancel and on
 	// every other run.
 	CancelCause string
-	// EventsEmitted and MessagesEmitted are what the core emitted (U5):
+	// EventsEmitted and MessagesEmitted are what the core emitted:
 	// the invoke_agent span's weft.run.events and weft.run.messages — the
 	// durable event records and growth messages records the run handed
 	// to its LoggerProvider. 0 when the root carried neither (not stored
@@ -547,18 +547,18 @@ type RunRow struct {
 	// no_logger. Fewer messages stored than emitted, some stored, is a
 	// lost transcript batch (MessagesLostHole); none stored is not
 	// called lost: a content-off destination legitimately stores no
-	// messages record (contract §5), and the row cannot tell it from one
-	// that lost them all (contract §7).
+	// messages record (weft's record contract §5), and the row cannot tell it
+	// from one that lost them all (weft's record contract §7).
 	EventsEmitted, MessagesEmitted int64
-	// ErrorType is a failed run's kind (U4): the invoke_agent span's
+	// ErrorType is a failed run's kind: the invoke_agent span's
 	// error.type — max_steps, usage_limit, loop_detected,
 	// model_retries_exceeded, model_contract, model_error, … (the
-	// core's closed table, record contract §3) — with the context
+	// core's closed table, weft's record contract §3) — with the context
 	// errors read as "cancelled" (RunErrorType); "" for a run that did
 	// not fail, a failure whose root carried none, or a run still
 	// going. The larger when several roots differ (both backends).
 	ErrorType string
-	// Problems are the run's problem counters (U4; Problems): failed
+	// Problems are the run's problem counters (Problems): failed
 	// attempts, fallbacks, tool errors, denials, truncated results —
 	// derived at ingest from its spans; the log counters are filled on
 	// the run document only.
@@ -598,7 +598,7 @@ type RunDetail struct {
 
 // PosEvent is one positioned event of a run: the body verbatim, at its
 // durable position, with the two content attributes the destination's
-// chain stamped on it (ADR 0028 §11): Content is weft.content
+// chain stamped on it (weft's ADR 0028 §11): Content is weft.content
 // ("stripped" from a content-off chain, "" as emitted) and
 // TruncatedBytes weft.content.truncated_bytes (what a content-on
 // chain's cap cut, 0 for none). A ClickHouse row written before
@@ -614,7 +614,7 @@ type PosEvent struct {
 // EventPage is one page of a run's durable events. Gaps are durable
 // positions missing below the high-water mark: a lost batch, never a
 // delta — deltas are on their own counter, so their absence cannot open
-// a hole here (D3). At most MaxGaps are listed, lowest first.
+// a hole here. At most MaxGaps are listed, lowest first.
 type EventPage struct {
 	Events    []PosEvent
 	NextAfter *int64
@@ -655,7 +655,7 @@ const MaxGaps = 1000
 // empty any: one read lists a whole level of a delegation tree.
 //
 // Meta scopes the runs a session is grouped over as PublicID does
-// (RunQuery.Meta's subset match, U12.2 — the API's tag.<k>=<v>:
+// (RunQuery.Meta's subset match — the API's tag.<k>=<v>:
 // thread.Metadata's tags, core.Metadata's pairs): a session is
 // listed when one of its own turns carries every pair, and its turns,
 // usage, first/last seen, agent, status, title, first prompt, turn
@@ -665,7 +665,7 @@ const MaxGaps = 1000
 //
 // Keys keeps the sessions whose key is one of them, empty any: one read
 // gives a known set of sessions their rows (a timeline reads the
-// sessions a session forked so, U15.2-fix) — every aggregate still over
+// sessions a session forked so) — every aggregate still over
 // all of each one's turns.
 //
 // Awaiting, Failed, Compacted, Lineage, Status and Since filter the
@@ -687,7 +687,7 @@ type SessionQuery struct {
 	Namespace *string
 	// IDPrefix keeps the sessions whose id starts with it, byte for
 	// byte (RunQuery.IDPrefix's rule: no wildcard, no case folding) —
-	// the ⌘K palette's lookup of a pasted short session id (U30.2). ""
+	// the ⌘K palette's lookup of a pasted short session id. ""
 	// any.
 	IDPrefix  string
 	Meta      map[string]string
@@ -721,7 +721,7 @@ type SessionRow struct {
 	Usage, DelegatedUsage              core.Usage
 	Bill, DelegatedBill, GeneratedBill Bill
 	// SummarizerUsage is what the session's summaries cost: the summed
-	// summarizer_usage of its compaction markers (record contract §4).
+	// summarizer_usage of its compaction markers (weft's record contract §4).
 	// A separate, labelled figure, never part of Usage (the turns' own)
 	// nor of any run's usage: a reader adds it for the session's whole
 	// cost. Zero when the session summarized nothing.
@@ -840,7 +840,7 @@ func SessionContentOff(first RunRow) bool {
 }
 
 // SessionTitleKey is the run metadata a thread session stamps with its
-// current title (docs/record-contract.md §2): it lands in RunRow.Meta
+// current title (weft's record contract §2): it lands in RunRow.Meta
 // and is read back as SessionRow.Title.
 const SessionTitleKey = "weft.session.title"
 

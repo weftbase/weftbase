@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
 )
 
-// The deletion fixture (plan A7): delRun is one run with everything a
+// The deletion fixture: delRun is one run with everything a
 // deletion must take — its records (event, messages with a searchable
 // prompt, a tool_start naming a tool), its invoke_agent span (once it
 // ended), a non-weft span below it and two app log lines, one under

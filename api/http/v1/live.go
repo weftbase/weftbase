@@ -14,11 +14,11 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The live stream (S4.5): GET /v1/runs/stream, SSE. Frames carry the hub's
+// The live stream: GET /v1/runs/stream, SSE. Frames carry the hub's
 // Seq as the SSE id — the resume cursor — and the client dedups on
 // (run, kind, pos), which is what makes at-least-once publishing safe.
 
-// pingEvery is the SSE heartbeat cadence (S4.5: every 15 s). A field,
+// pingEvery is the SSE heartbeat cadence (every 15 s). A field,
 // not a constant, only so tests can tighten it.
 var pingEvery = 15 * time.Second
 
@@ -32,7 +32,7 @@ var liveWriteTimeout = 30 * time.Second
 // liveDedupSize bounds a connection's dedup set (below).
 const liveDedupSize = 1 << 16
 
-// liveKey is the dedup key S4.5 names: (run, kind, pos). A retried
+// liveKey is the dedup key: (run, kind, pos). A retried
 // transport and the database's own publish both re-deliver a record;
 // one delivery is enough.
 type liveKey struct {
@@ -47,7 +47,7 @@ type liveKey struct {
 // frames queued behind it — arrive close to the original, so the
 // newest liveDedupSize keys are enough, and a stream left open for
 // days does not grow by one key per record (deltas included). The
-// client dedups on the same key (S4.5), so an eviction can cost a
+// client dedups on the same key, so an eviction can cost a
 // repeated frame at worst, never a wrong one.
 type liveDedup struct {
 	max   int
@@ -131,7 +131,7 @@ func (sw *sseWriter) deadline() {
 
 // recordFrameDTO is the data of an `event: record` frame: the record
 // as ingested, its derived identity, and its body verbatim under
-// "event" (S4.5's example shape).
+// "event".
 type recordFrameDTO struct {
 	RunID     string          `json:"run_id"`
 	SessionID string          `json:"session_id"`
@@ -148,8 +148,8 @@ type recordFrameDTO struct {
 	Attrs map[string]any `json:"attrs,omitempty"`
 }
 
-// attemptFrameDTO is the data of an `event: attempt` frame (O17,
-// UX-E-30): one try inside a model call, from its `attempt` span as the
+// attemptFrameDTO is the data of an `event: attempt` frame:
+// one try inside a model call, from its `attempt` span as the
 // span lands, so a step that is retrying or falling back is visible
 // before its chat span ends. Step is weft.step.index, Attempt
 // weft.attempt.index (1-based per model call), Layer weft.attempt.layer
@@ -221,10 +221,10 @@ type runFrameDTO struct {
 	Run json.RawMessage `json:"run"`
 }
 
-// liveSelector parses S4.5's selector: exactly one of run, session,
-// public_id, agent or all (plan A7: all=1, every run — the server
+// liveSelector parses the stream's selector: exactly one of run, session,
+// public_id, agent or all (all=1, every run — the server
 // token's and the open loopback API's alone, liveAllowed), or none beside a run metadata
-// filter (liveMeta: tag.<k>=<v>, flow=; U22), else the request is a
+// filter (liveMeta: tag.<k>=<v>, flow=), else the request is a
 // 400. A selector the filter stands alone with is the zero Selector:
 // resolveLive names its base once the caller is known.
 func liveSelector(q map[string][]string) (obsdb.Selector, error) {
@@ -254,7 +254,7 @@ func liveSelector(q map[string][]string) (obsdb.Selector, error) {
 		sel.Session.Namespace = first(q, "namespace")
 	}
 	// agent= is the selector alone; beside another it narrows it
-	// (liveAgent: a filter over run frames, U22-fix).
+	// (liveAgent: a filter over run frames).
 	if a := first(q, "agent"); a != "" && set == 0 {
 		sel.Agent, set = a, 1
 	}
@@ -268,7 +268,7 @@ func liveSelector(q map[string][]string) (obsdb.Selector, error) {
 	return sel, nil
 }
 
-// liveMeta is a live stream's run metadata filter (U22, A5): the
+// liveMeta is a live stream's run metadata filter: the
 // tag.<k>=<v> pairs and flow= (weft.flow) the runs page reads
 // (tagParams). A run frame passes when its row's metadata carries
 // every pair; a record or attempt frame when its run was admitted, or
@@ -382,9 +382,9 @@ func metaHas(meta, want map[string]string) bool {
 	return true
 }
 
-// liveKinds parses the optional kinds parameter (S4.5): a
+// liveKinds parses the optional kinds parameter: a
 // comma-separated list over event, delta, messages, run, session
-// (sessionFrameDTO) and attempt (O17: an attempt span as it lands,
+// (sessionFrameDTO) and attempt (an attempt span as it lands,
 // attemptFrameDTO); the default is event,run,session. Heartbeats are never a kind and never forwarded.
 func liveKinds(q map[string][]string) (map[string]bool, error) {
 	vs, ok := q["kinds"]
@@ -408,7 +408,7 @@ func liveKinds(q map[string][]string) (map[string]bool, error) {
 	return kinds, nil
 }
 
-// serveLive streams the live lane over SSE (S4.5).
+// serveLive streams the live lane over SSE.
 func (s *Server) serveLive(w http.ResponseWriter, r *http.Request) {
 	sel, err := liveSelector(map[string][]string(r.URL.Query()))
 	if err != nil {
@@ -424,7 +424,7 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The resume cursor: the hub-wide frame Seq of the last frame the
-	// client saw (S3.4b). Live frames newer than it are delivered by
+	// client saw. Live frames newer than it are delivered by
 	// the hub; the gap below it is backfilled from the database.
 	var after uint64
 	if id := r.Header.Get("Last-Event-ID"); id != "" {
@@ -489,7 +489,7 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			// The heartbeat frame (S4.5): keeps proxies from timing the
+			// The heartbeat frame: keeps proxies from timing the
 			// connection out; never a record.
 			sent.hold = false
 			sw.frame("event: ping\ndata: {}\n\n")
@@ -498,7 +498,7 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				// The hub dropped this subscriber: its queue (obsdb's
 				// QueueSize, 1,000 by default) overflowed. Say so and
-				// close (S4.5): the client refetches pages and
+				// close: the client refetches pages and
 				// reconnects.
 				if ctx.Err() == nil {
 					sw.frame("event: overflow\ndata: {}\n\n")
@@ -519,13 +519,13 @@ func (s *Server) serveLive(w http.ResponseWriter, r *http.Request) {
 }
 
 // liveWanted reports whether the kinds parameter admits this frame:
-// record frames by their kind (heartbeats never — S4.5: they only
+// record frames by their kind (heartbeats never: they only
 // move last-seen), run frames as one kind of their own.
 func liveWanted(kinds map[string]bool, f obsdb.Frame) bool {
 	switch f.Kind {
 	case obsdb.FrameRecord:
 		// A compaction view (a messages record whose weft.messages.reason
-		// is set, ADR 0028 §8) is not transcript: forwarded as a messages
+		// is set, weft's ADR 0028 §8) is not transcript: forwarded as a messages
 		// frame it would fold into the live transcript, and the catch-up
 		// (which reads growth records only) never replays it.
 		if f.Weft.Record == "messages" && f.Weft.Reason != "" {
@@ -573,7 +573,7 @@ type removedRunDTO struct {
 
 // writeFrame writes one SSE frame with the hub's Seq as its id.
 //
-// A run frame's row carries its cost (plan A5) as every run row does:
+// A run frame's row carries its cost as every run row does:
 // c reads the run's children to tell its own usage from theirs.
 func writeFrame(sw *sseWriter, f obsdb.Frame, c *coster, ctl *control) {
 	switch f.Kind {
@@ -604,8 +604,8 @@ func writeFrame(sw *sseWriter, f obsdb.Frame, c *coster, ctl *control) {
 			return
 		}
 		if f.Run.Removed {
-			// A derived row folded away (§9): its id and removed, so an
-			// open list drops it — no row to price.
+			// A derived row folded away (weft's record contract §9): its id and
+			// removed, so an open list drops it — no row to price.
 			gone, _ := json.Marshal(removedRunDTO{ID: f.Run.ID, TraceID: f.Run.TraceID, Agent: f.Run.Agent,
 				SessionID: f.Run.SessionID, Namespace: f.Run.Namespace, Derived: true, Removed: true})
 			data, _ := json.Marshal(runFrameDTO{Run: gone})
@@ -654,15 +654,14 @@ const (
 	allBackfillMax    = 500
 )
 
-// backfill replays the stored durable records a resume needs (S4.5):
+// backfill replays the stored durable records a resume needs:
 // every event and messages record the selector covers, deltas
-// excluded (they are not stored). The hub's Seq is not persisted
-// (obsdb is frozen this lane), so "newer than the seq" is implemented
-// as the full selector backfill with the same (run, kind, pos) dedup
-// S4.5 gives the client — every durable record is delivered exactly
-// once per connection, live frames included, and a client that folds
+// excluded (they are not stored). The hub's Seq is not persisted,
+// so "newer than the seq" is implemented as the full selector backfill with the
+// same (run, kind, pos) dedup a client does: every durable record is delivered
+// exactly once per connection, live frames included, and a client that folds
 // what it receives is complete. The frames carry no id: a browser
-// keeps its own Last-Event-ID, and our live.ts tracks the newest seq
+// keeps its own Last-Event-ID, and the Console tracks the newest seq
 // it has seen. The reads ride the request's context and the walk stops
 // at the first failed write: a client that left costs nothing more.
 func (s *Server) backfill(
@@ -787,10 +786,10 @@ func (s *Server) backfillRun(
 		}
 	}
 	if kinds["messages"] {
-		// TODO(A2 debt: stored step (F2/H6)): carry the stored step and input on messages frames.
+		// TODO: carry the stored step and input on messages frames.
 		// The growth records with their stored index as the position — the
 		// live lane's (run, messages, weft.messages.index) key. A slot
-		// number would shift after a compaction view (ADR 0028 §8), which
+		// number would shift after a compaction view (weft's ADR 0028 §8), which
 		// takes an index but is not transcript, and collide with the live
 		// frames of the records after it.
 		batches, err := s.db.TranscriptBatches(ctx, rec.ID)

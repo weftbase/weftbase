@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The manifests a run's manifest_hash resolves to (U27, migration
+// The manifests a run's manifest_hash resolves to (migration
 // 0014): content-addressed, written once per hash, never deleted.
 
 var _ obsdb.ManifestStore = (*DB)(nil)

@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/reqread"
 )
 
-// The request record's readers (ADR 0028). The three kinds live in
+// The request record's readers (weft's ADR 0028). The three kinds live in
 // weft_records under their own per-run index; ClickHouse keeps no
 // attribute column, so the content mark, the cut and the two hashes are
 // the columns migration 0004 fills from the attributes.
@@ -35,7 +35,7 @@ func (d *DB) Requests(ctx context.Context, runID string, q obsdb.RequestQuery) (
 		out[i] = obsdb.RequestRecordOf(r)
 	}
 	if lo, hi, ok := obsdb.StepRange(out); ok {
-		// The attempts' raw records (ADR 0028 §12), when the run holds any.
+		// The attempts' raw records (weft's ADR 0028 §12), when the run holds any.
 		raws, err := d.storedRecords(ctx, `RunId = ? AND Kind = 'raw' AND Step BETWEEN ? AND ? ORDER BY Pos`, runID, int32(lo), int32(hi))
 		if err != nil {
 			return nil, err

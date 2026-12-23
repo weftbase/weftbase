@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// The sessions list's states (U16; UX-B-15, UX-B-16, UX-B-28): a row
+// The sessions list's states: a row
 // carries what its newest turn waits for (pending), its outcome strip
 // and its failed / ended counts, and /v1/sessions filters by awaiting, failed, compacted, lineage and
 // since — a
@@ -55,7 +55,7 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	}
 	// The row's status is the newest turn's outcome — ?status='s rule,
 	// so a parked newest turn reads waiting, never succeeded, and
-	// ?status=succeeded (below) leaves it out (P9-pre-web-fix2 11).
+	// ?status=succeeded (below) leaves it out.
 	if p := byID["s_park"]; p.Status != "waiting" || p.Waiting.Count != 1 || !slices.Equal(p.Outcomes, []string{"waiting"}) {
 		t.Errorf("s_park = %+v; want waiting, one call, outcomes [waiting]", p)
 	}
@@ -72,7 +72,7 @@ func TestSessionStatesAndFilters(t *testing.T) {
 		t.Errorf("failed=true = %+v; want none", got)
 	}
 	// status= is the newest turn's outcome, the session page's word: a
-	// parked newest turn is not succeeded (P9-pre-web-fix).
+	// parked newest turn is not succeeded.
 	if got := list("/v1/sessions?status=succeeded"); len(got) != 1 || got[0].ID != "s_plain" {
 		t.Errorf("status=succeeded = %+v; want s_plain alone", got)
 	}

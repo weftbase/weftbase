@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// SessionEventReader is the session timeline's read (U12.2, D6), an
+// SessionEventReader is the session timeline's read, an
 // optional capability of a DB: a session's state log — the thread
 // records (RecordThread) and compaction markers (RecordCompaction) its
 // records carry — in time order, from the session_events index (SQLite's
@@ -47,7 +47,7 @@ type SessionEventReader interface {
 // page, the offsets and Total count those alone, as under PublicID.
 // Kinds, when set, keeps only the events whose SessionEventKind is one
 // of them ("compaction", "interrupt", "rewind", …) — a reader after a
-// few kinds pages those alone (a session's turn marks, U16-fix); the page,
+// few kinds pages those alone (a session's turn marks); the page,
 // the offsets and Total count those alone, as under TurnKeys.
 type SessionEventQuery struct {
 	Session  SessionKey

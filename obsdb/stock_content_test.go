@@ -8,7 +8,7 @@ import (
 )
 
 // A stock agent with no gen_ai.conversation.id is a run with no
-// session (docs/record-contract.md §9); its tool span's captured
+// session (weft's record contract §9); its tool span's captured
 // content is the call's arguments and result.
 func ExampleStockToolContent() {
 	const trace = "6a000000000000000000000000000001"
@@ -49,8 +49,8 @@ func TestStockToolContent(t *testing.T) {
 	}
 }
 
-// Why a trace is not a run (§9): nothing when it makes one, weft's or
-// derived; a GenAI span whose parent is not stored; chat spans without
+// Why a trace is not a run (weft's record contract §9): nothing when it makes
+// one, weft's or derived; a GenAI span whose parent is not stored; chat spans without
 // an agent; no GenAI span at all.
 func TestStockNotRun(t *testing.T) {
 	const tr = "6b000000000000000000000000000001"
@@ -77,7 +77,7 @@ func TestStockNotRun(t *testing.T) {
 	}
 }
 
-// StockFoldedRuns (I6-fix2): the agents without a conversation id that
+// StockFoldedRuns: the agents without a conversation id that
 // the latest derivation folds — announced Removed — and none of the
 // roots it makes.
 func TestStockFoldedRuns(t *testing.T) {

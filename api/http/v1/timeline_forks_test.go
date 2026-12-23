@@ -14,8 +14,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// sessionCountDB counts the session reads the timeline makes (U15.2-fix:
-// the fork lookup is one Sessions query, never a session document per
+// sessionCountDB counts the session reads the timeline makes
+// (the fork lookup is one Sessions query, never a session document per
 // fork mark) and keeps the backend's session-event reader.
 type sessionCountDB struct {
 	obsdb.DB
@@ -38,8 +38,8 @@ func (c *sessionCountDB) Session(ctx context.Context, key obsdb.SessionKey) (obs
 	return c.DB.Session(ctx, key)
 }
 
-// TestSessionTimelineForks pins the timeline's forks (U15.2, UX-B-07;
-// U15.2-fix) on both backends: the origin's fork marks, each with the
+// TestSessionTimelineForks pins the timeline's forks
+// on both backends: the origin's fork marks, each with the
 // forked session as stored — a fork that ran a turn names its turns and
 // status, one that ran none reads 0 turns and no status (it has no page
 // of its own: the origin says so instead of linking a 404) — the

@@ -23,7 +23,7 @@ import (
 // The step-4 OTLP fixtures (obsdb/testdata) are the round-trip gate's
 // input: the same data as protobuf and as JSON must land in identical
 // rows, because obsdb.FromOTLP… is the one mapping both the local sink
-// and this receiver go through (S3.3, S4.4).
+// and this receiver go through.
 
 func fixture(t *testing.T, name string) []byte {
 	t.Helper()
@@ -70,7 +70,7 @@ func postTraces(t *testing.T, h http.HandlerFunc, body []byte, hdr map[string]st
 
 var always = func(*http.Request) bool { return true }
 
-// TestRoundTripIdenticalRows pins the S7 step-6 gate: the protobuf
+// TestRoundTripIdenticalRows: the protobuf
 // fixture and the JSON fixture, posted through the receiver, produce
 // identical rows — logs (records, run rows) and traces (spans).
 func TestRoundTripIdenticalRows(t *testing.T) {
@@ -224,7 +224,7 @@ func TestFormats(t *testing.T) {
 }
 
 // TestBodyLimit pins the 16 MiB-after-decompression limit: above it a
-// 413, below it a 200 (S4.4).
+// 413, below it a 200.
 func TestBodyLimit(t *testing.T) {
 	db := openDB(t)
 	h := Logs(db, nil, nil, always)
@@ -263,7 +263,7 @@ func TestBodyLimit(t *testing.T) {
 }
 
 // failingDB fails every Write, so the receiver must answer 503
-// unavailable (the exporter's retry signal, S4.4).
+// unavailable (the exporter's retry signal).
 type failingDB struct {
 	obsdb.DB
 }

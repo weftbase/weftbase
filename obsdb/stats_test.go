@@ -9,9 +9,9 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestErrorClass pins the normaliser on the arena's real error texts
-// (weft-arena runs on v0.18.x) and the rules' edges: numbers N, ids
-// <id>, quoted strings and model names kept — and the Done line's
+// TestErrorClass pins the normaliser on the error texts of real
+// runs (weft v0.18.x) and the rules' edges: numbers N, ids
+// <id>, quoted strings and model names kept — and the
 // grouping, every usage-limit failure one class whatever its counts and
 // step.
 func TestErrorClass(t *testing.T) {

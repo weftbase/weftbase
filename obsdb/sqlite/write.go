@@ -19,7 +19,7 @@ import (
 // event/messages records first (INSERT OR IGNORE on the transport
 // idempotency keys), then one runs upsert per run the batch touched.
 //
-// The rules (S3.4, D3): deltas are counted, never inserted unless
+// The rules: deltas are counted, never inserted unless
 // KeepDeltas; heartbeats are never inserted, they only move last_seen;
 // counts increment only for rows actually inserted, so retries don't
 // inflate them; any record or span — heartbeats and deltas included —
@@ -34,11 +34,11 @@ import (
 // record (a reordered batch) gets a provisional started_ns, corrected
 // when the earlier rows land. A stock GenAI span (no weft.run.id,
 // obsdb.StockCandidate) re-derives its trace's derived runs
-// (deriveStock, docs/record-contract.md §9).
+// (deriveStock, weft's record contract §9).
 //
 // After the commit, every frame the batch produced is published to the
 // DB's hub before Write returns — an in-process subscriber sees a
-// record within this call (setup A's live lane).
+// record within this call.
 func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 	if err := d.checkOpen(); err != nil {
 		return err
@@ -96,7 +96,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 		}
 		if w.RunID == "" {
 			if obsdb.IsSessionEventKind(w.Record) && w.SessionID != "" {
-				// A thread record filed under no run (held at Close, U12.2):
+				// A thread record filed under no run (held at Close):
 				// the session's, never an app log line — session_events
 				// alone holds it.
 				if err := insertSessionEvent(ctx, tx, r, w); err != nil {
@@ -110,9 +110,9 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			continue
 		}
 		if obsdb.IsSessionEventKind(w.Record) {
-			// thread's state log and its compaction marker (record
+			// thread's state log and its compaction marker (weft's record
 			// contract §4): stored as plain records under the run, counted
-			// under none, and indexed by session (session_events, U12.2).
+			// under none, and indexed by session (session_events).
 			// Never the run's own facts: the run row is not touched — its
 			// last_seen does not move (a finished run stays as it ended,
 			// Retain's clock does not restart), its meta takes none of the
@@ -146,21 +146,21 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 					return err
 				}
 			}
-			// Counted, never kept (Q4). The count is a high-water mark
+			// Counted, never kept. The count is a high-water mark
 			// over the delta counter — positions 0..max seen — so a
 			// retried batch cannot inflate it, the same protection the
 			// row counts get from INSERT OR IGNORE.
 			u.applyRecord(r, w)
 			hear(marks, r, w, w.Pos+1)
 		case "request", "prompt", "tools":
-			// ADR 0028's kinds: stored under their own per-run index;
+			// weft's ADR 0028's kinds: stored under their own per-run index;
 			// a request also feeds the run row (applyRequest).
 			if _, err := insertRecord(ctx, tx, r, w); err != nil {
 				return err
 			}
 			u.applyRecord(r, w)
 		case obsdb.RecordRaw:
-			// ADR 0028 §12: stored under weft.raw.index, counted under
+			// weft's ADR 0028 §12: stored under weft.raw.index, counted under
 			// none; DB.Requests attaches it to its attempt.
 			if _, err := insertRecord(ctx, tx, r, w); err != nil {
 				return err
@@ -217,7 +217,7 @@ func hear(marks map[obsdb.RunPart]mark, r obsdb.Record, w obsdb.Weft, deltas int
 }
 
 // deriveStock re-derives the runs of every trace the batch brought a
-// stock GenAI span of (docs/record-contract.md §9): the trace's stored
+// stock GenAI span of (weft's record contract §9): the trace's stored
 // spans — this batch's included, read inside its transaction — through
 // obsdb.DeriveStockRuns, each run's row written whole (upsertDerived)
 // and its error indexed for search. Re-deriving the whole trace is
@@ -255,8 +255,8 @@ func deriveStock(ctx context.Context, tx *sql.Tx, traces []string) (ids []string
 }
 
 // dropStaleDerived deletes the trace's derived rows the latest
-// derivation no longer makes (§9) and answers them as Removed rows (the
-// live frame's): an agent without a conversation id
+// derivation no longer makes (weft's record contract §9) and answers them as
+// Removed rows (the live frame's): an agent without a conversation id
 // stored before its enclosing agent arrived was a run of its own for a
 // while and now folds into the enclosing run. Only the row and its
 // search entries go — the spans stay, they are the enclosing run's.
@@ -338,7 +338,7 @@ func upsertDerived(ctx context.Context, tx *sql.Tx, r obsdb.RunRow) error {
 
 // publish sends the batch's frames to the hub before Write returns:
 // every record as ingested (deltas included), the attempt spans
-// (obsdb.AttemptFrame, O17), the sessions it changed, then the run rows
+// (obsdb.AttemptFrame), the sessions it changed, then the run rows
 // that did.
 func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []obsdb.RunRow) {
 	if d.hub == nil {
@@ -358,8 +358,8 @@ func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []
 	}
 	ids := append(append([]string{}, ru.order...), derived...)
 	// A resumer's batch changes its parked run's row too — its
-	// resumed_by (read time, query.go) — so a live list relinks it
-	// (UX-E-17); a parked run not stored here publishes nothing.
+	// resumed_by (read time, query.go) — so a live list relinks it;
+	// a parked run not stored here publishes nothing.
 	for _, id := range ru.order {
 		if from := ru.upds[id].resumedFrom; from != "" && ru.upds[from] == nil && !slices.Contains(ids, from) {
 			ids = append(ids, from)
@@ -392,8 +392,8 @@ func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []
 		}
 		ids = parents
 	}
-	// The derived rows the batch folded away (§9): announced Removed, so
-	// an open list drops them.
+	// The derived rows the batch folded away (weft's record contract §9):
+	// announced Removed, so an open list drops them.
 	for _, row := range removed {
 		d.hub.Publish(ctx, obsdb.RunFrame(row))
 	}
@@ -506,7 +506,7 @@ func marshalColumn(v any) ([]byte, error) {
 }
 
 // finite returns v with every non-finite double replaced by its name;
-// the attribute value shapes of the model (S3.3), copied, never
+// the attribute value shapes of the model, copied, never
 // modified in place — the batch is the caller's.
 func finite(v any) any {
 	switch x := v.(type) {
@@ -599,8 +599,8 @@ type runUpdate struct {
 	setTurn      bool
 	firstStep    int // the lowest step index seen, -1 for none
 	forkedFrom   string
-	resumedFrom  string // weft.resumed_from (contract §6, U13.1)
-	callerRunID  string // weft.caller.run.id (contract §2, U14)
+	resumedFrom  string // weft.resumed_from (weft's record contract §6)
+	callerRunID  string // weft.caller.run.id (weft's record contract §2)
 	callerCallID string // weft.caller.call.id
 	meta         map[string]string
 	usage        core.Usage
@@ -608,17 +608,17 @@ type runUpdate struct {
 	// run_finish say.
 	steps, pending int
 	stopReason     string
-	// stoppedBy and cancelCause (contract §6, U3.2): what ended the run,
+	// stoppedBy and cancelCause (weft's record contract §6): what ended the run,
 	// from the invoke_agent span or run_finish — the larger when they
 	// differ, ClickHouse's max, so both backends agree.
 	stoppedBy   string
 	cancelCause string
-	// eventsEmitted / messagesEmitted (contract §6, U5): the root
+	// eventsEmitted / messagesEmitted (weft's record contract §6): the root
 	// span's weft.run.events / weft.run.messages, merged by max like
 	// ClickHouse's SimpleAggregateFunction(max).
 	eventsEmitted   int64
 	messagesEmitted int64
-	// errorType (contract §6, U4): the root's error.type as the row
+	// errorType (weft's record contract §6): the root's error.type as the row
 	// reads it (obsdb.RunErrorType), the larger when they differ;
 	// problems the batch's problem tokens (obsdb.SpanProblems), merged
 	// into runs.problems as a set.
@@ -629,14 +629,14 @@ type runUpdate struct {
 	eventCount     int64
 	deltaCount     int64
 	messageCount   int64
-	// ADR 0028 §10: instructions_hash (run_start or the invoke_agent
+	// weft's ADR 0028 §10: instructions_hash (run_start or the invoke_agent
 	// span), catalog_hash (request index 0) and request_count (the
 	// request high-water mark).
 	instructionsHash string
 	catalogHash      string
 	requestCount     int64
-	// srch is what the batch taught the run's search fields (plan A7,
-	// search.go); nil when nothing.
+	// srch is what the batch taught the run's search fields
+	// (search.go); nil when nothing.
 	srch *runSearch
 }
 
@@ -686,7 +686,7 @@ func (u *runUpdate) count(kind string, n int64) {
 func (u *runUpdate) applyRecord(r obsdb.Record, w obsdb.Weft) {
 	switch w.Record {
 	case "event", "messages":
-		// A compaction view (ADR 0028 §8) is stored but never counted:
+		// A compaction view (weft's ADR 0028 §8) is stored but never counted:
 		// the run's messages count is its growth records — and a
 		// messages record without its index (Pos -1, a malformed
 		// producer's) is neither, on either backend.
@@ -721,8 +721,8 @@ func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 	for k, v := range obsdb.MetaOf(s.Attrs) {
 		u.mergeMeta(k, v)
 	}
-	// The identity a span carries beside the records' (contract §6): the
-	// manifest hash from its attributes — so a run whose records were
+	// The identity a span carries beside the records' (weft's record contract
+	// §6): the manifest hash from its attributes — so a run whose records were
 	// lost, or never emitted, still names it. Fill-if-empty like every
 	// identity column: a record's value, equal by construction, is as
 	// good.
@@ -734,7 +734,7 @@ func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 	if !isInvokeAgent(s) {
 		return
 	}
-	// The version from the root span alone (contract §6's precedence):
+	// The version from the root span alone (weft's record contract §6's precedence):
 	// its weft.version attribute, else its resource's (otel.Install
 	// stamps it there) — never another span's resource. Beside the
 	// run_start record's value the larger string is kept, ClickHouse's
@@ -959,7 +959,7 @@ func attrInt64(m map[string]any, k string) int64 {
 		return int64(v)
 	case float64:
 		return int64(v)
-	case string: // a decimal string is an int too (record contract §1)
+	case string: // a decimal string is an int too (weft's record contract §1)
 		n, _ := strconv.ParseInt(v, 10, 64)
 		return n
 	}
@@ -1149,7 +1149,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 	return err
 }
 
-// mergeProblems is runs.problems after a batch (contract §6, U4): the
+// mergeProblems is runs.problems after a batch (weft's record contract §6): the
 // stored JSON array's tokens and the batch's, as one sorted set — so a
 // span stored twice, or a retried batch, adds nothing. A malformed
 // stored value is replaced by the batch's set.

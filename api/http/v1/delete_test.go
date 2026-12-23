@@ -77,7 +77,7 @@ func call(t *testing.T, ts *httptest.Server, method, path, host, token string) (
 	return resp.StatusCode, string(b)
 }
 
-// DELETE /v1/runs/{id} takes the run and its subagent child (setup B,
+// DELETE /v1/runs/{id} takes the run and its subagent child (with
 // the dev token): 200 with what was deleted, then every read of either
 // is 404, a second delete is 404, and the other run stays.
 func TestDeleteRunRoute(t *testing.T) {

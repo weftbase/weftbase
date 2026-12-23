@@ -18,7 +18,7 @@ import (
 	pricing "github.com/weftbase/weftbase/observe/cost"
 )
 
-// Cost (plan A5): the server prices usage at read time from a pricing
+// Cost: the server prices usage at read time from a pricing
 // table (observe/cost: the table, its file format and the formula) —
 // never stored, never sent anywhere, nothing fetched. An operator
 // replaces the default with Pricing, WEFT_PRICING=<path> or weftbase
@@ -56,7 +56,7 @@ import (
 // Run rows (lists, documents, children, search hits, live frames,
 // the export) and a step's children[] add
 // delegated_cost_usd / delegated_cost_known / delegated_cost_reason. A
-// core run's usage includes its Subagent children's (rule 13: the core
+// core run's usage includes its Subagent children's (the core
 // rolls them up) — the runs whose id is <run id>/<step>/<call> — so
 // cost_usd is the run's own model calls: its usage minus those direct
 // children's, priced at the run's model (a step that a Fallback or
@@ -80,7 +80,7 @@ import (
 // (step_finish's usage) at the model that answered it, else the model
 // it requested, else the run's.
 
-// Pricing sets the table the server prices usage with (plan A5).
+// Pricing sets the table the server prices usage with.
 // Without it New uses cost.Default. The table replaces the default
 // whole.
 func Pricing(t pricing.Table) Option {
@@ -118,7 +118,7 @@ const (
 	costScripted = pricing.BadgeScripted // a known, exact $0: a scripted model
 	// costEstimate is a known figure priced at a stand-in model's rates:
 	// a summarizer call whose own model was not recorded, priced at its
-	// turn's (U15.1-fix, UX-B-13).
+	// turn's.
 	costEstimate = "estimate"
 )
 
@@ -266,7 +266,7 @@ type runCost struct {
 	// split says the usage below is known: the children were read and
 	// the run has a Subagent child; ownUsage is the run's usage without
 	// theirs, delUsage its Subagent children's summed (each already its
-	// whole subtree's, rule 13).
+	// whole subtree's).
 	split              bool
 	ownUsage, delUsage core.Usage
 }
@@ -305,7 +305,7 @@ func (c *coster) prime(id string, kids []obsdb.RunRow) {
 }
 
 // primeTrees reads the subagent trees of a page of runs before they are
-// priced (U9.1, UX-E-24): one obsdb.TreeReader.ChildRuns read per
+// priced: one obsdb.TreeReader.ChildRuns read per
 // level of the trees — the page's runs, then their core Subagent
 // children, … — instead of a children read per run, so a runs list or
 // a search page costs as many reads as its deepest tree has levels. A
@@ -589,7 +589,7 @@ func usagePending(rec obsdb.RunRow) string {
 }
 
 // derivedUsageUnknown is the cost reason of a derived run (or step)
-// whose stock spans report no usage, or only zeros (docs/record-contract.md
+// whose stock spans report no usage, or only zeros (weft's record contract
 // §9): its cost is unknown, never a known $0. A derived run's row holds
 // the fold, which cannot tell absent keys from zero ones, so both read
 // this way — on the row and on its steps alike.
@@ -652,7 +652,7 @@ func (c *coster) fill(out *runRow, rec obsdb.RunRow) {
 		out.OwnUsage, out.DelegatedUsage = &own, &del
 	}
 	// The children the cost read (primed for a page, else read for this
-	// row): their count and failures ride on the row (H9), no read more.
+	// row): their count and failures ride on the row, no read more.
 	// When that read failed (or only a set's part is held) the count is
 	// not known: children_unknown, never an absent count that reads as
 	// "no subagents".

@@ -14,8 +14,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// timelineDB is acme-support's session (the arena's
-// thread.support-approvals shape) as stored records, at fixed times: six
+// timelineDB is acme-support's session (a support
+// desk that asks for approvals) as stored records, at fixed times: six
 // turns, t1 and t3 park issue_refund (denied, then approved), t5 parks
 // send_email (approved always, a grant minted), a compaction marker
 // under t4, a steer receipt a content-off destination stripped under t2,
@@ -165,7 +165,7 @@ func (v timelineView) hole(h string) (int, bool) {
 	return 0, false
 }
 
-// TestSessionTimeline pins GET /v1/sessions/{id}/timeline (U12.2, A3):
+// TestSessionTimeline pins GET /v1/sessions/{id}/timeline:
 // the turns in turn order with the marks filed under each, the marks in
 // record-time order on their lanes — the runless record last, a
 // session-level mark (turn_key and turn null) — the lanes' counts, the
@@ -236,7 +236,7 @@ func TestSessionTimeline(t *testing.T) {
 	if code, _, _ := get(t, h, "/weftbase/v1/sessions/s_acme/entries?limit=x"); code != http.StatusBadRequest {
 		t.Errorf("entries?limit=x: %d, want 400", code)
 	}
-	// ?turn= (P9-pre-web-fix2 9): one turn's marks in one read — total,
+	// ?turn=: one turn's marks in one read — total,
 	// offsets and next_offset that turn's. Turn 1 has the request and the
 	// deny.
 	t1 := v.Turns[0].Key
@@ -302,9 +302,9 @@ func TestSessionTimeline(t *testing.T) {
 	}
 }
 
-// TestSessionsTagFilter: /v1/sessions?tag.<k>=<v> (D6) lists the
+// TestSessionsTagFilter: /v1/sessions?tag.<k>=<v> lists the
 // sessions one of whose own turns carries the pair, those turns alone
-// (I4: the tags scope turns as a public id does — t6 carries none).
+// (the tags scope turns as a public id does — t6 carries none).
 func TestSessionsTagFilter(t *testing.T) {
 	h := Handler(DB(timelineDB(t)))
 	_, _, body := get(t, h, "/weftbase/v1/sessions?tag.arena.batch=b_u122")

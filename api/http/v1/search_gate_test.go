@@ -21,12 +21,12 @@ import (
 )
 
 // TestSearchRefundFailedAcrossRealRuns is the phase-5 gate's clause
-// "search 'refund failed' across runs" (plan A7) end to end: scripted
+// "search 'refund failed' across runs" end to end: scripted
 // runs driven through the real pipeline (otel → OTLP ingest → obsdb),
 // then GET /v1/search. A run matches when every term is in its prompt,
 // answer, error or a tool name — each term in any of them — and only
 // those: a system prompt or a tool result holding the words is no hit.
-// The gate's "sorted by cost" (plan A5): the scripted model is priced
+// "Sorted by cost": the scripted model is priced
 // ($1 input, $2 output per 1M), and sort=cost orders the hits by bill.
 func TestSearchRefundFailedAcrossRealRuns(t *testing.T) {
 	srv := v1.New(v1.Open(filepath.Join(t.TempDir(), "weft.db")), v1.Pricing(pricing.Table{

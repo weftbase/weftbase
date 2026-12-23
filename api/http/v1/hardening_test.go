@@ -30,7 +30,7 @@ func seedRun(t *testing.T, db obsdb.DB, runID, publicID, sessionID, finish strin
 }
 
 // seedRunAs is seedRun under another service.name: an app-owned run of
-// the service a runtime.Sessions runtime registered (plan F4).
+// the service a runtime.Sessions runtime registered.
 func seedRunAs(t *testing.T, db obsdb.DB, service, runID, publicID, sessionID, finish string, extra map[string]any) {
 	t.Helper()
 	if finish == "" {
@@ -141,8 +141,8 @@ func (g *gateDB) Events(ctx context.Context, id string, after int64, limit int) 
 	return g.DB.Events(ctx, id, after, limit)
 }
 
-// TestLiveBackfillStopsWhenTheClientLeaves pins the audit's P3: the
-// resume backfill read the database on context.Background(), so a
+// TestLiveBackfillStopsWhenTheClientLeaves: the
+// resume backfill once read the database on context.Background(), so a
 // client that left mid-backfill still cost a full walk of the
 // selector's history.
 func TestLiveBackfillStopsWhenTheClientLeaves(t *testing.T) {
@@ -158,7 +158,7 @@ func TestLiveBackfillStopsWhenTheClientLeaves(t *testing.T) {
 	h := New(DB(db), Live(obsdb.NewHub())).Handler()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	// A loopback Host: setup A's API answers nothing else (the
+	// A loopback Host: the open API answers nothing else (the
 	// DNS-rebinding guard), and httptest's default is example.com.
 	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/v1/runs/stream?session=s_big", nil).WithContext(ctx)
 	req.Header.Set("Last-Event-ID", "1")
@@ -347,7 +347,7 @@ var multiTurnBodies = []string{
 // run's input record, so a client had to guess — by shape — where the
 // context ends and the run's own steps begin (the split from_step and
 // transcript_edits count over). Each batch names its step and whether
-// it is the input — as the record stored them (ADR 0028 §8), never
+// it is the input — as the record stored them (weft's ADR 0028 §8), never
 // inferred from the batches' order: here the stored steps disagree
 // with what an assistant-order walk would derive, and the stored ones
 // win. A record without weft.step.index answers step -1 with the

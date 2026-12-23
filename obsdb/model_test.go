@@ -48,7 +48,7 @@ func TestDeriveSpanAttributes(t *testing.T) {
 // A span without weft.run.id is non-weft: no run identity, no session,
 // no positions. The agent name alone is still derived (a polyglot
 // GenAI span gets its label), but OTel ids and semconv mirrors must
-// never fabricate run identity (rule I1).
+// never fabricate run identity.
 func TestDeriveSpanNonWeft(t *testing.T) {
 	w := DeriveSpan(Span{
 		TraceID: "4bf92f3577b34da6a3ce929d0e0e4736",
@@ -80,7 +80,7 @@ func TestDeriveRecordKindAndPosition(t *testing.T) {
 		{"messages", map[string]any{"weft.record": "messages", "weft.messages.index": int64(2), "weft.messages.count": int64(1)}, "messages", 2},
 		{"delta", map[string]any{"weft.record": "delta", "weft.event.type": "text_delta", "weft.delta.pos": int64(41)}, "delta", 41},
 		{"heartbeat", map[string]any{"weft.record": "heartbeat"}, "heartbeat", 0},
-		// ADR 0028's kinds, each on its own per-run index.
+		// weft's ADR 0028's kinds, each on its own per-run index.
 		{"request", map[string]any{"weft.record": "request", "weft.request.index": int64(3), "weft.step.index": int64(2)}, "request", 3},
 		{"prompt", map[string]any{"weft.record": "prompt", "weft.prompt.index": int64(1)}, "prompt", 1},
 		{"tools", map[string]any{"weft.record": "tools", "weft.tools.index": int64(4)}, "tools", 4},
@@ -148,7 +148,7 @@ func TestDeriveNumericTolerance(t *testing.T) {
 // The string spelling of weft.turn is the one the real chain
 // produces: thread mints it as metadata (strconv.Itoa in turn.go) and
 // the core stamps every metadata value as attribute.String
-// (observe.go) — the whole programme once read turn 0 off every run
+// (observe.go) — readers once read turn 0 off every run
 // row because attrIntOr accepted only the numeric spellings OTLP
 // fixtures hand-build. Derive* must read "3" as 3; a non-numeric
 // string stays the default (never a fabrication).
@@ -206,7 +206,7 @@ func TestDeriveBoolAsStringAttr(t *testing.T) {
 	}
 }
 
-// ADR 0028's keys are the record contract, never run metadata: a
+// weft's ADR 0028's keys are the record contract, never run metadata: a
 // request record's (and a compaction record's) attributes leave MetaOf
 // with only the caller's own pairs.
 func TestMetaOfExcludesRequestRecordKeys(t *testing.T) {
@@ -217,7 +217,7 @@ func TestMetaOfExcludesRequestRecordKeys(t *testing.T) {
 		"weft.system.hash": "aa", "weft.catalog.hash": "bb", "weft.instructions.hash": "cc",
 		"weft.messages.reason": "compacted", "weft.messages.from_seq": "1", "weft.messages.to_seq": "3",
 		"weft.compaction.hash": "dd", "weft.compaction.scope": "run",
-		// Plan A4: the string-valued answering model, and the timing
+		// The string-valued answering model, and the timing
 		// keys (ints on the wire, strings here to prove the exclusion).
 		"gen_ai.response.model": "glm-b", "weft.stream": "true",
 		"weft.ttft_ms": "140", "weft.latency_ms": "812",

@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weft/core"
 )
 
-// Deriving a run from stock spans (docs/record-contract.md §9): an
+// Deriving a run from stock spans (weft's record contract §9): an
 // application that exports stock OTel GenAI spans — a Python or
 // TypeScript agent, no weft.* attribute anywhere — gets run rows too.
 // DeriveSpan keeps reading such a span as non-weft for the columns it
@@ -23,8 +23,8 @@ import (
 // and again at read time for a derived run's spans (StockRunSpans).
 
 // StockErrNoDescription is a failed derived run's error when its root
-// span's status is Error with no description (§9): a failed run never
-// reads an empty error.
+// span's status is Error with no description (weft's record contract §9): a
+// failed run never reads an empty error.
 const StockErrNoDescription = "the root span's status is Error (no description)"
 
 // stockPrefix opens every derived run id: otel-<trace id>-<root span id>.
@@ -53,8 +53,8 @@ var stockIDPattern = regexp.MustCompile(`^otel-([0-9a-f]{32})-([0-9a-f]{16})$`)
 // hex — deterministic from the spans, so a retried export lands on the
 // same row. It never contains "/" and cannot collide with an id the
 // core generates (32 hex digits, a thread turn's -t<n>, a Subagent
-// child's /); a caller-chosen core.RunID must not use the prefix (the
-// record contract's §2 says so; nothing enforces it).
+// child's /); a caller-chosen core.RunID must not use the prefix (weft's
+// record contract §2 says so; nothing enforces it).
 func StockRunID(traceID, spanID string) string {
 	return stockPrefix + strings.ToLower(traceID) + "-" + strings.ToLower(spanID)
 }
@@ -107,8 +107,8 @@ func stockOp(s Span) string {
 }
 
 // IsStockRoot reports whether a span opens a derived run on its own
-// (§9): an invoke_agent span (by gen_ai.operation.name, or without it
-// by a name starting with invoke_agent) with no weft.run.id and a
+// (weft's record contract §9): an invoke_agent span (by gen_ai.operation.name,
+// or without it by a name starting with invoke_agent) with no weft.run.id and a
 // gen_ai.conversation.id — the run's session. An invoke_agent span
 // without a conversation id opens a run (with no session) only when no
 // other invoke_agent span is stored above it in its trace — a
@@ -139,11 +139,11 @@ func StockCandidate(s Span) bool {
 
 // StockRun is one run derived from stock spans: its row and its spans.
 //
-// Row is the run row of §9: Derived true; ID StockRunID's; TraceID,
-// Service, Agent and SessionID (the conversation id, "" when the root carries none) the root's;
-// Provider and Model the root's gen_ai.provider.name and
-// gen_ai.request.model, else the first chat span's; Started and
-// Finished the root's start and end; LastSeen the latest time in the
+// Row is the run row of weft's record contract §9: Derived true; ID
+// StockRunID's; TraceID, Service, Agent and SessionID (the conversation id, ""
+// when the root carries none) the root's; Provider and Model the root's
+// gen_ai.provider.name and gen_ai.request.model, else the first chat span's;
+// Started and Finished the root's start and end; LastSeen the latest time in the
 // subtree; Status StatusFailed with the root's status description as
 // Err (StockErrNoDescription when it has none) when the root's status
 // is Error, else StatusSucceeded — never
@@ -178,8 +178,8 @@ type StockRun struct {
 	Spans []Span
 }
 
-// DeriveStockRuns derives every run the spans hold (§9): one per stock
-// root (IsStockRoot, or a top-level invoke_agent span without a
+// DeriveStockRuns derives every run the spans hold (weft's record contract §9):
+// one per stock root (IsStockRoot, or a top-level invoke_agent span without a
 // conversation id), its subtree the spans under it down to a nested
 // root. A span is counted toward a root only through a complete chain
 // of stored parents: one whose chain reaches a span not (yet) stored,
@@ -256,8 +256,8 @@ func newStockWalker(idx map[string]*Span) *stockWalker {
 		above: map[*Span]bool{}}
 }
 
-// isRoot reports whether s opens a derived run in this trace (§9):
-// IsStockRoot's, or a non-weft invoke_agent span without a conversation
+// isRoot reports whether s opens a derived run in this trace (weft's record
+// contract §9): IsStockRoot's, or a non-weft invoke_agent span without a conversation
 // id that has no invoke_agent span stored above it (agentAbove) — a
 // top-level agent, a run with no session. Its parent not stored (yet),
 // such an agent is top-level for now: should an enclosing agent arrive

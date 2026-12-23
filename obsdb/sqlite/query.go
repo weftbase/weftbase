@@ -33,13 +33,13 @@ const runColumns = `run_id, parent_run_id, parent_call_id, trace_id, agent, prov
 	instructions_hash, catalog_hash, request_count, derived, root_ended,
 	stopped_by, cancel_cause, events_emitted, messages_emitted, error_type, problems, called_subagent`
 
-// promptPreviewColumn is the run row's prompt_preview (plan A7): the
+// promptPreviewColumn is the run row's prompt_preview: the
 // prompt migration 0004's run_search holds, cut to
 // obsdb.PromptPreviewRunes characters (” for a run with none).
 const promptPreviewColumn = `COALESCE((SELECT substr(run_search.prompt, 1, 200) FROM run_search
 	WHERE run_search.run_id = runs.run_id), '')`
 
-// resumedByColumn is the run row's resumed_by (contract §6, U13.1):
+// resumedByColumn is the run row's resumed_by (weft's record contract §6):
 // the latest run by start time whose resumed_from names this run (a
 // tie on started_ns goes to the larger id) — derived at read time, so a
 // resumer stored before or after the parked run links it alike. Never
@@ -213,7 +213,7 @@ func runWhere(q obsdb.RunQuery, now time.Time, parent, caller turns.Names) (stri
 	if q.Status != "" {
 		cutoff := now.Add(-obsdb.InterruptedAfter).UnixNano()
 		conds = append(conds, "("+statusExpr+") = ?")
-		// A read-time word (I3) narrows its derived status: parked reads
+		// A read-time word narrows its derived status: parked reads
 		// succeeded, cancelled failed — its own condition below.
 		args = append(args, cutoff, string(q.Status.Stored()))
 		// Each running/failed condition below is implied by the CASE
@@ -663,7 +663,7 @@ func (d *DB) Transcripts(ctx context.Context, runs, inputs []string) (_ map[stri
 		}
 		input, reason := messagesFlags(attrs)
 		if reason != "" {
-			continue // a compaction view (ADR 0028 §8) is not transcript: Compactions reads it
+			continue // a compaction view (weft's ADR 0028 §8) is not transcript: Compactions reads it
 		}
 		b.Messages = json.RawMessage(body)
 		b.Input = input
@@ -800,7 +800,7 @@ func (d *DB) RunSpans(ctx context.Context, runID string) (_ []obsdb.Span, err er
 		return nil, err
 	}
 	if trace, _, ok := obsdb.ParseStockRunID(runID); ok {
-		// A derived run (docs/record-contract.md §9) names no span by
+		// A derived run (weft's record contract §9) names no span by
 		// run id: its spans are its root's subtree, read from the
 		// trace (obsdb.StockRunSpans).
 		spans, err := d.querySpans(ctx, `trace_id = ? ORDER BY start_ns, span_id`, trace)
@@ -825,7 +825,7 @@ func (d *DB) RunSpans(ctx context.Context, runID string) (_ []obsdb.Span, err er
 // runSpansWhere is RunSpans' read: the run_id equality with the
 // partial index spans_run's own condition (0001: WHERE run_id <> ”)
 // beside it, without which sqlite never uses a partial index and scans
-// the whole spans table (UX-E-22; plan_internal_test.go pins the plan).
+// the whole spans table (plan_internal_test.go pins the plan).
 const runSpansWhere = `run_id = ? AND run_id <> '' ORDER BY start_ns, span_id`
 
 // The run tree's two reads (RunTreeSpans), each planned on an index
@@ -839,7 +839,7 @@ const runSpansWhere = `run_id = ? AND run_id <> '' ORDER BY start_ns, span_id`
 //     statement itself, before the LIMIT: a row of it that names no
 //     parent is kept only in core's child shape, obsdb.TreeChildID
 //     spelled in SQL, so the row cap counts members and app-shaped ids
-//     under the run never push a real descendant past it, U31.1) — in
+//     under the run never push a real descendant past it) — in
 //     RunRow order, each row
 //     looked up by key (CROSS JOIN keeps the walk outermost: without
 //     it sqlite scans runs in started order to skip the sort);
@@ -1235,8 +1235,8 @@ func (d *DB) fillTraces(ctx context.Context, rows []obsdb.TraceRow) error {
 		return err
 	}
 	// The weft runs the spans name, and the runs derived from the
-	// trace's stock GenAI spans (§9: their rows carry the trace id, no
-	// span names them).
+	// trace's stock GenAI spans (weft's record contract §9: their rows carry
+	// the trace id, no span names them).
 	// A call's span alone names a step, no run (obsdb.CallSpan).
 	rs, err = d.reads.QueryContext(ctx, `SELECT trace_id, run_id FROM spans
 		WHERE run_id <> '' AND trace_id IN `+in+`

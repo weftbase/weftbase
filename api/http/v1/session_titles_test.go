@@ -14,12 +14,12 @@ import (
 )
 
 // A session row carries its title (thread's weft.session.title, the
-// newest turn's) and its first turn's prompt preview — what server and
-// the Console titles it with (lib/title.ts) — on the list, the document
+// newest turn's) and its first turn's prompt preview — what the Console
+// titles it with — on the list, the document
 // and a scoped token's scoped document alike; ?q= finds sessions by
 // either (obsdb.SessionQuery.Q), never by a later turn's prompt; an
 // untitled session whose first turn stored no content carries
-// content_off, so the list can say "(content not captured)" (U6-fix).
+// content_off, so the list can say "(content not captured)".
 func TestSessionTitlesAndQuery(t *testing.T) {
 	const serverTok = "srv-token"
 	db, err := sqlite.Open(t.TempDir() + "/titles.db")
@@ -94,7 +94,7 @@ func TestSessionTitlesAndQuery(t *testing.T) {
 	if got := list("/v1/sessions?q=pub_b"); len(got) != 1 || got["conv_p"].ID == "" {
 		t.Errorf("?q=pub_b = %v, want conv_p by its first prompt and public id", got)
 	}
-	// id_prefix (U30.2): the session ids that start with it, never one
+	// id_prefix: the session ids that start with it, never one
 	// that holds it mid-id or a title or prompt that does.
 	if got := list("/v1/sessions?id_prefix=conv_t"); len(got) != 1 || got["conv_t"].ID == "" {
 		t.Errorf("?id_prefix=conv_t = %v, want conv_t", got)
@@ -105,7 +105,7 @@ func TestSessionTitlesAndQuery(t *testing.T) {
 }
 
 // A session row serves obsdb's SessionRow.SummarizerUsage as
-// summarizer_usage (record contract §6), apart from usage and unpriced:
+// summarizer_usage (weft's record contract §6), apart from usage and unpriced:
 // on the list, on the document and — scoped to its public id's turns —
 // on a scoped token's document, where a colliding turn of another public
 // id sharing the session id adds nothing; absent when nothing was

@@ -26,7 +26,7 @@ import (
 // run frames itself, as it does for ClickHouse (publishRuns).
 type quietDB struct{ obsdb.DB }
 
-// A derived run (docs/record-contract.md §9) reaches the live lane on
+// A derived run (weft's record contract §9) reaches the live lane on
 // a backend that does not publish its own frames: the receiver reads
 // the trace's derived runs and announces each — on the batch that
 // opens the run, and again on a later batch that grows its steps.

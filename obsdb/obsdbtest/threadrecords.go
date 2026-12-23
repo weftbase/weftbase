@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// threadRecordsAreNotRunFacts (P9-pre-go-fix; record contract §4, §6):
+// threadRecordsAreNotRunFacts (weft's record contract §4, §6):
 // thread's records and compaction markers filed under a run are the
 // session's state log, never the run's own facts, on both backends:
 //
@@ -185,7 +185,7 @@ func maxTime(before, spanEnd time.Time, withSpan bool) time.Time {
 	return before
 }
 
-// sessionIDsFilter (P9-pre-go-fix): RunQuery.SessionIDs keeps the runs
+// sessionIDsFilter: RunQuery.SessionIDs keeps the runs
 // of any of the sessions named — one read for a set — with every other
 // filter applying beside it (PublicID here), on both backends.
 func sessionIDsFilter(open func(t *testing.T) obsdb.DB) func(*testing.T) {

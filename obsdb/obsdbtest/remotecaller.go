@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// remoteCaller (U33.1-fix; record contract §2): a run started on a
+// remoteCaller (weft's record contract §2): a run started on a
 // core.WithCaller context — mcp.Serve reading an MCP client's _meta —
 // carries weft.caller.run.id / weft.caller.call.id with
 // weft.caller.remote "true": a caller in another process, as it states

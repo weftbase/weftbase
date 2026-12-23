@@ -21,8 +21,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// The fixtures (plan §3, rebuilt on obsdb for the step-5 interim read
-// path): a success with a tool call, a failure, a parent with a
+// The fixtures: a success with a tool call, a failure, a parent with a
 // subagent (the child is its own run, linked by parent_run_id and
 // parent_call_id), and a crash-orphaned "running" row whose stale
 // last-seen reads interrupted. Each run is one obsdb Batch — the
@@ -45,7 +44,7 @@ const (
 	// fxHash mirrors what core.New stamps at construction (the
 	// manifest hash rides every record and span).
 	fxHash = "sha256:demo-fleet"
-	// The request record's hashes (ADR 0028): every fixture run's
+	// The request record's hashes (weft's ADR 0028): every fixture run's
 	// run_start carries the instructions hash a current run does, and
 	// r_ok's one model call has its request, prompt and tools records,
 	// so the fixture goldens read like current runs (not not_recorded —
@@ -232,7 +231,7 @@ func fixtureDB(t *testing.T) obsdb.DB {
 	if err := db.Write(ctx, obsdb.Batch{Records: okEvents, Spans: okSpans}); err != nil {
 		t.Fatal(err)
 	}
-	// r_ok's app logs (plan A7): two lines the tool handler logged
+	// r_ok's app logs: two lines the tool handler logged
 	// through the app's own logger, under the run's span — non-weft
 	// records, kept in other_logs.
 	if err := db.Write(ctx, obsdb.Batch{Records: []obsdb.Record{
@@ -263,8 +262,8 @@ func fixtureDB(t *testing.T) obsdb.DB {
 	failEvents, failSpans := stampSession(failEvents, []obsdb.Span{
 		fxSpanRec("r_fail", failAt(0), failAt(2*time.Second), 2, "wefttest: injected provider 500", 8, 2)}, "r_fail")
 	// The session compacted: a marker filed under a turn of thread's own
-	// (record contract §4), its summary's usage the session row's
-	// summarizer_usage (§6), never a run's.
+	// (weft's record contract §4), its summary's usage the session row's
+	// summarizer_usage (weft's record contract §6), never a run's.
 	failEvents = append(failEvents, obsdb.Record{Time: failAt(1600 * time.Millisecond), TraceID: fxTrace, Severity: 9,
 		EventName: "weft.compaction", Service: "weftbase-test",
 		Body: `{"scope":"session","hash":"5ba0","entry":"e5","reason":"manual","replaced":2,"entries":1,"messages_before":3,"messages_after":2,` +
@@ -279,7 +278,7 @@ func fixtureDB(t *testing.T) obsdb.DB {
 
 	// r_sub and its child. The parent's durable stream carries no
 	// Nested wrappers — the child is its own run, joined by
-	// parent_run_id / parent_call_id (S4.3's fold input, step 6).
+	// parent_run_id / parent_call_id.
 	subAt := func(d time.Duration) time.Time { return fixtureT0.Add(2*time.Minute + d) }
 	const childID = "r_sub/0/call_3"
 	subEvents := []obsdb.Record{
@@ -476,7 +475,7 @@ func TestMetaGolden(t *testing.T) {
 	if !strings.Contains(body, `"db":{"kind":"sqlite"`) || !strings.Contains(body, `"interrupted_after_ms":30000`) {
 		t.Errorf("meta db kind / clock: %s", body)
 	}
-	// pid (plan B2) is this test process's: a loopback caller with no
+	// pid is this test process's: a loopback caller with no
 	// Token reads it, under db.path's rule; the golden normalizes it
 	// to 1234 (a number: the shape test compares leaf types).
 	if want := fmt.Sprintf(`"pid":%d`, os.Getpid()); !strings.Contains(body, want) {
@@ -510,7 +509,7 @@ func TestRunsGolden(t *testing.T) {
 		t.Fatalf("runs: %d", code)
 	}
 	// Top-level only, newest first: the stale crash-orphan reads
-	// interrupted and is shown (A1), the child never floods the list.
+	// interrupted and is shown, the child never floods the list.
 	for _, want := range []string{
 		`"id":"r_stale"`, `"status":"interrupted"`,
 		`"id":"r_sub"`, `"id":"r_fail"`, `"id":"r_ok"`,
@@ -530,8 +529,8 @@ func TestRunsGolden(t *testing.T) {
 	golden(t, "runs.golden.json", body)
 }
 
-// TestRunsParentFilter pins the runs list's subagent filters (plan
-// A10): the default is top-level only; parent=<run id> lists that
+// TestRunsParentFilter pins the runs list's subagent filters:
+// the default is top-level only; parent=<run id> lists that
 // run's children (golden); parent=* and all=1 list every run, children
 // included; a parent id beside all=1 wins; a malformed all is a 400.
 func TestRunsParentFilter(t *testing.T) {
@@ -593,7 +592,7 @@ func TestRunGolden(t *testing.T) {
 		t.Fatalf("run: %d", code)
 	}
 	// The document carries children but never events (ADR 0018 §8),
-	// and event_count sizes the replay scrubber (plan §3).
+	// and event_count sizes the replay scrubber.
 	if strings.Contains(body, `"events"`) {
 		t.Error("run document carries inline events")
 	}
@@ -634,7 +633,7 @@ func TestEventsGolden(t *testing.T) {
 	golden(t, "events-ok-paged.golden.json", paged)
 
 	// The subagent parent's stream: no Nested wrappers inline — the
-	// child run is a separate row joined by parent_call_id (S4.3).
+	// child run is a separate row joined by parent_call_id.
 	_, _, sub := get(t, h, "/weftbase/v1/runs/r_sub/events?limit=1000")
 	if strings.Contains(sub, `"nested"`) {
 		t.Errorf("parent stream carries nested wrappers: %s", sub)
@@ -642,7 +641,7 @@ func TestEventsGolden(t *testing.T) {
 	golden(t, "events-sub.golden.json", sub)
 
 	// A child run's id carries slashes (childRunID: parent/step/callID)
-	// and its page is a full run page (B7): the document and the events
+	// and its page is a full run page: the document and the events
 	// endpoint must both answer for it.
 	kid := childID(t, h, "r_sub")
 	if code, _, b := get(t, h, "/weftbase/v1/runs/"+esc(kid)); code != http.StatusOK ||
@@ -830,8 +829,8 @@ func TestManifestEndpoint(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("manifest: %d", code)
 	}
-	// The file's bytes verbatim, sources spliced in as the last key
-	// (plan B4): one file source, no runtime registered.
+	// The file's bytes verbatim, sources spliced in as the last key:
+	// one file source, no runtime registered.
 	head := strings.TrimRight(strings.TrimRight(strings.TrimSpace(fixtureManifest), "}"), " \n")
 	if !strings.HasPrefix(body, head+`,"sources":[{"source":"file","manifest_hash":"`) {
 		t.Errorf("manifest bytes not passed through verbatim: %s", body)
@@ -857,7 +856,7 @@ func TestHandlerNilPanics(t *testing.T) {
 	_ = Handler(DB(nil))
 }
 
-// TestServerLifecycle pins S4.1's New/Server surface: Handler() is the
+// TestServerLifecycle pins the New/Server surface: Handler() is the
 // server's handler and Close closes only what New opened.
 func TestServerLifecycle(t *testing.T) {
 	srv := New(DB(fixtureDB(t)))
@@ -886,8 +885,8 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
-// TestLiveDefault pins S4.1's Live default: the DB's own hub when it
-// implements Hub() (setup A's lane), else a fresh hub.
+// TestLiveDefault pins Live's default: the DB's own hub when it
+// implements Hub(), else a fresh hub.
 func TestLiveDefault(t *testing.T) {
 	db := fixtureDB(t)
 	srv := New(DB(db))
@@ -903,7 +902,7 @@ func TestLiveDefault(t *testing.T) {
 	}
 }
 
-// TestSessionsAndPublic pin the S4.3 sessions shapes: the list, the
+// TestSessionsAndPublic pins the sessions shapes: the list, the
 // detail, its turns in order, and the public-id resolution.
 func TestSessionsAndPublic(t *testing.T) {
 	h := Handler(DB(fixtureDB(t)))
@@ -961,8 +960,7 @@ func TestSessionsAndPublic(t *testing.T) {
 	}
 }
 
-// TestRunsFilters pins the runs list's session and public-id filters
-// (S4.2).
+// TestRunsFilters pins the runs list's session and public-id filters.
 func TestRunsFilters(t *testing.T) {
 	h := Handler(DB(fixtureDB(t)))
 	_, _, bySession := get(t, h, "/weftbase/v1/runs?session=s_orders")
@@ -975,8 +973,8 @@ func TestRunsFilters(t *testing.T) {
 	}
 }
 
-// TestSpanKindName pins the OTLP int → name mapping S4.3's example
-// requires ("kind": "client"): the wire ints never reach the API.
+// TestSpanKindName pins the OTLP int → name mapping
+// ("kind": "client"): the wire ints never reach the API.
 func TestSpanKindName(t *testing.T) {
 	for kind, want := range map[int]string{
 		0: "unspecified", 1: "internal", 2: "server", 3: "client",
@@ -1006,7 +1004,7 @@ func TestDBKind(t *testing.T) {
 }
 
 // TestTranscriptAndSpans pins the run-scoped transcript and spans
-// shapes (S4.3) and the trace route any application can use.
+// shapes and the trace route any application can use.
 func TestTranscriptAndSpans(t *testing.T) {
 	h := Handler(DB(fixtureDB(t)))
 

@@ -65,8 +65,8 @@ func TestOTLPJSONAsSendersSpellIt(t *testing.T) {
 	}
 }
 
-// TestErrorBodyIsAlwaysJSON pins the audit's P3: the hand-rolled
-// quoter copied bytes above 0x7f through, so an error message echoing
+// TestErrorBodyIsAlwaysJSON: a hand-rolled
+// quoter once copied bytes above 0x7f through, so an error message echoing
 // request bytes (a Content-Encoding value, a decoder's complaint) that
 // were not UTF-8 produced a body no JSON reader accepts.
 // A refusal echoes at most 64 bytes of the client's Content-Encoding.

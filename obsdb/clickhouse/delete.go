@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
-// Deletion and retention (plan A7, §13.13) on ClickHouse: lightweight
+// Deletion and retention on ClickHouse: lightweight
 // DELETE FROM … WHERE (GA since ClickHouse 23.3, below the schema's own
 // 25.6 floor — README.md; the tables are all
 // MergeTree-family, none carries a projection) on obsdb's tables only —
@@ -740,7 +740,7 @@ func partTuples(parts []obsdb.RunPart) ([]any, string) {
 // rebuildRuns makes the rows of the runs again as if the parts gone had
 // never been written: the merged row goes, and the views' own queries
 // read what is left. A record past the content TTL is read no more; what
-// it said of the run the spans say too (record contract §6).
+// it said of the run the spans say too (weft's record contract §6).
 func (d *DB) rebuildRuns(ctx context.Context, gone []obsdb.RunPart) error {
 	if len(gone) == 0 {
 		return nil

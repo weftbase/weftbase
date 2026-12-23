@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The run's app logs (plan A7):
+// The run's app logs:
 //
 //	GET /v1/runs/{id}/logs?from=&limit=&severity=
 //
@@ -29,7 +29,7 @@ const maxLogsLimit = 1000
 // number it names; attrs are the record's attributes (strings on a
 // ClickHouse backend); span_id is absent for none. event_name is the
 // OTLP record's EventName (gen_ai.user.message, a GenAI event: its body
-// is the event's JSON), absent for a plain log line (UX-H-10).
+// is the event's JSON), absent for a plain log line.
 type logRow struct {
 	Index          int64          `json:"index"`
 	Time           time.Time      `json:"time"`
@@ -48,14 +48,14 @@ type logRow struct {
 // page. A run whose logs cannot be attributed (it has no span) carries
 // the not_recorded badge beside an empty list.
 //
-// Holes is every hole of the page, deduped, in ADR 0028 §11's order —
+// Holes is every hole of the page, deduped, in weft's ADR 0028 §11's order —
 // the step route's shape ({hole, reason, fix?}); [] when none:
 //
 //   - not_recorded: the run has no span to attribute logs through;
 //     or (obsdb.LogPage.NoBridge) its root span is stored without
 //     weft.logs.bridged and no line is attributed to it — the app's
-//     slog was not bridged, the reason and fix name otel.Slog() (U11.1:
-//     the hint, never a loss);
+//     slog was not bridged, the reason and fix name otel.Slog()
+//     (the hint, never a loss);
 //   - truncated: the run's traces hold more than obsdb.MaxLogCandidates
 //     log lines in its window — the cap applies before attribution, so
 //     a flooding subagent or sibling counts — and later lines of this
@@ -225,8 +225,8 @@ func gapReason(n int) string {
 	return strconv.Itoa(n) + " log lines in this run's trace and time window name a span that is not stored (dropped, or still open): they may belong to this run or to another in the same trace"
 }
 
-// logCounts is the run document's log_warn / log_error (U4,
-// docs/record-contract.md §6): the app's own log records under the
+// logCounts is the run document's log_warn / log_error
+// (weft's record contract §6): the app's own log records under the
 // run's spans at WARN (13–16) and at ERROR or above (17–24), counted at
 // read time — an app log carries trace and span ids, not the run id,
 // so it is attributed through the run's spans — in one scan the
@@ -381,7 +381,7 @@ func (s *Server) serveRunLogsWide(w http.ResponseWriter, r *http.Request, id str
 		}
 		return false
 	}
-	// The read's budget (B12): a filter that keeps almost nothing over a
+	// The read's budget: a filter that keeps almost nothing over a
 	// large tree ends after logsScanBudget lines or fillBudget, with the
 	// cursor where it stopped and partial set, rather than scanning on.
 	deadline, scanned := s.now().Add(fillBudget), 0

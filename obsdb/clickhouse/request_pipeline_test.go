@@ -53,7 +53,7 @@ func (c *capture) batch() obsdb.Batch {
 	return obsdb.Batch{Spans: local.FromSDKSpans(c.spans), Records: local.FromSDKRecords(c.logs)}
 }
 
-// ADR 0028 through the real pipeline, on both backends: one 50-step
+// weft's ADR 0028 through the real pipeline, on both backends: one 50-step
 // run (prompt and catalog unchanged) captured from a content-on and a
 // content-off destination, each copy written to ClickHouse and to
 // SQLite. Both backends fill the run row's three columns identically,

@@ -10,7 +10,8 @@ import (
 // A producer sets them only when it captures content
 // (OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT=true in the
 // Python and JavaScript instrumentations); weft's own spans never carry
-// them (§8: weft's content travels in log records under §5's policy).
+// them (weft's record contract §8: weft's content travels in log records under
+// weft's record contract §5's policy).
 const (
 	attrToolCallArguments = "gen_ai.tool.call.arguments"
 	attrToolCallResult    = "gen_ai.tool.call.result"
@@ -34,7 +35,7 @@ var plainMessageKeys = [...]string{
 }
 
 // StockHasMessages reports whether a chat span carries the conventions'
-// message content (docs/record-contract.md §9): any key of the current
+// message content (weft's record contract §9): any key of the current
 // family or the legacy ones. A derived run's MessageCount counts its
 // chat spans that do.
 func StockHasMessages(attrs map[string]any) bool {
@@ -52,7 +53,7 @@ func StockHasMessages(attrs map[string]any) bool {
 }
 
 // StockToolContent reads a derived run's execute_tool span's call
-// content (docs/record-contract.md §9): its gen_ai.tool.call.arguments
+// content (weft's record contract §9): its gen_ai.tool.call.arguments
 // as JSON — a JSON string value as the JSON it holds, any other string
 // as a JSON string, a structured value marshalled — and its
 // gen_ai.tool.call.result as text (a string as is, a structured value
@@ -114,8 +115,8 @@ const (
 	notRunNoGenAIFix = "instrument the agent with the OTel GenAI conventions (an invoke_agent span per turn) or a weft SDK (Go today)"
 )
 
-// StockNotRun says why a trace's spans make no run (§9): "" when any
-// span carries weft.run.id (a weft run) or a derived run comes of them
+// StockNotRun says why a trace's spans make no run (weft's record contract §9):
+// "" when any span carries weft.run.id (a weft run) or a derived run comes of them
 // (DeriveStockRuns); else notRunParentMissing when a GenAI span's parent
 // span is not stored (its agent span may still be on the way),
 // notRunChatOnly when GenAI chat or execute_tool spans are there with
@@ -150,9 +151,9 @@ func StockNotRun(spans []Span) (reason, fix string) {
 }
 
 // StockFoldedRuns is the derived runs the spans no longer make that an
-// earlier derivation of the same trace may have (§9): one row per non-weft
-// invoke_agent span without a conversation id that is no root of the
-// latest derivation — an agent that was top-level while its parent was
+// earlier derivation of the same trace may have (weft's record contract §9):
+// one row per non-weft invoke_agent span without a conversation id that is no
+// root of the latest derivation — an agent that was top-level while its parent was
 // not stored, folded now — each Removed, with the id, trace and agent a
 // live frame needs (RunFrame) and Derived set. A publisher announces them
 // so an open list drops the row; an id no list ever had is a no-op there.

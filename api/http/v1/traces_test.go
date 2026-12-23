@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The trace-list fixture (plan A7's Done line): four traces on one
+// The trace-list fixture: four traces on one
 // database, one fixture second apart.
 //
 //   - tlParent (t0): run tl_parent's invoke_agent root, its
@@ -147,7 +147,7 @@ func (d traceListDoc) ids() []string {
 	return out
 }
 
-// TestTracesGolden pins GET /v1/traces's shape (plan A7) over the
+// TestTracesGolden pins GET /v1/traces's shape over the
 // fixture: newest first, the span counts and run ids each trace holds
 // (the subagent child beside its parent, the OTLP-ingested trace's
 // run under its non-weft root), the missing root as null with the gap
@@ -211,7 +211,7 @@ func TestTracesRoute(t *testing.T) {
 		{"service=server", []string{}},          // exact
 		{"public_id=pub_a", []string{tlParent}}, // every span pub_a's: tlWeb's non-weft root is not
 		{"public_id=pub_b", []string{tlOther}},
-		// id_prefix (UX-A-13: ⌘K finds a trace by a pasted short id).
+		// id_prefix (⌘K finds a trace by a pasted short id).
 		{"id_prefix=" + tlWeb[:8], []string{tlWeb}},
 		{"id_prefix=" + tlWeb, []string{tlWeb}},
 		{"id_prefix=" + tlWeb[:8] + "&service=orphan-svc", []string{}},

@@ -28,7 +28,7 @@ func searchIDs(t *testing.T, h http.Handler, path string) ([]string, int, *int) 
 	return ids, page.Total, page.NextOffset
 }
 
-// TestSearchGolden pins GET /v1/search's shape (plan A7) over the
+// TestSearchGolden pins GET /v1/search's shape over the
 // fixture database: run rows — prompt_preview included — in the order
 // asked, the whole match's total, the order, next_offset.
 func TestSearchGolden(t *testing.T) {
@@ -88,8 +88,8 @@ func TestSearchRoute(t *testing.T) {
 		{"q=order&limit=1&offset=2", []string{"r_ok"}, 3, -1},
 		{"q=order&offset=9", nil, 3, -1},
 		{"", []string{"r_stale", "r_sub", "r_fail", "r_ok"}, 4, -1},
-		// Cost (plan A5) under the default table: the fixture's
-		// wefttest/script is scripted (an exact $0, U7), so min_cost=0
+		// Cost under the default table: the fixture's
+		// wefttest/script is scripted (an exact $0), so min_cost=0
 		// matches those runs; r_sub's subagent (openai/kimi-k2.7-code) is
 		// unpriced and r_stale's end never arrived, so sort=cost keeps
 		// the two newest first after the priced ones.

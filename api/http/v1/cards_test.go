@@ -1,17 +1,14 @@
 package v1
 
-// The run cards' fixture (U25): each named seeded run shape the item's
-// Done line lists — loop.max-tokens-tools, out.invalid-repaired,
-// mw.retry, tools.timeout, appr.park and two breakpoint parks,
+// The run cards' fixture: named seeded run shapes — loop.max-tokens-tools,
+// out.invalid-repaired, mw.retry, tools.timeout, appr.park and two breakpoint parks,
 // runtimelab.option-lab, msg.parts, sub.failed, opt.prepare-step, and
-// U23.2's mw.repairjson, mw.allow and rw.mcp-mesh —
+// mw.repairjson, mw.allow and rw.mcp-mesh —
 // recorded through the real pipeline (core → otel → OTLP ingest →
-// obsdb) and read back through the routes both renderers read: the
+// obsdb) and read back through the routes the Console reads: the
 // run document, events, transcript, spans, requests and every step.
 // One golden, api/http/v1/testdata/v1/cards.golden.json, normalised to be
-// byte-stable; the web tests (src/test/cards-fixture.ts) draw each
-// shape on the run page and in the Console's Story and assert the named
-// fact. The Go half pins what the record says.
+// byte-stable.
 
 import (
 	"bytes"
@@ -43,12 +40,12 @@ func (e cardStatusErr) Error() string {
 }
 
 // cardWireModel declares a thinking wire form (an adapter's
-// ThinkingWire, O16).
+// ThinkingWire).
 type cardWireModel struct{ core.Model }
 
 func (cardWireModel) ThinkingWire(core.ThinkingConfig) string { return "reasoning_effort" }
 
-// cardShapes are the shapes in the golden, by the arena scenario they
+// cardShapes are the shapes in the golden, by the scenario they
 // stand for, with their run ids.
 var cardShapes = []struct{ name, run string }{
 	{"loop.max-tokens-tools", "r_maxtok"},
@@ -63,12 +60,12 @@ var cardShapes = []struct{ name, run string }{
 	{"msg.parts", "r_parts"},
 	{"sub.failed", "r_subfail"},
 	{"opt.prepare-step", "r_prepare"},
-	// U23.2: the onion shown and MCP identity.
+	// The onion shown and MCP identity.
 	{"mw.repairjson", "r_repair"},
 	{"mw.allow", "r_allow"},
 	{"rw.mcp-mesh", "r_mesh"},
-	// U30.3: an exhausted Retry's give-up (UX-S2-02) and a step's
-	// Parallelism dial beside a Sequential barrier (UX-S2-07).
+	// An exhausted Retry's give-up and a step's
+	// Parallelism dial beside a Sequential barrier.
 	{"mw.retry-giveup", "r_giveup"},
 	{"conc.parallelism", "r_par"},
 }
@@ -239,14 +236,14 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 				return req, nil
 			})), "r_prepare", core.Prompt("x"))
 
-		// mw.repairjson (U23.2): the model's arguments arrive fenced and
+		// mw.repairjson: the model's arguments arrive fenced and
 		// mw.RepairJSON strips the fence — the call's args_repaired, the
 		// chat span's weft.repair event.
 		run(agent("echoer", mw.RepairJSON()(wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{ID: "f1", Name: "echo", Args: "```json\n{\"msg\":\"fenced\"}\n```"}),
 			wefttest.Say("ok"))), echo), "r_repair", core.Prompt("x"))
 
-		// A rule's refusal (U23.2): the ops shell may check disk usage but
+		// A rule's refusal: the ops shell may check disk usage but
 		// never delete — the denied call never runs (weft.tool.denied_by rule).
 		type pathIn struct {
 			Path string `json:"path"`
@@ -268,7 +265,7 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 			core.Parallelism(1)), // one order in the golden
 			"r_allow", core.Prompt("/var is full, free some space."))
 
-		// rw.mcp-mesh (U23.2, O8): a front desk imports a billing
+		// rw.mcp-mesh: a front desk imports a billing
 		// server's tools under mcp.Server("billing") beside a local tool;
 		// the ledger answers isError, the statement export fails the
 		// exchange, and the listing's odd tool is skipped.

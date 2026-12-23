@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-// The registered manifests (plan B4): a runtime's registration carries
+// The registered manifests: a runtime's registration carries
 // each agent's core.Manifest; server remembers it by (service, manifest
-// hash), serves it at api/manifest when no weft.json is configured, and
+// hash), serves it at /v1/manifest when no weft.json is configured, and
 // says which hash a connected runtime holds now.
 
 // b4Do sends one request with an optional bearer.

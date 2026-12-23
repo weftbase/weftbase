@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/sessions"
 )
 
-// Approvals (P§10, first slice): every call a run parked on is one
+// Approvals: every call a run parked on is one
 // approval of the run ledger. The inbox lists them (pending first), a
 // decision binds to the arguments its decider saw (args_sha256), and
 // the run resumes once every approval of it is decided.

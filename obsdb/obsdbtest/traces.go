@@ -144,7 +144,7 @@ func traces(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{"public id", obsdb.TraceQuery{PublicID: "pub_conf"}, []string{trA}, 1},
 			{"another public id", obsdb.TraceQuery{PublicID: "pub_other"}, []string{trD}, 1},
 			{"an unknown public id", obsdb.TraceQuery{PublicID: "pub_nobody"}, []string{}, 0},
-			// Run metadata (U22: tag.<k>=<v>, flow=): a trace holding a
+			// Run metadata (tag.<k>=<v>, flow=): a trace holding a
 			// span that carries each pair — trB's run span under its
 			// non-weft root counts.
 			{"a tag", obsdb.TraceQuery{Meta: map[string]string{"arena.batch": "b1"}}, []string{trD, trB}, 2},
@@ -152,7 +152,7 @@ func traces(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{"a tag and a public id", obsdb.TraceQuery{Meta: map[string]string{"arena.batch": "b1"}, PublicID: "pub_other"}, []string{trD}, 1},
 			{"a tag and since", obsdb.TraceQuery{Meta: map[string]string{"arena.batch": "b1"}, Since: at(15 * s)}, []string{trD}, 1},
 			{"a tag's value is exact", obsdb.TraceQuery{Meta: map[string]string{"arena.batch": "b"}}, []string{}, 0},
-			// IDPrefix (UX-A-13, the ⌘K palette): bytes, no wildcard, no
+			// IDPrefix (the ⌘K palette): bytes, no wildcard, no
 			// case folding.
 			{"an id prefix", obsdb.TraceQuery{IDPrefix: trB[:6]}, []string{trB}, 1},
 			{"a whole id", obsdb.TraceQuery{IDPrefix: trD}, []string{trD}, 1},

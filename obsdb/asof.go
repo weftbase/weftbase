@@ -10,14 +10,14 @@ import (
 )
 
 // StepMessages is the messages one step's model call carried — what
-// the model saw at that step (ADR 0028 §8, ADR 0029): the replay
+// the model saw at that step (weft's ADR 0028 §8, weft's ADR 0029): the replay
 // prefix for from_step Step, the "compacted messages" a fixture keys
 // on. Step is the step asked for. View is the run-scope compaction view
 // the step's request named (its messages_ref.index), nil when the
 // request carried the plain transcript; Messages is then the growth
 // records up to the view's index with its range replaced, else the
 // growth records up to the request's own index. Derived is true when no
-// request record placed the messages — a run written before ADR 0028,
+// request record placed the messages — a run written before weft's ADR 0028,
 // or a request whose messages_ref a content-off chain stripped — and
 // the from_step cut rule did instead: the transcript before step Step's
 // assistant message (no view can apply there: nothing names one).
@@ -33,7 +33,7 @@ type StepMessages struct {
 var ErrStepMessages = errors.New("obsdb: the records do not rebuild the step's messages")
 
 // StepMessagesError is MessagesAsOf's and AssembleStep's refusal, with
-// the hole that explains it (ADR 0028 §11's table): HoleGap when a
+// the hole that explains it (weft's ADR 0028 §11's table): HoleGap when a
 // record the step's request names is missing or does not fit — a
 // growth record below its index, the growth record its plain ref
 // names, a view that does not fit or was never written (a rewritten
@@ -207,7 +207,7 @@ func (a *Assembler) Step(requests []RequestRecord, compactions []Compaction, ste
 		return StepMessages{}, stepErr(step, HoleGap, "the request was rewritten but no view of it was recorded: the transcript is not what the model saw")
 	}
 
-	// No request record places the messages (a run written before ADR
+	// No request record places the messages (a run written before weft's ADR
 	// 0028, or a content-off chain's request): the cut rule — the
 	// input, then the run's own messages before step's assistant
 	// message, each at its stored step (numbered by order when a record
@@ -334,7 +334,7 @@ func ViewOf(rec RequestRecord, compactions []Compaction) (Compaction, bool) {
 	return Compaction{}, false
 }
 
-// ApplyView rebuilds the messages a compacted request carried (ADR
+// ApplyView rebuilds the messages a compacted request carried (weft's ADR
 // 0028 §8): transcript — the growth records below the view's index,
 // concatenated — with the range [FromSeq, ToSeq) replaced by the view's
 // messages. A range that does not fit the transcript, or a body that is

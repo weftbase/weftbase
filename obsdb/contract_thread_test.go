@@ -28,7 +28,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
-// The session cases (record contract §2, §4 kind thread): real
+// The session cases (weft's record contract §2, §4 kind thread): real
 // weft/thread sessions under the pipeline. The session clock stands
 // still at fixtureEpoch unless a case moves it, the Storage's secret and
 // every message's idempotency key are fixed (obsdbtest.Threads), so the

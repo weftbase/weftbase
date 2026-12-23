@@ -15,7 +15,7 @@ import (
 
 // The migrations are embedded SQL applied in order on Open, tracked in
 // obsdb_migrations — the same table name and numbering rule as the
-// SQLite backend (S3.6), so one ClickHouse database's schema is
+// SQLite backend, so one ClickHouse database's schema is
 // versioned exactly like one SQLite file's. A database whose recorded
 // version is ahead of this binary's highest fails Open with
 // ErrNewerSchema: never run nothing and say nothing. A database whose

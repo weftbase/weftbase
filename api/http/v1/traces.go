@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// GET /v1/traces (plan A7): the trace list — every trace the database
+// GET /v1/traces: the trace list — every trace the database
 // holds, weft or not, one row each, newest first — what the trace page
 // and the command palette list, joined to run pages by run_ids.
 // Capability "traces".
@@ -24,7 +24,7 @@ import (
 //	public_id  traces every span of which carries this weft.session.public_id
 //	not_run    1: the GenAI traces that make no run — a GenAI span, no
 //	           weft run, no derived run (obsdb.TraceQuery.NotRun; the
-//	           runs page's count of them, UX-H-02)
+//	           runs page's count of them)
 //	before     RFC 3339 paging cursor on start, with before_id (the
 //	           cursor's trace id: exact inside a tie) — next_before /
 //	           next_before_id, null on the last page
@@ -46,7 +46,7 @@ type traceRoot struct {
 // without one), the time its spans cover, how many, whether any ended
 // in error, and the runs it holds — weft's (a subagent child beside
 // its parent) and the runs derived from its stock GenAI spans
-// (docs/record-contract.md §9), [] for a trace that makes none.
+// (weft's record contract §9), [] for a trace that makes none.
 type traceRow struct {
 	TraceID    string     `json:"trace_id"`
 	Root       *traceRoot `json:"root"`
@@ -57,7 +57,7 @@ type traceRow struct {
 	SpanCount  int        `json:"span_count"`
 	Error      bool       `json:"error"`
 	RunIDs     []string   `json:"run_ids"`
-	// RootRun is the trace's top run (UX-A-39): the first of RunIDs with
+	// RootRun is the trace's top run: the first of RunIDs with
 	// no "/" (core's child id rule), else the shortest — its agent, its
 	// prompt preview and status, what the list titles the row with.
 	// Absent for a trace of non-weft spans, or when that run has no row.
@@ -101,7 +101,7 @@ func rootRunOf(ids []string) string {
 // failed-only read of the root's id prefix (its core children with
 // it), each of the list's public id when it names one; past one page of
 // failures the count is a floor (FailedRunsCapped). The runs derived
-// from the trace's stock spans (docs/record-contract.md §9) are read by
+// from the trace's stock spans (weft's record contract §9) are read by
 // id: their failures counted, and — when the trace holds no weft run —
 // the root the derived run with no parent (its id's order says nothing
 // of the tree: a nested agent's span id may sort first), else the

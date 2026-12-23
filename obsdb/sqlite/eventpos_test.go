@@ -10,7 +10,7 @@ import (
 )
 
 // An event record without its weft.event.pos (a malformed producer) is
-// stored at position -1, never at run_start's 0 (docs/record-contract.md
+// stored at position -1, never at run_start's 0 (weft's record contract
 // §4): run_start, arriving after it, is kept and read back at 0; the
 // stray event is counted and never shown.
 func TestPoslessEventKeepsRunStart(t *testing.T) {

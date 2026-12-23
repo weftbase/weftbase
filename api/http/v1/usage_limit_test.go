@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// usageLimitRuns is the U24.2 fixture: seven researcher runs that hit
+// usageLimitRuns is the usage-limit fixture: seven researcher runs that hit
 // the usage limit at different steps over different token counts — one
 // failure class — beside a loop detection and a success.
 func usageLimitRuns() []statsRun {
@@ -39,7 +39,7 @@ func usageLimitRuns() []statsRun {
 	return out
 }
 
-// TestUsageLimitOneFacetOneMatrix is U24.2's Done line through the real
+// TestUsageLimitOneFacetOneMatrix, through the real
 // routes: the seven usage-limit failures are one error_class facet of 7,
 // and the class filters /v1/search to exactly them. The facet page is
 // the golden the runs list's facet test reads.

@@ -2,7 +2,7 @@ package v1
 
 import "testing"
 
-// TestRootRunOf pins the trace row's top run (UX-A-39): the first id
+// TestRootRunOf pins the trace row's top run: the first id
 // without "/" (core's child id rule), else the shortest, "" for none.
 func TestRootRunOf(t *testing.T) {
 	for _, c := range []struct {

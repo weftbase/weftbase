@@ -94,10 +94,9 @@ func callLines(d decisionDoc) string {
 func firstOf(a, _ json.RawMessage) json.RawMessage { return a }
 
 // TestDecisionsSupportDesk: rw.support-desk's own shape — a plain
-// Generate the arena resumes with Approve and ResumeOf, no
+// Generate the app resumes with Approve and ResumeOf, no
 // weft.approval.actor — reads approved with no decider: the `resumed`
-// fixture without its actor (decisions_support_desk.golden.json, read
-// by parity.test.ts: "✓ approved → <run>").
+// fixture without its actor (decisions_support_desk.golden.json).
 func TestDecisionsSupportDesk(t *testing.T) {
 	h := ingestEdited(t, "resumed", true, dropKeys("weft.approval.actor"))
 	decided, _ := runBlocks(t, h, "a1100000000000000000000000000001", "srv")
@@ -113,7 +112,7 @@ func TestDecisionsSupportDesk(t *testing.T) {
 	golden(t, "decisions_support_desk.golden.json", string(b))
 }
 
-// TestDecisionsWithoutResumeCalls (U13.2-fix 1, 4a, 5): a resume
+// TestDecisionsWithoutResumeCalls: a resume
 // recorded before weft.resume.calls lists its calls from the pre-step
 // results; with no transcript either (spans alone) the step-0 execute_tool spans list
 // them — a denied span's flag read as a bool or as the string "true" a
@@ -219,7 +218,7 @@ func ingestWithoutChat(t *testing.T, fixture string) http.Handler {
 	return h
 }
 
-// TestDecisionsNoModelCall (U13.2-fix2 3): a resume with no step-0 chat
+// TestDecisionsNoModelCall: a resume with no step-0 chat
 // span ran no model call, so every step-0 execute_tool span is a
 // decided call — listed approved (derived), never skipped into a
 // not_recorded hole.
@@ -231,7 +230,7 @@ func TestDecisionsNoModelCall(t *testing.T) {
 	}
 }
 
-// TestDecisionsResolvedResult (U13.2-fix2 2): core emits no tool event
+// TestDecisionsResolvedResult: core emits no tool event
 // or span for a resolve, so a resolved call's result is served on the
 // decided call from the resume's pre-step result — under the content
 // policy: not_recorded with no transcript.

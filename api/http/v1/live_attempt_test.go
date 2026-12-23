@@ -14,7 +14,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// attemptSpan is one `attempt` span of run, step 0 (docs/record-contract.md
+// attemptSpan is one `attempt` span of run, step 0 (weft's record contract
 // §3): failed with error.type and a retry-after ask, or ok.
 func attemptSpan(run, id string, index int64, failed bool, at time.Time) obsdb.Span {
 	sp := obsdb.Span{
@@ -35,7 +35,7 @@ func attemptSpan(run, id string, index int64, failed bool, at time.Time) obsdb.S
 	return sp
 }
 
-// TestLiveAttemptFrames pins O17 (UX-E-30): an attempt span is an
+// TestLiveAttemptFrames: an attempt span is an
 // `event: attempt` frame the moment it lands — run, step, attempt
 // index, status, error type, the provider's wait — only when the
 // stream asks for kind attempt; a re-written batch (a retried
@@ -46,7 +46,7 @@ func TestLiveAttemptFrames(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	h := Handler(DB(db)) // the database's own hub: setup A
+	h := Handler(DB(db)) // the database's own hub
 	resp := subscribeLive(t, h, "?run=r_att&kinds=attempt", "")
 	other := subscribeLive(t, h, "?run=r_att&kinds=event,run", "")
 
@@ -97,8 +97,8 @@ func TestLiveAttemptFrames(t *testing.T) {
 }
 
 // TestLiveAttemptFramesThroughIngest: OTLP ingest publishes the attempt
-// spans of a /otlp/v1/traces batch to a hub the database does not own (a
-// ClickHouse-shaped setup B).
+// spans of a /otlp/v1/traces batch to a hub the database does not own (as
+// with ClickHouse).
 func TestLiveAttemptFramesThroughIngest(t *testing.T) {
 	inner, err := sqlite.Open(":memory:")
 	if err != nil {

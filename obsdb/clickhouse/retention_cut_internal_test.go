@@ -15,7 +15,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestRunsTTLFailedReadIsHeld (P9-pre-go-fix3): a failed system.tables
+// TestRunsTTLFailedReadIsHeld: a failed system.tables
 // read is held for retentionEvery like a good one — not retried on
 // every call under the mutex — and says so in one Debug line. With no
 // window ever read the reads cut nothing; a later good read cuts.
@@ -66,7 +66,7 @@ func TestRunsTTLFailedReadIsHeld(t *testing.T) {
 	}
 }
 
-// TestRunsTTLCancelledReadHoldsNothing (P9-pre-go-fix4): a read that
+// TestRunsTTLCancelledReadHoldsNothing: a read that
 // failed because its caller's context ended is not the table's failure
 // — it answers the last window known and stamps nothing, so the next
 // caller, on a live context, reads again at once rather than a minute
@@ -118,7 +118,7 @@ func TestRunsTTLCancelledReadHoldsNothing(t *testing.T) {
 	}
 }
 
-// TestRunsCutFollowsTheServerClock (P9-pre-go-fix4): the cutoff is host
+// TestRunsCutFollowsTheServerClock: the cutoff is host
 // now + (server − host) − window, the offset taken with the window's
 // read — so a host clock an hour ahead of the server's cuts where the
 // server's TTL merges do, not an hour later.
@@ -139,7 +139,7 @@ func TestRunsCutFollowsTheServerClock(t *testing.T) {
 	}
 }
 
-// TestRunsTTLBeyondDateTimeCutsNothing (P9-pre-go-fix4): a window past
+// TestRunsTTLBeyondDateTimeCutsNothing: a window past
 // maxRunsTTL (about 100 years — LastSeen plus it is past DateTime's
 // ceiling) cuts nothing, rather than overflow time.Duration into a
 // boundary in the future that would cut every run. 100 years exactly is
@@ -169,7 +169,7 @@ func TestRunsTTLBeyondDateTimeCutsNothing(t *testing.T) {
 	}
 }
 
-// TestDBIsComparable (P9-pre-go-fix4): the retention seams sit behind a
+// TestDBIsComparable: the retention seams sit behind a
 // pointer, so clickhouse.DB stays a comparable type (apidiff's line).
 func TestDBIsComparable(t *testing.T) {
 	if !reflect.TypeOf((*DB)(nil)).Elem().Comparable() {
@@ -177,7 +177,7 @@ func TestDBIsComparable(t *testing.T) {
 	}
 }
 
-// TestRunsCutOncePerCall (P9-pre-go-fix3): the cut's boundary is taken
+// TestRunsCutOncePerCall: the cut's boundary is taken
 // once per obsdb call — one clock read, one window — and every
 // statement of the call compares against it. The clock here jumps a
 // whole window on every read, so a call that read it twice would cut
@@ -228,7 +228,7 @@ func TestRunsCutOncePerCall(t *testing.T) {
 	}
 }
 
-// TestRunTreeCutAgreesWithChildren (P9-pre-go-fix3): in the window
+// TestRunTreeCutAgreesWithChildren: in the window
 // between a child's cut and its parent's — the child's LastSeen past
 // weft_runs' TTL, the parent's not, merges stopped so the child's rows
 // are still on disk — Run's children, ChildRuns and the run tree all

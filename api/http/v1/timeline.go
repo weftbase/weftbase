@@ -15,14 +15,14 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// The session timeline (U12.2; UX-B-01, UX-B-02, UX-S3-01; A3, D6):
+// The session timeline:
 // GET /v1/sessions/{id}/timeline — a page of the session's turns beside
 // their marks (thread's state-log records and compaction markers, in
 // record-time order, each placed on a lane) — and GET
 // /v1/sessions/{id}/entries, every mark of the session as a paged list.
 // The marks are read from the session_events index
 // (obsdb.SessionEventReader): an
-// index of the session file, never evidence (ADR 0021 §5).
+// index of the session file, never evidence (weft's ADR 0021 §5).
 //
 // Content: a mark's content object (who decided, a reason, a steer's
 // text, a summary) rides only when the record carried it (content on).
@@ -33,7 +33,7 @@ import (
 var timelineMarkCap = 2000
 
 // The lanes a mark sits on, in the order a timeline lists them
-// (UX-B-01's filters): approvals, grants, compaction, steer / queue,
+// (the filters): approvals, grants, compaction, steer / queue,
 // branch / fork, delegation; a kind this build does not know lands on other,
 // listed only when one does.
 const (
@@ -105,13 +105,13 @@ type timelineTurn struct {
 	turnRow
 	Marks int `json:"marks"`
 	// Summarizer is what the summarizer calls the marks filed under the
-	// turn name cost (a compaction marker's summarizer_usage; UX-B-13):
+	// turn name cost (a compaction marker's summarizer_usage):
 	// never in usage. Absent when no mark under it names one.
 	Summarizer *summarizerCost `json:"summarizer,omitempty"`
 }
 
 // summarizerCost is a summarizer figure: its usage and its price at
-// read time (plan A5's rule: never stored) — each mark's at its
+// read time (never stored) — each mark's at its
 // summarizer_model's rates when recorded, else at its turn's model's.
 type summarizerCost struct {
 	Usage core.Usage `json:"usage"`
@@ -119,7 +119,7 @@ type summarizerCost struct {
 }
 
 // timelineFork is one fork an origin's fork mark names (thread's
-// weft.thread.fork, record contract §4): the forked session, the
+// weft.thread.fork, weft's record contract §4): the forked session, the
 // origin's entry it was taken at, the turn the mark is filed under (the
 // turn whose line was forked), and the forked session as stored here —
 // its turns and newest status (Turns 0, no status: no turn of it was
@@ -158,13 +158,13 @@ type timelineDoc struct {
 	Lanes      []timelineLane `json:"lanes"`
 	MarksTotal int            `json:"marks_total"`
 	Holes      []stepHole     `json:"holes"`
-	// Forks are the sessions the marks read say this one forked
-	// (UX-B-07): one per fork mark, in mark order, each with what this
+	// Forks are the sessions the marks read say this one forked:
+	// one per fork mark, in mark order, each with what this
 	// server stored of the forked session — its turns (0: it ran none
 	// yet, so it has no page of its own) and its newest status. Absent
 	// when there are none.
 	Forks []timelineFork `json:"forks,omitempty"`
-	// Summarizer is the whole session's summarizer bill (UX-B-13):
+	// Summarizer is the whole session's summarizer bill:
 	// obsdb.SessionRow.SummarizerUsage, each model's part at its own
 	// rates. Absent when the session summarized nothing. Never folded
 	// into a turn's usage.
@@ -409,7 +409,7 @@ func (s *Server) summarizerFigure(parts []obsdb.ModelUsage, newest core.ModelInf
 }
 
 // lookUpForks fills doc.Forks from the fork marks read: each forked
-// session's stored turns and status (UX-B-07: a fork that ran no turn
+// session's stored turns and status (a fork that ran no turn
 // yet is said so, never a link to a page that cannot open). The
 // distinct forked sessions — the first timelineForkCap of them, the
 // rest Unknown — are read in one Sessions query (SessionQuery.Keys): a
@@ -520,7 +520,7 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 
 // markSummarizer is the summarizer usage and model a mark's fields
 // name (a compaction marker's summarizer_usage / summarizer_model,
-// record contract §4), ok false when it names none.
+// weft's record contract §4), ok false when it names none.
 func markSummarizer(m sessionEntry) (u core.Usage, model core.ModelInfo, ok bool) {
 	raw, has := m.Fields["summarizer_usage"]
 	if !has {

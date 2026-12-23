@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestRunsTurnBounds (U15.1-fix, UX-B-21): a turn page's stepper reads
+// TestRunsTurnBounds: a turn page's stepper reads
 // its neighbours from GET /v1/runs with session, turn_below /
 // turn_above and limit=1 — one row each, whatever the session's length
 // (a 1,000-turn session here), and the pages' totals place the turn

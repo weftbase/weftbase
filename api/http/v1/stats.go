@@ -19,7 +19,7 @@ import (
 	"github.com/weftbase/weftbase/sessions"
 )
 
-// GET /v1/stats (UX plan A4, D7; UX-E-25, UX-A-14): numbers across
+// GET /v1/stats: numbers across
 // runs — runs, failures, tokens, cost, latency, TTFT, retries, denials —
 // grouped by agent, model, tool, error type or step, with a series
 // over the window for sparklines. Read through the database's

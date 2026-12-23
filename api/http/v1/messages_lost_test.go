@@ -7,7 +7,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestMessagesLostFixture (R7-prep): the messages_lost contract case — a
+// TestMessagesLostFixture: the messages_lost contract case — a
 // content-on run whose middle transcript batch a destination dropped,
 // every event kept — reads one gap on its run document in
 // messages_lost's counted words, "1 of 4 transcript batches were lost",

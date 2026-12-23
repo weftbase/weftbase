@@ -12,7 +12,7 @@ import (
 )
 
 // The pinned exporter version whose INSERT shape the tables must stay
-// compatible with (S3.6, Q6). The migration file records it; this test
+// compatible with. The migration file records it; this test
 // fails when the pin moves, which is a schema decision.
 const pinnedExporterVersion = "v0.162.0"
 
@@ -32,7 +32,7 @@ func TestMigrationPinsExporterVersion(t *testing.T) {
 // The embedded migration files are numbered 1..N with no gap, N the
 // version a fresh database reaches (WantSchemaVersion): a dropped or
 // misnumbered file fails here — WantMigrationRows, derived from the
-// files, would follow a drop silently (U27-fix).
+// files, would follow a drop silently.
 func TestMigrationFilesAreContiguous(t *testing.T) {
 	for v := 1; v <= len(migrations); v++ {
 		if migrations[v] == "" {
@@ -119,7 +119,7 @@ func columnDefined(create, col string) bool {
 	return re.MatchString(create)
 }
 
-// The engine and ORDER BY lines S3.6 names.
+// Each table has its engine and ORDER BY.
 func TestSpecEnginesPresent(t *testing.T) {
 	body, err := migrationsFS.ReadFile("migrations/" + migrations[1])
 	if err != nil {
@@ -190,7 +190,7 @@ func TestTTLOptionDefaults(t *testing.T) {
 		t.Errorf("meta ttl = %v, want 48h", cfg.metaTTL)
 	}
 	if DefaultContentTTL != 30*24*time.Hour || DefaultMetaTTL != 90*24*time.Hour {
-		t.Error("S3.6 defaults are 30 d content / 90 d spans and runs")
+		t.Error("the defaults are 30 d content / 90 d spans and runs")
 	}
 }
 
@@ -284,8 +284,8 @@ func TestJSONColumns(t *testing.T) {
 }
 
 // eventsFromJSONOrNested must decode the weft events column with the
-// UseNumber rule — an int64 event attribute stays int64 (S3.1/S3.3,
-// the same guarantee the top-level Attrs round trip pins; plain
+// UseNumber rule — an int64 event attribute stays int64
+// (the same guarantee the top-level Attrs round trip pins; plain
 // json.Unmarshal would return float64) — and the collector's nested
 // arrays carry their string values through.
 func TestEventsDecodeTyped(t *testing.T) {
@@ -408,8 +408,8 @@ func TestRunsInnerFiltersAfterGrouping(t *testing.T) {
 	}
 }
 
-// TestContractKeysCoverNonMeta is TestContractKeysMatchMetaOf's reverse
-// (U5U7-fix 6): every key obsdb.MetaOf excludes is in contractKeys, so
+// TestContractKeysCoverNonMeta is TestContractKeysMatchMetaOf's reverse:
+// every key obsdb.MetaOf excludes is in contractKeys, so
 // the SQL filters keep no contract key in stored Meta — or it is
 // exempt here, with the reason. obsdb.NonMetaKeys lists them.
 func TestContractKeysCoverNonMeta(t *testing.T) {

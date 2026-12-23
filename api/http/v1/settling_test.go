@@ -15,8 +15,7 @@ import (
 // trail it (a log exporter's retry or backlog) settles for
 // obsdb.InterruptedAfter — the events route keeps done false so the
 // client keeps tailing, and no hole calls the records lost — then the
-// records land and the stream is done (docs/record-contract.md §6, the
-// U2 review's finding 2).
+// records land and the stream is done (weft's record contract §6).
 func TestRootBeforeRecords(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -73,8 +72,8 @@ func TestRootBeforeRecords(t *testing.T) {
 // with events and no run_finish reads gap in tail_lost's words — on the
 // run and on the step whose step_finish was dropped (status ok, not
 // error) — and a spans-only run reads not_recorded in no_logger's words
-// on its step documents and its requests pane, never a step gap (the U2
-// review's findings 1 and 4). Its events route answers done (finding 3).
+// on its step documents and its requests pane, never a step gap. Its events
+// route answers done.
 func TestTailLostAndSpansOnly(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -158,9 +157,9 @@ func TestTailLostAndSpansOnly(t *testing.T) {
 // TestSettlingServed: the settling window reaches the API — the run
 // document and the run rows carry settling while a root-ended run's
 // records may still land, a failed spans-only root never settles (it is
-// terminal: R7-prep's one rule with the event page's done) and its steps
-// read error (never running under a failed header), and a settling spans-only step's Messages-in pane names no gap (the
-// U2 re-review's findings 1–3).
+// terminal: one rule with the event page's done) and its steps
+// read error (never running under a failed header), and a settling spans-only
+// step's Messages-in pane names no gap.
 func TestSettlingServed(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -205,7 +204,7 @@ func TestSettlingServed(t *testing.T) {
 		}
 	}
 
-	// Finding 2: a failed root decides its steps' outcome at once.
+	// A failed root decides its steps' outcome at once.
 	var step struct {
 		holesDoc
 		MessagesIn struct {
@@ -228,7 +227,7 @@ func TestSettlingServed(t *testing.T) {
 		}
 	}
 
-	// Finding 3: a settling step whose chat span arrived and request
+	// A settling step whose chat span arrived and request
 	// record not yet names no gap in its Messages-in pane.
 	step.holesDoc, step.MessagesIn.Badge = holesDoc{}, ""
 	code, _, body = get(t, h, "/weftbase/v1/runs/r_ok/steps/0")
@@ -259,7 +258,7 @@ func TestSettlingServed(t *testing.T) {
 
 // TestTailLostAndCounterGap: a run that lost a mid-run batch (a hole
 // below its high-water mark) and its record tail says both reasons on
-// its one gap badge (the U2 re-review's finding 4).
+// its one gap badge.
 func TestTailLostAndCounterGap(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
 	if err != nil {
@@ -292,14 +291,14 @@ func TestTailLostAndCounterGap(t *testing.T) {
 	}
 }
 
-// TestFailedRootPastWindow (U5's carried c3): a failed root whose clock
+// TestFailedRootPastWindow: a failed root whose clock
 // is 31 s old — no record of the run ever arrived, and its root says it
 // emitted none (weft.run.events 0) — is past the settling window at
 // once: the run reads failed and not settling, its step 0 reads error,
 // and both carry not_recorded in no_logger's words — never a gap, which
 // is reserved for a root that says records were emitted. The same root
 // saying it emitted 5 reads gap/events_lost ("every one") instead.
-// A failed root inside the window reads the same (R7-prep): a failed
+// A failed root inside the window reads the same: a failed
 // root is terminal, never settling, so the row and the event page give
 // one answer from the first read — settling false, done true.
 func TestFailedRootPastWindow(t *testing.T) {
@@ -383,7 +382,7 @@ func TestFailedRootPastWindow(t *testing.T) {
 	}
 }
 
-// TestCounterGapWaitsForSettling (the U5 review's 5a): runHoles raises
+// TestCounterGapWaitsForSettling: runHoles raises
 // the counter-hole gap — event positions missing below the highest one
 // stored — only once the run stopped settling. With its root span just
 // stored and its run_finish not (yet), the missing position may still

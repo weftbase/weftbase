@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestRunsIDPrefix (U26; UX-A-13): GET /v1/runs?id_prefix= finds a
+// TestRunsIDPrefix: GET /v1/runs?id_prefix= finds a
 // pasted short id — the ⌘K palette's lookup — top-level runs by
 // default and a subagent child under all=1, never a run merely
 // containing the text.

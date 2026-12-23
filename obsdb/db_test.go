@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The four-row status table (S3.2), pinned at every boundary. DeriveStatus
+// The four-row status table, pinned at every boundary. DeriveStatus
 // is what every backend's reads go through, so the boundaries are tested
 // here once, in time, not per backend.
 func TestDeriveStatusTable(t *testing.T) {
@@ -53,8 +53,7 @@ func TestLimitOf(t *testing.T) {
 	}
 }
 
-// Status values carry the names the server's API and the arena port read
-// (store.Succeeded and friends mapped onto these).
+// Status values carry the names the server's API reads.
 func TestStatusValues(t *testing.T) {
 	for v, want := range map[Status]string{
 		StatusRunning: "running", StatusSucceeded: "succeeded",

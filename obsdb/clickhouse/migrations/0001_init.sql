@@ -1,4 +1,4 @@
--- 0001 — the ClickHouse dialect of the obsdb schema (ADR 0024, S3.6),
+-- 0001 — the ClickHouse dialect of the obsdb schema (ADR 0024),
 -- one logical schema with obsdb/sqlite's 0001.
 --
 -- Tenancy: every table carries ProjectId, Env and TenantId, and those
@@ -10,7 +10,7 @@
 -- and a stock collector's INSERT (which never names them) leave them
 -- to the defaults.
 --
--- The dedup key is the transport-level idempotency (I4): (run, kind,
+-- The dedup key is the transport-level idempotency: (run, kind,
 -- pos) for records, (trace, span) for spans — ReplacingMergeTree
 -- collapses a retried batch's duplicates at merge time, exact reads use
 -- FINAL or LIMIT 1 BY.
@@ -37,7 +37,7 @@
 -- longer or counts larger than weft writes (obsdb.MaxSessionIDBytes,
 -- MaxIDBytes, MaxSteps).
 --
--- TTLs are the S3.6 defaults: content (otel_logs, weft_records,
+-- TTLs are the defaults: content (otel_logs, weft_records,
 -- weft_deltas, weft_session_events) 30 days, spans and runs 90 days;
 -- clickhouse.TTL(...) overrides them per Open with ALTER TABLE ...
 -- MODIFY TTL.

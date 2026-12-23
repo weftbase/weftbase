@@ -11,7 +11,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// TestTimelineSummarizerCost (U15.1, UX-B-13): the session timeline
+// TestTimelineSummarizerCost: the session timeline
 // prices thread's summarizer calls — never in a turn's usage — each
 // mark's at its summarizer_model's rates when recorded, else at its
 // turn's model's — an estimate, said so; the session's figure is each
@@ -50,7 +50,7 @@ func TestTimelineSummarizerCost(t *testing.T) {
 		t.Errorf("t1's summarizer = %+v, want 0.15 (its recorded model), no badge", f)
 	}
 	// The turn's model is a stand-in: the figure is known, an estimate,
-	// and says why (U15.1-fix).
+	// and says why.
 	if f := got[1].Summarizer; *f.CostUSD != 2.5 || !f.CostKnown || f.CostBadge != costEstimate || f.CostReason != estimateReason {
 		t.Errorf("t2's summarizer = %+v, want 2.5 (the turn's model), a known estimate", f)
 	}
@@ -82,7 +82,7 @@ func TestTimelineSummarizerCost(t *testing.T) {
 	}
 }
 
-// TestRunDocSummarizer (U15.1-fix, UX-B-13): a session turn's run
+// TestRunDocSummarizer: a session turn's run
 // document carries what the summarizer calls filed under it cost — the
 // timeline's turn figure, from the session events filed under that run
 // alone — and a turn that summarized nothing carries none.
@@ -109,7 +109,7 @@ func TestRunDocSummarizer(t *testing.T) {
 	}
 }
 
-// TestSummarizerPricedAtTheMarkersModel (P9-pre-go-fix): a session one of
+// TestSummarizerPricedAtTheMarkersModel: a session one of
 // whose turns another public id shares (a colliding run) prices its
 // summarizer at the marker's model's rates, not as one unattributed part.
 func TestSummarizerPricedAtTheMarkersModel(t *testing.T) {

@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// The record contract's resumed fixture through server's own ingest
-// (U13.1, UX-E-17) — rw.support-desk's shape, a parked run resumed by a
+// The record contract's resumed fixture through the server's own ingest:
+// a parked run resumed by a
 // second run with an approve and a resolve: the list and the
 // run document serve resumed_by on the parked run and resumed_from on
-// the resume (the status word's seam, lib/status.ts); the actor rides
+// the resume; the actor rides
 // the resume's meta; the resume's spans carry weft.resume.calls. Then
 // the approval_denied fixture: its denied calls' zero-length spans
 // carry weft.tool.denied and their kind, and the row's denied counter

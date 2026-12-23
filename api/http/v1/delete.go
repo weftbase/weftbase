@@ -8,7 +8,7 @@ import (
 	"github.com/weftbase/weftbase/sessions"
 )
 
-// Deletion (plan A7, §13.13): DELETE /v1/runs/{id} and
+// Deletion: DELETE /v1/runs/{id} and
 // DELETE /v1/sessions/{id}, like the kernel's retention sweeper, touch
 // obsdb's tables only — a SQLite file that also holds thread's sessions
 // keeps them byte-identical: the app's conversation store is the app's.
