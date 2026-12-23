@@ -209,7 +209,7 @@ func (h *Hub) Run(ctx context.Context) error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		h.extendLoop(ctx)
+		h.leaseLoop(ctx)
 	}()
 	defer wg.Wait()
 	poll := time.NewTicker(h.c.Poll)
@@ -540,18 +540,14 @@ func (h *Hub) silence(f *flight) time.Duration {
 	return max(h.c.Silence, 3*time.Duration(f.worker.Registration.HeartbeatMS)*time.Millisecond)
 }
 
-// extendLoop keeps the leases of in-flight runs alive between
-// heartbeats (a lease outlives this node by at most one TTL), and loses
-// a run whose worker went silent on it.
-func (h *Hub) extendLoop(ctx context.Context) {
+// leaseLoop keeps the leases of in-flight runs alive between
+// heartbeats (a lease outlives this node by at most one TTL), loses a
+// run whose worker went silent on it, and settles the items whose lease
+// expired.
+func (h *Hub) leaseLoop(ctx context.Context) {
 	t := time.NewTicker(max(h.c.LeaseTTL/3, 10*time.Millisecond))
 	defer t.Stop()
 	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
 		h.mu.Lock()
 		fs := make([]*flight, 0, len(h.flight))
 		var silent []*flight
@@ -570,7 +566,42 @@ func (h *Hub) extendLoop(ctx context.Context) {
 			s, why := f.scope, fmt.Sprintf("no ack from the worker in %s", h.silence(f))
 			h.end(f, func(tx store.Tx) error { return h.c.Sink.Lost(tx, s, f.runID, why) })
 		}
+		for h.settleExpired(ctx) { // after this node's own were extended
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
 	}
+}
+
+// settleExpired takes one item whose holder let its lease expire,
+// whatever its route: no worker need serve it for its run to end. A run
+// that was in a worker's hands is lost; one that never was goes back to
+// its place in the queue. False when there was none, or it failed.
+func (h *Hub) settleExpired(ctx context.Context) bool {
+	l, err := h.c.Queue.Claim(ctx, queue.ClaimFilter{Owner: h.c.Owner, Kinds: []string{queue.KindRun, queue.KindResume},
+		Expired: true, TTL: h.c.LeaseTTL})
+	if errors.Is(err, queue.ErrEmpty) {
+		return false
+	}
+	if err == nil {
+		err = h.c.DB.InTx(ctx, func(tx store.Tx) error {
+			done, err := h.c.Sink.Expired(tx, l.Scope, l.Payload)
+			if err != nil {
+				return err
+			}
+			if done {
+				return h.c.Queue.Done(tx, l)
+			}
+			return h.c.Queue.Return(tx, l)
+		})
+	}
+	if err != nil && ctx.Err() == nil {
+		h.log.Warn("hub: settling an expired lease failed", "item", l.ID, "err", err)
+	}
+	return err == nil
 }
 
 // CancelRun sends a cancel to the worker holding runID (sessions'

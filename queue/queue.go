@@ -86,6 +86,8 @@ type ClaimFilter struct {
 	Kinds []string
 	// Routes limits the routes (nil: any; empty: none).
 	Routes []string
+	// Expired takes only items whose lease expired: their holder is gone.
+	Expired bool
 	// TTL is the lease's length (0: 30 s).
 	TTL time.Duration
 }
@@ -224,8 +226,10 @@ func (q *Queue) Claim(ctx context.Context, f ClaimFilter) (Lease, error) {
 	var out Lease
 	err := q.db.InTx(ctx, func(tx store.Tx) error {
 		now := ts(q.now())
-		args := []any{StatusReady, now, StatusLeased, now}
-		where := ` WHERE ((status = ? AND run_at <= ?) OR (status = ? AND lease_until <= ?))`
+		where, args := ` WHERE ((status = ? AND run_at <= ?) OR (status = ? AND lease_until <= ?))`, []any{StatusReady, now, StatusLeased, now}
+		if f.Expired {
+			where, args = ` WHERE status = ? AND lease_until <= ?`, []any{StatusLeased, now}
+		}
 		if f.Kinds != nil {
 			where += in("kind", f.Kinds, &args)
 		}

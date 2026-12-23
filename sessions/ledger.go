@@ -6,7 +6,7 @@
 // tenant of the credential that started it. Admit resolves the version,
 // writes the ledger row, enqueues the start item and emits run.queued
 // in one transaction. The worker hub reports what happens next through
-// the methods a worker.RunSink needs (Prepare, Unstartable,
+// the methods a worker.RunSink needs (Prepare, Unstartable, Expired,
 // Undispatched, Started, Finished, Rejected, Lost), each in the transaction that also completes the
 // queue item; every status change writes its event in that transaction.
 //
@@ -731,6 +731,22 @@ func (l *Ledger) over(tx store.Tx, s tenant.Scope, run Run) (bool, error) {
 		return true, l.Lost(tx, s, run.ID, "dispatched before a restart; its outcome is unknown")
 	}
 	return run.Status != StatusQueued, nil
+}
+
+// Expired settles the run of a queue item (its payload) whose lease ran
+// out, whether or not a worker serves its version: a run that was in a
+// worker's hands is lost. It reports whether the item is done; false is
+// a run no worker was ever given.
+func (l *Ledger) Expired(tx store.Tx, s tenant.Scope, payload json.RawMessage) (done bool, err error) {
+	runID, err := ItemRunID(payload)
+	if err != nil {
+		return false, err
+	}
+	run, ok, err := l.getOpt(tx, s, runID)
+	if err != nil || !ok {
+		return !ok, err
+	}
+	return l.over(tx, s, run)
 }
 
 // Unstartable ends the run of a queue item (its payload) that Prepare

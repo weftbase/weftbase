@@ -18,6 +18,7 @@ import (
 	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/events"
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/queue"
 	"github.com/weftbase/weftbase/registry"
 	"github.com/weftbase/weftbase/sessions"
 	"github.com/weftbase/weftbase/store"
@@ -427,6 +428,61 @@ func TestRestartClaimsAgain(t *testing.T) {
 	}
 	if got := strings.Join(runEvents(t, app, inHand["id"].(string)), ","); got != "run.queued,run.failed" {
 		t.Errorf("lost run events = %s", got)
+	}
+}
+
+// TestARunIsLostWithItsBuildGone: a node dies with one run in a worker's
+// hands and one it had claimed and not yet handed over, and starts again
+// without their build. The first is lost once its lease expires; the
+// second, which no worker had, is back in the queue.
+func TestARunIsLostWithItsBuildGone(t *testing.T) {
+	dir := t.TempDir()
+	ttl := leaseTTL(300 * time.Millisecond)
+	app, ts, stop := startApp(t, dir, ttl)
+	gone := newStub("slow")
+	if _, err := app.attach(gone); err != nil {
+		t.Fatal(err)
+	}
+	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "slow", "input": map[string]any{"prompt": "x"}})
+	id := run["id"].(string)
+	for deadline := time.Now().Add(5 * time.Second); gone.dispatched.Load() == 0; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the stub never got its command")
+		}
+	}
+	if err := app.control.InTx(context.Background(), func(tx store.Tx) error {
+		return app.ledger.Started(tx, tenant.Default(), id)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	app, ts, stop = startApp(t, dir, Roles(RoleAPI))
+	_, run = postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "slow", "input": map[string]any{"prompt": "y"}})
+	claimed := run["id"].(string)
+	var l queue.Lease // the first run's item may still be there to claim
+	for got := ""; got != claimed; got, _ = sessions.ItemRunID(l.Payload) {
+		var err error
+		if l, err = app.queue.Claim(context.Background(), queue.ClaimFilter{Owner: "died", TTL: 300 * time.Millisecond}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop()
+
+	app, _, _ = startApp(t, dir, ttl)
+	if lost := waitRun(t, app, id, sessions.StatusFailed); !strings.HasPrefix(lost.Error, sessions.ErrWorkerLost) {
+		t.Errorf("the run in hand = %+v", lost)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		it, err := app.queue.Get(context.Background(), tenant.Default(), l.ID)
+		if err == nil && it.Status == queue.StatusReady {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the claimed run's item = %+v, %v; want it ready again", it, err)
+		}
+	}
+	if r := waitRun(t, app, claimed, sessions.StatusQueued); r.Error != "" {
+		t.Errorf("the claimed run = %+v", r)
 	}
 }
 

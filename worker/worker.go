@@ -47,6 +47,10 @@ type RunSink interface {
 	// Unstartable ends the run of an item that Prepare failed on for
 	// good, as failed with why: no worker was given it.
 	Unstartable(tx store.Tx, s tenant.Scope, payload json.RawMessage, why string) error
+	// Expired settles the run of an item whose lease ran out: a run that
+	// was handed to a worker is lost. It reports whether the item is done;
+	// false is a run no worker was ever given, which stays queued.
+	Expired(tx store.Tx, s tenant.Scope, payload json.RawMessage) (done bool, err error)
 	// Undispatched clears a dispatch the worker handed back (busy).
 	Undispatched(tx store.Tx, s tenant.Scope, runID string) error
 	Started(tx store.Tx, s tenant.Scope, runID string) error
