@@ -393,8 +393,8 @@ func TestDemo(t *testing.T) {
 				t.Errorf("stats of %s: %v expired, %v denied, want %v", agent, at(total, "approvals_expired"), at(total, "approvals_denied"), want)
 			}
 		}
-		if total := at(getAny(t, c, "/v1/stats?by=total&since=1h"), "total"); at(total, "approvals_expired") != 1.0 {
-			t.Errorf("stats: %v expired", at(total, "approvals_expired"))
+		if total := at(getAny(t, c, "/v1/stats?by=total&since=1h"), "total"); at(total, "approvals_expired") != 1.0 || at(total, "approvals_denied") != 2.0 {
+			t.Errorf("stats: %v expired, %v denied, want 1 and 2 (a refund's and a desk session's)", at(total, "approvals_expired"), at(total, "approvals_denied"))
 		}
 		if doc := getAny(t, c, "/v1/runs/"+str(paid, "id")); at(doc, "approvals_outcome") != "expired" {
 			t.Errorf("the payout's document: approvals_outcome %v", at(doc, "approvals_outcome"))
@@ -637,9 +637,10 @@ func TestDemo(t *testing.T) {
 		if len(list(total, "series")) != 12 || len(list(total, "bucket_starts")) != 12 || at(total, "bucket_ms") != 300000.0 {
 			t.Fatalf("total series = %v", total)
 		}
+		// The provider outage has no usage: the cost is what is known of it.
 		tot := at(total, "total")
 		if at(tot, "failed") != 2.0 || at(tot, "runs") != float64(len(chains)) ||
-			num(tot, "cost_usd") <= 0 || at(tot, "duration_ms", "p95") == nil || num(tot, "failure_rate") >= 0.5 {
+			at(tot, "cost_usd") != nil || num(tot, "cost_partial", "usd") <= 0 || at(tot, "duration_ms", "p95") == nil || num(tot, "failure_rate") >= 0.5 {
 			t.Errorf("total = %v (rows with chains: %d)", tot, len(chains))
 		}
 		if at(total, "series", 11, "runs") != at(tot, "runs") {
