@@ -345,7 +345,7 @@ func firstBatch(base, key string) []scene {
 		{agent: "refunds", version: "label:staging", prompts: []string{shop.AskRefund77}, then: "leave pending"},
 		// extras.go
 		{agent: "concierge", prompts: []string{askGift},
-			meta: map[string]string{"weft.public_id": "pub_gift_4471", "weft.page_url": "https://shop.example/gifts/coffee"}},
+			meta: map[string]string{"weft.session.public_id": "pub_gift_4471", "weft.page_url": "https://shop.example/gifts/coffee"}},
 		{agent: "reports", prompts: []string{askReport}},
 		{agent: "reports", prompts: []string{askReport}}, // queued behind the first
 		{agent: "payouts", prompts: []string{askPayout}, then: "expire"},
