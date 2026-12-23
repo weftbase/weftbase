@@ -603,7 +603,7 @@ func (d *DB) finish(ctx context.Context, rows []*obsdb.RunRow, now time.Time, cu
 
 // fillCounts loads EventCount/MessageCount (and PromptPreview,
 // fillPreviewsOf) for the rows' runs from
-// weft_records: uniqExact over the (RunId, Kind, Pos) key is exact even
+// weft_records: uniqExact over the table's key is exact even
 // before ReplacingMergeTree merges a retried batch's duplicates, so a
 // transport retry can never inflate a count (the reason counts are
 // derived here rather than summed in weft_runs). cut is the calling
@@ -685,7 +685,7 @@ func (d *DB) fillCountsOf(ctx context.Context, ids []string, byID map[string]*ob
 		args[i] = id
 	}
 	rs, err := d.conn.Query(ctx,
-		"SELECT RunId, uniqExactIf(Pos, Kind = 'event'), uniqExactIf(Pos, Kind = 'messages' AND Reason = '' AND Pos >= 0) FROM weft_records WHERE RunId IN ("+placeholders+") GROUP BY RunId",
+		"SELECT RunId, uniqExactIf((Pos, Namespace, SessionId, TraceId), Kind = 'event'), uniqExactIf((Pos, Namespace, SessionId, TraceId), Kind = 'messages' AND Reason = '' AND Pos >= 0) FROM weft_records WHERE RunId IN ("+placeholders+") GROUP BY RunId",
 		args...)
 	if err != nil {
 		return err

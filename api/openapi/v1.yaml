@@ -1631,14 +1631,14 @@ components:
             dropped: { type: array, items: { type: object } }
             skipped:
               type: array
-              description: The weft producers whose rows are of a record format this server does not read, most first.
+              description: The producers whose rows this server did not store, most first.
               items:
                 type: object
                 required: [service, weft_version, reason, rows, last_heard]
                 properties:
                   service: { type: string }
                   weft_version: { type: string }
-                  reason: { type: string, enum: [older format, newer format], description: "The producer's record format against the one this server reads: upgrade the producer, or this server." }
+                  reason: { type: string, enum: [older format, newer format, out of bounds], description: "The producer's record format against the one this server reads (upgrade the producer, or this server), or an id longer or a count larger than weft writes (a row is refused whole, never cut)." }
                   rows: { type: integer, description: Spans and records not stored since the server started (a batch sent twice counts twice). }
                   last_heard: { type: string, format: date-time }
             accepted: { type: integer }

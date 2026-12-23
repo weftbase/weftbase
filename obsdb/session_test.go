@@ -219,7 +219,7 @@ func TestOtherFormatNotStored(t *testing.T) {
 			same(t, fmt.Sprintf("format %v", v), read(), empty)
 		}
 		_, skipped := obsdb.Readable(with(b, int64(1)))
-		if len(skipped) != 1 || !skipped[0].Older || skipped[0].Service != "contract-app" || skipped[0].WeftVersion != "v0.0.0-contract" ||
+		if len(skipped) != 1 || skipped[0].Reason != obsdb.SkipOlder || skipped[0].Service != "contract-app" || skipped[0].WeftVersion != "v0.0.0-contract" ||
 			skipped[0].Rows != int64(len(b.Spans)+len(b.Records)) {
 			t.Errorf("format 1 skipped = %+v, want every row, older", skipped)
 		}

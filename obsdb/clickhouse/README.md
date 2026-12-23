@@ -42,7 +42,8 @@ maintained by materialized views:
   them), and those three lead every `ORDER BY`, so an id colliding
   across tenants never merges into another tenant's row.
 - `weft_records` — `ReplacingMergeTree(InsertTime) ORDER BY (ProjectId,
-  Env, TenantId, RunId, Kind, Pos)` (the transport idempotency key),
+  Env, TenantId, RunId, Kind, Pos, Namespace, SessionId,
+  TraceId)` (the transport idempotency key; two forked sessions share a Subagent child's run id),
   filled from `otel_logs` where `weft.record` is a durable kind —
   never `delta`, never `heartbeat`. Exact reads use `FINAL`.
 - `weft_runs` — `AggregatingMergeTree ORDER BY (ProjectId, Env,

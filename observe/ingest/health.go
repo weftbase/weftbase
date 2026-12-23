@@ -28,9 +28,10 @@ import (
 // heartbeats into the database directly, and never overflows (it has no
 // queue).
 
-// Beside it, the weft producers whose rows this server does not store,
-// their weft.record.v being another than it reads (obsdb.Readable): an
-// app on an older weft looks silent here, and this says why.
+// Beside it, the producers whose rows this server does not store
+// (obsdb.Readable), their weft.record.v being another than it reads or
+// a value out of bounds: an app on an older weft looks silent here, and
+// this says why.
 
 // Health is the per-service drop table. The zero value is ready.
 type Health struct {
@@ -111,8 +112,10 @@ type Drop struct {
 type Skip struct {
 	Service     string `json:"service"`
 	WeftVersion string `json:"weft_version"`
-	// Reason is "older format" or "newer format": the producer's
-	// weft.record.v against the one this server reads.
+	// Reason is "older format" or "newer format" — the producer's
+	// weft.record.v against the one this server reads — or "out of
+	// bounds": an id longer or a count larger than weft writes
+	// (obsdb.Readable).
 	Reason string `json:"reason"`
 	// Rows is how many of its spans and records were not stored since
 	// the server started; a batch the exporter sent twice counts twice.
@@ -125,8 +128,8 @@ type Report struct {
 	// Dropped lists the services that reported lost records, most
 	// first; never null.
 	Dropped []Drop `json:"dropped"`
-	// Skipped lists the weft producers whose rows are of a format this
-	// server does not read, most first; never null.
+	// Skipped lists the producers whose rows this server did not store,
+	// most first; never null.
 	Skipped []Skip `json:"skipped"`
 	// Accepted and Refused count the OTLP batches (POSTs under /otlp/)
 	// this server answered 2xx and 4xx/5xx since it started; LastError
@@ -155,11 +158,7 @@ func (h *Health) Snapshot() Report {
 	defer h.mu.Unlock()
 	out := Report{Dropped: []Drop{}, Skipped: []Skip{}}
 	for k, d := range h.skipped {
-		reason := "newer format"
-		if k.Older {
-			reason = "older format"
-		}
-		out.Skipped = append(out.Skipped, Skip{Service: k.Service, WeftVersion: k.WeftVersion, Reason: reason, Rows: d.records, LastHeard: d.heard})
+		out.Skipped = append(out.Skipped, Skip{Service: k.Service, WeftVersion: k.WeftVersion, Reason: k.Reason, Rows: d.records, LastHeard: d.heard})
 	}
 	slices.SortFunc(out.Skipped, func(a, b Skip) int {
 		return cmp.Or(cmp.Compare(b.Rows, a.Rows), cmp.Compare(a.Service, b.Service), cmp.Compare(a.WeftVersion, b.WeftVersion), cmp.Compare(a.Reason, b.Reason))

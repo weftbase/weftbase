@@ -75,7 +75,7 @@ func TestSweepTakesRunlessSpans(t *testing.T) {
 }
 
 // TestSweepRunlessSpansInBatches (P9-pre-go-fix4): the runless spans go
-// in transactions of at most caps.SweepBatch run ids (lowered to 3
+// in transactions of at most caps.SweepBatch parts (lowered to 3
 // here), looping until a short batch — ten in batches of 3, 3, 3, 1 —
 // so a write waits on one batch, never on every one at once. A kept
 // run's spans stay.
@@ -105,7 +105,7 @@ func TestSweepRunlessSpansInBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	batches = nil
-	if _, err := d.sweepRunlessSpans(ctx, now.Add(-time.Hour)); err != nil {
+	if _, err := d.sweepParts(ctx, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(batches, []int{3, 3, 3, 1}) {

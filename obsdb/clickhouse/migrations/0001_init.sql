@@ -30,7 +30,12 @@
 -- the same rule in SQL).
 --
 -- weft.record.v names the format of a weft row (a resource attribute): a
--- row that names another than 2 feeds no view (obsdb.OtherFormat).
+-- row that names another than 2 feeds no view (obsdb.Readable).
+--
+-- The views leave out what obsdb.Readable refuses, for a stock
+-- collector's inserts: a row of another format, and one whose ids are
+-- longer or counts larger than weft writes (obsdb.MaxSessionIDBytes,
+-- MaxIDBytes, MaxSteps).
 --
 -- TTLs are the S3.6 defaults: content (otel_logs, weft_records,
 -- weft_deltas, weft_session_events) 30 days, spans and runs 90 days;
@@ -133,7 +138,9 @@ TTL Timestamp + toIntervalSecond(2592000)
 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
 
 -- The durable records (event, messages, request, prompt, tools, raw),
--- deduped on (run, kind, pos).
+-- deduped on (run, kind, pos), the session and the trace: two sessions
+-- forked from one another while a Subagent call waited give its child one
+-- run id.
 CREATE TABLE IF NOT EXISTS weft_records (
     ProjectId LowCardinality(String) DEFAULT 'prj_default',
     Env LowCardinality(String) DEFAULT 'test',
@@ -161,7 +168,7 @@ CREATE TABLE IF NOT EXISTS weft_records (
     Turn Int32,
     Body String CODEC(ZSTD(1))
 ) ENGINE = ReplacingMergeTree(InsertTime)
-ORDER BY (ProjectId, Env, TenantId, RunId, Kind, Pos)
+ORDER BY (ProjectId, Env, TenantId, RunId, Kind, Pos, Namespace, SessionId, TraceId)
 TTL Time + toIntervalSecond(2592000)
 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
 
@@ -178,9 +185,11 @@ CREATE TABLE IF NOT EXISTS weft_deltas (
     TraceId String,
     SpanId String,
     EventType LowCardinality(String),
+    Namespace String,
+    SessionId String,
     Body String CODEC(ZSTD(1))
 ) ENGINE = ReplacingMergeTree(InsertTime)
-ORDER BY (ProjectId, Env, TenantId, RunId, Pos)
+ORDER BY (ProjectId, Env, TenantId, RunId, Pos, Namespace, SessionId, TraceId)
 TTL Time + toIntervalSecond(2592000)
 SETTINGS index_granularity = 8192, ttl_only_drop_parts = 1;
 
@@ -328,7 +337,13 @@ SELECT
     Body AS Body
 FROM otel_logs
 WHERE LogAttributes['weft.record'] IN ('event', 'messages', 'request', 'prompt', 'tools', 'raw')
-  AND LogAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2');
+  AND LogAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2')
+  AND arrayAll(k -> length(LogAttributes[k]) <= 128, ['weft.session.id', 'weft.session.namespace'])
+  AND arrayAll(k -> length(LogAttributes[k]) <= 1024, ['weft.run.id', 'weft.parent.run.id', 'weft.parent.call.id', 'weft.caller.run.id', 'weft.caller.call.id',
+    'weft.forked_from', 'weft.resumed_from', 'weft.session.public_id', 'weft.session.parent'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(LogAttributes[k]) BETWEEN 0 AND 50000, 1), ['weft.step.index', 'weft.run.steps'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(LogAttributes[k]) BETWEEN 0 AND 2147483647, 1), ['weft.turn', 'weft.tool.seq', 'weft.run.pending'])
+  AND (LogAttributes['weft.event.type'] != 'run_finish' OR JSONExtractFloat(Body, 'steps') BETWEEN 0 AND 50000);
 
 -- weft_runs from the records: the run_start/run_finish facts, the
 -- request counters, the delta count. Both views exclude exactly
@@ -425,7 +440,13 @@ SELECT
     LogAttributes['weft.session.parent'] AS SessionParent
 FROM otel_logs
 WHERE LogAttributes['weft.run.id'] != '' AND LogAttributes['weft.record'] NOT IN ('thread', 'compaction')
-  AND ResourceAttributes['weft.record.v'] IN ('', '2');
+  AND ResourceAttributes['weft.record.v'] IN ('', '2')
+  AND arrayAll(k -> length(LogAttributes[k]) <= 128, ['weft.session.id', 'weft.session.namespace'])
+  AND arrayAll(k -> length(LogAttributes[k]) <= 1024, ['weft.run.id', 'weft.parent.run.id', 'weft.parent.call.id', 'weft.caller.run.id', 'weft.caller.call.id',
+    'weft.forked_from', 'weft.resumed_from', 'weft.session.public_id', 'weft.session.parent'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(LogAttributes[k]) BETWEEN 0 AND 50000, 1), ['weft.step.index', 'weft.run.steps'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(LogAttributes[k]) BETWEEN 0 AND 2147483647, 1), ['weft.turn', 'weft.tool.seq', 'weft.run.pending'])
+  AND (LogAttributes['weft.event.type'] != 'run_finish' OR JSONExtractFloat(Body, 'steps') BETWEEN 0 AND 50000);
 
 -- weft_runs from the spans: the invoke_agent span's outcome and usage,
 -- the problem tokens, the ids every weft span carries.
@@ -544,7 +565,12 @@ SELECT
     SpanAttributes['weft.session.parent'] AS SessionParent,
     toUInt8(op != 'execute_tool' AND SpanAttributes['weft.layer.kind'] != 'tool') AS IsRun
 FROM otel_traces
-WHERE SpanAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2');
+WHERE SpanAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2')
+  AND arrayAll(k -> length(SpanAttributes[k]) <= 128, ['weft.session.id', 'weft.session.namespace'])
+  AND arrayAll(k -> length(SpanAttributes[k]) <= 1024, ['weft.run.id', 'weft.parent.run.id', 'weft.parent.call.id', 'weft.caller.run.id', 'weft.caller.call.id',
+    'weft.forked_from', 'weft.resumed_from', 'weft.session.public_id', 'weft.session.parent'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(SpanAttributes[k]) BETWEEN 0 AND 50000, 1), ['weft.step.index', 'weft.run.steps'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(SpanAttributes[k]) BETWEEN 0 AND 2147483647, 1), ['weft.turn', 'weft.tool.seq', 'weft.run.pending']);
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS weft_session_events_mv TO weft_session_events AS
 SELECT
@@ -564,4 +590,10 @@ SELECT
     Body AS Body
 FROM otel_logs
 WHERE LogAttributes['weft.record'] IN ('thread', 'compaction') AND LogAttributes['weft.session.id'] != ''
-  AND ResourceAttributes['weft.record.v'] IN ('', '2');
+  AND ResourceAttributes['weft.record.v'] IN ('', '2')
+  AND arrayAll(k -> length(LogAttributes[k]) <= 128, ['weft.session.id', 'weft.session.namespace'])
+  AND arrayAll(k -> length(LogAttributes[k]) <= 1024, ['weft.run.id', 'weft.parent.run.id', 'weft.parent.call.id', 'weft.caller.run.id', 'weft.caller.call.id',
+    'weft.forked_from', 'weft.resumed_from', 'weft.session.public_id', 'weft.session.parent'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(LogAttributes[k]) BETWEEN 0 AND 50000, 1), ['weft.step.index', 'weft.run.steps'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(LogAttributes[k]) BETWEEN 0 AND 2147483647, 1), ['weft.turn', 'weft.tool.seq', 'weft.run.pending'])
+  AND (LogAttributes['weft.event.type'] != 'run_finish' OR JSONExtractFloat(Body, 'steps') BETWEEN 0 AND 50000);

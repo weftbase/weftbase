@@ -175,7 +175,11 @@ func withApp(b obsdb.Batch) obsdb.Batch {
 		if s.Attrs["gen_ai.operation.name"] != "execute_tool" {
 			continue
 		}
-		app := obsdb.Span{TraceID: s.TraceID, SpanID: "a" + s.SpanID[1:], ParentSpanID: s.SpanID, Name: "db query", Kind: 3,
+		first := "a"
+		if s.SpanID[:1] == first {
+			first = "b"
+		}
+		app := obsdb.Span{TraceID: s.TraceID, SpanID: first + s.SpanID[1:], ParentSpanID: s.SpanID, Name: "db query", Kind: 3,
 			Start: s.Start, End: s.End, Service: s.Service, Attrs: map[string]any{"db.system": "postgresql"}, Resource: map[string]any{}}
 		out.Spans = append(out.Spans, app)
 		for _, id := range []string{s.SpanID, app.SpanID} {

@@ -405,13 +405,13 @@ func (d *DB) insertDeltas(ctx context.Context, records []obsdb.Record) error {
 		return nil
 	}
 	batch, err := d.conn.PrepareBatch(ctx, `INSERT INTO weft_deltas (
-		RunId, Pos, Time, TraceId, SpanId, EventType, Body)`)
+		RunId, Pos, Time, TraceId, SpanId, EventType, Namespace, SessionId, Body)`)
 	if err != nil {
 		return err
 	}
 	for _, r := range deltas {
 		w := obsdb.DeriveRecord(r)
-		if err := batch.Append(w.RunID, w.Pos, recordTime(r), r.TraceID, r.SpanID, w.EventType, r.Body); err != nil {
+		if err := batch.Append(w.RunID, w.Pos, recordTime(r), r.TraceID, r.SpanID, w.EventType, w.Namespace, w.SessionID, r.Body); err != nil {
 			return err
 		}
 	}

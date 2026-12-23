@@ -1,6 +1,6 @@
 package obsdb
 
-import "sort"
+import "slices"
 
 // SpanLink is one stored span's place in its trace, what DeletedSpans
 // walks: its key, its parent and the weft.run.id it carries ("" for a
@@ -8,10 +8,66 @@ import "sort"
 type SpanLink struct {
 	TraceID, SpanID, ParentSpanID, RunID string
 	// Own marks a span that goes whatever its run id says: one of the
-	// session being deleted, or of a call the deleted run asked for. A
-	// call's span names the call's step as its run, which no run row
-	// holds and a fork may repeat.
+	// session being deleted, or of the part of a shared run id that goes
+	// (SplitRuns).
 	Own bool
+}
+
+// RunPart is the rows filed under one run id that one session wrote in
+// one trace. A run id alone does not say whose a row is: two sessions
+// forked from one another while a Subagent call waited give its child,
+// and the call, one id.
+type RunPart struct {
+	RunID, TraceID string
+	Session        SessionKey // zero for rows that name none
+}
+
+// SplitRuns says which rows go when the runs ids are deleted for the
+// sessions owners: whole are the ids every row of which goes, own the
+// parts that go of the ids another session's rows share — what is left
+// of those is a run still. parts are the ids' stored parts, and named
+// the sessions each trace names: a row that names no session is its
+// trace's. Of a shared id, a row neither says anything about stays until
+// the last session goes. An id none of whose rows is the owners' (a link
+// to it names an id two sessions share) is in neither. No owners: every
+// id goes whole.
+func SplitRuns(ids []string, parts []RunPart, named map[string][]SessionKey, owners []SessionKey) (whole []string, own []RunPart) {
+	if len(owners) == 0 {
+		return ids, nil
+	}
+	owned := func(ks []SessionKey) bool {
+		return slices.ContainsFunc(ks, func(k SessionKey) bool { return slices.Contains(owners, k) })
+	}
+	of := map[string][]RunPart{}
+	for _, p := range parts {
+		of[p.RunID] = append(of[p.RunID], p)
+	}
+	for _, id := range ids {
+		var its []RunPart
+		others, inTrace := false, false
+		for _, p := range of[id] {
+			says := named[p.TraceID]
+			inTrace = inTrace || owned(says)
+			if !p.Session.IsZero() {
+				says = []SessionKey{p.Session}
+			}
+			switch {
+			case owned(says):
+				its = append(its, p)
+			case len(says) > 0:
+				others = true
+			}
+		}
+		switch {
+		// The second: a child that names a session of its own, in the
+		// trace of the run that started it.
+		case !others, len(its) == 0 && inTrace:
+			whole = append(whole, id)
+		default:
+			own = append(own, its...)
+		}
+	}
+	return whole, own
 }
 
 // SpanKey names one span.
@@ -32,7 +88,8 @@ type SpanKey struct {
 // exactly the log records its logs page showed: the backends delete the
 // non-weft log records emitted under the returned spans. all holds
 // every span of the traces the deleted runs' spans are in; deleted is
-// the set of run ids being deleted. The keys come back sorted.
+// the set of run ids being deleted. A span comes before the one above
+// it, so a deletion cut short leaves no span its retry cannot reach.
 func DeletedSpans(all []SpanLink, deleted map[string]bool) []SpanKey {
 	children := map[SpanKey][]SpanLink{}
 	for _, s := range all {
@@ -42,7 +99,7 @@ func DeletedSpans(all []SpanLink, deleted map[string]bool) []SpanKey {
 		}
 	}
 	set := map[SpanKey]bool{}
-	var queue []SpanKey
+	var reached []SpanKey
 	for _, s := range all {
 		// A derived run's root carries no run id (docs/record-contract.md
 		// §9): it is named by its derived id, otel-<trace>-<span>.
@@ -50,33 +107,22 @@ func DeletedSpans(all []SpanLink, deleted map[string]bool) []SpanKey {
 			k := SpanKey{s.TraceID, s.SpanID}
 			if !set[k] {
 				set[k] = true
-				queue = append(queue, k)
+				reached = append(reached, k)
 			}
 		}
 	}
-	for len(queue) > 0 {
-		k := queue[0]
-		queue = queue[1:]
-		for _, c := range children[k] {
+	for i := 0; i < len(reached); i++ {
+		for _, c := range children[reached[i]] {
 			ck := SpanKey{c.TraceID, c.SpanID}
 			if set[ck] || c.RunID != "" {
 				continue
 			}
 			set[ck] = true
-			queue = append(queue, ck)
+			reached = append(reached, ck)
 		}
 	}
-	out := make([]SpanKey, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].TraceID != out[j].TraceID {
-			return out[i].TraceID < out[j].TraceID
-		}
-		return out[i].SpanID < out[j].SpanID
-	})
-	return out
+	slices.Reverse(reached)
+	return reached
 }
 
 // StockRunsOf is the derived run ids (StockRunID) of the deleted span

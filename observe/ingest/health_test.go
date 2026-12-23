@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"regexp"
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb"
@@ -75,5 +76,27 @@ func TestOlderFormatCounted(t *testing.T) {
 	got := h.Snapshot().Skipped
 	if len(got) != 1 || got[0].Reason != "older format" || got[0].Service == "" || got[0].Rows < 2 || got[0].LastHeard.IsZero() {
 		t.Errorf("skipped = %+v, want one producer, older format, with its rows", got)
+	}
+}
+
+// TestOutOfBoundsCounted: a row whose id is longer than weft writes is
+// answered 200, stored nowhere, and named with its producer in the
+// ingest health; the server's lists read on.
+func TestOutOfBoundsCounted(t *testing.T) {
+	db, h := openDB(t), &Health{}
+	in := fixture(t, "traces.json")
+	run := regexp.MustCompile(`("key": *"weft\.run\.id", *"value": *\{ *"stringValue": *")[^"]*`)
+	long := run.ReplaceAll(in, append([]byte("${1}"), bytes.Repeat([]byte("x"), 300<<10)...))
+	if bytes.Equal(in, long) {
+		t.Fatal("no run id to lengthen")
+	}
+	if r := postTraces(t, Traces(db, nil, h, always), long, map[string]string{"Content-Type": "application/json"}); r.StatusCode != http.StatusOK {
+		t.Fatalf("traces: %d", r.StatusCode)
+	}
+	if p, err := db.Runs(context.Background(), obsdb.RunQuery{ParentRunID: "*"}); err != nil || p.Total != 0 {
+		t.Errorf("runs = %d, %v; want none stored", p.Total, err)
+	}
+	if got := h.Snapshot().Skipped; len(got) != 1 || got[0].Reason != "out of bounds" || got[0].Service == "" || got[0].Rows == 0 {
+		t.Errorf("skipped = %+v, want one producer, out of bounds, with its rows", got)
 	}
 }

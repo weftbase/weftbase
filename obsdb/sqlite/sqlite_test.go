@@ -21,6 +21,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
+	controlsqlite "github.com/weftbase/weftbase/store/sqlite"
 
 	// The test writes a fake newer migration by hand.
 	_ "modernc.org/sqlite"
@@ -1514,4 +1515,91 @@ func ExampleDB_Path() {
 	p := db.(interface{ Path() string }).Path()
 	fmt.Println(filepath.Base(p), filepath.IsAbs(p))
 	// Output: weft.db true
+}
+
+// A file that holds tables but no trace history, another program's, a
+// damaged one and one a crash left with its write-ahead log do not
+// open: the error names the file and says what it is, and neither the
+// file nor its log changes by a byte.
+func TestForeignFileRefused(t *testing.T) {
+	made := func(t *testing.T, stmts ...string) string {
+		path := filepath.Join(t.TempDir(), "made.db")
+		raw, err := sqlOpen(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = raw.Close() }()
+		raw.SetMaxOpenConns(1)
+		for _, stmt := range stmts {
+			if _, err := raw.Exec(stmt); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Copied while open: in WAL mode the rows are in the log alone.
+		out := filepath.Join(t.TempDir(), "traces.db")
+		for _, end := range []string{"", "-wal"} {
+			b, err := os.ReadFile(path + end)
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			if err == nil {
+				err = os.WriteFile(out+end, b, 0o600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		return out
+	}
+	control := func(t *testing.T) string {
+		path := filepath.Join(t.TempDir(), "control.db")
+		st, err := controlsqlite.Open(context.Background(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	const history = `CREATE TABLE obsdb_migrations (version INTEGER PRIMARY KEY, epoch TEXT NOT NULL, applied_at TEXT NOT NULL)`
+	for name, c := range map[string]struct {
+		path string
+		want error
+		says string
+	}{
+		"control.db":         {control(t), sqlite.ErrNotTraces, "already holds a table"},
+		"tables, no history": {made(t, history, `CREATE TABLE spans (trace_id TEXT)`), sqlite.ErrNotTraces, `already holds a table "spans"`},
+		"in the log alone":   {made(t, `PRAGMA journal_mode=WAL`, `CREATE TABLE runs (id TEXT)`), sqlite.ErrNotTraces, `already holds a table "runs"`},
+		"newer, not WAL":     {made(t, history, `INSERT INTO obsdb_migrations VALUES (1, 'weft-9.9', 'x')`), sqlite.ErrNewerSchema, "weft-9.9"},
+		"text": {func() string {
+			path := filepath.Join(t.TempDir(), "notes.txt")
+			if err := os.WriteFile(path, bytes.Repeat([]byte("not a database\n"), 100), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}(), sqlite.ErrNotTraces, "file is not a database"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			read := func(end string) []byte { b, _ := os.ReadFile(c.path + end); return b }
+			before, log := read(""), read("-wal")
+			_, err := sqlite.Open(c.path)
+			if !errors.Is(err, c.want) || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("Open = %v\nwant %v, saying %q", err, c.want, c.says)
+			}
+			if errors.Is(c.want, sqlite.ErrNotTraces) && err != nil && !strings.Contains(err.Error(), c.path) {
+				t.Errorf("Open = %v, want the file named", err)
+			}
+			if !bytes.Equal(read(""), before) || !bytes.Equal(read("-wal"), log) {
+				t.Error("the refused file changed")
+			}
+		})
+	}
+	// Tables of other names stay: thread's sessions may share the file.
+	path := made(t, `CREATE TABLE sessions (id TEXT)`)
+	db, err := sqlite.Open(path)
+	if err != nil {
+		t.Fatalf("Open beside another module's tables: %v", err)
+	}
+	_ = db.Close()
 }

@@ -54,11 +54,13 @@ CREATE TABLE records (
   attrs TEXT NOT NULL,
   -- The dedup key: INSERT OR IGNORE. The session is in it because a fork
   -- keeps its origin's open turn, and with it the turn id its thread
-  -- records carry as their run id.
-  PRIMARY KEY (project_id, env, tenant_id, run_id, kind, pos, namespace, session_id)
+  -- records carry as their run id; the trace, because it keeps the id of
+  -- a Subagent child its origin starts too, whose rows may name no session.
+  PRIMARY KEY (project_id, env, tenant_id, run_id, kind, pos, namespace, session_id, trace_id)
 ) WITHOUT ROWID;
 CREATE INDEX records_key ON records(run_id, kind, pos);
 CREATE INDEX records_session ON records(namespace, session_id) WHERE session_id <> '';
+CREATE INDEX records_unowned ON records(time_ns) WHERE session_id = '' AND kind IN ('thread', 'compaction');
 
 -- Non-weft records (slog lines, other services). id is a surrogate the
 -- database assigns: no dedup key.
@@ -69,6 +71,7 @@ CREATE TABLE other_logs (
   namespace TEXT NOT NULL DEFAULT '', session_id TEXT NOT NULL DEFAULT ''   -- a line that names a session
 );
 CREATE INDEX other_logs_trace ON other_logs(trace_id);
+CREATE INDEX other_logs_time ON other_logs(time_ns);
 CREATE INDEX other_logs_session ON other_logs(namespace, session_id) WHERE session_id <> '';
 
 CREATE TABLE runs (
@@ -121,6 +124,19 @@ CREATE INDEX runs_sessions ON runs(namespace, session_id, last_seen_ns, parent_r
   WHERE session_id <> '' AND parent_run_id = '' AND caller_run_id = '';
 CREATE INDEX runs_trace ON runs(trace_id);
 CREATE INDEX runs_derived_trace ON runs(trace_id) WHERE derived = 1;
+
+-- What is counted or heard of a run and never stored as a row (deltas,
+-- heartbeats), by who wrote it: two forked sessions share a Subagent
+-- child's run id, and the run row left when one of them is deleted is
+-- made again from the other's rows.
+CREATE TABLE run_marks (
+  project_id TEXT NOT NULL DEFAULT 'prj_default', env TEXT NOT NULL DEFAULT 'test', tenant_id TEXT NOT NULL DEFAULT 'ten_project',
+  run_id TEXT NOT NULL, trace_id TEXT NOT NULL, namespace TEXT NOT NULL, session_id TEXT NOT NULL,
+  delta_count INTEGER NOT NULL, last_seen_ns INTEGER NOT NULL,
+  PRIMARY KEY (project_id, env, tenant_id, run_id, trace_id, namespace, session_id)
+) WITHOUT ROWID;
+CREATE INDEX run_marks_run ON run_marks(run_id);
+CREATE INDEX run_marks_session ON run_marks(namespace, session_id) WHERE session_id <> '';
 
 -- The search index (Searcher): one run_search row per run, its id the
 -- run's runs_fts rowid; run_tools the names of the tools it called.
@@ -178,6 +194,7 @@ CREATE INDEX session_events_time ON session_events(namespace, session_id, time_n
 CREATE INDEX session_events_run ON session_events(run_id) WHERE run_id <> '';
 CREATE INDEX session_events_turn ON session_events(namespace, session_id, turn_key);
 CREATE INDEX session_events_old ON session_events(time_ns);
+CREATE INDEX session_events_trace ON session_events(turn_key) WHERE turn_key <> '';
 
 -- The stats rollup (Aggregator): one row per stored weft span of the
 -- three GenAI operations, written at ingest beside the span and

@@ -22,7 +22,8 @@
 // # The weft tables
 //
 // weft_records is a ReplacingMergeTree(InsertTime) ORDER BY
-// (RunId, Kind, Pos) — the transport idempotency key (I4) — filled by
+// (RunId, Kind, Pos, Namespace, SessionId, TraceId) — the transport
+// idempotency key (I4); two forked sessions share a Subagent child's run id — filled by
 // a materialized view from otel_logs where weft.record IN ('event',
 // 'messages'): never 'delta' (D3: counted in weft_runs, never stored)
 // and never 'heartbeat' (no position; it only moves last-seen). It

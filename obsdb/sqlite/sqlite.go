@@ -74,6 +74,9 @@ func Open(path string, opts ...Option) (obsdb.DB, error) {
 	for _, o := range opts {
 		o.apply(&cfg)
 	}
+	if err := checkFile(path); err != nil {
+		return nil, err
+	}
 	db, reads, err := openHandles(path)
 	if err != nil {
 		return nil, err

@@ -127,7 +127,7 @@ func TestSpecEnginesPresent(t *testing.T) {
 	}
 	ddl := string(body)
 	for _, want := range []string{
-		"ReplacingMergeTree(InsertTime)\nORDER BY (ProjectId, Env, TenantId, RunId, Kind, Pos)",
+		"ReplacingMergeTree(InsertTime)\nORDER BY (ProjectId, Env, TenantId, RunId, Kind, Pos, Namespace, SessionId, TraceId)",
 		"AggregatingMergeTree\nORDER BY (ProjectId, Env, TenantId, RunId)",
 		"ORDER BY (ProjectId, Env, TenantId, ServiceName, SpanName, toDateTime(Timestamp))",
 		"ORDER BY (ProjectId, Env, TenantId, toStartOfFiveMinutes(Timestamp), ServiceName, Timestamp)",

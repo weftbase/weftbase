@@ -159,9 +159,8 @@ func decode(w http.ResponseWriter, r *http.Request, msg proto.Message) bool {
 // included — the live lane carries what the database will not keep).
 // A write failure answers 503 unavailable so the exporter retries, and
 // publishes nothing. The 200 response is an empty Export…ServiceResponse in the
-// request's own format. partial_success would name rejected items;
-// nothing rejects today — every decodable item maps — so the empty
-// response is the only reachable one (S4.4).
+// request's own format, the rows Health.readable left out included: a
+// retry would change nothing, and GET /api/meta names them.
 func writeBatch(
 	w http.ResponseWriter, r *http.Request,
 	db obsdb.DB, hub obsdb.Hub, batch obsdb.Batch, empty proto.Message,

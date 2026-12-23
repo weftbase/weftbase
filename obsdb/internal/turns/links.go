@@ -69,6 +69,21 @@ type stepKey struct {
 	step    int
 }
 
+type traceStep struct {
+	trace string
+	step  int
+}
+
+// byStep is calls by the step that asked for them.
+func byStep(calls []Call) map[traceStep][]Call {
+	out := make(map[traceStep][]Call, len(calls))
+	for _, c := range calls {
+		k := traceStep{c.TraceID, c.Step}
+		out[k] = append(out[k], c)
+	}
+	return out
+}
+
 // keyOf is the step r is the run of; ok is false for a run that cannot
 // be a session's step.
 func keyOf(r obsdb.RunRow) (k stepKey, ok bool) {
@@ -193,17 +208,15 @@ func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) err
 	if err != nil {
 		return err
 	}
-	l := newLinker(nil, nil, runs)
+	l, at := newLinker(nil, nil, runs), byStep(calls)
 	for _, r := range rows {
 		k, ok := keyOf(*r)
 		if by := l.runs[k]; !ok || by == nil || by.ID != r.ID {
 			continue
 		}
 		var tokens []string
-		for _, c := range calls {
-			if c.TraceID == r.TraceID && c.Step == r.FirstStep {
-				tokens = append(tokens, c.Problems...)
-			}
+		for _, c := range at[traceStep{r.TraceID, r.FirstStep}] {
+			tokens = append(tokens, c.Problems...)
 		}
 		p := obsdb.CountProblems(tokens)
 		r.Problems.ToolErrors += p.ToolErrors
@@ -240,18 +253,14 @@ func Asked(ctx context.Context, src LinkSource, ids []string) ([]Call, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := newLinker(nil, nil, runs)
+	l, at := newLinker(nil, nil, runs), byStep(calls)
 	var out []Call
 	for _, r := range rows {
 		k, ok := keyOf(r)
 		if by := l.runs[k]; !ok || by == nil || by.ID != r.ID {
 			continue // of a step tried twice, the answered attempt asked
 		}
-		for _, c := range calls {
-			if c.TraceID == r.TraceID && c.Step == r.FirstStep {
-				out = append(out, c)
-			}
-		}
+		out = append(out, at[traceStep{r.TraceID, r.FirstStep}]...)
 	}
 	slices.SortFunc(out, func(a, b Call) int { return strings.Compare(a.ID, b.ID) })
 	// A call run twice has two spans.

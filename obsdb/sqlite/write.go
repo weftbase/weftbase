@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,6 +85,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			stockTraces = append(stockTraces, s.TraceID)
 		}
 	}
+	marks := map[obsdb.RunPart]mark{}
 	for _, r := range b.Records {
 		w := obsdb.DeriveRecord(r)
 		// OTLP spells "unknown" as a zero time and has the receiver use
@@ -136,16 +137,8 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			if err != nil {
 				return err
 			}
-			// A compaction view (ADR 0028 §8) is stored but never
-			// counted: the run's messages count is its growth records —
-			// and a messages record without its index (Pos -1, a
-			// malformed producer's) is neither, on either backend.
-			if inserted && w.Reason == "" && (w.Record != "messages" || w.Pos >= 0) {
-				u.count(w.Record, 1)
-				if err := u.applyDurable(ctx, tx, r, w); err != nil {
-					return err
-				}
-				u.seeSearch(r, w)
+			if inserted {
+				u.applyRecord(r, w)
 			}
 		case "delta":
 			if d.keepDeltasOn() {
@@ -157,16 +150,15 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			// over the delta counter — positions 0..max seen — so a
 			// retried batch cannot inflate it, the same protection the
 			// row counts get from INSERT OR IGNORE.
-			u.markDelta(w.Pos)
+			u.applyRecord(r, w)
+			hear(marks, r, w, w.Pos+1)
 		case "request", "prompt", "tools":
 			// ADR 0028's kinds: stored under their own per-run index;
 			// a request also feeds the run row (applyRequest).
 			if _, err := insertRecord(ctx, tx, r, w); err != nil {
 				return err
 			}
-			if w.Record == "request" {
-				u.applyRequest(r, w)
-			}
+			u.applyRecord(r, w)
 		case obsdb.RecordRaw:
 			// ADR 0028 §12: stored under weft.raw.index, counted under
 			// none; DB.Requests attaches it to its attempt.
@@ -177,12 +169,21 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 			// Never a row: no position, so the (run, kind, pos) key
 			// could not hold it anyway. It moves last_seen only, which
 			// applyIdentity already did.
+			hear(marks, r, w, 0)
 		default:
 			// A weft-adjacent kind this build does not know: stored as a
 			// record under its own kind, counted under none.
 			if _, err := insertRecord(ctx, tx, r, w); err != nil {
 				return err
 			}
+		}
+	}
+	for p, m := range marks {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO run_marks (run_id, trace_id, namespace, session_id, delta_count, last_seen_ns)
+			VALUES (?,?,?,?,?,?) ON CONFLICT (project_id, env, tenant_id, run_id, trace_id, namespace, session_id) DO UPDATE SET
+			delta_count = MAX(delta_count, excluded.delta_count), last_seen_ns = MAX(last_seen_ns, excluded.last_seen_ns)`,
+			p.RunID, p.TraceID, p.Session.Namespace, p.Session.ID, m.deltas, m.seen); err != nil {
+			return err
 		}
 	}
 	for _, id := range runIDs.order {
@@ -203,6 +204,16 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 	}
 	d.publish(b, runIDs, derived, removed)
 	return nil
+}
+
+// mark is what one part of a run was heard to say without a row of its
+// own (run_marks).
+type mark struct{ deltas, seen int64 }
+
+func hear(marks map[obsdb.RunPart]mark, r obsdb.Record, w obsdb.Weft, deltas int64) {
+	p := obsdb.RunPart{RunID: w.RunID, TraceID: r.TraceID, Session: obsdb.SessionKey{Namespace: w.Namespace, ID: w.SessionID}}
+	m := marks[p]
+	marks[p] = mark{max(m.deltas, deltas), max(m.seen, unixNS(r.Time))}
 }
 
 // deriveStock re-derives the runs of every trace the batch brought a
@@ -350,8 +361,15 @@ func (d *DB) publish(b obsdb.Batch, ru *runUpdates, derived []string, removed []
 			ids = append(ids, from)
 		}
 	}
+	// One read for them all: what a row takes from its trace (the calls
+	// of its step) is read once, not once per run of the batch.
+	rows, _ := d.queryRunRows(ctx, `run_id IN (SELECT value FROM json_each(?))`, []any{jsonList(ids)}, time.Now())
+	byID := make(map[string]obsdb.RunRow, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
 	for _, id := range ids {
-		if row, err := d.runRowByID(ctx, id); err == nil {
+		if row, ok := byID[id]; ok {
 			d.hub.Publish(ctx, obsdb.RunFrame(row))
 		}
 	}
@@ -567,11 +585,10 @@ type runUpdate struct {
 	callerCallID string // weft.caller.call.id
 	meta         map[string]string
 	usage        core.Usage
-	setUsage     bool
-	steps        int
-	setSteps     bool
-	pending      int // the larger of the two that say it, the root span and run_finish
-	stopReason   string
+	// usage, steps and pending are the larger of what the root span and
+	// run_finish say.
+	steps, pending int
+	stopReason     string
 	// stoppedBy and cancelCause (contract §6, U3.2): what ended the run,
 	// from the invoke_agent span or run_finish — the larger when they
 	// differ, ClickHouse's max, so both backends agree.
@@ -641,6 +658,29 @@ func (u *runUpdate) count(kind string, n int64) {
 	}
 }
 
+// applyRecord folds one record of the run into the update, beside its
+// identity (applyIdentity): what its kind says of the run row and of the
+// search fields. An event or messages record counts, so it is applied
+// once, when it is stored; the other kinds may be applied again.
+func (u *runUpdate) applyRecord(r obsdb.Record, w obsdb.Weft) {
+	switch w.Record {
+	case "event", "messages":
+		// A compaction view (ADR 0028 §8) is stored but never counted:
+		// the run's messages count is its growth records — and a
+		// messages record without its index (Pos -1, a malformed
+		// producer's) is neither, on either backend.
+		if w.Reason == "" && (w.Record != "messages" || w.Pos >= 0) {
+			u.count(w.Record, 1)
+			u.applyDurable(r, w)
+			u.seeSearch(r, w)
+		}
+	case "delta":
+		u.markDelta(w.Pos)
+	case "request":
+		u.applyRequest(r, w)
+	}
+}
+
 // markDelta raises the delta high-water mark: the count is one past the
 // highest delta position seen, retry-proof.
 func (u *runUpdate) markDelta(pos int64) {
@@ -694,40 +734,22 @@ func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 		u.service = s.Service
 	}
 	u.setFinishedAt(s.End)
-	if in, ok := attrInt64(s.Attrs, "gen_ai.usage.input_tokens"); ok {
-		u.usage.InputTokens = in
-		u.setUsage = true
-	}
-	if out, ok := attrInt64(s.Attrs, "gen_ai.usage.output_tokens"); ok {
-		u.usage.OutputTokens = out
-		u.setUsage = true
-	}
-	if c, ok := attrInt64(s.Attrs, "gen_ai.usage.cache_read.input_tokens"); ok {
-		u.usage.CachedInputTokens = c
-	}
-	if c, ok := attrInt64(s.Attrs, "gen_ai.usage.cache_creation.input_tokens"); ok {
-		u.usage.CacheWriteTokens = c
-	}
-	if c, ok := attrInt64(s.Attrs, "gen_ai.usage.reasoning.output_tokens"); ok {
-		u.usage.ReasoningTokens = c
-	}
-	if v, ok := attrInt64(s.Attrs, "weft.run.steps"); ok {
-		u.steps, u.setSteps = int(v), true
-	}
-	if v, ok := attrInt64(s.Attrs, "weft.run.pending"); ok {
-		u.pending = max(u.pending, int(v))
-	}
+	u.usage = maxUsage(u.usage, core.Usage{
+		InputTokens:       attrInt64(s.Attrs, "gen_ai.usage.input_tokens"),
+		OutputTokens:      attrInt64(s.Attrs, "gen_ai.usage.output_tokens"),
+		CachedInputTokens: attrInt64(s.Attrs, "gen_ai.usage.cache_read.input_tokens"),
+		CacheWriteTokens:  attrInt64(s.Attrs, "gen_ai.usage.cache_creation.input_tokens"),
+		ReasoningTokens:   attrInt64(s.Attrs, "gen_ai.usage.reasoning.output_tokens"),
+	})
+	u.steps = max(u.steps, int(attrInt64(s.Attrs, "weft.run.steps")))
+	u.pending = max(u.pending, int(attrInt64(s.Attrs, "weft.run.pending")))
 	if v, ok := s.Attrs["weft.run.stop_reason"].(string); ok {
 		u.stopReason = v
 	}
 	u.stoppedBy = maxString(u.stoppedBy, attrString(s.Attrs, "weft.run.stopped_by"))
 	u.cancelCause = maxString(u.cancelCause, attrString(s.Attrs, "weft.cancel.cause"))
-	if n, ok := attrInt64(s.Attrs, "weft.run.events"); ok {
-		u.eventsEmitted = max(u.eventsEmitted, n)
-	}
-	if n, ok := attrInt64(s.Attrs, "weft.run.messages"); ok {
-		u.messagesEmitted = max(u.messagesEmitted, n)
-	}
+	u.eventsEmitted = max(u.eventsEmitted, attrInt64(s.Attrs, "weft.run.events"))
+	u.messagesEmitted = max(u.messagesEmitted, attrInt64(s.Attrs, "weft.run.messages"))
 	if s.StatusCode == 2 { // error
 		u.failed = true
 		if s.StatusMessage != "" {
@@ -847,7 +869,7 @@ func (u *runUpdate) setFinishedAt(t time.Time) {
 // two records that carry run-level meaning are run_start (the start
 // time, the earliest winning, plus provider/model from the body) and
 // run_finish (the terminal fields from the body).
-func (u *runUpdate) applyDurable(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft) error {
+func (u *runUpdate) applyDurable(r obsdb.Record, w obsdb.Weft) {
 	switch w.EventType {
 	case "run_start":
 		u.seeInstructions(r.Attrs)
@@ -875,13 +897,12 @@ func (u *runUpdate) applyDurable(ctx context.Context, tx *sql.Tx, r obsdb.Record
 			StoppedBy string     `json:"stopped_by"`
 		}
 		if err := json.Unmarshal([]byte(r.Body), &body); err == nil {
-			u.usage, u.setUsage = body.Usage, true
-			u.steps, u.setSteps = body.Steps, true
+			u.usage = maxUsage(u.usage, body.Usage)
+			u.steps = max(u.steps, body.Steps)
 			u.pending = max(u.pending, len(body.Approvals))
 			u.stoppedBy = maxString(u.stoppedBy, body.StoppedBy)
 		}
 	}
-	return nil
 }
 
 // maxString is the larger of a and b: the stopped_by / cancel_cause
@@ -907,16 +928,33 @@ func attrString(m map[string]any, k string) string {
 	return v
 }
 
-func attrInt64(m map[string]any, k string) (int64, bool) {
+// attrInt64 is a count of a root span: 0 when absent.
+func attrInt64(m map[string]any, k string) int64 {
 	switch v := m[k].(type) {
 	case int64:
-		return v, true
+		return v
 	case int:
-		return int64(v), true
+		return int64(v)
 	case float64:
-		return int64(v), true
+		return int64(v)
+	case string: // a decimal string is an int too (record contract §1)
+		n, _ := strconv.ParseInt(v, 10, 64)
+		return n
 	}
-	return 0, false
+	return 0
+}
+
+// maxUsage is the larger of a and b, count by count: the root span and
+// run_finish name one usage, and a body without one takes nothing away
+// (ClickHouse's max).
+func maxUsage(a, b core.Usage) core.Usage {
+	return core.Usage{
+		InputTokens:       max(a.InputTokens, b.InputTokens),
+		OutputTokens:      max(a.OutputTokens, b.OutputTokens),
+		CachedInputTokens: max(a.CachedInputTokens, b.CachedInputTokens),
+		CacheWriteTokens:  max(a.CacheWriteTokens, b.CacheWriteTokens),
+		ReasoningTokens:   max(a.ReasoningTokens, b.ReasoningTokens),
+	}
 }
 
 // isInvokeAgent reports whether a span is a run's invoke_agent span —
@@ -1043,18 +1081,12 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 	finishedOK := ex.finishedOK || u.finishedOK
 	failed := ex.failed || u.failed
 	rootEnded := ex.rootEnded || u.rootEnded
-	usage := core.Usage{
+	usage := maxUsage(u.usage, core.Usage{
 		InputTokens: ex.inTok, OutputTokens: ex.outTok,
 		CachedInputTokens: ex.cachedTok, CacheWriteTokens: ex.cacheWrite,
 		ReasoningTokens: ex.reasoningTok,
-	}
-	if u.setUsage {
-		usage = u.usage
-	}
-	steps, pending, stopReason := ex.steps, max(ex.pending, u.pending), ex.stopReason
-	if u.setSteps {
-		steps = u.steps
-	}
+	})
+	steps, pending, stopReason := max(ex.steps, u.steps), max(ex.pending, u.pending), ex.stopReason
 	if u.stopReason != "" {
 		stopReason = u.stopReason
 	}
@@ -1161,16 +1193,4 @@ func mergeMetaJSON(existing string, add map[string]string) string {
 		return existing
 	}
 	return string(b)
-}
-
-// runRowByID reads one run row for hub frames (after the commit).
-func (d *DB) runRowByID(ctx context.Context, runID string) (obsdb.RunRow, error) {
-	rows, err := d.queryRunRows(ctx, `run_id = ?`, []any{runID}, time.Now())
-	if err != nil {
-		return obsdb.RunRow{}, err
-	}
-	if len(rows) == 0 {
-		return obsdb.RunRow{}, fmt.Errorf("%w: %s", obsdb.ErrNotFound, runID)
-	}
-	return rows[0], nil
 }

@@ -294,12 +294,28 @@ func attrReason(m map[string]any) string {
 	}
 }
 
-// attr reads a string attribute; missing and non-string read as "".
+// attr reads a string attribute, "" when missing. A producer that sends
+// another scalar is read by its text, as ClickHouse's columns hold it.
 func attr(m map[string]any, k string) string {
-	if v, ok := m[k]; ok {
-		if s, ok := v.(string); ok {
-			return s
-		}
+	if s, ok := m[k].(string); ok {
+		return s
+	}
+	return attrText(m[k])
+}
+
+// attrText is a scalar attribute's text, "" for any other value.
+func attrText(v any) string {
+	switch v := v.(type) {
+	case string:
+		return v
+	case bool:
+		return strconv.FormatBool(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case int:
+		return strconv.Itoa(v)
+	case float64:
+		return strconv.FormatFloat(v, 'g', -1, 64)
 	}
 	return ""
 }

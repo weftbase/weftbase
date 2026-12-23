@@ -5,11 +5,15 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"os"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	msqlite "modernc.org/sqlite"
 )
 
 // The migrations are embedded SQL applied in order on Open, tracked in
@@ -86,9 +90,46 @@ func olderSchema(path string) error {
 	return fmt.Errorf("sqlite: %s: %w: move or delete that file, and Weftbase starts a new one (the runs and sessions recorded in it are not carried over)", path, ErrOlderSchema)
 }
 
-// migrate applies pending migrations, each in its own transaction, and
-// refuses a schema ahead of this binary or of an older epoch.
-func migrate(db *sql.DB, path string) error {
+// ErrNotTraces is returned by Open for a file that is no trace database
+// and none can be started in: the file is not touched.
+var ErrNotTraces = errors.New("this file is not a Weftbase trace database")
+
+// ownTables are the tables 0001 creates.
+var ownTables = func() (names []any) {
+	body, err := migrationsFS.ReadFile("migrations/" + migrations[1])
+	if err != nil {
+		panic("sqlite: embedded migrations unreadable: " + err.Error())
+	}
+	for _, m := range regexp.MustCompile(`(?m)^CREATE (?:VIRTUAL )?TABLE (\w+)`).FindAllSubmatch(body, -1) {
+		names = append(names, string(m[1]))
+	}
+	return names
+}()
+
+// checkFile is checkSchema of the file at path, over a handle that
+// cannot write: a file Open refuses does not change by a byte. A file
+// that is missing or empty is a new one.
+func checkFile(path string) error {
+	if fi, err := os.Stat(path); path == ":memory:" || err != nil || fi.Size() == 0 {
+		return nil // what is wrong with the path, opening it says
+	}
+	db, err := sql.Open("sqlite", fileURI(path)+"?mode=ro&_pragma=busy_timeout(30000)")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	db.SetMaxOpenConns(1)
+	err = checkSchema(db, path)
+	var serr *msqlite.Error
+	if errors.As(err, &serr) && slices.Contains([]int{11, 26}, serr.Code()&0xff) { // SQLITE_CORRUPT, SQLITE_NOTADB
+		return fmt.Errorf("sqlite: %s: %w: it cannot be read as one (%w)", path, ErrNotTraces, err)
+	}
+	return err
+}
+
+// checkSchema refuses a schema ahead of this binary, one of an older
+// epoch, and tables of this schema's names no migration of it made.
+func checkSchema(db *sql.DB, path string) error {
 	epoch, versioned, err := readEpoch(db)
 	switch {
 	case err != nil:
@@ -97,6 +138,33 @@ func migrate(db *sql.DB, path string) error {
 		return olderSchema(path)
 	case versioned && epoch != schemaEpoch:
 		return fmt.Errorf("%w: file is of schema %q, this binary's is %q", ErrNewerSchema, epoch, schemaEpoch)
+	case versioned:
+		var current int64
+		if err := db.QueryRow(`SELECT MAX(version) FROM obsdb_migrations`).Scan(&current); err != nil {
+			return err
+		}
+		if int(current) > highestMigration() {
+			return fmt.Errorf("%w: file has migration %d, this binary knows up to %d", ErrNewerSchema, current, highestMigration())
+		}
+		return nil
+	}
+	var table string
+	err = db.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (`+marks(len(ownTables))+`) ORDER BY name LIMIT 1`, ownTables...).Scan(&table)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("sqlite: %s: %w: it already holds a table %q that no trace database made (Weftbase's control database, or another program's file); name another file for the traces", path, ErrNotTraces, table)
+}
+
+// migrate applies pending migrations, each in its own transaction, to a
+// file checkSchema passes: Open checked it, but another process may have
+// written it since.
+func migrate(db *sql.DB, path string) error {
+	if err := checkSchema(db, path); err != nil {
+		return err
 	}
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS obsdb_migrations (
 			version INTEGER PRIMARY KEY, epoch TEXT NOT NULL, applied_at TEXT NOT NULL)`); err != nil {
@@ -105,10 +173,6 @@ func migrate(db *sql.DB, path string) error {
 	var current sql.NullInt64
 	if err := db.QueryRow(`SELECT MAX(version) FROM obsdb_migrations`).Scan(&current); err != nil {
 		return err
-	}
-	if current.Valid && int(current.Int64) > highestMigration() {
-		return fmt.Errorf("%w: file has migration %d, this binary knows up to %d",
-			ErrNewerSchema, current.Int64, highestMigration())
 	}
 	for _, v := range sortedVersions() {
 		if current.Valid && int(current.Int64) >= v {
