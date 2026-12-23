@@ -307,7 +307,7 @@ diff a1100000000000000000000000000001 → a1100004000000000000000000000001: 1 ch
 ```text
 > meta {}
 Server at http://127.0.0.1:7331: capabilities ingest
-{"weft_version":"v0.28.0","server_version":"…","capabilities":["ingest"],"capabilities_off":[],"principal":{"kind":"key","id":"key_01MAHAK978HJ5JDZ32C543KCKB","key_kind":"sk","scope":{"project":"prj_default","env":"test","tenant":"ten_project"},"all_tenants":true},…
+{"weft_version":"v0.28.1","server_version":"…","capabilities":["ingest"],"capabilities_off":[],"principal":{"kind":"key","id":"key_01MAHAK978HJ5JDZ32C543KCKB","key_kind":"sk","scope":{"project":"prj_default","env":"test","tenant":"ten_project"},"all_tenants":true},…
 ```
 
 `capabilities_off` names each thing this server cannot do, with the

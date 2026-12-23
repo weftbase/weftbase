@@ -123,7 +123,7 @@ requires. The client module must also build alone and be tidy.
 It fails while the server needs a change of `client/` that no
 `client/vX.Y.Z` tag holds. That is so now: `go.mod` requires
 `client/v0.1.0`, which is built on weft v0.24.2 and does not compile
-with weft v0.28.0. It passes again when the next client tag exists and
+with weft v0.28.1. It passes again when the next client tag exists and
 `go.mod` requires it.
 
 ## 5. `make stress`

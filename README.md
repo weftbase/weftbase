@@ -11,7 +11,7 @@ ingest and the Console.
 imports weft; weft never imports weftbase.
 
 > **Status: the server has no release yet.** Build it from a clone. It is
-> built on weft v0.28.0. What is in it and what is not:
+> built on weft v0.28.1. What is in it and what is not:
 > [`CHANGELOG.md`](CHANGELOG.md). Design:
 > [`docs/architecture.md`](docs/architecture.md).
 
@@ -54,7 +54,7 @@ weftbase dev                          # a node on http://127.0.0.1:7331, SQLite 
 link) and keeps a secret API key in `.weftbase/bootstrap.key`.
 
 The client module your app imports has one tag, `client/v0.1.0`, which is
-built on weft v0.24.2. For an app on weft v0.28.0, use the client in this
+built on weft v0.24.2. For an app on weft v0.28.1, use the client in this
 clone until the next client tag: in your app's directory, `go work init .
 /path/to/weftbase/client`.
 
@@ -157,14 +157,14 @@ examples/     demo (the tour), approvals (signed decisions in a weft session, wi
 
 ## Development
 
-Both modules require weft at its published version (v0.28.0), which the
+Both modules require weft at its published version (v0.28.1), which the
 module proxy serves. The committed `go.work` joins `.` and `./client`
 only; to build against a weft checkout beside this repository, add it
 locally and do not commit it (`go work use ../weft ../weft/core`). In
 the workspace the server uses `./client`; without it (`GOWORK=off`) the
 server uses the client tag its `go.mod` requires. `make gowork-off` builds
 that way, as a release does. It fails until the next client tag, because
-`client/v0.1.0` does not compile with weft v0.28.0.
+`client/v0.1.0` does not compile with weft v0.28.1.
 
 ```sh
 make build vet test    # both modules, race tests

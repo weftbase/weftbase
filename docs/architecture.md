@@ -330,7 +330,7 @@ ends `worker_lost` instead of continuing, and old children linger for up
 to 2 minutes. A clean stop (SIGTERM) drains children first, so deploys
 are not affected.
 
-weft v0.28.0 does not change this. It continues an interrupted turn after a crash only
+weft v0.28.1 does not change this. It continues an interrupted turn after a crash only
 in its sessions (`weft/thread`), which write each step to a store. The
 node runs plain runs, which keep nothing until they end or park, so a
 lost one cannot be continued.

@@ -2,7 +2,7 @@
 
 The short map. The design is `docs/architecture.md`; what the rebuild
 did and left open is in `REBUILD-TODO.md`. Weftbase is built on weft
-v0.28.0.
+v0.28.1.
 weft's own `AGENTS.md` maps the framework.
 
 ## Modules

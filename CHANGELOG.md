@@ -14,14 +14,14 @@ The server has no release yet; the only release tag is `client/v0.1.0`
 
 ### Changed since client/v0.1.0
 
-Weftbase is now built on weft v0.28.0; `client/v0.1.0` is built on weft
+Weftbase is now built on weft v0.28.1; `client/v0.1.0` is built on weft
 v0.24.2. weft's own changes in between are in its `CHANGELOG.md`
-(0.25.0, 0.27.0 and 0.28.0) and its `MIGRATION-0.27.md`.
+(0.25.0, 0.27.0, 0.28.0 and 0.28.1) and its `MIGRATION-0.27.md`.
 
 Before you upgrade a node:
 
 - **Rebuild every agent build made with `client/v0.1.0`**, with weft
-  v0.28.0 and the client of this version.
+  v0.28.1 and the client of this version.
 - **Decide or cancel every waiting run first**, and let it end.
   - *Embedded agents (`App.Agent`)*: the new executable registers a new
     AgentVersion, and no worker serves the old one, so a run pinned to it
