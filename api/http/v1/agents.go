@@ -1,10 +1,12 @@
 package v1
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/weftbase/weft/core"
@@ -53,6 +55,9 @@ func actor(r *http.Request) events.Actor {
 	return events.Actor{Kind: string(p.Kind), ID: p.ID, Credential: p.Credential, Assurance: p.Assurance}
 }
 
+// decodeBody reads the JSON body into v. A field v does not have is a
+// 400, as an unknown query parameter is: a caller who thinks they sent
+// something must not be told that it was done.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	b, err := io.ReadAll(io.LimitReader(r.Body, maxBody+1))
 	if err != nil || len(b) > maxBody {
@@ -62,8 +67,16 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	if len(b) == 0 {
 		b = []byte("{}")
 	}
-	if err := json.Unmarshal(b, v); err != nil {
-		badRequest(w, r, "the body is not the expected JSON: "+err.Error())
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.DisallowUnknownFields()
+	err = d.Decode(v)
+	if err == nil {
+		if _, more := d.Token(); more != io.EOF {
+			err = errors.New("something follows the object")
+		}
+	}
+	if err != nil {
+		badRequest(w, r, "the body is not the expected JSON: "+strings.TrimPrefix(err.Error(), "json: "))
 		return false
 	}
 	return true

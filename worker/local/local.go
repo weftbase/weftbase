@@ -324,7 +324,11 @@ func (e *Executor) ensure(ctx context.Context) (*link, error) {
 		if refused != nil {
 			return nil, refused
 		}
-		return nil, fmt.Errorf("local: the build exited before it registered: %v", err)
+		how := "with status 0"
+		if err != nil {
+			how = err.Error()
+		}
+		return nil, fmt.Errorf("local: the program ended (%s) before it registered: a build calls worker.Serve", how)
 	case <-t.C:
 		return nil, fmt.Errorf("local: the build did not register within %s", e.c.RegisterTimeout)
 	case <-ctx.Done():

@@ -37,7 +37,10 @@ and its `MIGRATION-0.27.md`. Do this in order:
    if agents ran inside the server's process (`App.Agent`) is it refused
    too, with their names: move it away as well.
 5. **Start the new node with the new builds** (`--build`), then **move the
-   label `prod`** to the new versions. A label stays on the old version
+   label `prod`** to the new versions
+   (`POST /v1/agents/{name}/labels/prod {"version": "agv_…", "expected":
+   "agv_…"}`; `expected` is the version that has it now, and a wrong or
+   missing one is a 409). A label stays on the old version
    until you do, and new runs of that version fail.
 6. **Change what calls `/v1`** and what reads its answers (below).
 7. **A session that Weftbase holds goes on only with its whole
@@ -47,10 +50,13 @@ and its `MIGRATION-0.27.md`. Do this in order:
 
 ### Breaking: `/v1`
 
-No route was removed.
+No route of `client/v0.1.0` was removed. Someone who built `main` before
+that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
+`POST /v1/approvals/{id}/decision`, by the hash of its arguments.
 
-- **An unknown query parameter is a 400** that names the accepted ones. It
-  was ignored.
+- **An unknown query parameter is a 400** that names the accepted ones, and
+  so is an unknown field of a JSON body, or `content` with a decision other
+  than `resolve`. They were ignored.
 - **`display_status` is gone; read `status`**, and filter with `?status=`.
   A run's `status` is `queued`, `running`, `waiting`, `succeeded`,
   `failed`, `cancelled` or `interrupted`; `parked` is `waiting` now, in
@@ -232,8 +238,9 @@ agents; weftbase stores, places and governs them.**
   the session ever had), cancel, steer; a parked run resumes only
   through its approvals (`POST /v1/approvals/{id}/decision`, bound to
   the arguments the decider saw). Conflicts answer `already_finished`,
-  `already_resumed`, `not_parked`, `not_running`. One spelling,
-  `cancelled` (the event is `run.cancelled`), and one AgentVersion
+  `already_resumed`, `not_parked`, `not_running`. A status is
+  spelled `cancelled` everywhere, and so is the event `run.cancelled`;
+  `stopped_by` is weft's own word and says `canceled`. One AgentVersion
   shape, `{id, number, labels}`, everywhere; a session's run events
   carry its `session_id`. A run cancelled while it waited on a person
   keeps its wait and lasts until the cancel. Every approval

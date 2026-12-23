@@ -93,9 +93,6 @@ type Registry struct {
 // Option configures a Registry.
 type Option func(*Registry)
 
-// Clock sets the time source (tests).
-func Clock(now func() time.Time) Option { return func(r *Registry) { r.now = now } }
-
 // New returns the registry over db, emitting through log.
 func New(db store.Runner, log *events.Log, opts ...Option) *Registry {
 	r := &Registry{db: db, log: log, now: time.Now}

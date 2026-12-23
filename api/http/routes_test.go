@@ -125,10 +125,24 @@ func TestOpenAPISpecParses(t *testing.T) {
 // method, and vice versa; each operation's x-weftbase-action is the
 // route's action. HEAD is implied by GET on both sides.
 func TestOpenAPIMatchesRoutes(t *testing.T) {
-	ops := specOps(t, readSpec(t))
+	doc := readSpec(t)
+	ops := specOps(t, doc)
 	routes := map[string]authz.Action{}
 	for _, r := range fullRouter(t).Routes() {
 		routes[r.Method+" "+r.Pattern] = r.Action
+	}
+	for path, item := range doc.Paths {
+		for _, m := range httpMethods {
+			op, _ := item[m].(map[string]any)
+			if op == nil || op["x-weftbase-action"] == "public" {
+				continue
+			}
+			for _, code := range []string{"400", "401", "403"} { // every guarded route can answer them
+				if rs, _ := op["responses"].(map[string]any); rs[code] == nil {
+					t.Errorf("%s %s does not name its %s", m, path, code)
+				}
+			}
+		}
 	}
 	var missing, extra []string
 	for k, a := range routes {

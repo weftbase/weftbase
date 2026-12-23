@@ -307,26 +307,26 @@ func TestControlStoreDownIsUnavailable(t *testing.T) {
 func TestStateConflictCodes(t *testing.T) {
 	f := newLedgerFixture(t)
 	head, resume := f.chain(t)
-	post := func(path string) (int, string, string) {
+	post := func(path, body string) (int, string, string) {
 		rec := httptest.NewRecorder()
-		f.h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(`{"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`)))
-		var body struct {
+		f.h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		var out struct {
 			Error struct{ Code, Message string } `json:"error"`
 		}
-		_ = json.Unmarshal(rec.Body.Bytes(), &body)
-		return rec.Code, body.Error.Code, body.Error.Message
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out.Error.Code, out.Error.Message
 	}
-	for _, c := range []struct{ path, code string }{
-		{"/v1/runs/" + resume + "/cancel", "already_finished"},
-		{"/v1/runs/" + head + "/cancel", "already_resumed"},
-		{"/v1/runs/" + resume + "/steer", "not_running"},
+	for _, c := range []struct{ path, body, code string }{
+		{"/v1/runs/" + resume + "/cancel", "", "already_finished"},
+		{"/v1/runs/" + head + "/cancel", "", "already_resumed"},
+		{"/v1/runs/" + resume + "/steer", `{"messages":[{"role":"user","content":[{"type":"text","text":"hi"}]}]}`, "not_running"},
 	} {
-		status, code, msg := post(c.path)
+		status, code, msg := post(c.path, c.body)
 		if status != http.StatusConflict || code != c.code || strings.Contains(msg, "run_") {
 			t.Errorf("POST %s: %d %s %q, want 409 %s with a stable message", c.path, status, code, msg, c.code)
 		}
 	}
-	if status, _, _ := post("/v1/runs/" + head + "/resume"); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+	if status, _, _ := post("/v1/runs/"+head+"/resume", ""); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
 		t.Errorf("POST /resume: %d, want no such route", status)
 	}
 	// status is the ledger's own row, with the one agent_version shape.
@@ -755,5 +755,43 @@ func TestUntracedRunHasNoCost(t *testing.T) {
 		if c["cost_usd"] != nil || c["cost_known"] != false || c["cost_reason"] == nil {
 			t.Errorf("ended, untraced: %s costs %v (known %v, %v), want unknown", what, c["cost_usd"], c["cost_known"], c["cost_reason"])
 		}
+	}
+}
+
+// A body with a field the route does not have does nothing: whoever
+// edits a call's arguments that way must not have approved the original.
+func TestUnknownBodyFieldsAreRefused(t *testing.T) {
+	f := newLedgerFixture(t)
+	post := func(path, body string) (int, string) {
+		rec := httptest.NewRecorder()
+		f.h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		return rec.Code, rec.Body.String()
+	}
+	for _, body := range []string{
+		`{"agent":"support","input":{"prompt":"hi"},"sesion_id":"s1"}`,
+		`{"agent":"support","input":{"prompt":"hi","promt":"x"}}`,
+		`{"agent":"support","input":{"prompt":"hi"}} {}`,
+	} {
+		if code, out := post("/v1/runs", body); code != http.StatusBadRequest {
+			t.Errorf("POST /v1/runs %s = %d %s, want 400", body, code, out)
+		}
+	}
+	if _, total, err := f.ledger.Queued(context.Background(), f.s, sessions.QueuedQuery{}); err != nil || total != 0 {
+		t.Errorf("%d runs were started, %v", total, err)
+	}
+	if code, out := post("/v1/runs", `{"agent":"support","session_id":"s1","input":{"prompt":"hi"}}`); code != http.StatusAccepted {
+		t.Fatalf("a right body: %d %s", code, out)
+	}
+	f.run(t, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+		Pending: []wire.PendingCall{{CallID: "c1", Tool: "refund", Args: json.RawMessage(`{"amount":9}`)}}})
+	w := f.waits(t)[0]
+	for _, more := range []string{`"args":{"amount":1}`, `"content":"x"`} {
+		code, out := post("/v1/approvals/"+w.ApprovalID+"/decision", `{"decision":"approve","args_sha256":"`+w.ArgsSHA256+`",`+more+`}`)
+		if code != http.StatusBadRequest {
+			t.Errorf("approve with %s = %d %s, want 400", more, code, out)
+		}
+	}
+	if a, err := f.ledger.Approval(context.Background(), f.s, w.ApprovalID); err != nil || a.Status != sessions.ApprovalPending {
+		t.Errorf("the approval = %+v, %v; want it still pending", a, err)
 	}
 }

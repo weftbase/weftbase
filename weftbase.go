@@ -270,7 +270,7 @@ func (a *App) controlPath() (string, error) {
 		}
 		return p, nil
 	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
-		return "", errors.New("weftbase: a postgres:// control store is not supported yet (Stage 1); use sqlite://path")
+		return "", errors.New("weftbase: a postgres:// control store is not supported yet; use sqlite://path")
 	}
 	return "", errors.New("weftbase: the control store must be sqlite://path")
 }

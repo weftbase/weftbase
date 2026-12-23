@@ -16,7 +16,7 @@ import (
 // to one (pricingOptions reads both; the flag wins).
 func pricingFlag(fs *flag.FlagSet) *string {
 	return fs.String("pricing", "",
-		"`path` to a pricing table (pricing.json's shape, USD per 1M tokens) that replaces the shipped one whole (default: $WEFT_PRICING, else the table shipped with this weft)")
+		"`path` to a pricing table (pricing.json's shape, USD per 1M tokens) that replaces the shipped one whole (default: $WEFT_PRICING, else the table shipped with this weftbase)")
 }
 
 // pricingOptions turns --pricing / WEFT_PRICING into server options and

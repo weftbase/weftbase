@@ -985,7 +985,7 @@ func TestProjectKeyActsOnTenantRuns(t *testing.T) {
 		{"DELETE", "/v1/runs/" + id},
 	} {
 		var body []byte
-		if c.method == "POST" {
+		if strings.HasSuffix(c.path, "/decision") {
 			body = decision
 		}
 		if code, resp := call(t, c.method, ts.URL+c.path, other, "application/json", body); code != 404 {

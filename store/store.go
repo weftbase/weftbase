@@ -22,7 +22,7 @@ import (
 var (
 	// ErrNotFound: no such row in the caller's scope. A row of another
 	// tenant is also ErrNotFound, never a distinct error.
-	ErrNotFound = errors.New("store: not found")
+	ErrNotFound = errors.New("not found")
 	// ErrConflict: a uniqueness or compare-and-swap check failed.
 	ErrConflict = errors.New("store: conflict")
 	// ErrNewerSchema: the database was written by a newer build, or

@@ -271,7 +271,9 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 		return Approval{}, fmt.Errorf("%w: decision is approve, deny or resolve", ErrInvalid)
 	}
 	if decision != "resolve" {
-		content = ""
+		if content != "" {
+			return Approval{}, fmt.Errorf("%w: content is resolve's, the answer in place of the tool; to %s takes none, and the call's arguments cannot be changed", ErrInvalid, decision)
+		}
 	}
 	if argsSHA256 == "" {
 		return Approval{}, fmt.Errorf("%w: a decision names the args_sha256 of the approval it answers", ErrInvalid)

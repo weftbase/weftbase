@@ -130,7 +130,7 @@ out. `full: true` on any of them answers the route's JSON as served.
 | Where did the time go? | `spans {"id": X}` (`tree: true` with the child runs) | `trace {"trace_id": T}` for a stock OTel app's trace |
 | What did the app log? | `logs {"id": X, "severity": "warn"}` | — a `not_recorded` hole names `otel.Slog()` |
 | What is running now? | `live {}` (a snapshot; call again) | `explain_failure` on one |
-| Which agents, with which instructions and tools? | `agents {}` | a 404: the server was started without a `weft.json` (`--manifest`) |
+| Which agents, in which versions? | `agents {}` | their instructions and tools: `request {"id": X}` on a run of one |
 
 ### Worked examples
 

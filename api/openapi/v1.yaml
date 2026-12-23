@@ -4,11 +4,9 @@ info:
   version: v1
   description: |
     The public /v1 surface of a Weftbase server: the one door for the
-    Console, the CLI, `weftbase mcp`, SDKs and customers. This step
-    describes the read baseline (runs, sessions, traces, stats, diff,
-    manifests, pricing, deletion, the live streams and the outbox
-    stream), the Console sign-in, the server's own health routes and
-    OTLP ingest.
+    Console, the CLI, `weftbase mcp`, SDKs and customers. It
+    holds every route of the server, its health routes, the Console
+    sign-in and OTLP ingest included.
 
     Ids in paths are percent-encoded: a child run id carries "/"
     (`<parent>/<step>/<call>`), sent as `%2F`; the router decodes it
@@ -19,9 +17,7 @@ info:
 
     Each operation names the authz action it needs in
     `x-weftbase-action` (authz/can.go); `public` needs no credential.
-    Code generation from this file (server interface, Go client,
-    Console types) lands in a later step; until then
-    api/http/routes_test.go keeps it and the route table equal.
+    api/http/routes_test.go keeps this file and the route table equal.
 servers:
   - url: http://127.0.0.1:7331
     description: weftbase dev
@@ -139,6 +135,7 @@ paths:
                 required: [sessions_ended]
                 properties:
                   sessions_ended: { type: integer }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
   /v1/auth/links:
@@ -206,12 +203,14 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /v1/manifest:
     get:
       operationId: getManifest
       summary: The weft.json the server was given, with its sources
-      description: Interim until GET /v1/agents (Phase 1).
+      description: Only what --manifest names; the agents registered here are at GET /v1/agents.
       x-weftbase-action: agents.read
       responses:
         "200":
@@ -219,6 +218,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Loose" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/agents:
     get:
@@ -259,6 +261,9 @@ paths:
                       agents: { type: integer }
                       tools: { type: integer, description: "The names of their newest versions' tools, each once." }
                       placements: { type: array, items: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/agents/{name}/versions:
     parameters:
@@ -278,6 +283,9 @@ paths:
                 properties:
                   agent: { type: string }
                   versions: { type: array, items: { $ref: "#/components/schemas/AgentVersion" } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/agents/{name}/labels/{label}:
@@ -308,6 +316,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentVersion" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -327,6 +337,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StoredManifest" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/settings/pricing:
@@ -340,6 +353,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PricingTable" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
 
   /v1/runs:
     get:
@@ -361,7 +377,7 @@ paths:
         read's budget cut is `partial`.
 
         Reads of the trace store under a tenant's key are not
-        tenant-scoped in v0.1.0 (the ledger's fields and the queued rows
+        tenant-scoped (the ledger's fields and the queued rows
         are): see the CHANGELOG. A control store that cannot be read is
         503 unavailable, never a page that guesses.
       x-weftbase-action: runs.read
@@ -438,6 +454,8 @@ paths:
                   - $ref: "#/components/schemas/RunsPage"
                   - $ref: "#/components/schemas/SearchPage"
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
     post:
@@ -478,6 +496,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/LedgerRun" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -506,6 +526,8 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/EventStream" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}:
     parameters:
       - $ref: "#/components/parameters/RunID"
@@ -519,6 +541,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
     delete:
@@ -544,6 +569,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DeleteResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
@@ -560,6 +588,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LedgerRun" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/cancel:
@@ -591,6 +622,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LedgerRun" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -633,6 +667,8 @@ paths:
                   run_id: { type: string }
                   steered: { type: integer }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -651,6 +687,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/EventsPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/transcript:
     get:
@@ -666,6 +705,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Transcript" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error", description: "With step=: the messages it was sent are not stored; badge, reason and fix beside error say why." }
   /v1/runs/{id}/spans:
@@ -690,6 +732,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RunSpans" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/steps/{n}:
@@ -709,6 +754,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Step" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/requests:
     get:
@@ -727,6 +775,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/RequestsPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/tools:
     get:
@@ -741,6 +792,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ToolsDoc" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/logs:
     get:
@@ -768,6 +822,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/LogsPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/export:
     get:
@@ -786,9 +843,15 @@ paths:
           description: The export (Content-Disposition attachment).
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/RunExport" }
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/RunExport"
+                  - $ref: "#/components/schemas/OTLPExport"
             application/x-ndjson:
               schema: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/stream:
@@ -804,6 +867,8 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/EventStream" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
 
   /v1/sessions:
     get:
@@ -844,6 +909,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/SessionsPage" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}:
     parameters:
@@ -859,6 +926,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionDoc" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
     delete:
@@ -879,6 +949,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DeleteResult" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/turns:
@@ -904,6 +977,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TurnsPage" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/turns/{turn}:
@@ -921,6 +996,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TurnDoc" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/turns/{turn}/steps/{n}:
@@ -945,6 +1023,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Step" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/public_id:
     get:
@@ -960,6 +1040,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionPublicID" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/timeline:
     get:
@@ -978,6 +1061,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionTimeline" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/entries:
@@ -997,6 +1083,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SessionEntries" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/export:
@@ -1018,6 +1107,9 @@ paths:
           content:
             application/x-ndjson:
               schema: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/stream:
     get:
@@ -1033,6 +1125,8 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/EventStream" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /v1/public/{id}:
     get:
       operationId: resolvePublicID
@@ -1054,6 +1148,9 @@ paths:
                 properties:
                   session_id: { type: string }
                   namespace: { type: string, description: Absent for the empty one. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
   /v1/traces:
@@ -1079,6 +1176,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TracesPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /v1/traces/{id}:
     get:
       operationId: getTrace
@@ -1095,6 +1195,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Trace" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/stats:
     get:
@@ -1144,6 +1247,8 @@ paths:
                   - $ref: "#/components/schemas/Stats"
                   - $ref: "#/components/schemas/StatsTotal"
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/diff:
     get:
@@ -1160,6 +1265,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RunDiff" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
 
   /v1/events:
@@ -1190,11 +1297,13 @@ paths:
           explode: true
         - { name: resource_kind, in: query, schema: { type: string } }
         - { name: resource_id, in: query, schema: { type: string } }
-        - { name: after, in: query, schema: { type: integer, minimum: 0 } }
+        - { name: after, in: query, description: "The sequence number to go on after; now: only what comes from here on.", schema: { oneOf: [{ type: integer, minimum: 0 }, { type: string, enum: [now] }] } }
         - $ref: "#/components/parameters/LastEventID"
       responses:
         "200": { $ref: "#/components/responses/EventStream" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
 
   /otlp/v1/traces:
@@ -1211,6 +1320,7 @@ paths:
         "200": { $ref: "#/components/responses/OTLPAccepted" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
   /otlp/v1/logs:
@@ -1226,6 +1336,7 @@ paths:
         "200": { $ref: "#/components/responses/OTLPAccepted" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
 
@@ -1250,6 +1361,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/AgentPage" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/agents/{name}/versions/{a}/diff/{b}:
@@ -1267,6 +1380,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/VersionDiff" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/tools:
@@ -1293,6 +1409,8 @@ paths:
                   since: { type: string, format: date-time }
                   until: { type: string, format: date-time }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/approvals:
     get:
@@ -1326,6 +1444,8 @@ paths:
                   pending: { type: integer, description: "How many of the scope's approvals wait, whatever the filter." }
                   next_offset: { type: [integer, "null"] }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/approvals/{id}:
     parameters:
@@ -1340,6 +1460,9 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Approval" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/approvals/{id}/decision:
@@ -1381,6 +1504,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Approval" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
@@ -1405,6 +1530,8 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
         "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
 components:
@@ -3443,6 +3570,13 @@ components:
         service: { type: string }
         records: { type: integer }
         last_heard: { type: string, format: date-time }
+    OTLPExport:
+      description: "format=otlp: the run's records and spans, each an OTLP export request a collector takes."
+      type: object
+      required: [logs, traces]
+      properties:
+        logs: { $ref: "#/components/schemas/Loose" }
+        traces: { $ref: "#/components/schemas/Loose" }
     RunExport:
       description: "The run as /v1/runs/{id} and its routes answer, in one document."
       type: object

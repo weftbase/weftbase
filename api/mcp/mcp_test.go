@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -257,9 +258,6 @@ type mcpCall struct {
 	// shape is the projection the tool answers the route's body as
 	// (compact rows, compact spans); nil: the body as served.
 	shape func([]byte) []byte
-	// wantErr: the route answers this status (a capability off in the
-	// seeded server), and the tool's error says it.
-	wantErr string
 }
 
 func rowsOf(list string, same map[string]string) func([]byte) []byte {
@@ -300,10 +298,14 @@ func mcpCalls() []mcpCall {
 			shape: func(b []byte) []byte { return compactSpans(b, "") }},
 		{tool: "transcript", args: map[string]any{"id": "r_ok"}, route: "/v1/runs/r_ok/transcript"},
 		{tool: "live", route: "/v1/runs?all=1&status=running&chains=0", shape: rowsOf("runs", nil)},
-		{tool: "agents", route: "/v1/manifest", wantErr: "404 no manifest"},
+		{tool: "agents", route: "/v1/agents?include=summary"},
 		{tool: "explain_failure", args: map[string]any{"id": "r_fail"}},
 	}
 }
+
+// windowNow is the end and start of a window that ends now: two reads
+// differ in them.
+var windowNow = regexp.MustCompile(`"(since|until)":"[^"]*"`)
 
 // texts is a result's text items.
 func texts(t *testing.T, res *sdk.CallToolResult) []string {
@@ -396,12 +398,6 @@ func TestMCPStdio(t *testing.T) {
 			t.Fatalf("%s: %v", c.tool, err)
 		}
 		got := texts(t, res)
-		if c.wantErr != "" {
-			if !res.IsError || !strings.Contains(got[0], c.wantErr) {
-				t.Errorf("%s: %v %q, want an error naming %s", c.tool, res.IsError, got, c.wantErr)
-			}
-			continue
-		}
 		if res.IsError {
 			t.Errorf("%s: error %q", c.tool, got)
 			continue
@@ -419,7 +415,7 @@ func TestMCPStdio(t *testing.T) {
 			continue
 		}
 		for i, w := range want {
-			if got[1+i] != w {
+			if windowNow.ReplaceAllString(got[1+i], "") != windowNow.ReplaceAllString(w, "") {
 				t.Errorf("%s: body %d =\n%.400s\nwant GET %s's\n%.400s", c.tool, i, got[1+i], c.route, w)
 			}
 		}

@@ -155,7 +155,7 @@ func (m *mcpReader) live(ctx context.Context, _ *sdk.CallToolRequest, in mcpLive
 }
 
 func (m *mcpReader) agents(ctx context.Context, _ *sdk.CallToolRequest, in mcpMetaIn) (*sdk.CallToolResult, any, error) {
-	b, err := m.get(ctx, "/v1/manifest", nil)
+	b, err := m.get(ctx, "/v1/agents", url.Values{"include": {"summary"}})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,7 +163,6 @@ func (m *mcpReader) agents(ctx context.Context, _ *sdk.CallToolRequest, in mcpMe
 		Agents []struct {
 			Name string `json:"name"`
 		} `json:"agents"`
-		Source string `json:"source"`
 	}
 	s := "agents"
 	if json.Unmarshal(b, &doc) == nil {

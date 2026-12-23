@@ -20,10 +20,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/weftbase/weftbase/client/rest"
+	"github.com/weftbase/weftbase/internal/release"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/weftbase/weft/version"
 )
 
 // The tool set is a third client of the same routes `weftbase
@@ -57,7 +56,7 @@ const mcpInstructions = `weftbase mcp is READ-ONLY: it reads a weftbase server's
 	`drill in with run (the row), step (one step assembled), request (the exact model input), ` +
 	`events, tools, transcript, diff (two runs step by step), export (the whole run); ` +
 	`investigate with logs (the app's log lines), spans (timing; tree=true with the child runs), trace (by trace id), ` +
-	`live (running now), agents (manifests), meta (what this server can do). ` +
+	`live (running now), agents (registered here or seen in a trace), meta (what this server can do). ` +
 	`Outputs are the route's JSON; list tools (runs, search, sessions, session, live, stats) answer compact rows — ` +
 	`empty, zero, false and null fields omitted, hashes cut to 12 characters, cost reasons said once in cost_reasons — ` +
 	`full=true gives the route's JSON as served. A cut output says so in a final note (raise max_bytes or narrow the query). ` +
@@ -90,7 +89,7 @@ var mcpTools = []mcpTool{
 	{"trace", "GET /v1/traces/{id}", "one trace's spans by trace id, weft or stock OTel, compact"},
 	{"transcript", "GET /v1/runs/{id}/transcript", "a run's messages, input and its own; step=N adds what step N's model call carried"},
 	{"live", "GET /v1/runs?status=running", "the runs running now, compact rows (a snapshot, not the stream)"},
-	{"agents", "GET /v1/manifest", "the agent configurations the store holds: manifests (instructions, tools, options) and their sources"},
+	{"agents", "GET /v1/agents", "the agents registered here or seen in a trace: versions, labels, and what each did in the last 24 hours"},
 	{"meta", "GET /v1/meta", "what this server is and can do: versions, capabilities, retention"},
 }
 
@@ -337,10 +336,10 @@ func newMCPServer(c *rest.Client, log *slog.Logger) *sdk.Server {
 // the link.
 func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 	srv := sdk.NewServer(&sdk.Implementation{
-		Name:        "weft",
+		Name:        "weftbase",
 		Title:       "weftbase server (read-only)",
 		Description: "Read a weftbase server's recorded agent runs: GET routes only.",
-		Version:     version.Runtime(),
+		Version:     release.Version,
 	}, &sdk.ServerOptions{
 		Instructions: mcpInstructions,
 		Logger:       log,
@@ -430,8 +429,8 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 	addTool(srv, "live", `The runs running now (GET /v1/runs?status=running&all=1): a snapshot in compact rows, subagent children included; `+
 		`call again to see it move (the /v1/runs/stream stream is not an MCP answer).`,
 		m.live)
-	addTool(srv, "agents", `The agents this server knows (GET /v1/manifest): each agent's manifest — instructions, tools, options — `+
-		`and where it came from (weft.json). A 404 means no manifest is loaded.`,
+	addTool(srv, "agents", `The agents registered here or seen in a trace (GET /v1/agents?include=summary): each one's versions, its labels (prod is what a run without a version gets) `+
+		`and a summary of its last 24 hours. What an agent was told and offered in a run is the request tool's.`,
 		m.agents)
 	addTool(srv, "meta", `What this server is and can do (GET /v1/meta): versions, database kind, capabilities and capabilities_off `+
 		`(why one is off), retention, pricing source. Call when a tool answers 404/403 to see whether the route exists.`,

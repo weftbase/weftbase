@@ -97,9 +97,6 @@ type Log struct {
 // Option configures a Log.
 type Option func(*Log)
 
-// Clock sets the time source (tests).
-func Clock(now func() time.Time) Option { return func(l *Log) { l.now = now } }
-
 // New returns a Log over db with its Hub.
 func New(db store.Runner, opts ...Option) *Log {
 	l := &Log{db: db, now: time.Now}

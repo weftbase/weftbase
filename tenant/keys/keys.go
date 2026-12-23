@@ -131,7 +131,7 @@ func (s *Service) Mint(ctx context.Context, sc tenant.Scope, kind Kind, name str
 func (s *Service) Import(ctx context.Context, sc tenant.Scope, name, secret string, actor events.Actor) (Key, error) {
 	kind, env, ok := Parse(secret)
 	if !ok {
-		return Key{}, ErrInvalid
+		return Key{}, fmt.Errorf("%w: want wb_sk_<env>_<secret> (or wb_wk_…), as weftbase prints them", ErrInvalid)
 	}
 	if env != sc.Env() {
 		return Key{}, fmt.Errorf("keys: a %s key cannot be imported into env %s", env, sc.Env())
