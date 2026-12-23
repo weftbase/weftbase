@@ -147,8 +147,8 @@ func TestHeldCalls(t *testing.T) {
 			w.Answer == nil || w.Answer.Here || w.Answer.Reason != answeredByApp || !slices.Equal(w.NotRecorded, []string{partReason, partDeciders}) {
 			t.Errorf("the waiting call = %+v; weft has %+v", w, weft)
 		}
-		if turn.Status != "waiting" || turn.ApprovalsOutcome != approvalsPending || turn.WaitingMS < 0 {
-			t.Errorf("the turn is %s, %s after %d ms", turn.Status, turn.ApprovalsOutcome, turn.WaitingMS)
+		if turn.Status != "waiting" || turn.ApprovalsOutcome != approvalsPending || turn.WaitedMS != 0 || turn.DurationMS != nil {
+			t.Errorf("the turn is %s, %s, waited %d ms", turn.Status, turn.ApprovalsOutcome, turn.WaitedMS)
 		}
 		stepPath := "/v1/sessions/s_held/turns/" + turn.Key + "/steps/0"
 		var step heldStep

@@ -50,8 +50,6 @@ type conversationTurn struct {
 	// ApprovalsOutcome: as on a run row (pending, expired, denied,
 	// approved), when the turn waited on a person.
 	ApprovalsOutcome string `json:"approvals_outcome,omitempty"`
-	DurationMS       int64  `json:"duration_ms"`
-	WaitingMS        int64  `json:"waiting_ms"`
 	ToolCalls        int    `json:"tool_calls"`
 	// Marks are the session's records filed under the turn, as the
 	// timeline has them.
@@ -130,13 +128,6 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.TranscriptBatch) conversationTurn {
 	runs := p.runs[i]
 	t := conversationTurn{turnRow: p.rows[i], Input: p.rows[i].PromptPreview, Marks: []sessionEntry{}}
-	end := s.now()
-	if t.Finished != nil {
-		end = *t.Finished
-	} else if t.Status == string(obsdb.TurnUnknown) || t.Status == statusInterrupted || t.Status == string(obsdb.TurnDropped) {
-		end = t.LastSeen // nothing says when it ended, only when it was last heard of
-	}
-	t.DurationMS = max(end.Sub(t.Started).Milliseconds(), 0)
 	if len(runs) == 0 {
 		if in := p.ctl.ledger[p.turns[i].Key].Input; in != nil {
 			t.Input, t.InputKnown = inputText(*in), true
@@ -144,11 +135,6 @@ func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.Tr
 		return t
 	}
 	t.ApprovalsOutcome = outcomeOf(t.Waits)
-	if ch := p.ctl.chain(p.cost, runs[0]); ch != nil {
-		t.WaitingMS = ch.WaitingMS // from the parks: an answer may lie before its resume
-	} else {
-		t.WaitingMS = waitedMS(t.Waits, s.now())
-	}
 
 	// The words: the user's message from the first run's input, the
 	// reply from the last run's last assistant text.

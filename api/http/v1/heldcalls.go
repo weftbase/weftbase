@@ -332,34 +332,6 @@ func (s *Server) heldCalls(ctl *control, c *coster, t obsdb.Turn, runs []runRow)
 	return out, nil
 }
 
-// waitedMS is how long the calls held the turn, a time two of them
-// waited counted once. One no record closed is not counted: nothing says
-// until when it waited.
-func waitedMS(calls []heldCall, now time.Time) int64 {
-	calls = slices.Clone(calls)
-	slices.SortStableFunc(calls, func(a, b heldCall) int { return a.RequestedAt.Compare(b.RequestedAt) })
-	var sum time.Duration
-	var until time.Time
-	for _, h := range calls {
-		end := h.ClosedAt
-		if h.State == string(obsdb.ApprovalWaiting) {
-			end = now
-		}
-		from := h.RequestedAt
-		if from.IsZero() || !end.After(from) {
-			continue
-		}
-		if from.Before(until) {
-			from = until
-		}
-		if end.After(from) {
-			sum += end.Sub(from)
-			until = end
-		}
-	}
-	return sum.Milliseconds()
-}
-
 // outcomeOf is the word a run row's approvals_outcome has for the calls,
 // the worst first.
 func outcomeOf(calls []heldCall) string {

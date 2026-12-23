@@ -2400,7 +2400,7 @@ components:
         logs_capped: { type: boolean, description: More lines than were counted. }
         usage: { $ref: "#/components/schemas/Usage" }
         duration_ms: { type: [integer, "null"], description: "Its own time: start to end without waited_ms. Null until it is over." }
-        waited_ms: { type: integer, description: "How long a person had it: while a call of it, or of a session it started, waited for a decision. 0 for no wait." }
+        waited_ms: { type: integer, description: "How long a person had it: while a call of it, or of a session it started, waited for a decision. 0 for no wait; a wait that goes on is not in it yet: waiting.oldest is when it began." }
         delegated_usage: { $ref: "#/components/schemas/Usage", description: "What the sessions its calls started spent, one level down, never part of usage." }
         delegated_cost: { $ref: "#/components/schemas/Cost" }
         generated_usage: { $ref: "#/components/schemas/Usage", description: "What a Generate inside its tool handlers spent, never part of usage." }
@@ -2625,14 +2625,12 @@ components:
       allOf:
         - $ref: "#/components/schemas/TurnRow"
         - type: object
-          required: [input, input_known, reply, duration_ms, waiting_ms, tool_calls, marks]
+          required: [input, input_known, reply, tool_calls, marks]
           properties:
             input: { type: string, description: The user's message. }
             input_known: { type: boolean, description: "False when the message was not recorded: input is then the preview, or empty." }
             reply: { type: [string, "null"], description: "The final assistant text; null while there is none." }
             approvals_outcome: { type: string, enum: [pending, expired, denied, approved] }
-            duration_ms: { type: integer }
-            waiting_ms: { type: integer }
             tool_calls: { type: integer }
             marks: { type: array, items: { $ref: "#/components/schemas/SessionMark" } }
     DeleteResult:
