@@ -72,9 +72,9 @@ partly priced sum).
 - `types.ts`: the wire types, hand-written from the Go structs and the
   goldens (the OpenAPI spec types most bodies as open objects). Extend
   them there when the server grows; fixtures in `src/test/fixtures/` are
-  copies of `api/http/v1/testdata/v1/*.golden.json` (`cp`, never edit)
-  or declared captures from the demo; `src/test/fixtures.test.ts` fails
-  when a copy drifts from its golden.
+  written by `make console-fixtures`, never by hand: each has its source
+  (a golden, or a route over the demo's runs) in the table of
+  `examples/demo/fixtures.go`.
 - `http.ts`: `api.*`, one function per endpoint. Screens do not call it
   for reads; they use `q.*` from `queries.ts` with `useQuery` /
   `useInfiniteQuery`. Mutations call `api.*` in a `useMutation` and then

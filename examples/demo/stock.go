@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/weftbase/weftbase/examples/demo/shop"
 )
 
 // sendStockTraces posts three traces as a plain OpenTelemetry app
@@ -19,9 +21,14 @@ import (
 // agent of another framework (Weftbase derives a run from it), a bare
 // model call from a batch job (a GenAI trace that is no run) and an
 // ordinary web request.
-func sendStockTraces(ctx context.Context, base, key string) error {
+func sendStockTraces(ctx context.Context, speed shop.Speed, base, key string) error {
 	now := time.Now()
-	at := func(ms int) string { return fmt.Sprint(now.Add(time.Duration(ms-4000) * time.Millisecond).UnixNano()) }
+	// They ended just now: ms runs from 0 to 4000, scaled like every other
+	// delay, but never to nothing (their spans keep their order).
+	ago := func(ms int) time.Duration {
+		return time.Duration(float64(4000-ms) * float64(time.Millisecond) * max(float64(speed), 0.01))
+	}
+	at := func(ms int) string { return fmt.Sprint(now.Add(-ago(ms)).UnixNano()) }
 	str := func(k, v string) map[string]any {
 		return map[string]any{"key": k, "value": map[string]any{"stringValue": v}}
 	}

@@ -48,8 +48,9 @@ waterfall's lane and kind maps.
   server returns.
 - `src/lib/search.ts`: URL search schemas; every view and selection is a URL.
 - `src/test/fixtures/`: copies of the server's goldens
-  (`api/http/v1/testdata/v1`; `fixtures.test.ts` fails when one drifts)
-  and a few declared captures from the demo, the only data tests use.
+  (`api/http/v1/testdata/v1`) and answers of `/v1` over the demo's runs,
+  the only data tests use. `make console-fixtures` writes them all;
+  `make console-check` fails when one is not what the server answers.
 - Fonts (Geist, Geist Mono) are self-hosted from `public/fonts`.
 
 ## Running against a server

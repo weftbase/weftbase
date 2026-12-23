@@ -15,7 +15,7 @@ MUST_RUN := GO="$(GO)" ./scripts/must-run.sh
 MODULES := . client
 
 .PHONY: build vet test fmt lint tidy offline stress vacuum check layering client-deps vocab \
-	mcp-check console-build console-check api-gen api-check tenancy demo gowork-off clickhouse
+	mcp-check console-build console-check console-fixtures api-gen api-check tenancy demo gowork-off clickhouse
 
 build:
 	$(GO) build ./...
@@ -144,7 +144,8 @@ console-build:
 
 # The Console gate: the app's typecheck, lint, tests, vocabulary audit,
 # formatting and size budget (800 KiB gzipped), on a fresh build that
-# must equal the committed dist.
+# must equal the committed dist, and test fixtures that are what /v1
+# answers now.
 console-check: console-build
 	cd $(CONSOLE_APP) && bun run typecheck
 	cd $(CONSOLE_APP) && bun run lint
@@ -152,8 +153,15 @@ console-check: console-build
 	cd $(CONSOLE_APP) && bun run vocab
 	cd $(CONSOLE_APP) && bun run check
 	cd $(CONSOLE_APP) && bun run budget
+	$(GO) run ./examples/demo fixtures -check
 	git diff --exit-code -- console/dist || { echo "console/dist is stale: run 'make console-build' and commit"; exit 1; }
 	test -z "$$(git status --porcelain -- console/dist)" || { git status --short -- console/dist; echo "console/dist has files the commit does not"; exit 1; }
+
+# The Console tests' fixtures, taken again (some three minutes): the
+# demo's scenes on a node of their own, and copies of the server's
+# goldens. examples/demo/fixtures.go has the table of files.
+console-fixtures:
+	$(GO) run ./examples/demo fixtures
 
 # ── The /v1 contract ─────────────────────────────────────────────────
 # api/openapi/v1.yaml is the contract (spec-first). Code generation

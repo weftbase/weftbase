@@ -47,6 +47,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -68,11 +69,22 @@ type config struct {
 	every   time.Duration // a new run this often after the first batch (0: never)
 	console string        // a Console dev server to print a second sign-in link for
 	pending int           // after the first batch, every Nth refund is left for a person (0: none)
+	before  []scene       // played ahead of the first batch
+	serial  bool          // play the scenes one after the other
 	in      io.Reader     // Enter on it prints a fresh sign-in link (nil: never)
 	out     io.Writer
 }
 
 func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if len(os.Args) > 1 && os.Args[1] == "fixtures" { // fixtures.go
+		if err := fixturesMain(ctx, os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "fixtures:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfg := config{in: os.Stdin, out: os.Stdout}
 	// The demo's own flag set: a package it imports (weft's wefttest,
 	// for the scripted models) registers a test flag on flag.CommandLine,
@@ -86,8 +98,6 @@ func main() {
 	flags.IntVar(&cfg.pending, "pending-every", 0, "after the first batch, leave every `n`th refund pending for you to decide (0: decide them all)")
 	_ = flags.Parse(os.Args[1:])
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	if err := run(ctx, cfg, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "demo:", err)
 		os.Exit(1)
@@ -222,7 +232,7 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	}
 
 	say("playing the first batch of runs…")
-	if err := c.playAll(ctx, speed, firstBatch(base, key)); err != nil {
+	if err := c.playAll(ctx, speed, append(slices.Clone(cfg.before), firstBatch(base, key)...), cfg.serial); err != nil {
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -279,7 +289,7 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 // makes a session), and what happens when a run waits for a person:
 // "approve", "deny", "leave pending", "expire" (nobody decides: the
 // node denies it when the agent's approval expiry passes), or "cancel"
-// (the run is cancelled while it runs). A scene can also be a function
+// (the last run is cancelled while it runs). A scene can also be a function
 // of its own (do).
 type scene struct {
 	agent   string
@@ -312,7 +322,7 @@ func firstBatch(base, key string) []scene {
 		{agent: "reports", prompts: []string{shop.AskReport}},
 		{agent: "reports", prompts: []string{shop.AskReport}}, // queued behind the first
 		{agent: "payouts", prompts: []string{shop.AskPayout}, then: "expire"},
-		{do: func(ctx context.Context, _ shop.Speed) error { return sendStockTraces(ctx, base, key) }},
+		{do: func(ctx context.Context, speed shop.Speed) error { return sendStockTraces(ctx, speed, base, key) }},
 		// threads.go
 		{do: deskSession},
 	}
@@ -348,11 +358,14 @@ type runStatus struct {
 	ResumedBy string `json:"resumed_by"`
 }
 
-func (c client) playAll(ctx context.Context, speed shop.Speed, scenes []scene) error {
+func (c client) playAll(ctx context.Context, speed shop.Speed, scenes []scene, serial bool) error {
 	errs := make([]error, len(scenes))
 	var wg sync.WaitGroup
 	for i, s := range scenes {
 		wg.Go(func() { errs[i] = c.play(ctx, speed, s) })
+		if serial {
+			wg.Wait()
+		}
 	}
 	wg.Wait()
 	return errors.Join(errs...)
@@ -405,7 +418,7 @@ func (c client) play(ctx context.Context, speed shop.Speed, s scene) error {
 			"input": map[string]any{"messages": history}, "metadata": meta}, &run); err != nil {
 			return err
 		}
-		if s.then == "cancel" {
+		if s.then == "cancel" && turn == len(s.prompts)-1 {
 			if _, err := c.wait(ctx, run.ID, "running"); err != nil {
 				return err
 			}
