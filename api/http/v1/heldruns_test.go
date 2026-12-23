@@ -87,6 +87,31 @@ func TestLostRunEndsWhereTheLedgerSays(t *testing.T) {
 	}
 }
 
+// A run cancelled while it waited: the time a person had it is not the
+// turn's own.
+func TestRunCancelledWhileItWaits(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.admit(t, "s1", "refund", 0)
+	id := f.run(t, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+		Pending: []wire.PendingCall{{CallID: "c1", Tool: "refund", Args: json.RawMessage(`{}`)}}})
+	started := time.Now().Add(-time.Minute)
+	key := f.traceTurn(t, id, "s1", 1, started)
+	time.Sleep(20 * time.Millisecond)
+	if _, err := f.ledger.Cancel(context.Background(), f.s, events.System, id, ""); err != nil {
+		t.Fatal(err)
+	}
+	lr, err := f.ledger.Get(context.Background(), f.s, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waited := lr.FinishedAt.Sub(*lr.ParkedAt).Milliseconds()
+	own := lr.FinishedAt.Sub(started).Milliseconds() - waited
+	turn := f.ok(t, "/v1/sessions/s1/turns/"+key)["turn"].(map[string]any)
+	if turn["status"] != "cancelled" || turn["waited_ms"] != float64(waited) || turn["duration_ms"] != float64(own) || waited < 20 {
+		t.Errorf("the turn = %v, waited %v ms, own time %v ms; want cancelled, %d, %d", turn["status"], turn["waited_ms"], turn["duration_ms"], waited, own)
+	}
+}
+
 // The ledger's word per turn is taken before anything is read off the
 // turns: the status, the strip, the counts, the filters and the total
 // say the same.

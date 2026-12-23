@@ -418,11 +418,20 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
 	row.Finished = last.Finished
 	switch {
 	case held && !sessions.Terminal(lr.Status):
-		row.Finished = nil
+		row.Finished, row.DurationMS = nil, nil
 	case held && (lr.ID != last.ID || last.endedParked != nil): // no trace of its end
 		row.CancelCause, row.Err, row.Finished = lr.CancelCause, lr.Error, lr.FinishedAt
 	case row.Status == string(obsdb.TurnRunning) || row.Status == string(obsdb.TurnWaiting):
 		row.Finished = nil
+	}
+	if held && row.Finished != nil && (row.DurationMS == nil || last.endedParked != nil) {
+		// The trace does not say when it ended; a run that ended parked
+		// waited until then.
+		if from := last.parkedAt; last.endedParked != nil && row.Finished.After(*from) {
+			row.WaitedMS += row.Finished.Sub(*from).Milliseconds()
+		}
+		ms := max(row.Finished.Sub(row.Started).Milliseconds()-row.WaitedMS, 0)
+		row.DurationMS = &ms
 	}
 	return row
 }
