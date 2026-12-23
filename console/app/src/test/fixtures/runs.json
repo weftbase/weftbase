@@ -3,7 +3,7 @@
   "total_exact": true,
   "runs": [
     {
-      "display_status": "interrupted",
+      "status": "interrupted",
       "id": "r_stale",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -26,7 +26,6 @@
       "started": "2020-01-01T09:03:00.123Z",
       "finished": null,
       "last_seen": "2020-01-01T09:03:00.323Z",
-      "status": "interrupted",
       "err": "",
       "steps": 0,
       "pending": 0,
@@ -50,7 +49,7 @@
       "request_count": 0
     },
     {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_sub",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -73,7 +72,6 @@
       "started": "2020-01-01T09:02:00.123Z",
       "finished": "2020-01-01T09:02:05.123Z",
       "last_seen": "2020-01-01T09:02:05.123Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,
@@ -111,7 +109,7 @@
       }
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "r_fail",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -134,7 +132,6 @@
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",
       "last_seen": "2020-01-01T09:01:02.123Z",
-      "status": "failed",
       "err": "wefttest: injected provider 500",
       "steps": 1,
       "pending": 0,
@@ -159,7 +156,7 @@
       "prompt_preview": "Where is order 43?"
     },
     {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_ok",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -182,7 +179,6 @@
       "started": "2020-01-01T09:00:00.123Z",
       "finished": "2020-01-01T09:00:02.123Z",
       "last_seen": "2020-01-01T09:00:02.123Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,

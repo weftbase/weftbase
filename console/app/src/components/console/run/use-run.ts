@@ -18,14 +18,13 @@ import type { ActorLike } from "@/lib/actor"
 import { isNotFound } from "@/lib/api/errors"
 import { useOutboxState, useRunLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
-import { displayStatus } from "@/lib/api/status"
-import type { DisplayStatus } from "@/lib/api/status"
 import type { StreamState } from "@/lib/api/stream"
 import type {
   CostFields,
   PosEvent,
   RunDetail,
   RunRow,
+  RunStatus,
   Span,
 } from "@/lib/api/types"
 
@@ -34,7 +33,6 @@ export interface RunVersion {
   number?: number
   labels: string[]
   resolvedVia?: string
-  placement?: string
   /** The run's manifest is not the one its version registered. */
   drift: boolean
 }
@@ -42,7 +40,7 @@ export interface RunVersion {
 export interface RunData {
   id: string
   chain: ChainView | undefined
-  status: DisplayStatus | undefined
+  status: RunStatus | undefined
   /** In the ledger, not in the trace store yet: no span has arrived. */
   queued: boolean
   running: boolean
@@ -124,7 +122,7 @@ export function liveCalls(
  * agent span. A child's id is `<parent>/<step>/<call>`. */
 export function liveRunOf(row: RunRow): LiveRun {
   const step = Number(row.id.split("/").at(-2))
-  const status = displayStatus(row)
+  const { status } = row
   const over = status !== "running" && status !== "queued"
   return {
     runId: row.id,
@@ -146,7 +144,6 @@ function versionOf(run: RunDetail | undefined): RunVersion {
     number: v?.number,
     labels: v?.labels ?? [],
     resolvedVia: run?.resolved_via,
-    placement: run?.placement,
     drift: !!run?.manifest_drift,
   }
 }

@@ -7,18 +7,20 @@ import { api } from "./http"
 import type {
   Conversation,
   ConversationTurn,
-  SessionEntry,
-  SessionFacts,
+  SessionMark,
+  SessionRef,
   SessionRow,
+  SessionsCursor,
   SessionsPage,
   SessionsQuery,
   SkippedTurn,
+  TurnStatus,
 } from "./types"
 
 /** What the Sessions list can filter on. */
 export interface SessionsFilter {
   q?: string
-  state?: "running" | "waiting" | "failed" | "succeeded" | "interrupted"
+  state?: TurnStatus
   agent?: string
 }
 
@@ -50,7 +52,7 @@ const oneWord = (q: string | undefined): q is string => !!q && !/\s/.test(q)
  * first: pasting either id finds the session. */
 export async function loadSessions(
   f: SessionsFilter,
-  cursor?: { before: string; before_id?: string }
+  cursor?: SessionsCursor
 ): Promise<SessionsPage> {
   const query = toSessionsQuery(f)
   if (cursor || !oneWord(f.q)) return api.sessions({ ...query, ...cursor })
@@ -63,7 +65,8 @@ export async function loadSessions(
   return mergeSessions(page, [...pub.sessions, ...own.sessions])
 }
 
-/** mergeSessions puts `first` at the head of a page, each session once. */
+/** mergeSessions puts `first` at the head of a page, each session once
+ * (two namespaces' sessions of one id are two). */
 export function mergeSessions(
   page: SessionsPage,
   first: readonly SessionRow[]
@@ -71,8 +74,9 @@ export function mergeSessions(
   const seen = new Set<string>()
   const sessions: SessionRow[] = []
   for (const s of [...first, ...page.sessions]) {
-    if (seen.has(s.id)) continue
-    seen.add(s.id)
+    const key = JSON.stringify([s.namespace ?? "", s.session_id])
+    if (seen.has(key)) continue
+    seen.add(key)
     sessions.push(s)
   }
   return {
@@ -89,6 +93,7 @@ export const TURNS_PAGE = 20
 /** The turns from `offset` to the newest, as one document. */
 export interface ConversationView {
   sessionId: string
+  namespace?: string
   publicId?: string
   agent: string
   title?: string
@@ -98,16 +103,11 @@ export interface ConversationView {
   /** Where the live window starts: a refetch reads the turns from here
    * on; the loaded turns before it are finished and kept as read. */
   tailOffset: number
-  /** The session's own row (totals, cost, times, lineage); absent from
-   * a server that does not send it. */
-  session?: SessionFacts
-  /** The sessions this one handed work to. */
-  delegated: SessionFacts[]
   totalTurns: number
   turns: ConversationTurn[]
-  sessionMarks: SessionEntry[]
+  sessionMarks: SessionMark[]
   marksCapped: boolean
-  /** Turn numbers the server says no turn carries (when it says). */
+  /** The turn numbers no loaded turn has, in order. */
   skipped: SkippedTurn[]
 }
 
@@ -116,6 +116,7 @@ function viewOf(pages: Conversation[]): ConversationView {
   const last = pages[pages.length - 1]
   return {
     sessionId: first.session_id,
+    namespace: first.namespace,
     publicId: first.public_id || undefined,
     agent: last.agent,
     title: last.title,
@@ -123,13 +124,11 @@ function viewOf(pages: Conversation[]): ConversationView {
     offset: first.offset,
     // The newest page as it was read: the last one's first turn.
     tailOffset: last.offset,
-    session: last.session,
-    delegated: last.delegated ?? [],
     totalTurns: last.total_turns,
     turns: pages.flatMap((p) => p.turns),
-    sessionMarks: last.session_marks ?? [],
+    sessionMarks: last.session_marks,
     marksCapped: pages.some((p) => p.marks_capped),
-    skipped: last.skipped_turns ?? [],
+    skipped: pages.flatMap((p) => p.skipped_turns),
   }
 }
 
@@ -158,13 +157,26 @@ export function mergeTail(
     fresh.offset > prev.offset + prev.turns.length
   )
     return fresh
+  const kept = prev.turns.slice(0, fresh.offset - prev.offset)
   return {
     ...fresh,
     publicId: fresh.publicId ?? prev.publicId,
     offset: prev.offset,
-    turns: [...prev.turns.slice(0, fresh.offset - prev.offset), ...fresh.turns],
+    turns: [...kept, ...fresh.turns],
+    skipped: joinSkipped(prev.skipped, fresh.skipped),
     marksCapped: fresh.marksCapped,
   }
+}
+
+/** joinSkipped: the ranges of two reads, each once, in order. A page
+ * says the ranges between its own turns and ahead of its first. */
+function joinSkipped(
+  a: readonly SkippedTurn[],
+  b: readonly SkippedTurn[]
+): SkippedTurn[] {
+  const byRange = new Map<string, SkippedTurn>()
+  for (const s of [...a, ...b]) byRange.set(`${s.turn}-${s.to}`, s)
+  return [...byRange.values()].sort((x, y) => x.turn - y.turn)
 }
 
 /** mergeEarlier puts pages of earlier turns at the top of the view: the
@@ -188,6 +200,10 @@ export function mergeEarlier(
     ...view,
     offset: first.offset,
     turns: [...earlier.slice(0, upTo), ...view.turns],
+    skipped: joinSkipped(
+      pages.flatMap((p) => p.skipped_turns),
+      view.skipped
+    ),
     marksCapped: view.marksCapped || pages.some((p) => p.marks_capped),
   }
 }
@@ -198,10 +214,10 @@ export function mergeEarlier(
  * session that shrank (turns deleted), or one that grew by more than a
  * page since the last read, is the newest page alone again. */
 export async function refreshConversation(
-  id: string,
+  session: SessionRef,
   cached: () => ConversationView | undefined
 ): Promise<ConversationView> {
-  const page = await api.conversation(id, { tail: true })
+  const page = await api.conversation(session, { tail: true })
   const prev = cached()
   return mergeTail(
     prev && page.total_turns >= prev.totalTurns ? prev : undefined,
@@ -212,14 +228,14 @@ export async function refreshConversation(
 /** loadEarlier reads the turns [from, to): the pages "earlier turns"
  * adds at the top (mergeEarlier). They are read once and never again. */
 export async function loadEarlier(
-  id: string,
+  session: SessionRef,
   from: number,
   to: number
 ): Promise<Conversation[]> {
   const pages: Conversation[] = []
   let offset = Math.max(0, from)
   while (offset < to) {
-    const page = await api.conversation(id, {
+    const page = await api.conversation(session, {
       offset,
       limit: Math.min(100, to - offset),
     })

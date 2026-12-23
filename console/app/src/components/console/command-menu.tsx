@@ -26,9 +26,11 @@ import {
 } from "@/components/ui/command"
 import { api } from "@/lib/api/http"
 import { q } from "@/lib/api/queries"
+import type { SessionRef } from "@/lib/api/types"
 import { shortId } from "@/lib/format"
 import { exactFirst, idCandidate, matches } from "@/lib/jump"
 import { rowCause, rowStatus } from "@/lib/runs"
+import { sessionLink } from "@/lib/search"
 import { setTheme } from "@/lib/theme"
 
 /** What typed text resolves to as an id: runs and sessions whose id is,
@@ -68,9 +70,14 @@ function useJump(id: string | undefined) {
   return {
     runs: byId.length > 0 || !on ? byId : (publicRuns.data?.runs ?? []),
     sessions: on ? (sessions.data?.sessions ?? []) : [],
-    publicSession: on ? publicId.data?.session_id : undefined,
+    publicSession: on ? publicId.data : undefined,
   }
 }
+
+/** The menu's name for a session's row (cmdk matches it in lower case):
+ * its id and its namespace. */
+const sessionValue = (s: SessionRef) =>
+  `jump session ${JSON.stringify([s.namespace, s.session_id])}`.toLowerCase()
 
 /** useDebounced lags a value, so a lookup waits for the typing to stop. */
 function useDebounced<T>(value: T, ms: number): T {
@@ -111,10 +118,7 @@ export function CommandMenu({
   }
   const openRun = (runId: string) =>
     go(() => void navigate({ to: "/runs/$runId", params: { runId } }))
-  const openSession = (sessionId: string) =>
-    go(
-      () => void navigate({ to: "/sessions/$sessionId", params: { sessionId } })
-    )
+  const openSession = (s: SessionRef) => go(() => void navigate(sessionLink(s)))
 
   const pages = [...NAV, SETTINGS_NAV].filter((p) =>
     matches(typed, p.label, "go to page")
@@ -158,9 +162,9 @@ export function CommandMenu({
   const firstHit = jump.runs.at(0)
     ? `jump run ${jump.runs[0].id}`.toLowerCase()
     : jump.sessions.at(0)
-      ? `jump session ${jump.sessions[0].id}`.toLowerCase()
+      ? sessionValue(jump.sessions[0])
       : jump.publicSession
-        ? `jump public ${jump.publicSession}`.toLowerCase()
+        ? sessionValue(jump.publicSession)
         : undefined
   React.useEffect(() => {
     if (firstHit) setSelected(firstHit)
@@ -212,9 +216,9 @@ export function CommandMenu({
               ))}
               {jump.sessions.map((ses) => (
                 <CommandItem
-                  key={ses.id}
-                  value={`jump session ${ses.id}`.toLowerCase()}
-                  onSelect={() => openSession(ses.id)}
+                  key={sessionValue(ses)}
+                  value={sessionValue(ses)}
+                  onSelect={() => openSession(ses)}
                 >
                   <MessageSquareIcon />
                   <span className="font-medium">Session</span>
@@ -223,13 +227,14 @@ export function CommandMenu({
                     {ses.title ?? ses.first_prompt}
                   </span>
                   <span className="font-mono text-xs text-subtle-foreground">
-                    {shortId(ses.id, 10)}
+                    {ses.namespace && `${ses.namespace} · `}
+                    {shortId(ses.session_id, 10)}
                   </span>
                 </CommandItem>
               ))}
               {jump.publicSession && (
                 <CommandItem
-                  value={`jump public ${jump.publicSession}`.toLowerCase()}
+                  value={sessionValue(jump.publicSession)}
                   onSelect={() => openSession(jump.publicSession!)}
                 >
                   <MessageSquareIcon />
@@ -283,11 +288,7 @@ export function CommandMenu({
                   <BotIcon />
                   <span className="font-medium">{a.name}</span>
                   <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                    {a.registered
-                      ? [a.summary.model.name, a.summary.placement]
-                          .filter(Boolean)
-                          .join(" · ")
-                      : "not registered"}
+                    {a.registered ? a.summary.model.name : "not registered"}
                   </span>
                 </CommandItem>
               ))}

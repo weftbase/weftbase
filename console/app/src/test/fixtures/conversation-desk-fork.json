@@ -1,0 +1,161 @@
+{
+  "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaab",
+  "namespace": "storefront",
+  "agent": "desk",
+  "title": "Gift wrap, this month's orders",
+  "status": "waiting",
+  "total_turns": 2,
+  "offset": 0,
+  "next_offset": null,
+  "turns": [
+    {
+      "key": "00000000000000000000000000000005",
+      "turn": 2,
+      "status": "succeeded",
+      "agent": "desk",
+      "runs": [
+        {
+          "id": "00000000000000000000000000000006",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer",
+          "started": "2026-12-23T19:13:42.660036872Z",
+          "finished": "2026-12-23T19:13:43.461090971Z"
+        }
+      ],
+      "steps": 1,
+      "started": "2026-12-23T19:13:42.660036872Z",
+      "finished": "2026-12-23T19:13:43.461090971Z",
+      "last_seen": "2026-12-23T19:13:43.461090971Z",
+      "waits": [],
+      "prompt_preview": "What if I return the kettle instead?",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-haiku-4-5"
+      },
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 480,
+        "output_tokens": 30
+      },
+      "cost_usd": 0.00063,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "input": "What if I return the kettle instead?",
+      "input_known": true,
+      "reply": "Returns are free within 30 days; I can email you a label for order #1042.",
+      "duration_ms": 801,
+      "waiting_ms": 0,
+      "tool_calls": 0,
+      "marks": []
+    },
+    {
+      "key": "00000000000000000000000000000007",
+      "turn": 3,
+      "status": "waiting",
+      "agent": "desk",
+      "runs": [
+        {
+          "id": "00000000000000000000000000000001",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned",
+          "started": "2026-12-23T19:13:43.461986319Z",
+          "finished": "2026-12-23T19:13:44.162706146Z"
+        }
+      ],
+      "steps": 1,
+      "started": "2026-12-23T19:13:43.461986319Z",
+      "finished": null,
+      "last_seen": "2026-12-23T19:13:44.162706146Z",
+      "waiting": {
+        "count": 1,
+        "oldest": "2026-12-23T19:13:44.163Z",
+        "expires": "2026-12-24T19:13:44.163Z"
+      },
+      "waits": [
+        {
+          "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab",
+          "call_id": "call_start_return_39",
+          "tool": "start_return",
+          "run_id": "00000000000000000000000000000001",
+          "step": 0,
+          "state": "waiting",
+          "requested_at": "2026-12-23T19:13:44.163Z",
+          "expires_at": "2026-12-24T19:13:44.163Z",
+          "args": {
+            "order_id": "1042"
+          },
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+          "approvers_needed": 1,
+          "approvers_counted": 0,
+          "decisions": [],
+          "answer": {
+            "here": false,
+            "reason": "Weftbase reads this session's records and cannot write to its store: the app answers it with weft (Session.ToolApprovals, then Storage.ToolApproval)"
+          },
+          "not_recorded": [
+            "reason",
+            "deciders"
+          ]
+        }
+      ],
+      "prompt_preview": "Yes please, start the return.",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-haiku-4-5"
+      },
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 530,
+        "output_tokens": 26
+      },
+      "cost_usd": 0.00066,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "input": "Yes please, start the return.",
+      "input_known": true,
+      "reply": null,
+      "approvals_outcome": "pending",
+      "duration_ms": 10053,
+      "waiting_ms": 9352,
+      "tool_calls": 1,
+      "marks": [
+        {
+          "at": "2026-12-23T19:13:44.163254075Z",
+          "fact_at": "2026-12-23T19:13:44.163Z",
+          "record": "thread",
+          "kind": "approval.request",
+          "event": "weft.thread.approval.request",
+          "lane": "approvals",
+          "turn_key": "00000000000000000000000000000007",
+          "turn": 3,
+          "entry": "raaaaaaaaaaaaaaaaaaaaaaaaab",
+          "content_mark": "none",
+          "state": "waiting",
+          "fields": {
+            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+            "call_id": "call_start_return_39",
+            "expiry": "2026-12-24T19:13:44.163Z",
+            "tool": "start_return",
+            "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab"
+          }
+        }
+      ]
+    }
+  ],
+  "skipped_turns": [
+    {
+      "turn": 1,
+      "to": 1,
+      "reason": "forked",
+      "note": "these turns are the session's this one was forked from",
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac"
+    }
+  ],
+  "session_marks": []
+}

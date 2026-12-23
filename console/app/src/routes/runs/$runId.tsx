@@ -48,7 +48,7 @@ import {
   tokens,
   usd,
 } from "@/lib/format"
-import { useSetSearch, validateRun } from "@/lib/search"
+import { sessionLink, useSetSearch, validateRun } from "@/lib/search"
 import type { RunSearch } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
@@ -267,19 +267,29 @@ function Header({
   const { chain, status, version } = data
   const run = chain?.last
   const agent = run?.agent ?? "Run"
-  const sessionId = run?.session_id || undefined
-  const session = useQuery({
-    ...q.session(sessionId ?? ""),
-    enabled: !!sessionId,
+  const session = run?.session_id ? run : undefined
+  const sessionQ = useQuery({
+    ...q.session(session ?? { session_id: "" }),
+    enabled: !!session,
     staleTime: 30_000,
   })
-  const turns = session.data?.runs ?? []
-  // A park and its resume are one turn: step over the chain's own runs.
-  const mine = turns
-    .map((t, i) => (chain?.runs.some((r) => r.id === t.id) ? i : -1))
-    .filter((i) => i >= 0)
-  const prev = mine.length > 0 && mine[0] > 0 ? turns[mine[0] - 1] : undefined
-  const next = mine.length > 0 ? turns.at(mine[mine.length - 1] + 1) : undefined
+  // The runs of the session's turns before and after this one's.
+  const turn = session?.turn ?? 0
+  const beside = {
+    session: session?.session_id,
+    namespace: session?.namespace,
+    limit: 1,
+  }
+  const before = useQuery({
+    ...q.runsPage({ ...beside, turn_below: turn }),
+    enabled: turn > 1,
+  })
+  const after = useQuery({
+    ...q.runsPage({ ...beside, turn_above: turn, oldest: true }),
+    enabled: turn > 0,
+  })
+  const prev = before.data?.runs.at(0)
+  const next = after.data?.runs.at(0)
   const cause = [
     run?.error_type,
     run?.stopped_by && run.stopped_by !== "final_answer"
@@ -290,7 +300,7 @@ function Header({
     .filter(Boolean)
     .join(" · ")
 
-  const title = sessionId ? (
+  const title = session ? (
     <span className="flex min-w-0 items-center gap-1.5">
       <Link
         to="/sessions"
@@ -300,18 +310,16 @@ function Header({
       </Link>
       <span className="font-normal text-subtle-foreground">›</span>
       <Link
-        to="/sessions/$sessionId"
-        params={{ sessionId }}
-        search={{ turn: run?.turn }}
+        {...sessionLink(session, session.turn_key)}
         className="max-w-56 truncate font-normal text-muted-foreground hover:text-foreground"
       >
-        {session.data?.title ||
-          session.data?.first_prompt ||
-          session.data?.public_id ||
+        {sessionQ.data?.title ||
+          sessionQ.data?.first_prompt ||
+          sessionQ.data?.public_id ||
           "Session"}
       </Link>
       <span className="font-normal text-subtle-foreground">›</span>
-      <span className="flex-none">Turn {run?.turn}</span>
+      <span className="flex-none">{turn > 0 ? `Turn ${turn}` : "A turn"}</span>
       <span className="ml-1 flex flex-none items-center">
         {(
           [
@@ -371,7 +379,7 @@ function Header({
       id={<CopyId id={data.id} label="run id" />}
       meta={
         <>
-          {sessionId && (
+          {session && (
             <span className="font-medium text-foreground">{agent}</span>
           )}
           {version.id && (
@@ -380,7 +388,6 @@ function Header({
               title={[
                 version.resolvedVia &&
                   `resolved through ${version.resolvedVia}`,
-                version.placement && `placement ${version.placement}`,
                 version.id,
               ]
                 .filter(Boolean)
@@ -404,7 +411,7 @@ function Header({
             hasChildren={view.model.nodes.some((n) => n.handed)}
             pageUrl={pageUrl}
             chainIds={chain.runs.map((r) => r.id)}
-            sessionId={sessionId}
+            session={session}
           />
         )
       }

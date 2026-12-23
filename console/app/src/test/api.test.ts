@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError, isNotFound, isUnauthorized } from "@/lib/api/errors"
 import { api, isSearch } from "@/lib/api/http"
 import { patchRun } from "@/lib/api/live"
+import { STATUS_LABEL } from "@/lib/api/status"
 import type {
   RunDetail,
   RunRow,
@@ -23,7 +24,7 @@ import type {
 } from "@/lib/api/types"
 import { cost } from "@/lib/format"
 import { assignLanes } from "@/lib/lanes"
-import { displayStatus, sessionStatus } from "@/lib/api/status"
+import { rowStatus } from "@/lib/runs"
 import { baseKind, spanKind, spanLabel } from "@/lib/span-kind"
 
 import meta from "./fixtures/meta.json"
@@ -37,6 +38,7 @@ import pricing from "./fixtures/settings-pricing.json"
 import spansTree from "./fixtures/spans-tree.json"
 import trace from "./fixtures/trace.json"
 import traces from "./fixtures/traces.json"
+import sessionDesk from "./fixtures/session-desk.json"
 import transcriptAsOf from "./fixtures/transcript-as-of-step.json"
 
 const answer = (body: unknown, status = 200) =>
@@ -81,7 +83,7 @@ describe("runs", () => {
   })
 
   it("reads a search page (offset-paged) in the same shape", async () => {
-    expect(isSearch({ display_status: "failed", agent: "a" })).toBe(false)
+    expect(isSearch({ status: "failed", agent: "a" })).toBe(false)
     expect(isSearch({ q: "refund" })).toBe(true)
     expect(isSearch({ since: "2020-01-01T00:00:00Z" })).toBe(true)
     answer(search)
@@ -100,21 +102,21 @@ describe("runs", () => {
     expect(cost(rows[1])).toBe("$0")
   })
 
-  it("reads the state the Console shows", () => {
+  it("shows the state the server says", () => {
     const rows = runs.runs as unknown as RunRow[]
-    expect(rows.map(displayStatus)).toEqual([
+    expect(rows.map(rowStatus)).toEqual([
       "interrupted",
       "succeeded",
       "failed",
       "succeeded",
     ])
-    // The server's word wins over the trace status.
-    expect(displayStatus({ ...rows[3], display_status: "waiting" })).toBe(
-      "waiting"
-    )
-    expect(displayStatus({ ...rows[2], display_status: "cancelled" })).toBe(
-      "cancelled"
-    )
+    // A run and its resumes: the state of them together.
+    expect(
+      rowStatus({
+        ...rows[1],
+        chain: { status: "waiting" } as RunRow["chain"],
+      })
+    ).toBe("waiting")
   })
 
   it("reads a run with its children, holes and compactions", () => {
@@ -125,7 +127,7 @@ describe("runs", () => {
     expect(Array.isArray(run.holes)).toBe(true)
     expect(Array.isArray(run.compactions)).toBe(true)
     const failed = runFail as unknown as RunDetail
-    expect(displayStatus(failed)).toBe("failed")
+    expect(failed.status).toBe("failed")
     expect(failed.err).not.toBe("")
   })
 
@@ -161,18 +163,25 @@ describe("errors", () => {
 })
 
 describe("sessions, traces, meta", () => {
-  it("reads sessions and a session's turns", () => {
+  it("reads sessions, and one with those its turns started", () => {
     const page = sessions as unknown as SessionsPage
     expect(page.sessions.length).toBe(page.total)
     for (const s of page.sessions) {
-      expect(typeof s.id).toBe("string")
+      expect(s.session_id).not.toBe("")
       expect(typeof s.turns).toBe("number")
       expect(typeof s.last_seen).toBe("string")
-      expect(() => sessionStatus(s)).not.toThrow()
+      expect(STATUS_LABEL[s.status]).toBeDefined()
     }
     const s = sessionOrders as unknown as SessionDetail
-    expect(s.runs.length).toBe(s.turns)
-    expect(s.runs.every((r) => r.session_id === s.id)).toBe(true)
+    expect(s.outcomes?.length).toBe(s.turns)
+    expect(s.delegated).toEqual([])
+    const desk = sessionDesk as unknown as SessionDetail
+    expect(desk.namespace).toBe("storefront")
+    expect(desk.delegated.map((d) => d.parent_session)).toEqual([
+      desk.session_id,
+    ])
+    // What the helper sessions spent is apart from the session's own.
+    expect(desk.delegated_sessions_usage).toEqual(desk.delegated[0].usage)
   })
 
   it("reads traces and a trace", () => {

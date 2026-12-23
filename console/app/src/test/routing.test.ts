@@ -6,8 +6,9 @@ import { QueryClient } from "@tanstack/react-query"
 import { createMemoryHistory, createRouter } from "@tanstack/react-router"
 import { describe, expect, it } from "vitest"
 
+import type { SessionRef } from "@/lib/api/types"
 import { toRunsQuery } from "@/lib/runs"
-import { validateRuns } from "@/lib/search"
+import { sessionLink, validateRuns, validateSession } from "@/lib/search"
 import { mountRewrite } from "@/router"
 import { routeTree } from "@/routeTree.gen"
 
@@ -88,6 +89,7 @@ describe("routes", () => {
       "min_cost",
       "min_tokens",
       "model",
+      "namespace",
       "q",
       "range",
       "session",
@@ -122,9 +124,44 @@ describe("routes", () => {
         "2020-01-01T00:00:00.000Z"
       )
     ).toMatchObject({
-      display_status: "waiting",
+      status: "waiting",
       since: "2020-01-01T00:00:00.000Z",
     })
+  })
+
+  it("one id in two namespaces is two addresses", () => {
+    const router = routerAt("/")
+    const href = (s: SessionRef, turn?: string) =>
+      router.buildLocation(sessionLink(s, turn)).href
+    const here = href({ session_id: "s/1" })
+    const there = href({ session_id: "s/1", namespace: "storefront" })
+    expect(here).toBe("/sessions/s%2F1")
+    expect(there).toBe("/sessions/s%2F1?namespace=storefront")
+    // A turn is named by its key, which can be any text.
+    expect(href({ session_id: "s" }, "run_1")).toBe("/sessions/s?turn=run_1")
+    expect(validateSession({ namespace: "storefront", turn: "0a" })).toEqual({
+      namespace: "storefront",
+      turn: "0a",
+    })
+    // A run filter's namespace says which session: alone it says nothing.
+    expect(validateRuns({ namespace: "x" }).namespace).toBeUndefined()
+    expect(
+      toRunsQuery(validateRuns({ session: "s", namespace: "x" }))
+    ).toMatchObject({ session: "s", namespace: "x" })
+  })
+
+  it("a turn's key keeps its form in the address", () => {
+    // Digits only: read as a number, the turn would be lost.
+    for (const key of [
+      "00000000000000000000000000000018",
+      "12345678901234567890123456789012",
+    ]) {
+      const { href } = routerAt("/").buildLocation(
+        sessionLink({ session_id: "s" }, key)
+      )
+      const search = routerAt(href).latestLocation.search
+      expect(validateSession(search as Record<string, unknown>).turn).toBe(key)
+    }
   })
 
   it("mounts under the <base href> prefix", () => {

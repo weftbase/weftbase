@@ -1,0 +1,81 @@
+{
+  "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+  "namespace": "storefront",
+  "public_id": "pub_desk_aaaaaaab",
+  "agent": "desk",
+  "turns": 12,
+  "runs": 18,
+  "first_seen": "2026-12-23T19:13:16.409669655Z",
+  "last_seen": "2026-12-23T19:13:42.658378025Z",
+  "status": "succeeded",
+  "usage": {
+    "input_tokens": 9410,
+    "output_tokens": 514
+  },
+  "delegated_usage": {
+    "input_tokens": 370,
+    "output_tokens": 46
+  },
+  "summarizer_usage": {
+    "input_tokens": 1840,
+    "output_tokens": 58
+  },
+  "title": "Gift wrap, this month's orders",
+  "first_prompt": "Hi, has order #1042 shipped yet?",
+  "ended_turns": 2,
+  "outcomes": [
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "ended",
+    "succeeded",
+    "ended",
+    "succeeded",
+    "succeeded",
+    "succeeded",
+    "succeeded"
+  ],
+  "cost_usd": 0.011584,
+  "cost_known": true,
+  "cost_reason": "no cache split reported; a cached prompt may be overstated",
+  "cache": "not_reported",
+  "delegated": [
+    {
+      "session_id": "c00000000000000000000000000000001",
+      "namespace": "storefront",
+      "public_id": "",
+      "agent": "price-checker",
+      "turns": 1,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:13:39.752532374Z",
+      "last_seen": "2026-12-23T19:13:41.955988152Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 370,
+        "output_tokens": 46
+      },
+      "first_prompt": "Find the lowest price for the Red Kettle 1.7 L.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "parent_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaad.call_price_check_38",
+      "parent_turn": 12,
+      "parent_turn_key": "00000000000000000000000000000026",
+      "cost_usd": 0.000083,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    }
+  ],
+  "delegated_sessions_usage": {
+    "input_tokens": 370,
+    "output_tokens": 46
+  },
+  "delegated_sessions_cost_usd": 0.000083,
+  "delegated_sessions_cost_known": true,
+  "delegated_sessions_cost_reason": "no cache split reported; a cached prompt may be overstated",
+  "delegated_sessions_cache": "not_reported"
+}

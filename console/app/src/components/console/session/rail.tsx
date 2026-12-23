@@ -3,13 +3,13 @@ import * as React from "react"
 
 import { CopyId } from "@/components/console/copy-id"
 import { RelativeTime } from "@/components/console/relative-time"
-import { STATUS_LABEL, sessionStatus } from "@/lib/api/status"
+import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
 import type {
   ConversationTurn,
-  SessionFacts,
+  SessionDetail,
   SessionRow,
 } from "@/lib/api/types"
-import { cost, count, tokens } from "@/lib/format"
+import { cost, count, dateTime, tokens } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { SessionLink } from "./marker"
@@ -62,43 +62,48 @@ function Row({
 
 function statusWords(s: SessionRow): string {
   const extra: string[] = []
-  if (s.pending) extra.push(`${count(s.pending)} waiting on a person`)
+  if (s.waiting)
+    extra.push(
+      `${count(s.waiting.count)} ${s.waiting.count === 1 ? "call waits" : "calls wait"} for a decision` +
+        (s.waiting.expires
+          ? `, the first until ${dateTime(s.waiting.expires)}`
+          : "")
+    )
   if (s.failed_turns) extra.push(`${count(s.failed_turns)} failed`)
   if (s.cancelled_turns) extra.push(`${count(s.cancelled_turns)} cancelled`)
-  if (s.ended_turns)
-    extra.push(`${count(s.ended_turns)} ended by a newer message`)
+  if (s.ended_turns) extra.push(`${count(s.ended_turns)} ended early`)
   return extra.join(" · ")
 }
 
 /** SessionRail: the session's facts, beside the conversation. A fact
- * that is not known has no row. Each fact lives here once: the agent and the version it runs, how the turns
- * went, the totals, when, the ids, and where the session came from. */
+ * that is not known has no row. Each fact lives here once: the agent and
+ * the version it runs, how the turns went, the totals, when, the ids,
+ * and where the session came from. */
 export function SessionRail({
   session,
-  delegated,
   newest,
   className,
 }: {
-  /** The session's row, as the conversation carries it. */
-  session: SessionFacts
-  /** The sessions this one handed work to. */
-  delegated: readonly SessionFacts[]
+  session: SessionDetail
   /** The newest loaded turn: the version the session runs now. */
   newest: ConversationTurn | undefined
   className?: string
 }) {
   const s = session
   const v = newest?.agent_version
+  const lastRun = newest?.runs.at(-1)?.id
   const fork = s.forked_from_session
     ? forkOrigin(s.forked_from_session)
     : undefined
   const words = statusWords(s)
-  // What the delegated sessions cost, when every one of them is priced.
-  const delegatedCost = delegated.every(
-    (d) => d.cost_known && d.cost_usd !== null
-  )
-    ? delegated.reduce((sum, d) => sum + (d.cost_usd ?? 0), 0)
-    : undefined
+  const { delegated } = s
+  const apart = cost({
+    cost_usd: s.delegated_sessions_cost_usd,
+    cost_known: s.delegated_sessions_cost_known,
+  })
+  const helperTokens =
+    s.delegated_sessions_usage.input_tokens +
+    s.delegated_sessions_usage.output_tokens
   return (
     <aside
       aria-label="Session facts"
@@ -136,7 +141,7 @@ export function SessionRail({
         )}
         <Row label="Status">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span>{STATUS_LABEL[sessionStatus(s)]}</span>
+            <span title={STATUS_HINT[s.status]}>{STATUS_LABEL[s.status]}</span>
             <OutcomeStrip session={s} />
           </span>
         </Row>
@@ -148,15 +153,7 @@ export function SessionRail({
       </Group>
 
       <Group title="Totals">
-        <Row
-          label="Turns"
-          mono
-          title={
-            s.runs !== undefined && s.runs > s.turns
-              ? `${count(s.runs)} runs: ${count(s.runs - s.turns)} continued a turn after a wait`
-              : undefined
-          }
-        >
+        <Row label="Turns" mono title={`${count(s.runs)} runs`}>
           {count(s.turns)}
         </Row>
         <Row label="Tokens" mono>
@@ -173,13 +170,21 @@ export function SessionRail({
             {cost(s)}
           </Row>
         )}
-        {delegated.length > 0 && delegatedCost !== undefined && (
+        {helperTokens > 0 && (
           <Row
-            label="Delegated"
+            label="Helpers"
             mono
-            title="The cost of the sessions this one handed work to; not part of Cost."
+            title={
+              s.delegated_sessions_cost_reason ??
+              "What the sessions this one started spent; not part of the figures above."
+            }
           >
-            {cost({ cost_usd: delegatedCost, cost_known: true })}
+            <span>
+              {tokens(helperTokens)}
+              <span className="ml-1.5 font-sans text-muted-foreground">
+                {apart === "unknown" ? "cost unknown" : apart}
+              </span>
+            </span>
           </Row>
         )}
       </Group>
@@ -195,58 +200,75 @@ export function SessionRail({
 
       <Group title="Identifiers">
         <Row label="Session">
-          <CopyId id={s.id} label="session id" className="-ml-1" />
+          <CopyId id={s.session_id} label="session id" className="-ml-1" />
         </Row>
+        {s.namespace && (
+          <Row label="Namespace">
+            <CopyId id={s.namespace} full label="namespace" className="-ml-1" />
+          </Row>
+        )}
         {s.public_id && (
           <Row label="Public id">
             <CopyId id={s.public_id} label="public id" className="-ml-1" />
           </Row>
         )}
-        {newest && (
+        {lastRun && (
           <Row label="Newest run">
-            <CopyId id={newest.run_id} label="run id" className="-ml-1" />
+            <CopyId id={lastRun} label="run id" className="-ml-1" />
           </Row>
         )}
       </Group>
 
-      {(fork || s.parent_session || delegated.length > 0) && (
+      {(fork ||
+        s.parent_session ||
+        delegated.length > 0 ||
+        s.delegated_unknown) && (
         <Group title="Lineage">
           {fork && (
             <Row
               label="Fork of"
               title={fork.entry ? `Forked at entry ${fork.entry}` : undefined}
             >
-              <SessionLink id={fork.session} />
+              <SessionLink
+                session={{
+                  session_id: fork.session,
+                  namespace: s.namespace,
+                }}
+              />
             </Row>
           )}
           {s.parent_session && (
             <Row
-              label="Parent"
+              label="Started by"
               title={
                 s.parent_turn
-                  ? `Started by turn ${s.parent_turn} of that session`
+                  ? "The session, at the turn that started this one"
                   : undefined
               }
             >
-              <SessionLink id={s.parent_session} />
-            </Row>
-          )}
-          {s.parent_run && (
-            <Row label="Started by">
-              <Link
-                to="/runs/$runId"
-                params={{ runId: s.parent_run }}
-                className="truncate font-mono underline-offset-2 hover:underline"
-              >
-                run {s.parent_run.slice(-8)}
-              </Link>
+              <SessionLink
+                session={{
+                  session_id: s.parent_session,
+                  namespace: s.namespace,
+                }}
+                turn={s.parent_turn_key}
+              />
             </Row>
           )}
           {delegated.map((d) => (
-            <Row key={d.id} label="Handed to">
-              <SessionLink id={d.id} />
+            <Row key={d.session_id} label="Handed to">
+              <SessionLink session={d} />
             </Row>
           ))}
+          {(s.delegated_more || s.delegated_unknown) && (
+            <Row label="">
+              <span className="text-muted-foreground">
+                {s.delegated_unknown
+                  ? "The sessions it started could not be read."
+                  : "It started more sessions than are listed here."}
+              </span>
+            </Row>
+          )}
         </Group>
       )}
     </aside>

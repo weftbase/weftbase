@@ -109,6 +109,7 @@ const CLEARED: Record<Exclude<keyof RunsSearch, "tab">, undefined> = {
   min_tokens: undefined,
   tag: undefined,
   session: undefined,
+  namespace: undefined,
   sub: undefined,
   sort: undefined,
 }

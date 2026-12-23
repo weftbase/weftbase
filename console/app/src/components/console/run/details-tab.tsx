@@ -10,6 +10,7 @@ import type { ChainView } from "@/lib/api/chain"
 import { q } from "@/lib/api/queries"
 import type { PosEvent } from "@/lib/api/types"
 import { count, dateTime, duration } from "@/lib/format"
+import { sessionLink } from "@/lib/search"
 
 import { Facts, Inline, Muted } from "./fold"
 import type { RunVersion } from "./use-run"
@@ -151,7 +152,6 @@ export function DetailsTab({
                 ),
               ],
               ["Resolved through", version.resolvedVia],
-              ["Placement", version.placement],
               ["weft", run.weft_version],
               ["Service", run.service],
             ]}
@@ -273,13 +273,18 @@ export function DetailsTab({
                   <span className="flex items-center gap-2">
                     <CopyId id={run.session_id} full label="session id" />
                     <Link
-                      to="/sessions/$sessionId"
-                      params={{ sessionId: run.session_id }}
+                      {...sessionLink(run, run.turn_key)}
                       className="text-muted-foreground hover:text-foreground hover:underline"
                     >
-                      Open session (turn {run.turn})
+                      Open session{run.turn > 0 ? ` (turn ${run.turn})` : ""}
                     </Link>
                   </span>
+                ) : undefined,
+              ],
+              [
+                "Namespace",
+                run.namespace ? (
+                  <CopyId id={run.namespace} full label="namespace" />
                 ) : undefined,
               ],
               [

@@ -1,1 +1,323 @@
-{"total":15,"sessions":[{"id":"ses_4f79993d6963e509","public_id":"","agent":"support","turns":26,"first_seen":"2026-11-10T11:24:26.721847962Z","last_seen":"2026-11-10T11:25:30.869642777Z","status":"succeeded","usage":{"input_tokens":39604,"output_tokens":2266},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded","succeeded"],"cost_usd":0.0073,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_bwfdevsxts32dpoc","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:25:20.136630064Z","last_seen":"2026-11-10T11:25:25.69589308Z","status":"succeeded","usage":{"input_tokens":3154,"output_tokens":196},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded"],"cost_usd":0.000591,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_qajxsjwq42fj2f6z","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:24:44.135827454Z","last_seen":"2026-11-10T11:24:49.694609016Z","status":"succeeded","usage":{"input_tokens":3154,"output_tokens":196},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded"],"cost_usd":0.000591,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_c6bad37683b420ce","public_id":"","agent":"support","turns":3,"first_seen":"2026-11-10T11:24:16.223135711Z","last_seen":"2026-11-10T11:24:26.679886475Z","status":"succeeded","usage":{"input_tokens":4500,"output_tokens":293},"first_prompt":"Where is my order #1042?","failed_turns":1,"outcomes":["succeeded","failed","succeeded"],"cost_usd":0.000851,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_9fd338ff3d727257","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:24:16.22266041Z","last_seen":"2026-11-10T11:24:21.944023781Z","status":"failed","usage":{"input_tokens":1100,"output_tokens":117},"first_prompt":"Where is my order #1042?","failed_turns":1,"outcomes":["succeeded","failed"],"cost_usd":0.000235,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_76e5a13af24fbe5e","public_id":"","agent":"refunds","turns":3,"first_seen":"2026-11-10T11:24:16.223652091Z","last_seen":"2026-11-10T11:24:21.943922469Z","status":"succeeded","usage":{"input_tokens":2495,"output_tokens":128},"first_prompt":"Refund order #1090 in full, I changed my mind.","resumes":1,"outcomes":["resumed","succeeded","succeeded"],"cost_usd":0.009405,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_a4d8f810adc48a23","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:24:16.224884298Z","last_seen":"2026-11-10T11:24:21.443893506Z","status":"cancelled","usage":{"input_tokens":2112,"output_tokens":162},"first_prompt":"Do you have the blue kettle in stock, and how much is shipping to Austin?","cancelled_turns":1,"outcomes":["succeeded","cancelled"],"cost_usd":0.000414,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_1444ffda10820d5c","public_id":"","agent":"refunds","turns":2,"first_seen":"2026-11-10T11:24:16.224451136Z","last_seen":"2026-11-10T11:24:19.077705229Z","status":"parked","usage":{"input_tokens":2075,"output_tokens":104},"first_prompt":"Great, thanks!","pending":1,"outcomes":["succeeded","parked"],"cost_usd":0.007785,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_j3bkn2amb3kfi2pd","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:24:08.136738794Z","last_seen":"2026-11-10T11:24:13.696424691Z","status":"succeeded","usage":{"input_tokens":3154,"output_tokens":196},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded"],"cost_usd":0.000591,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_doozq3i7zq5izrfm","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:23:32.136443916Z","last_seen":"2026-11-10T11:23:37.697175928Z","status":"succeeded","usage":{"input_tokens":3154,"output_tokens":196},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded"],"cost_usd":0.000591,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_jfrqanjeamgj7pdb","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:22:56.136487921Z","last_seen":"2026-11-10T11:23:01.695734406Z","status":"succeeded","usage":{"input_tokens":3154,"output_tokens":196},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded"],"cost_usd":0.000591,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_4kpynsvpjbiklxoi","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:22:20.136659769Z","last_seen":"2026-11-10T11:22:25.695308099Z","status":"succeeded","usage":{"input_tokens":3154,"output_tokens":196},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded"],"cost_usd":0.000591,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_j5hwu3xzpfzadgpv","public_id":"","agent":"refunds","turns":3,"first_seen":"2026-11-10T11:21:45.105425817Z","last_seen":"2026-11-10T11:21:56.127442896Z","status":"succeeded","usage":{"input_tokens":3770,"output_tokens":204},"first_prompt":"Refund order #1042, the kettle arrived cracked.","resumes":1,"outcomes":["resumed","succeeded","succeeded"],"cost_usd":0.01437,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_jwnb6q63uibpdrm5","public_id":"","agent":"support","turns":3,"first_seen":"2026-11-10T11:21:45.106043989Z","last_seen":"2026-11-10T11:21:51.23417491Z","status":"succeeded","usage":{"input_tokens":4364,"output_tokens":212},"first_prompt":"Where is my order #1042?","outcomes":["succeeded","succeeded","succeeded"],"cost_usd":0.000782,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"},{"id":"ses_oot5ks3sozmhnsjb","public_id":"","agent":"support","turns":2,"first_seen":"2026-11-10T11:21:45.094097271Z","last_seen":"2026-11-10T11:21:49.198479247Z","status":"succeeded","usage":{"input_tokens":2921,"output_tokens":149},"first_prompt":"Do you have the blue kettle in stock, and how much is shipping to Austin?","outcomes":["succeeded","succeeded"],"cost_usd":0.000528,"cost_known":true,"cost_reason":"no cache split reported; a cached prompt may be overstated","cache":"not_reported"}],"next_before":null,"next_before_id":null}
+{
+  "total": 11,
+  "sessions": [
+    {
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaab",
+      "namespace": "storefront",
+      "public_id": "",
+      "agent": "desk",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:13:42.660036872Z",
+      "last_seen": "2026-12-23T19:13:44.162706146Z",
+      "status": "waiting",
+      "waiting": {
+        "count": 1,
+        "oldest": "2026-12-23T19:13:44.163Z",
+        "expires": "2026-12-24T19:13:44.163Z"
+      },
+      "usage": {
+        "input_tokens": 1010,
+        "output_tokens": 56
+      },
+      "title": "Gift wrap, this month's orders",
+      "first_prompt": "What if I return the kettle instead?",
+      "outcomes": [
+        "succeeded",
+        "waiting"
+      ],
+      "forked_from_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaac#6",
+      "cost_usd": 0.00129,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+      "namespace": "storefront",
+      "public_id": "pub_desk_aaaaaaab",
+      "agent": "desk",
+      "turns": 12,
+      "runs": 18,
+      "first_seen": "2026-12-23T19:13:16.409669655Z",
+      "last_seen": "2026-12-23T19:13:42.658378025Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 9410,
+        "output_tokens": 514
+      },
+      "delegated_usage": {
+        "input_tokens": 370,
+        "output_tokens": 46
+      },
+      "summarizer_usage": {
+        "input_tokens": 1840,
+        "output_tokens": 58
+      },
+      "title": "Gift wrap, this month's orders",
+      "first_prompt": "Hi, has order #1042 shipped yet?",
+      "ended_turns": 2,
+      "outcomes": [
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "ended",
+        "succeeded",
+        "ended",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.011584,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "c00000000000000000000000000000001",
+      "namespace": "storefront",
+      "public_id": "",
+      "agent": "price-checker",
+      "turns": 1,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:13:39.752532374Z",
+      "last_seen": "2026-12-23T19:13:41.955988152Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 370,
+        "output_tokens": 46
+      },
+      "first_prompt": "Find the lowest price for the Red Kettle 1.7 L.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "parent_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaad.call_price_check_38",
+      "parent_turn": 12,
+      "parent_turn_key": "00000000000000000000000000000026",
+      "cost_usd": 0.000083,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaac",
+      "public_id": "",
+      "agent": "refunds",
+      "turns": 2,
+      "runs": 3,
+      "first_seen": "2026-12-23T19:12:24.979490757Z",
+      "last_seen": "2026-12-23T19:12:36.020434637Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 3770,
+        "output_tokens": 204
+      },
+      "first_prompt": "Refund order #1042, the kettle arrived cracked.",
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.01437,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaae",
+      "public_id": "",
+      "agent": "support",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:12:02.122769289Z",
+      "last_seen": "2026-12-23T19:12:06.228787807Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 2921,
+        "output_tokens": 149
+      },
+      "first_prompt": "Do you have the blue kettle in stock, and how much is shipping to Austin?",
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.000528,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaaf",
+      "public_id": "",
+      "agent": "support",
+      "turns": 3,
+      "runs": 3,
+      "first_seen": "2026-12-23T19:11:55.985730067Z",
+      "last_seen": "2026-12-23T19:12:02.117120184Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 4364,
+        "output_tokens": 212
+      },
+      "first_prompt": "Where is my order #1042?",
+      "outcomes": [
+        "succeeded",
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.000782,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaag",
+      "public_id": "",
+      "agent": "reports",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:11:21.27187872Z",
+      "last_seen": "2026-12-23T19:11:30.09450725Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 1300,
+        "output_tokens": 172
+      },
+      "first_prompt": "Monthly sales report for October.",
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.00082,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaah",
+      "public_id": "",
+      "agent": "support",
+      "turns": 24,
+      "runs": 24,
+      "first_seen": "2026-12-23T19:11:09.044915097Z",
+      "last_seen": "2026-12-23T19:11:21.264178786Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 29040,
+        "output_tokens": 384
+      },
+      "first_prompt": "Great, thanks!",
+      "outcomes": [
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.004586,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaai",
+      "public_id": "",
+      "agent": "support",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:11:05.981794617Z",
+      "last_seen": "2026-12-23T19:11:09.044598827Z",
+      "status": "cancelled",
+      "usage": {
+        "input_tokens": 1611,
+        "output_tokens": 45
+      },
+      "first_prompt": "Great, thanks!",
+      "cancelled_turns": 1,
+      "outcomes": [
+        "succeeded",
+        "cancelled"
+      ],
+      "cost_usd": 0.000269,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaad",
+      "public_id": "",
+      "agent": "refunds",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-23T19:11:03.039074035Z",
+      "last_seen": "2026-12-23T19:11:05.951007273Z",
+      "status": "waiting",
+      "waiting": {
+        "count": 1,
+        "oldest": "2026-12-23T19:11:05.951007273Z"
+      },
+      "usage": {
+        "input_tokens": 2075,
+        "output_tokens": 104
+      },
+      "first_prompt": "Great, thanks!",
+      "outcomes": [
+        "succeeded",
+        "waiting"
+      ],
+      "cost_usd": 0.007785,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaab",
+      "public_id": "",
+      "agent": "support",
+      "turns": 3,
+      "runs": 3,
+      "first_seen": "2026-12-23T19:10:52.48721546Z",
+      "last_seen": "2026-12-23T19:11:03.033232195Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 5111,
+        "output_tokens": 309
+      },
+      "first_prompt": "Do you have the blue kettle in stock, and how much is shipping to Austin?",
+      "failed_turns": 1,
+      "outcomes": [
+        "succeeded",
+        "failed",
+        "succeeded"
+      ],
+      "cost_usd": 0.000952,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    }
+  ],
+  "next_before": null,
+  "next_before_id": null
+}

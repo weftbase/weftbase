@@ -14,6 +14,7 @@ import * as React from "react"
 
 import { DetailBoundary } from "@/components/console/detail-boundary"
 import { JsonView } from "@/components/console/json-view"
+import { callStories, heldMarker } from "@/components/console/session/model"
 import type {
   TraceModel,
   TraceNode,
@@ -583,8 +584,21 @@ function approvalFacts(
   node: TraceNode,
   chain: ChainView,
   entry: ToolEntry | undefined,
+  call: StepDoc["tool_calls"][number] | undefined,
   me: ActorLike | undefined
 ): (readonly [string, React.ReactNode] | undefined)[] {
+  // What was asked about the call, and decided.
+  const stories = callStories(call?.approvals ?? [])
+  if (stories.length > 0)
+    return stories.flatMap((story) => {
+      const { text, facts } = heldMarker(story, "", me)
+      return [
+        ["Approval", text] as const,
+        ...facts
+          .filter((f) => f.label !== "Tool")
+          .map((f) => [f.label, f.value] as const),
+      ]
+    })
   const a = node.span?.attrs ?? {}
   const decided = approvalsOf(chain).find(
     (x) => x.call_id === node.callId && x.tool === (node.tool ?? node.label)
@@ -685,7 +699,7 @@ function ToolCall({ node, chain }: { node: TraceNode; chain: ChainView }) {
             entry?.max_result_bytes ? bytes(entry.max_result_bytes) : undefined,
           ],
           ["Comes from", entry?.source ?? str(a["weft.tool.origin"])],
-          ...approvalFacts(node, chain, entry, me),
+          ...approvalFacts(node, chain, entry, call, me),
           ["Note", node.glyph?.title],
         ]}
       />

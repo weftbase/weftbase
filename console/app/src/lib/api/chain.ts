@@ -12,8 +12,7 @@
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 
 import { api } from "./http"
-import { displayStatus } from "./status"
-import type { DisplayStatus } from "./status"
+import { sessionKey } from "./queries"
 import type {
   Actor,
   Approval,
@@ -24,7 +23,11 @@ import type {
   PosEvent,
   RunDetail,
   RunRow,
+  RunStatus,
+  SessionRef,
   Span,
+  SpansDoc,
+  TurnDoc,
   Usage,
   WaitDoc,
 } from "./types"
@@ -64,7 +67,7 @@ export interface ChainView {
   runs: RunDetail[]
   /** The newest run: its state is the chain's state. */
   last: RunDetail
-  status: DisplayStatus
+  status: RunStatus
   spans: Span[]
   holes: Hole[]
   waits: ChainWait[]
@@ -79,8 +82,8 @@ export function waitOf(w: WaitDoc): ChainWait {
     resumedBy: w.resumed_by,
     from: ms(w.from),
     to: w.to ? ms(w.to) : null,
-    approvals: w.approvals ?? [],
-    decidedBy: w.decided_by ?? [],
+    approvals: w.approvals,
+    decidedBy: w.decided_by,
   }
 }
 
@@ -95,12 +98,7 @@ export function viewOf(
   const first = runs[0]
   const last = runs[runs.length - 1]
   const chain = (runs.find((r) => r.id === id) ?? last).chain
-  const status = chain
-    ? displayStatus({
-        status: last.status,
-        display_status: chain.display_status as DisplayStatus,
-      })
-    : displayStatus(last)
+  const status = (chain ?? last).status
   const open =
     status === "running" || status === "waiting" || status === "queued"
   return {
@@ -162,7 +160,7 @@ export async function loadChain(id: string): Promise<ChainView> {
   const [doc, ...runs] = await Promise.all([
     // A queued run is in the ledger only: it has no spans to read yet.
     run.ledger_only
-      ? Promise.resolve({ spans: [], holes: [], waits: null })
+      ? Promise.resolve<SpansDoc>({ spans: [] })
       : api.runTimeline(id),
     ...ids.map((rid) => (rid === id ? Promise.resolve(run) : api.run(rid))),
   ])
@@ -184,11 +182,31 @@ export const chainQuery = (id: string) =>
   })
 
 // ── Steps of a chain ────────────────────────────────────────────────
-// Each run of a chain counts its steps from 0. For the reader the chain
-// is one run, so its steps are numbered through: the resume's step 0
-// follows the parked run's last.
+// For the reader the chain is one run, so its steps are numbered
+// through from 0: the resume's first step follows the parked run's last.
+// A run's own index (its events, its requests, its spans, its step
+// route) starts at own_first_step, which a weft session counts on from
+// the run before it.
 
-/** chainStep: the step of the chain that is `step` of run `runId`;
+/** ownFirstStep: the index a run gives its own first step. */
+export const ownFirstStep = (r: Pick<RunRow, "own_first_step">) =>
+  r.own_first_step ?? 0
+
+/** stepsBefore: how many steps the chain took before run `runId`;
+ * undefined for a run that is not of the chain. */
+export function stepsBefore(
+  chain: ChainView,
+  runId: string | undefined
+): number | undefined {
+  let before = 0
+  for (const r of chain.runs) {
+    if (r.id === runId) return before
+    before += r.steps
+  }
+  return undefined
+}
+
+/** chainStep: the step of the chain that run `runId` calls `step`;
  * undefined for a run that is not of the chain (a child run keeps its
  * own numbering). */
 export function chainStep(
@@ -196,28 +214,29 @@ export function chainStep(
   runId: string | undefined,
   step: number | undefined
 ): number | undefined {
-  if (step === undefined) return undefined
-  let before = 0
-  for (const r of chain.runs) {
-    if (r.id === runId) return before + step
-    before += r.steps
-  }
-  return undefined
+  const before = stepsBefore(chain, runId)
+  const run = chain.runs.find((r) => r.id === runId)
+  if (step === undefined || before === undefined || !run) return undefined
+  return before + step - ownFirstStep(run)
 }
 
 /** locateStep: the run of the chain that holds the chain's step `n`,
- * and the step's number in that run. Past the end: the newest run. */
+ * and that run's own index of it. Past the end: the newest run. */
 export function locateStep(
   chain: ChainView,
   n: number
 ): { run: RunDetail; step: number } {
   let before = 0
   for (const r of chain.runs) {
-    if (n < before + r.steps) return { run: r, step: n - before }
+    if (n < before + r.steps)
+      return { run: r, step: ownFirstStep(r) + n - before }
     before += r.steps
   }
   const last = chain.last
-  return { run: last, step: Math.max(0, n - (before - last.steps)) }
+  return {
+    run: last,
+    step: ownFirstStep(last) + Math.max(0, n - (before - last.steps)),
+  }
 }
 
 /** chainSteps: how many steps the chain has taken, over all its runs. */
@@ -258,10 +277,8 @@ export interface InFlight {
   events: Record<string, PosEvent[]>
 }
 
-const going = (r: RunRow) => {
-  const s = displayStatus(r)
-  return s === "running" || s === "queued"
-}
+const going = (r: Pick<RunRow, "status">) =>
+  r.status === "running" || r.status === "queued"
 
 /** runningChildren: the direct children of the chain that are going. */
 export const runningChildren = (chain: ChainView) =>
@@ -312,6 +329,68 @@ export const inFlightQuery = (id: string, children: RunRow[]) =>
   queryOptions({
     queryKey: ["run", id, "in-flight", children.map((c) => c.id).join(" ")],
     queryFn: () => loadInFlight(children),
+  })
+
+// ── A turn of a session ─────────────────────────────────────────────
+// A turn is one trace to the reader however many runs it took: a weft
+// session makes one run per model step, an app that parks one per wait.
+
+export interface TurnTrace {
+  doc: TurnDoc
+  /** The spans of every run of the turn and of what they started. */
+  spans: Span[]
+  /** The run of the turn whose page holds a span, by span id. */
+  pageOf: Map<string, string>
+  /** The events of the runs that are going, by run id. */
+  events: Record<string, PosEvent[]>
+}
+
+const SPANS_AT_ONCE = 4
+
+/** loadTurnTrace reads one turn, by its key, with the spans of its runs.
+ * A resume's spans come with those of the run it continues. */
+export async function loadTurnTrace(
+  session: SessionRef,
+  key: string
+): Promise<TurnTrace> {
+  const doc = await api.turn(session, key)
+  const runs = doc.turn.runs
+  const own = new Set(runs.map((r) => r.id))
+  const heads = runs.filter((r) => !r.resumed_from || !own.has(r.resumed_from))
+  const open = [...runs, ...doc.nested].filter(going).slice(0, MAX_IN_FLIGHT)
+  const [trees, events] = await Promise.all([
+    inBatches(heads, SPANS_AT_ONCE, async (r) => ({
+      run: r.id,
+      spans: (await api.runTimeline(r.id)).spans,
+    })),
+    inBatches(open, SPANS_AT_ONCE, async (r) => {
+      const page = await api
+        .events(r.id, undefined, EVENTS_LIMIT)
+        .catch(() => undefined)
+      return [r.id, page?.events ?? []] as const
+    }),
+  ])
+  const out: TurnTrace = {
+    doc,
+    spans: [],
+    pageOf: new Map(),
+    events: Object.fromEntries(events),
+  }
+  for (const { run, spans } of trees)
+    for (const s of spans) {
+      if (out.pageOf.has(s.span_id)) continue
+      out.pageOf.set(s.span_id, run)
+      out.spans.push(s)
+    }
+  return out
+}
+
+/** One turn's timeline. Under the session's key, so what keeps the
+ * session current refetches it (live.ts). */
+export const turnTraceQuery = (session: SessionRef, key: string) =>
+  queryOptions({
+    queryKey: [...sessionKey(session), "turn", key],
+    queryFn: () => loadTurnTrace(session, key),
   })
 
 // ── The logs of a tree ──────────────────────────────────────────────

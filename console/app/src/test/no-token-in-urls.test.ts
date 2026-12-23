@@ -177,7 +177,7 @@ describe("no token in URLs: the /v1 client and the streams", () => {
       api.meta(),
       api.pricing(),
       api.manifest("sha256:abc"),
-      api.runs({ display_status: "failed", agent: "billing-refund" }),
+      api.runs({ status: "failed", agent: "billing-refund" }),
       api.runs({ q: "refund", since: "2020-01-01T00:00:00Z" }, { offset: 50 }),
       api.run(child),
       api.events(child, 10),
@@ -189,7 +189,9 @@ describe("no token in URLs: the /v1 client and the streams", () => {
       api.runTimeline(child),
       api.decideApproval("appr_1", { decision: "approve", args_sha256: "ab" }),
       api.sessions({ q: "order", awaiting: true }),
-      api.session("s_1"),
+      api.session({ session_id: "s_1", namespace: "shop" }),
+      api.conversation({ session_id: "s_1" }, { tail: true }),
+      api.turn({ session_id: "s_1", namespace: "shop" }, "run_1"),
       api.traces({ notRun: true }),
       api.trace("abc"),
       api.stats("agent", "24h"),
@@ -208,7 +210,11 @@ describe("no token in URLs: the /v1 client and the streams", () => {
       if (init.method !== "GET") expect(h.get("Weftbase-CSRF")).toBe("1")
     }
     clean(api.exportUrl(child, "jsonl"))
-    clean(api.sessionExportUrl("s_1"))
+    clean(api.sessionExportUrl({ session_id: "s_1" }))
+    // A session is asked for in its namespace.
+    expect(seen.map((s) => s.url)).toContain(
+      "http://localhost:3000/v1/sessions/s_1/turns/run_1?namespace=shop"
+    )
     // A child run id is one path segment.
     expect(seen.map((s) => s.url)).toContain(
       "http://localhost:3000/v1/runs/run_8f2a1c%2F2%2Fcall_1"

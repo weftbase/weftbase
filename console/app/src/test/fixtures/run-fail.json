@@ -1,5 +1,5 @@
 {
-  "display_status": "failed",
+  "status": "failed",
   "id": "r_fail",
   "parent_run_id": "",
   "parent_call_id": "",
@@ -15,6 +15,8 @@
   "session_id": "s_orders",
   "public_id": "pub_orders",
   "turn": 2,
+  "turn_key": "r_fail",
+  "first_step": 0,
   "forked_from": "",
   "meta": {
     "cwd": "/tmp/demo"
@@ -22,7 +24,6 @@
   "started": "2020-01-01T09:01:00.123Z",
   "finished": "2020-01-01T09:01:02.123Z",
   "last_seen": "2020-01-01T09:01:02.123Z",
-  "status": "failed",
   "err": "wefttest: injected provider 500",
   "steps": 1,
   "pending": 0,

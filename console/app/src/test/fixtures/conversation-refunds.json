@@ -1,1 +1,154 @@
-{"session_id":"ses_j5hwu3xzpfzadgpv","agent":"refunds","status":"succeeded","turns":[{"turn":1,"run_id":"run_01M72K2KC3EASQ9FQA6QE7NVW3","runs":["run_01M72K2KC3EASQ9FQA6QE7NVW3","run_01M72K2TK0YM6XQEBZ30XHAJZ9"],"input":"Refund order #1042, the kettle arrived cracked.","input_known":true,"reply":"Done: $64.00 was refunded for order #1042 and the customer was notified.","display_status":"succeeded","stopped_by":"final_answer","started":"2026-11-10T11:21:45.105425817Z","finished":"2026-11-10T11:21:55.58421997Z","duration_ms":10478,"waiting_ms":5025,"model_calls":4,"tool_calls":3,"usage":{"input_tokens":2730,"output_tokens":192},"cost_usd":0.01107,"cost_known":true,"agent_version":{"id":"agv_01M72K2KAMTQ7YDPP0AKHBAKY9","number":1,"labels":["prod"]},"waits":[{"run":"run_01M72K2KC3EASQ9FQA6QE7NVW3","resumed_by":"run_01M72K2TK0YM6XQEBZ30XHAJZ9","from":"2026-11-10T11:21:47.457094656Z","to":"2026-11-10T11:21:52.482117472Z","approvals":[{"id":"appr_01M72K2NP1X35YS7N2EVC88MJ8","object":"approval","tenant_id":"ten_project","run_id":"run_01M72K2KC3EASQ9FQA6QE7NVW3","call_id":"call_issue_refund_15","agent":"refunds","agent_version":"agv_01M72K2KAMTQ7YDPP0AKHBAKY9","tool":"issue_refund","args":{"order_id":"1042","amount_usd":64.00,"reason":"arrived damaged"},"args_sha256":"c6ea2fe011043b7f283f18e6e6b8fe0f12f04afdcd60262569b6f5a2aa6a0c9b","status":"approved","requested_at":"2026-11-10T11:21:47.45745555Z","outcome":"approve","decided_at":"2026-11-10T11:21:52.480330603Z","actor":{"kind":"key","id":"key_01M72K2K94PXVPKXS0RMAVCWT9"},"resumed_by":"run_01M72K2TK0YM6XQEBZ30XHAJZ9"}],"decided_by":[{"kind":"key","id":"key_01M72K2K94PXVPKXS0RMAVCWT9"}]}],"marks":[]},{"turn":2,"run_id":"run_01M72K2XNAWWNK2A8GNWJ9DGH3","runs":["run_01M72K2XNAWWNK2A8GNWJ9DGH3"],"input":"Great, thanks!","input_known":true,"reply":"You're welcome.","display_status":"succeeded","stopped_by":"final_answer","started":"2026-11-10T11:21:55.626685882Z","finished":"2026-11-10T11:21:56.127442896Z","duration_ms":500,"waiting_ms":0,"model_calls":1,"tool_calls":0,"usage":{"input_tokens":1040,"output_tokens":12},"cost_usd":0.0033,"cost_known":true,"agent_version":{"id":"agv_01M72K2KAMTQ7YDPP0AKHBAKY9","number":1,"labels":["prod"]},"waits":[],"marks":[]}],"total_turns":2,"offset":0,"next_offset":null,"session_marks":[]}
+{
+  "session_id": "ses_aaaaaaaaaaaaaaac",
+  "agent": "refunds",
+  "status": "succeeded",
+  "total_turns": 2,
+  "offset": 0,
+  "next_offset": null,
+  "turns": [
+    {
+      "key": "0000000000000000000000000000002c",
+      "turn": 1,
+      "status": "succeeded",
+      "agent": "refunds",
+      "runs": [
+        {
+          "id": "run_0000000000000000000000000C",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 2,
+          "stopped_by": "parked",
+          "started": "2026-12-23T19:12:24.980439576Z",
+          "finished": "2026-12-23T19:12:27.333535081Z"
+        },
+        {
+          "id": "run_0000000000000000000000000D",
+          "status": "succeeded",
+          "first_step": 2,
+          "steps": 2,
+          "stopped_by": "final_answer",
+          "resumed_from": "run_0000000000000000000000000C",
+          "started": "2026-12-23T19:12:32.369603701Z",
+          "finished": "2026-12-23T19:12:35.472747223Z"
+        }
+      ],
+      "steps": 4,
+      "started": "2026-12-23T19:12:24.980439576Z",
+      "finished": "2026-12-23T19:12:35.472747223Z",
+      "last_seen": "2026-12-23T19:12:35.472959084Z",
+      "waits": [
+        {
+          "approval_id": "appr_00000000000000000000000006",
+          "call_id": "call_issue_refund_16",
+          "tool": "issue_refund",
+          "run_id": "run_0000000000000000000000000C",
+          "step": 1,
+          "state": "approved",
+          "requested_at": "2026-12-23T19:12:27.333850329Z",
+          "closed_at": "2026-12-23T19:12:32.368205329Z",
+          "args": {
+            "order_id": "1042",
+            "amount_usd": 64.00,
+            "reason": "arrived damaged"
+          },
+          "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
+          "approvers_needed": 1,
+          "approvers_counted": 1,
+          "decisions": [
+            {
+              "outcome": "approve",
+              "via": "key",
+              "applied": true,
+              "who": "key_00000000000000000000000001",
+              "at": "2026-12-23T19:12:32.368205329Z"
+            }
+          ],
+          "not_recorded": [
+            "reason"
+          ]
+        }
+      ],
+      "prompt_preview": "Refund order #1042, the kettle arrived cracked.",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-sonnet-4-6"
+      },
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 2730,
+        "output_tokens": 192
+      },
+      "cost_usd": 0.01107,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "agent_version": {
+        "id": "agv_00000000000000000000000005",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "input": "Refund order #1042, the kettle arrived cracked.",
+      "input_known": true,
+      "reply": "Done: $64.00 was refunded for order #1042 and the customer was notified.",
+      "approvals_outcome": "approved",
+      "duration_ms": 10492,
+      "waiting_ms": 5036,
+      "tool_calls": 3,
+      "marks": []
+    },
+    {
+      "key": "0000000000000000000000000000002d",
+      "turn": 2,
+      "status": "succeeded",
+      "agent": "refunds",
+      "runs": [
+        {
+          "id": "run_0000000000000000000000000R",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer",
+          "started": "2026-12-23T19:12:35.519413072Z",
+          "finished": "2026-12-23T19:12:36.020209029Z"
+        }
+      ],
+      "steps": 1,
+      "started": "2026-12-23T19:12:35.519413072Z",
+      "finished": "2026-12-23T19:12:36.020209029Z",
+      "last_seen": "2026-12-23T19:12:36.020434637Z",
+      "waits": [],
+      "prompt_preview": "Great, thanks!",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-sonnet-4-6"
+      },
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 1040,
+        "output_tokens": 12
+      },
+      "cost_usd": 0.0033,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "agent_version": {
+        "id": "agv_00000000000000000000000005",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "input": "Great, thanks!",
+      "input_known": true,
+      "reply": "You're welcome.",
+      "duration_ms": 500,
+      "waiting_ms": 0,
+      "tool_calls": 0,
+      "marks": []
+    }
+  ],
+  "skipped_turns": [],
+  "session_marks": []
+}

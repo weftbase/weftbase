@@ -1,0 +1,140 @@
+{
+  "session_id": "ses_aaaaaaaaaaaaaaag",
+  "agent": "reports",
+  "status": "queued",
+  "total_turns": 3,
+  "offset": 0,
+  "next_offset": null,
+  "turns": [
+    {
+      "key": "00000000000000000000000000000049",
+      "turn": 1,
+      "status": "succeeded",
+      "agent": "reports",
+      "runs": [
+        {
+          "id": "run_00000000000000000000000016",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 2,
+          "stopped_by": "final_answer",
+          "started": "2026-12-23T19:11:21.272883055Z",
+          "finished": "2026-12-23T19:11:25.675537545Z"
+        }
+      ],
+      "steps": 2,
+      "started": "2026-12-23T19:11:21.272883055Z",
+      "finished": "2026-12-23T19:11:25.675537545Z",
+      "last_seen": "2026-12-23T19:11:25.675770507Z",
+      "waits": [],
+      "prompt_preview": "Monthly sales report for October.",
+      "model": {
+        "provider": "google",
+        "name": "gemini-2.5-flash"
+      },
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 650,
+        "output_tokens": 86
+      },
+      "cost_usd": 0.00041,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "agent_version": {
+        "id": "agv_00000000000000000000000007",
+        "number": 1,
+        "labels": []
+      },
+      "input": "Monthly sales report for October.",
+      "input_known": true,
+      "reply": "October: 1,284 orders, $96,412.50 in revenue, $1,873.00 refunded.",
+      "duration_ms": 4402,
+      "waiting_ms": 0,
+      "tool_calls": 1,
+      "marks": []
+    },
+    {
+      "key": "00000000000000000000000000000048",
+      "turn": 2,
+      "status": "succeeded",
+      "agent": "reports",
+      "runs": [
+        {
+          "id": "run_00000000000000000000000015",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 2,
+          "stopped_by": "final_answer",
+          "started": "2026-12-23T19:11:25.691334437Z",
+          "finished": "2026-12-23T19:11:30.094273046Z"
+        }
+      ],
+      "steps": 2,
+      "started": "2026-12-23T19:11:25.691334437Z",
+      "finished": "2026-12-23T19:11:30.094273046Z",
+      "last_seen": "2026-12-23T19:11:30.09450725Z",
+      "waits": [],
+      "prompt_preview": "Monthly sales report for October.",
+      "model": {
+        "provider": "google",
+        "name": "gemini-2.5-flash"
+      },
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 650,
+        "output_tokens": 86
+      },
+      "cost_usd": 0.00041,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "agent_version": {
+        "id": "agv_00000000000000000000000007",
+        "number": 1,
+        "labels": []
+      },
+      "input": "Monthly sales report for October.",
+      "input_known": true,
+      "reply": "October: 1,284 orders, $96,412.50 in revenue, $1,873.00 refunded.",
+      "duration_ms": 4402,
+      "waiting_ms": 0,
+      "tool_calls": 1,
+      "marks": []
+    },
+    {
+      "key": "run_00000000000000000000000018",
+      "turn": 3,
+      "status": "queued",
+      "agent": "reports",
+      "runs": [],
+      "steps": 0,
+      "started": "2026-12-23T19:13:53.717720513Z",
+      "finished": null,
+      "last_seen": "2026-12-23T19:13:53.717720513Z",
+      "waits": [],
+      "prompt_preview": "Monthly sales report for October.",
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "cost_usd": 0,
+      "cost_known": true,
+      "cache": "exact",
+      "agent_version": {
+        "id": "agv_00000000000000000000000007",
+        "number": 1,
+        "labels": []
+      },
+      "input": "Monthly sales report for October.",
+      "input_known": true,
+      "reply": null,
+      "duration_ms": 2,
+      "waiting_ms": 0,
+      "tool_calls": 0,
+      "marks": []
+    }
+  ],
+  "skipped_turns": [],
+  "session_marks": []
+}

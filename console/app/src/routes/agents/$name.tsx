@@ -39,9 +39,16 @@ const runLink = (r: RunRow) =>
 function AgentPage() {
   const { name } = Route.useParams()
   const search = Route.useSearch()
-  const agent = useQuery(q.agent(name))
-  // An agent seen in runs only (a subagent) has no registry entry.
-  const unregistered = isNotFound(agent.error)
+  // An agent seen in runs only (a subagent) has no registry entry to ask
+  // for: the inventory says so.
+  const inventory = useQuery(q.agentsSummary("24h"))
+  const seenOnly =
+    inventory.data?.agents.find((a) => a.name === name)?.registered === false
+  const agent = useQuery({
+    ...q.agent(name),
+    enabled: !inventory.isPending && !seenOnly,
+  })
+  const unregistered = seenOnly || isNotFound(agent.error)
   const a = agent.data
 
   if (agent.error && !unregistered)
@@ -135,7 +142,6 @@ function HeaderFacts({ agent }: { agent: AgentDetail }) {
   return (
     <>
       {agent.model.name && <span className="truncate">{agent.model.name}</span>}
-      {agent.placement && <span>{agent.placement}</span>}
       {labelVersions(agent).map((p) => (
         <span key={p.label} className="flex flex-none items-center gap-1">
           <LabelChip label={p.label} />

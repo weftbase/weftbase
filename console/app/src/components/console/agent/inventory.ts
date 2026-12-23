@@ -17,8 +17,8 @@ export function agentCounts(agents: AgentsSummary["agents"]): {
   return { registered, unregistered: agents.length - registered }
 }
 
-/** The header line: "5 registered · 3 seen in runs only · 13 tools ·
- * 2 placements" (the two add up to the table's rows, which the Agents
+/** The header line: "5 registered · 3 seen in runs only · 13
+ * tools" (the first two add up to the table's rows, which the Agents
  * tab counts); "5 agents · …" when every agent is registered. */
 export function inventoryHeader(doc: AgentsSummary): string {
   const c = agentCounts(doc.agents)
@@ -28,7 +28,6 @@ export function inventoryHeader(doc: AgentsSummary): string {
       : n(c.registered, "agent"),
     c.unregistered > 0 && `${count(c.unregistered)} seen in runs only`,
     n(doc.totals.tools, "tool"),
-    n((doc.totals.placements ?? []).length, "placement"),
   ]
     .filter(Boolean)
     .join(" · ")

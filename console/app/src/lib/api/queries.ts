@@ -8,8 +8,9 @@
 //   ["runs", "page", query]      one RunsList (overview, counts)
 //   ["runs", "failed", since, limit]  one RunsList (overview)
 //   ["run", id]  ["run", id, "spans" | "events" | "transcript" | …]
-//   ["sessions", "list", query]  ["session", id]  ["session", id, …]
 //   ["sessions", "pages", filter]  infinite, pages of SessionsPage
+//   ["session", namespace, id]  ["session", namespace, id, …]: an id is
+//     one session in each namespace ("" for the empty one)
 //   ["traces", "list", query]    ["trace", id]
 //   ["stats", by, since]  ["stats", "total", since]
 //   ["options", by]              what a filter's select offers (not live)
@@ -17,16 +18,31 @@
 //   ["agents", "summary", since]  ["agent", name]  ["tools", since]
 //   ["diff", a, b]
 //   ["approvals", "pages", query]  infinite, pages of ApprovalsPage
-//   ["session", id, "conversation", "window"]  the windowed conversation
+//   ["session", namespace, id, "conversation"]  the windowed conversation
+//   ["session", namespace, id, "turn", key]     one turn's timeline
 
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 import type { QueryClient } from "@tanstack/react-query"
 
-import { ApiError } from "./errors"
 import { api, isSearch } from "./http"
 import { loadSessions, refreshConversation } from "./sessions"
 import type { ConversationView, SessionsFilter } from "./sessions"
-import type { RunsCursor, RunsList, RunsQuery, StatsBy } from "./types"
+import type {
+  RunsCursor,
+  RunsList,
+  RunsQuery,
+  SessionRef,
+  SessionsCursor,
+  StatsBy,
+} from "./types"
+
+/** The key of one session; everything read of it is under this. */
+export const sessionKey = (s: SessionRef) =>
+  ["session", s.namespace ?? "", s.session_id] as const
+
+/** Are the two the same session? */
+export const sameSession = (a: Partial<SessionRef>, b: SessionRef) =>
+  a.session_id === b.session_id && (a.namespace ?? "") === (b.namespace ?? "")
 
 export const q = {
   meta: () =>
@@ -58,20 +74,11 @@ export const q = {
       queryFn: () => api.runs(query),
     }),
   /** The runs that failed since `since`, newest first: the same runs
-   * the stats count as failed in that window. A server that cannot
-   * combine `display_status` with `since` answers 400: then the newest
-   * failed runs of any time, and the caller keeps those in its window. */
+   * the stats count as failed in that window. */
   failedSince: (since: string, limit: number) =>
     queryOptions({
       queryKey: ["runs", "failed", since, limit],
-      queryFn: async () => {
-        try {
-          return await api.runs({ display_status: "failed", since, limit })
-        } catch (e) {
-          if (!(e instanceof ApiError) || e.status !== 400) throw e
-          return api.runs({ display_status: "failed", limit })
-        }
-      },
+      queryFn: () => api.runs({ status: "failed", since, limit }),
     }),
   /** Runs that went on without a call because nobody decided in time,
    * started since `since`. */
@@ -115,18 +122,18 @@ export const q = {
     infiniteQueryOptions({
       queryKey: ["sessions", "pages", filter],
       queryFn: ({ pageParam }) => loadSessions(filter, pageParam),
-      initialPageParam: undefined as
-        { before: string; before_id?: string } | undefined,
+      initialPageParam: undefined as SessionsCursor | undefined,
       getNextPageParam: (last) =>
         last.next_before
           ? {
               before: last.next_before,
               before_id: last.next_before_id ?? undefined,
+              before_namespace: last.next_before_namespace,
             }
           : undefined,
     }),
-  session: (id: string) =>
-    queryOptions({ queryKey: ["session", id], queryFn: () => api.session(id) }),
+  session: (s: SessionRef) =>
+    queryOptions({ queryKey: sessionKey(s), queryFn: () => api.session(s) }),
   traces: (query: { notRun?: boolean; limit?: number } = {}) =>
     queryOptions({
       queryKey: ["traces", "list", query],
@@ -234,12 +241,12 @@ export const q = {
    * current, with the earlier pages the person loaded (see
    * refreshConversation in sessions.ts). Every refetch reads the tail
    * only. */
-  conversationWindow: (id: string) =>
+  conversationWindow: (s: SessionRef) =>
     queryOptions({
-      queryKey: conversationKey(id),
+      queryKey: conversationKey(s),
       queryFn: ({ client }) =>
-        refreshConversation(id, () =>
-          client.getQueryData<ConversationView>(conversationKey(id))
+        refreshConversation(s, () =>
+          client.getQueryData<ConversationView>(conversationKey(s))
         ),
     }),
 }
@@ -274,9 +281,9 @@ async function runsWithPublicId(
 
 /** Rows per page of the Approvals inbox. */
 export const APPROVALS_PAGE = 50
-/** The key of q.conversationWindow(id). */
-export const conversationKey = (id: string) =>
-  ["session", id, "conversation", "window"] as const
+/** The key of q.conversationWindow(s). */
+export const conversationKey = (s: SessionRef) =>
+  [...sessionKey(s), "conversation"] as const
 
 /** Keys a write to a run makes stale (cancel, steer, resume). */
 export const afterRunWrite = (id: string) =>
@@ -290,18 +297,20 @@ export const afterRunWrite = (id: string) =>
 export function forget(
   qc: QueryClient,
   what:
-    | { runs: readonly string[]; session?: string }
-    | { session: string; runs?: undefined }
+    | { runs: readonly string[]; session?: SessionRef }
+    | { session: SessionRef; runs?: undefined }
 ) {
   for (const id of what.runs ?? []) qc.removeQueries({ queryKey: ["run", id] })
   if (!what.runs) {
     // A whole session: its page and every turn's run.
-    qc.removeQueries({ queryKey: ["session", what.session] })
+    qc.removeQueries({ queryKey: sessionKey(what.session) })
     qc.removeQueries({
       predicate: (query) =>
         query.queryKey[0] === "run" &&
-        (query.state.data as { session_id?: string } | undefined)
-          ?.session_id === what.session,
+        sameSession(
+          (query.state.data as Partial<SessionRef> | undefined) ?? {},
+          what.session
+        ),
     })
   }
   qc.removeQueries({ queryKey: ["jump"] })
@@ -315,6 +324,6 @@ export function forget(
     ["agent"],
     ["tools"],
   ]
-  if (what.runs && what.session) stale.push(["session", what.session])
+  if (what.runs && what.session) stale.push(sessionKey(what.session))
   for (const key of stale) void qc.invalidateQueries({ queryKey: key })
 }

@@ -20,7 +20,10 @@ export interface DecisionInput {
 
 /** decide sends one decision and answers the approval as it now is
  * (`resumed_by` names the run that continues, once it was the last). */
-export function decide(a: Approval, d: DecisionInput): Promise<Approval> {
+export function decide(
+  a: Pick<Approval, "id" | "args_sha256">,
+  d: DecisionInput
+): Promise<Approval> {
   return api.decideApproval(a.id, {
     decision: d.decision,
     reason: d.reason || undefined,

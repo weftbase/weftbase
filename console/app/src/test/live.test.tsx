@@ -23,13 +23,21 @@ import {
   useSessionLive,
 } from "@/lib/api/live"
 import type { HubHandlers } from "@/lib/api/hub"
-import type { OutboxEvent, RunFrame, RunRow, RunsList } from "@/lib/api/types"
+import { sessionKey } from "@/lib/api/queries"
+import type {
+  OutboxEvent,
+  RunFrame,
+  RunRow,
+  RunsList,
+  SessionRef,
+} from "@/lib/api/types"
 
 import runs from "./fixtures/runs.json"
 
 const hub = vi.hoisted(() => ({
   runs: new Set<HubHandlers<RunFrame>>(),
   runEvents: new Set<HubHandlers<OutboxEvent>>(),
+  sessions: new Map<string, () => void>(),
 }))
 vi.mock("@/lib/api/hub", () => ({
   subscribeRuns: (h: HubHandlers<RunFrame>) => {
@@ -41,20 +49,25 @@ vi.mock("@/lib/api/hub", () => ({
     return () => hub.runEvents.delete(h)
   },
   subscribeApprovals: () => () => {},
+  subscribeSession: (s: SessionRef, onChange: () => void) => {
+    const key = `${s.namespace ?? ""}/${s.session_id}`
+    hub.sessions.set(key, onChange)
+    return () => hub.sessions.delete(key)
+  },
 }))
 
 const rows = runs.runs as unknown as RunRow[]
 const listed = {
   ...rows[0],
   parent_run_id: "",
-  display_status: "running",
+  status: "running",
 } as RunRow
 /** A queued run the trace store does not hold yet. */
 const queued = {
   ...listed,
   id: "run_queued",
   ledger_only: true,
-  display_status: "queued",
+  status: "queued",
 } as RunRow
 
 function Shell({ runId }: { runId?: string }) {
@@ -115,7 +128,7 @@ beforeEach(async () => {
   fetched = {}
   for (const k of [
     ["runs", "list", {}],
-    ["runs", "list", { display_status: "running" }],
+    ["runs", "list", { status: "running" }],
     ["runs", "failed", "24h", 5],
     ["stats", "total", "24h"],
     ["options", "agent"],
@@ -158,13 +171,13 @@ describe("useRunsLive", () => {
     mount()
     const statuses = ["running", "waiting", "running", "succeeded"] as const
     for (let i = 0; i < 60; i++) {
-      frame({ display_status: statuses[i % 4], steps: i })
+      frame({ status: statuses[i % 4], steps: i })
       await vi.advanceTimersByTimeAsync(500)
     }
     // 30 s of a status change every 500 ms. A list filtered on the
     // status may gain or lose the run; an unfiltered one keeps it (the
     // patch shows its status); failed runs did not change.
-    const filtered = ["runs", "list", { display_status: "running" }]
+    const filtered = ["runs", "list", { status: "running" }]
     expect(count(filtered)).toBeLessThanOrEqual(30_000 / LIST_MS + 1)
     expect(count(filtered)).toBeGreaterThan(0)
     expect(count(["runs", "list", {}])).toBe(0)
@@ -242,33 +255,65 @@ describe("approvalMoves", () => {
 })
 
 describe("useSessionLive", () => {
-  function Session() {
-    useSessionLive("ses_1")
+  function Session(ref: SessionRef) {
+    useSessionLive(ref)
     return null
   }
-  it("hears a queued turn of the session being cancelled (no trace, no frame)", async () => {
-    track(["session", "ses_1"])
+  const plain = sessionKey({ session_id: "ses_1" })
+  const spaced = sessionKey({ session_id: "ses_1", namespace: "shop" })
+  const open = async (ref: SessionRef) => {
+    track(plain)
+    track(spaced)
     await vi.runAllTimersAsync()
-    fetched[JSON.stringify(["session", "ses_1"])] = 0
-    render(
+    fetched[JSON.stringify(plain)] = fetched[JSON.stringify(spaced)] = 0
+    return render(
       <QueryClientProvider client={qc}>
-        <Session />
+        <Session {...ref} />
       </QueryClientProvider>
     )
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(1000)
+
+  it("hears a queued turn of the session being cancelled (no trace, no frame)", async () => {
+    await open({ session_id: "ses_1" })
     event("run.cancelled", {
       run_id: "run_q",
       session_id: "ses_1",
       status: "cancelled",
     })
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(count(["session", "ses_1"])).toBe(1)
+    await settle()
+    expect(count(plain)).toBe(1)
     event("run.cancelled", {
       run_id: "run_x",
       session_id: "ses_2",
       status: "cancelled",
     })
-    await vi.advanceTimersByTimeAsync(1000)
-    expect(count(["session", "ses_1"])).toBe(1)
+    await settle()
+    expect(count(plain)).toBe(1)
+  })
+
+  it("tells the session from another namespace's of the same id", async () => {
+    await open({ session_id: "ses_1", namespace: "shop" })
+    // The ledger's sessions are in no namespace: not this one.
+    event("run.cancelled", { run_id: "run_q", session_id: "ses_1" })
+    frame({ id: "r_plain", session_id: "ses_1" })
+    await settle()
+    expect(count(spaced)).toBe(0)
+    frame({ id: "r_shop", session_id: "ses_1", namespace: "shop" })
+    await settle()
+    expect(count(spaced)).toBe(1)
+    // What another session's run says never refetches this one's twin.
+    expect(count(plain)).toBe(0)
+  })
+
+  it("hears what no run says on the session's own stream, while it is open", async () => {
+    const page = await open({ session_id: "ses_1", namespace: "shop" })
+    expect([...hub.sessions.keys()]).toEqual(["shop/ses_1"])
+    hub.sessions.get("shop/ses_1")!()
+    await settle()
+    expect(count(spaced)).toBe(1)
+    page.unmount()
+    expect(hub.sessions.size).toBe(0)
   })
 })
 

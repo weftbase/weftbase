@@ -1,21 +1,25 @@
+import { useQuery } from "@tanstack/react-query"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { ArrowUpRightIcon, BotIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 
 import { ErrorState, LoadingRows } from "@/components/console/empty-state"
 import { useNow } from "@/components/console/relative-time"
-import { useRun } from "@/components/console/run/use-run"
 import { ApprovalOutcome } from "@/components/console/approval/outcome"
 import { StatusDot } from "@/components/console/status"
 import { TraceWaterfall } from "@/components/console/trace-waterfall"
-import { STATUS_LABEL } from "@/lib/api/status"
-import type { ConversationTurn } from "@/lib/api/types"
+import { useMe } from "@/lib/actor"
+import { turnTraceQuery } from "@/lib/api/chain"
+import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
+import type { StreamState } from "@/lib/api/stream"
+import type { ConversationTurn, SessionRef } from "@/lib/api/types"
 import { bytes, dateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { MarkerLine, OpenWait } from "./marker"
-import { summaryParts, summaryTitle, turnParam } from "./model"
+import { MarkerLine, OpenWaitBox } from "./marker"
+import { summaryParts, summaryTitle } from "./model"
 import type { Item, TurnNote } from "./model"
+import { turnTraceInput } from "./turn-trace"
 
 type TurnItem = Extract<Item, { type: "turn" }>
 
@@ -26,32 +30,39 @@ const timeOfDay = (iso: string) =>
     second: "2-digit",
   })
 
+/** turnAnchor: the id of a turn's block in the page. */
+export const turnAnchor = (key: string) => `turn-${key}`
+
 /** TurnBlock: one turn of the conversation. The user's message, the one
  * collapsed line of what the agent did (it opens the turn's waterfall
  * in place), what happened on the way (waits, approvals, compactions…),
  * then the agent's reply, or in words why there is none. */
 export function TurnBlock({
   item,
+  session,
+  stream,
   agent,
   open,
   onToggle,
 }: {
   item: TurnItem
+  session: SessionRef
+  /** The state of the stream that keeps the session current. */
+  stream: StreamState
   agent: string
   /** Its waterfall is open. */
   open: boolean
   onToggle: () => void
 }) {
-  const { turn, markers, note } = item
-  // Shown by its position (1, 2, 3…); linked by the thread's own number.
+  const { turn, markers, wait, note } = item
+  // Shown by its position (1, 2, 3…); linked by its key.
   const n = item.position
-  const param = turnParam(turn, n)
   // A rolled-back turn is off the conversation's path: folded to a line.
   const [unfolded, setUnfolded] = React.useState(false)
   if (item.offPath && !unfolded && !open)
     return (
       <article
-        id={`turn-${param}`}
+        id={turnAnchor(turn.key)}
         aria-label={`Turn ${n}, rolled back`}
         className="grid grid-cols-[28px_minmax(0,1fr)] gap-x-2 opacity-60"
       >
@@ -76,7 +87,7 @@ export function TurnBlock({
 
   return (
     <article
-      id={`turn-${param}`}
+      id={turnAnchor(turn.key)}
       aria-label={`Turn ${n}`}
       className={cn(
         "grid grid-cols-[28px_minmax(0,1fr)] gap-x-2 gap-y-1.5",
@@ -86,7 +97,9 @@ export function TurnBlock({
       <Gutter
         title={
           `Turn ${n} · ${dateTime(turn.started)}` +
-          (param !== n ? ` · numbered ${param} by the app's thread` : "")
+          (turn.turn > 0 && turn.turn !== n
+            ? ` · numbered ${turn.turn} by its session`
+            : "")
         }
       >
         {n}
@@ -98,7 +111,7 @@ export function TurnBlock({
           <span className="text-sm text-muted-foreground">
             {turn.input_known
               ? "(empty message)"
-              : "The message was not recorded (content capture is off for this run)."}
+              : "The message was not recorded."}
           </span>
         )}
       </div>
@@ -106,21 +119,13 @@ export function TurnBlock({
       <Gutter line />
       <div className="flex min-w-0 flex-col gap-0.5">
         <SummaryLine turn={turn} n={n} open={open} onToggle={onToggle} />
-        {open && <TurnTrace turn={turn} />}
-        {markers.map((m) =>
-          m.pendingRun ? (
-            <OpenWait
-              key={m.key}
-              marker={m}
-              approvals={
-                (turn.waits ?? []).find((w) => w.run === m.pendingRun)
-                  ?.approvals ?? []
-              }
-            />
-          ) : (
-            <MarkerLine key={m.key} marker={m} />
-          )
+        {open && turn.runs.length > 0 && (
+          <TurnTrace turn={turn} session={session} stream={stream} />
         )}
+        {markers.map((m) => (
+          <MarkerLine key={m.key} marker={m} namespace={session.namespace} />
+        ))}
+        {wait && <OpenWaitBox wait={wait} namespace={session.namespace} />}
       </div>
 
       {(turn.reply !== null || note) && (
@@ -183,39 +188,53 @@ function SummaryLine({
   onToggle: () => void
 }) {
   const now = useNow()
-  const status = turn.display_status
+  const { status, runs } = turn
+  const last = runs.at(-1)
+  const said = (
+    <>
+      {status !== "succeeded" && (
+        <span
+          className="flex flex-none items-center gap-1.5 text-xs font-medium"
+          title={STATUS_HINT[status]}
+        >
+          <StatusDot state={status} />
+          {STATUS_LABEL[status]}
+        </span>
+      )}
+      <ApprovalOutcome outcome={turn.approvals_outcome} />
+      <span className="min-w-0 truncate font-mono text-xs text-muted-foreground tabular-nums">
+        {summaryParts(turn, Math.max(now, Date.now())).join(" · ")}
+      </span>
+    </>
+  )
   return (
     <div className="flex h-7 min-w-0 items-center gap-1">
-      <button
-        type="button"
-        data-turn-line
-        aria-expanded={open}
-        aria-label={`Turn ${n}: ${open ? "hide" : "show"} what the agent did`}
-        title={summaryTitle(turn)}
-        onClick={onToggle}
-        className={cn(
-          "-ml-1.5 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-input px-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:shadow-[inset_2px_0_0_var(--ring)]",
-          open && "bg-muted"
-        )}
-      >
-        <ChevronRightIcon
-          aria-hidden
+      {last ? (
+        <button
+          type="button"
+          data-turn-line
+          aria-expanded={open}
+          aria-label={`Turn ${n}: ${open ? "hide" : "show"} what the agent did`}
+          title={summaryTitle(turn)}
+          onClick={onToggle}
           className={cn(
-            "size-3.5 flex-none text-subtle-foreground transition-transform",
-            open && "rotate-90"
+            "-ml-1.5 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-input px-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted focus-visible:shadow-[inset_2px_0_0_var(--ring)]",
+            open && "bg-muted"
           )}
-        />
-        {status !== "succeeded" && (
-          <span className="flex flex-none items-center gap-1.5 text-xs font-medium">
-            <StatusDot state={status} />
-            {STATUS_LABEL[status]}
-          </span>
-        )}
-        <ApprovalOutcome outcome={turn.approvals_outcome} />
-        <span className="min-w-0 truncate font-mono text-xs text-muted-foreground tabular-nums">
-          {summaryParts(turn, Math.max(now, Date.now())).join(" · ")}
-        </span>
-      </button>
+        >
+          <ChevronRightIcon
+            aria-hidden
+            className={cn(
+              "size-3.5 flex-none text-subtle-foreground transition-transform",
+              open && "rotate-90"
+            )}
+          />
+          {said}
+        </button>
+      ) : (
+        // No run, so nothing to open.
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">{said}</div>
+      )}
       <time
         dateTime={turn.started}
         title={dateTime(turn.started)}
@@ -223,41 +242,61 @@ function SummaryLine({
       >
         {timeOfDay(turn.started)}
       </time>
-      <Link
-        to="/runs/$runId"
-        params={{ runId: turn.run_id }}
-        className="flex h-6 flex-none items-center gap-0.5 rounded-input px-1.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        Open run
-        <ArrowUpRightIcon aria-hidden className="size-3" />
-      </Link>
+      {last && (
+        <Link
+          to="/runs/$runId"
+          params={{ runId: last.id }}
+          title={
+            runs.length > 1 ? `The last of its ${runs.length} runs` : undefined
+          }
+          className="flex h-6 flex-none items-center gap-0.5 rounded-input px-1.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          Open run
+          <ArrowUpRightIcon aria-hidden className="size-3" />
+        </Link>
+      )}
     </div>
   )
 }
 
-/** TurnTrace: the turn's waterfall, in place. A row opens the run page
- * at that step. */
-function TurnTrace({ turn }: { turn: ConversationTurn }) {
-  const data = useRun(turn.run_id)
+/** TurnTrace: the turn's waterfall, in place: every run of it, as one
+ * trace. A row opens the page of its run at that row. */
+function TurnTrace({
+  turn,
+  session,
+  stream,
+}: {
+  turn: ConversationTurn
+  session: SessionRef
+  stream: StreamState
+}) {
+  const data = useQuery(turnTraceQuery(session, turn.key))
+  const me = useMe()
   const navigate = useNavigate()
+  const trace = React.useMemo(
+    () => data.data && turnTraceInput(data.data, me),
+    [data.data, me]
+  )
   if (data.error)
     return (
       <div className="rounded-alert border">
         <ErrorState error={data.error} what="This turn's timeline" />
       </div>
     )
-  if (!data.chain)
+  if (!data.data || !trace)
     return (
       <div className="overflow-hidden rounded-alert border">
         <LoadingRows rows={3} />
       </div>
     )
+  const { pageOf } = data.data
+  const last = turn.runs[turn.runs.length - 1].id
   return (
     <TraceWaterfall
       compact
       id="turn"
-      trace={data.trace}
-      stream={data.stream}
+      trace={trace}
+      stream={stream}
       maxHeight={360}
       className="my-1"
       empty={
@@ -269,7 +308,7 @@ function TurnTrace({ turn }: { turn: ConversationTurn }) {
         if (span)
           void navigate({
             to: "/runs/$runId",
-            params: { runId: turn.run_id },
+            params: { runId: pageOf.get(span) ?? last },
             search: { span },
           })
       }}

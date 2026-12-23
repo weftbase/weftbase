@@ -12,8 +12,7 @@ import { approvalReason, approvalState } from "@/lib/approval-view"
 import { ApiError, actionError, isUnavailable } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { OUTBOX_EVENTS } from "@/lib/api/hub"
-import { sessionStatus } from "@/lib/api/status"
-import type { RunRow, SessionRow, StatsTotal } from "@/lib/api/types"
+import type { RunRow, StatsTotal } from "@/lib/api/types"
 import { runsCount } from "@/lib/runs"
 import { figuresOf } from "@/lib/stats"
 
@@ -121,17 +120,6 @@ describe("503 unavailable", () => {
     expect(screen.queryByText(/not found/i)).toBeNull()
     screen.getByRole("button", { name: /Try again/ }).click()
     expect(onRetry).toHaveBeenCalled()
-  })
-})
-
-describe("a session's status", () => {
-  it("is the server's display_status", () => {
-    expect(
-      sessionStatus({
-        status: "parked",
-        display_status: "cancelled",
-      } as SessionRow)
-    ).toBe("cancelled")
   })
 })
 

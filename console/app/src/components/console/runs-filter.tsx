@@ -18,10 +18,11 @@ import type { RunsSearch } from "@/lib/search"
 
 // The Runs list's "+ Filter" menu and the chips of what it applied.
 // Filters with a known set of values (tool, model, error kind) are
-// submenus; the others (min cost, min tokens, tag, session) open a small
+// submenus; the others (min cost, min tokens, tag, session and, once a
+// session is chosen, its namespace) open a small
 // inline field in the bar. Every value is a URL search param.
 
-type TextKey = "min_cost" | "min_tokens" | "tag" | "session"
+type TextKey = "min_cost" | "min_tokens" | "tag" | "session" | "namespace"
 
 const TEXT: Record<
   TextKey,
@@ -41,6 +42,11 @@ const TEXT: Record<
   },
   tag: { menu: "Tag…", label: "tag", placeholder: "key=value" },
   session: { menu: "Session…", label: "session", placeholder: "session id" },
+  namespace: {
+    menu: "Namespace of the session…",
+    label: "namespace",
+    placeholder: "storefront",
+  },
 }
 
 /** parseFilter turns what was typed into the search patch, or undefined
@@ -65,7 +71,9 @@ export function parseFilter(
       return eq > 0 && eq < t.length - 1 ? { tag: t } : undefined
     }
     case "session":
-      return { session: t }
+      return { session: t, namespace: undefined }
+    case "namespace":
+      return { namespace: t }
   }
 }
 
@@ -89,6 +97,8 @@ export function filterChips(s: RunsSearch): FilterChip[] {
     })
   if (s.tag) out.push({ key: "tag", label: `tag: ${s.tag}` })
   if (s.session) out.push({ key: "session", label: `session: ${s.session}` })
+  if (s.session && s.namespace)
+    out.push({ key: "namespace", label: `namespace: ${s.namespace}` })
   if (s.sub) out.push({ key: "sub", label: "with subagent runs" })
   return out
 }
@@ -178,11 +188,13 @@ export function RunsFilterMenu({
             onPick={(error) => set({ error })}
           />
           <DropdownMenuSeparator />
-          {(Object.keys(TEXT) as TextKey[]).map((key) => (
-            <DropdownMenuItem key={key} onSelect={() => open(key)}>
-              {TEXT[key].menu}
-            </DropdownMenuItem>
-          ))}
+          {(Object.keys(TEXT) as TextKey[])
+            .filter((key) => key !== "namespace" || search.session)
+            .map((key) => (
+              <DropdownMenuItem key={key} onSelect={() => open(key)}>
+                {TEXT[key].menu}
+              </DropdownMenuItem>
+            ))}
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
             checked={search.sub === true}

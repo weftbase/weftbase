@@ -11,7 +11,7 @@ import { RelativeTime } from "@/components/console/relative-time"
 import { StatStrip } from "@/components/console/stat-strip"
 import { StatusBadge } from "@/components/console/status"
 import type { RunRow, RunsPage } from "@/lib/api/types"
-import { displayStatus } from "@/lib/api/status"
+import { STATUS_LABEL } from "@/lib/api/status"
 
 import runs from "./fixtures/runs.json"
 import runsOutcomes from "./fixtures/runs-outcomes.json"
@@ -87,7 +87,7 @@ describe("StatusBadge", () => {
     render(
       <>
         {rows.map((r) => (
-          <StatusBadge key={r.id} state={displayStatus(r)} />
+          <StatusBadge key={r.id} state={r.status} />
         ))}
         <StatusBadge state="waiting" />
       </>
@@ -96,6 +96,21 @@ describe("StatusBadge", () => {
     expect(screen.getByText("Failed")).toBeTruthy()
     expect(screen.getAllByText("Succeeded")).toHaveLength(2)
     expect(screen.getByText("Waiting")).toBeTruthy()
+  })
+
+  it("never draws an unclear end as a success or a failure", () => {
+    for (const state of [
+      "cancelled",
+      "interrupted",
+      "ended",
+      "unknown",
+      "dropped",
+    ] as const) {
+      const { container, unmount } = render(<StatusBadge state={state} />)
+      expect(container.textContent).toBe(STATUS_LABEL[state])
+      expect(container.innerHTML).not.toMatch(/success|danger/)
+      unmount()
+    }
   })
 })
 

@@ -38,8 +38,9 @@ export function DecideForm({
   showArgs = true,
   className,
 }: {
-  /** A pending approval, as the server returned it. */
-  approval: Approval
+  /** What a decision of a pending approval needs, as the server
+   * returned it. */
+  approval: Pick<Approval, "id" | "args" | "args_sha256">
   /** After the server accepted the decision; `resumed_by` is set on the
    * answer when the run continues. */
   onDecided?: (approval: Approval) => void

@@ -21,11 +21,17 @@ import { OutcomeStrip } from "@/components/console/session/outcome-strip"
 import { LivePill, StatusDot } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { q } from "@/lib/api/queries"
-import { STATUS_LABEL, sessionStatus } from "@/lib/api/status"
+import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
 import type { SessionRow } from "@/lib/api/types"
 import { cost, count, tokens } from "@/lib/format"
-import { SESSION_STATES, useSetSearch, validateSessions } from "@/lib/search"
+import {
+  SESSION_STATES,
+  sessionLink,
+  useSetSearch,
+  validateSessions,
+} from "@/lib/search"
 import type { SessionsSearch } from "@/lib/search"
+import { cn } from "@/lib/utils"
 
 // Sessions: the dense list of conversations, newest activity first,
 // live. One filter bar (search, status, agent), all of it in the URL.
@@ -37,11 +43,9 @@ export const Route = createFileRoute("/sessions/")({
 })
 
 const STATE_LABEL: Record<(typeof SESSION_STATES)[number], string> = {
-  running: "Running",
+  ...STATUS_LABEL,
   waiting: "Waiting on a person",
   failed: "Has a failed turn",
-  succeeded: "Succeeded",
-  interrupted: "Interrupted",
 }
 
 const COLUMNS: Column<SessionRow>[] = [
@@ -50,12 +54,23 @@ const COLUMNS: Column<SessionRow>[] = [
     header: "Session",
     width: "minmax(220px, 1fr)",
     cell: (s) => (
-      <span
-        className={
-          s.title || s.first_prompt ? "font-medium" : "text-muted-foreground"
-        }
-      >
-        {sessionTitle(s)}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span
+          className={cn(
+            "min-w-0 truncate",
+            s.title || s.first_prompt ? "font-medium" : "text-muted-foreground"
+          )}
+        >
+          {sessionTitle(s)}
+        </span>
+        {s.namespace && (
+          <span
+            className="max-w-32 flex-none truncate rounded-sm border px-1 font-mono text-[11px] leading-4 text-muted-foreground"
+            title={`Namespace ${s.namespace}`}
+          >
+            {s.namespace}
+          </span>
+        )}
       </span>
     ),
   },
@@ -71,18 +86,18 @@ const COLUMNS: Column<SessionRow>[] = [
     key: "status",
     header: "Status",
     width: "200px",
-    cell: (s) => {
-      const state = sessionStatus(s)
-      return (
-        <span className="flex items-center gap-1.5">
-          <StatusDot state={state} />
-          <span className="w-[72px] flex-none truncate">
-            {STATUS_LABEL[state]}
-          </span>
-          <OutcomeStrip session={s} />
+    cell: (s) => (
+      <span className="flex items-center gap-1.5">
+        <StatusDot state={s.status} />
+        <span
+          className="w-[72px] flex-none truncate"
+          title={STATUS_HINT[s.status]}
+        >
+          {STATUS_LABEL[s.status]}
         </span>
-      )
-    },
+        <OutcomeStrip session={s} />
+      </span>
+    ),
   },
   {
     key: "turns",
@@ -201,8 +216,8 @@ function SessionsPage() {
           </EmptyState>
         ) : (
           <EmptyState title="No sessions yet">
-            A session appears here when runs share a session id: each run is one
-            turn of the conversation.
+            A session appears here when runs carry a session id: a session is
+            one conversation, turn by turn.
           </EmptyState>
         )
       ) : (
@@ -210,11 +225,8 @@ function SessionsPage() {
           label="Sessions"
           columns={COLUMNS}
           rows={rows}
-          rowKey={(s) => s.id}
-          rowLink={(s) => ({
-            to: "/sessions/$sessionId",
-            params: { sessionId: s.id },
-          })}
+          rowKey={(s) => JSON.stringify([s.namespace, s.session_id])}
+          rowLink={(s) => sessionLink(s)}
           footer={
             sessions.hasNextPage ? (
               <Button

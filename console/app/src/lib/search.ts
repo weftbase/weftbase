@@ -11,6 +11,7 @@
 import { useNavigate } from "@tanstack/react-router"
 
 import { FILTERABLE } from "./api/status"
+import type { SessionRef, TurnStatus } from "./api/types"
 
 /** A status the runs list can filter on. */
 export type RunFilterStatus = (typeof FILTERABLE)[number]
@@ -107,7 +108,9 @@ export interface RunsSearch {
   min_tokens?: number
   /** One metadata match, "key=value". */
   tag?: string
+  /** One session's runs: its id and its namespace. */
   session?: string
+  namespace?: string
   /** Subagent runs too, not only top-level ones. */
   sub?: true
   sort?: RunsSort
@@ -136,6 +139,7 @@ export const validateRuns = (s: Raw): RunsSearch => ({
   min_tokens: num(s.min_tokens) || undefined,
   tag: tag(s.tag),
   session: str(s.session),
+  namespace: str(s.session) ? str(s.namespace) : undefined,
   sub: s.sub === true || s.sub === "true" || s.sub === 1 ? true : undefined,
   sort: oneOf(s.sort, RUNS_SORTS),
 })
@@ -155,15 +159,20 @@ export const validateRun = (s: Raw): RunSearch => ({
 })
 
 // ── Sessions ────────────────────────────────────────────────────────
-/** What GET /v1/sessions can filter on: the newest turn's status, a
- * turn waiting on a person, or any failed turn. */
+/** What the list filters on: the newest turn's status, but for waiting
+ * (any turn waits on a person) and failed (any turn failed). */
 export const SESSION_STATES = [
   "running",
   "waiting",
   "failed",
   "succeeded",
+  "cancelled",
   "interrupted",
-] as const
+  "ended",
+  "unknown",
+  "queued",
+  "dropped",
+] as const satisfies readonly TurnStatus[]
 export interface SessionsSearch {
   q?: string
   state?: (typeof SESSION_STATES)[number]
@@ -176,14 +185,23 @@ export const validateSessions = (s: Raw): SessionsSearch => ({
 })
 
 export interface SessionSearch {
-  /** The turn whose waterfall is open. */
-  turn?: number
-  span?: string
+  /** With the id in the path, which session; absent for the empty one. */
+  namespace?: string
+  /** The turn whose waterfall is open: its key. */
+  turn?: string
 }
 export const validateSession = (s: Raw): SessionSearch => ({
-  turn: num(s.turn),
-  span: str(s.span),
+  namespace: str(s.namespace),
+  turn: str(s.turn),
 })
+
+/** sessionLink: the link to a session's page, at one of its turns. */
+export const sessionLink = (s: SessionRef, turn?: string) =>
+  ({
+    to: "/sessions/$sessionId",
+    params: { sessionId: s.session_id },
+    search: { namespace: s.namespace, turn } satisfies SessionSearch,
+  }) as const
 
 // ── Traces, agents, approvals ───────────────────────────────────────
 export interface TraceSearch {

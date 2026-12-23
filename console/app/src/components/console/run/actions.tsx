@@ -39,7 +39,7 @@ import { ApiError, actionError } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import type { ExportFormat } from "@/lib/api/http"
 import { afterRunWrite, forget } from "@/lib/api/queries"
-import type { DisplayStatus } from "@/lib/api/status"
+import type { RunStatus, SessionRef } from "@/lib/api/types"
 
 // The run page's actions: Cancel while the run is queued, running or
 // waiting on a person; "Send message" while it runs; and the "…" menu
@@ -69,7 +69,7 @@ export function appUrl(v: unknown): string | undefined {
 }
 
 /** The statuses a run can be cancelled in. */
-const CANCELLABLE: readonly DisplayStatus[] = ["queued", "running", "waiting"]
+const CANCELLABLE: readonly RunStatus[] = ["queued", "running", "waiting"]
 
 export function RunActions({
   runId,
@@ -77,12 +77,12 @@ export function RunActions({
   hasChildren,
   pageUrl,
   chainIds,
-  sessionId,
+  session,
 }: {
   /** The newest run of the chain: the one that is going. */
   runId: string
   /** The chain's status as shown. */
-  status: DisplayStatus
+  status: RunStatus
   hasChildren: boolean
   /** The app page the run was started from, when the run carries one
    * (only an http or https address is offered: appUrl). */
@@ -90,7 +90,7 @@ export function RunActions({
   /** Every run of the chain (a delete removes them all). */
   chainIds?: readonly string[]
   /** The session the run is a turn of. */
-  sessionId?: string
+  session?: SessionRef
 }) {
   const running = status === "running"
   const cancellable = CANCELLABLE.includes(status)
@@ -140,7 +140,7 @@ export function RunActions({
     onSuccess: () => {
       forget(qc, {
         runs: [...new Set([runId, ...(chainIds ?? [])])],
-        session: sessionId,
+        session,
       })
       void navigate({ to: "/runs" })
     },

@@ -184,9 +184,7 @@ function Attention({
   const pending = useQuery(
     q.approvals({ status: "pending", limit: ATTENTION_ROWS })
   )
-  // The window's failed runs, as the figures above count them (an
-  // older server answers the newest of any time: the filter below
-  // keeps the window's).
+  // The window's failed runs, as the figures above count them.
   const failed = useQuery(q.failedSince(since, ATTENTION_ROWS))
   const expired = useQuery(q.expiredSince(since, ATTENTION_ROWS))
   const error = pending.error ?? failed.error
@@ -198,13 +196,11 @@ function Attention({
   // Failed runs, then runs that skipped a call because its approval
   // expired (they end succeeded, so no failure count shows them).
   const failures: Item[] = [
-    ...(failed.data?.runs ?? [])
-      .filter((r) => (rowTimes(r).started ?? "") >= since)
-      .map((r): Item => ({
-        kind: "run",
-        at: rowTimes(r).started ?? "",
-        run: r,
-      })),
+    ...(failed.data?.runs ?? []).map((r): Item => ({
+      kind: "run",
+      at: rowTimes(r).started ?? "",
+      run: r,
+    })),
     ...(expired.data?.runs ?? []).map((r): Item => ({
       kind: "expired",
       at: rowTimes(r).started ?? "",
@@ -269,7 +265,7 @@ function Attention({
       ) : shown.length === 0 && failedTotal === 0 ? (
         <div className="rounded-alert border bg-card">
           <EmptyState icon={CircleCheckIcon} title="Nothing needs attention">
-            No run failed in this window and none is waiting on a person.
+            No run failed in this window and no approval waits in the inbox.
           </EmptyState>
         </div>
       ) : (

@@ -12,7 +12,7 @@
 //   - a step's duration and model, which /v1/diff does not carry, read
 //     from the run's spans;
 //   - "outcome" when the two steps ended differently (ok / error /
-//     parked), which /v1/diff reports per side but does not compare.
+//     waiting), which /v1/diff reports per side but does not compare.
 //
 // A run that parked and was resumed is one logical run: the page diffs
 // the two chains run by run and hands the documents here as segments.
@@ -44,7 +44,7 @@ export interface CompareCall {
   mark?: CallMark
   /** A call to a subagent. */
   handoff: boolean
-  /** Absent while the call has no result (parked, running, failed). */
+  /** Absent while the call has no result (waiting, running, failed). */
   result?: { content: string; isError: boolean; differs: boolean }
 }
 
@@ -58,10 +58,10 @@ export interface CompareStep {
   /** The span of its model call: what selects its row on the run page. */
   spanId?: string
   name: string
-  /** ok | parked | error | … */
+  /** ok | waiting | error | … */
   status: string
   failed: boolean
-  parked: boolean
+  waiting: boolean
   calls: CompareCall[]
   /** null: not recorded. */
   text: string | null
@@ -141,20 +141,23 @@ const num = (v: unknown) => (typeof v === "number" ? v : undefined)
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined)
 
 /** stepFacts reads what /v1/diff does not carry from a run's spans: per
- * step of `runId`, the time from its model call's start to the end of
+ * step of `runId`, counted from 0 as the diff counts them (the run's own
+ * index of the first is `first`), the time from its model call's start to the end of
  * its last tool call, the model that answered, and which of its tools
  * are subagents. */
 export function stepFacts(
   spans: readonly Span[],
-  runId: string
+  runId: string,
+  first = 0
 ): Map<number, StepFacts> {
   const out = new Map<number, StepFacts>()
   const bounds = new Map<number, [number, number]>()
   for (const s of spans) {
     if (s.run_id !== undefined && s.run_id !== runId) continue
-    const step = num(s.attrs["weft.step.index"])
+    const index = num(s.attrs["weft.step.index"])
     const op = str(s.attrs["gen_ai.operation.name"])
-    if (step === undefined || !op || op === "invoke_agent") continue
+    if (index === undefined || !op || op === "invoke_agent") continue
+    const step = index - first
     const f = out.get(step) ?? { handoffs: new Set<string>() }
     out.set(step, f)
     if (op === "execute_tool") {
@@ -213,7 +216,7 @@ function callsOf(
   flagged: { calls: boolean; results: boolean },
   facts: StepFacts | undefined
 ): CompareCall[] {
-  // Results come in call order; a call without one (parked, running)
+  // Results come in call order; a call without one (waiting, running)
   // is skipped, so walk both lists together by name.
   let next = 0
   const lone = side.marks.includes("subagent") && side.tool_calls.length === 1
@@ -272,7 +275,7 @@ function stepOf(
     name: stepName(calls, side),
     status: side.status,
     failed: side.status === "error",
-    parked: side.status === "parked",
+    waiting: side.status === "waiting",
     calls,
     text: side.text,
     textDiffers: has("text") && !!other,
@@ -317,7 +320,7 @@ function differences(
 /** Facts of every run of a side, by run id. */
 export type FactsOf = (runId: string) => Map<number, StepFacts> | undefined
 
-/** How many steps a run's chain took before that run (chainStep); when
+/** How many steps a run's chain took before that run (stepsBefore); when
  * it does not say, the steps of the documents before are counted. */
 export type StepsBefore = (runId: string) => number | undefined
 

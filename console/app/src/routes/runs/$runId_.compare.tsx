@@ -17,7 +17,7 @@ import {
 } from "@/components/console/empty-state"
 import { Page, PageHeader } from "@/components/console/page-header"
 import { Button } from "@/components/ui/button"
-import { chainQuery, chainStep } from "@/lib/api/chain"
+import { chainQuery, ownFirstStep, stepsBefore } from "@/lib/api/chain"
 import type { ChainView } from "@/lib/api/chain"
 import { q } from "@/lib/api/queries"
 import {
@@ -108,7 +108,8 @@ function Compare({ a, b }: { a: string; b: string }) {
     if (!A || !B || !ready) return undefined
     const facts = new Map<string, Map<number, StepFacts>>()
     for (const chain of [A, B])
-      for (const r of chain.runs) facts.set(r.id, stepFacts(chain.spans, r.id))
+      for (const r of chain.runs)
+        facts.set(r.id, stepFacts(chain.spans, r.id, ownFirstStep(r)))
     return buildCompare(
       pairs.flatMap((p, i) => {
         const doc = docs[i]
@@ -116,7 +117,7 @@ function Compare({ a, b }: { a: string; b: string }) {
       }),
       (id) => facts.get(id),
       // Steps are numbered through each chain, as on the run's page.
-      (id) => chainStep(A, id, 0) ?? chainStep(B, id, 0)
+      (id) => stepsBefore(A, id) ?? stepsBefore(B, id)
     )
     // docs is a new array each render: `key` says when its content changed.
   }, [A, B, ready, pairs, key])

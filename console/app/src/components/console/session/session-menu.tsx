@@ -30,6 +30,7 @@ import {
 import { ApiError, actionError } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { forget } from "@/lib/api/queries"
+import type { SessionRef } from "@/lib/api/types"
 import { count } from "@/lib/format"
 
 /** Why a session was not deleted. The server refuses (409) while one
@@ -43,10 +44,10 @@ export function deleteError(e: unknown): string {
 /** SessionMenu: the session's "…" menu. Export (JSON lines: every turn's
  * run, then the session's state log), copy link, delete (confirmed). */
 export function SessionMenu({
-  sessionId,
+  session,
   turns,
 }: {
-  sessionId: string
+  session: SessionRef
   /** How many turns a delete removes, for the confirmation. */
   turns?: number
 }) {
@@ -57,9 +58,9 @@ export function SessionMenu({
   const [deleting, setDeleting] = React.useState(false)
   const menu = useReturnFocus()
   const del = useMutation({
-    mutationFn: () => api.deleteSession(sessionId),
+    mutationFn: () => api.deleteSession(session),
     onSuccess: () => {
-      forget(qc, { session: sessionId })
+      forget(qc, { session })
       void navigate({ to: "/sessions" })
     },
   })
@@ -78,7 +79,7 @@ export function SessionMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuItem asChild>
-            <a href={api.sessionExportUrl(sessionId)} download>
+            <a href={api.sessionExportUrl(session)} download>
               <DownloadIcon />
               Export (JSONL)
             </a>

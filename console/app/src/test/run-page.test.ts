@@ -11,6 +11,7 @@ import {
   loadLogsRound,
   locateStep,
   logFrontier,
+  stepsBefore,
   treeRunIds,
   waitOf,
 } from "@/lib/api/chain"
@@ -72,7 +73,6 @@ const row = (o: Partial<RunRow>): RunRow =>
     finished: null,
     last_seen: iso(1600),
     status: "running",
-    display_status: "running",
     steps: 0,
     ...o,
   }) as RunRow
@@ -171,7 +171,7 @@ describe("a child run in flight", () => {
   })
 
   it("is over when its row says so, though its span is still on its way", () => {
-    const r = liveRunOf(row({ display_status: "failed", finished: iso(2100) }))
+    const r = liveRunOf(row({ status: "failed", finished: iso(2100) }))
     expect(r).toMatchObject({ end: T0 + 2100, failed: true, step: 1 })
     const m = buildTrace({ ...input, spans: parent, liveRuns: [r] })
     expect(m.byId.get(`run:${CHILD}`)).toMatchObject({
@@ -236,6 +236,19 @@ describe("the steps of a chain", () => {
     expect(locateStep(chain, 3)).toMatchObject({ run: { id: "c" }, step: 0 })
   })
 
+  it("start where the run says its own begin", () => {
+    // A weft session's run counts its steps on from the run before it.
+    const own = (id: string, steps: number, own_first_step: number) =>
+      ({ ...run(id, steps), own_first_step }) as RunDetail
+    const c = chainOf([own("a", 2, 3), own("b", 1, 5)])
+    expect(chainStep(c, "a", 3)).toBe(0)
+    expect(chainStep(c, "b", 5)).toBe(2)
+    expect(locateStep(c, 0)).toMatchObject({ run: { id: "a" }, step: 3 })
+    expect(locateStep(c, 2)).toMatchObject({ run: { id: "b" }, step: 5 })
+    expect(stepsBefore(c, "b")).toBe(2)
+    expect(stepsBefore(c, "x")).toBeUndefined()
+  })
+
   it("read as one conversation", () => {
     const msg = (text: string) => ({
       role: "user" as const,
@@ -287,6 +300,7 @@ describe("the logs of a tree", () => {
   const page = (from: number, n: number, more: boolean): LogsPage => ({
     logs: Array.from({ length: n }, (_, i) => ({
       index: from + i,
+      run_id: "a",
       time: iso((from + i) * 100),
       severity: "INFO",
       severity_number: 9,

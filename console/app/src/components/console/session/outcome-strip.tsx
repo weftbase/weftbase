@@ -1,11 +1,10 @@
 import { STATUS_LABEL } from "@/lib/api/status"
-import type { DisplayStatus } from "@/lib/api/status"
-import type { SessionRow } from "@/lib/api/types"
+import type { SessionRow, TurnStatus } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
 import { outcomeStrip } from "./model"
 
-const DOT: Record<DisplayStatus, string> = {
+const DOT: Record<TurnStatus, string> = {
   queued: "border border-neutral bg-neutral-muted",
   running: "bg-lane-1",
   succeeded: "bg-success",
@@ -13,6 +12,9 @@ const DOT: Record<DisplayStatus, string> = {
   waiting: "bg-warning",
   cancelled: "bg-neutral",
   interrupted: "border border-neutral",
+  ended: "bg-neutral",
+  unknown: "border border-neutral",
+  dropped: "border border-neutral",
 }
 
 /** OutcomeStrip: one small dot per turn, oldest first, coloured by how
@@ -23,7 +25,7 @@ export function OutcomeStrip({
   max,
   className,
 }: {
-  session: Pick<SessionRow, "turns" | "resumes" | "outcomes">
+  session: Pick<SessionRow, "turns" | "outcomes">
   max?: number
   className?: string
 }) {

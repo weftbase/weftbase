@@ -28,7 +28,7 @@ reference implementations of everything below.
 | Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list. `SearchInput` debounces 250 ms and owns `/`. `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
 | Any list | `DataTable` (`data-table.tsx`) | `columns: Column<T>[]` (`width` is a grid track), `rows`, `rowKey`, `rowLink` (a row is a real link), `bordered` inside a section, `footer`. ↑/↓, j/k, Home/End, Enter. |
 | Figures in a row | `StatStrip` (`stat-strip.tsx`) | `stats: {label, value, hint?, title?, tone?}[]`. One bordered container, equal cells, hairlines. Never cards. |
-| A run or session status | `Status` (table rows: dot and word), `StatusBadge` (headers), `StatusDot` (the dot alone, only where a word cannot fit), `LivePill` (`status.tsx`) | Take a `DisplayStatus`: `rowStatus(run)` for a row of a runs list (its chain's status, `lib/runs.ts`), `displayStatus(run)` / `sessionStatus(session)` otherwise (`lib/api/status.ts`). `cause` (optional, on `Status` and `StatusDot`) puts the cause in the tooltip: `rowCause(run)`. Never read `run.status` yourself. |
+| A run or session status | `Status` (table rows: dot and word), `StatusBadge` (headers), `StatusDot` (the dot alone, only where a word cannot fit), `LivePill` (`status.tsx`) | Take a `TurnStatus`, the server's own word: `rowStatus(run)` for a row of a runs list (its chain's status, `lib/runs.ts`), `status` as it came otherwise. `cause` (optional, on `Status` and `StatusDot`) puts the cause in the tooltip: `rowCause(run)`. Words and tooltips: `STATUS_LABEL`, `STATUS_HINT` (`lib/api/status.ts`). |
 | Nothing to show / failed / loading | `EmptyState`, `ErrorState`, `LoadingRows` (`empty-state.tsx`) | `ErrorState error={query.error} what="The run"` reads 404 and 501 as what they are. |
 | An id | `CopyId` (`copy-id.tsx`) | Click copies. Shows the id's end; `full` for all of it. `useCopy()` for other copy buttons. |
 | JSON | `JsonView` (`json-view.tsx`) | `value`, `depth` (levels open). Collapsible, copyable. |
@@ -36,7 +36,7 @@ reference implementations of everything below.
 | Who did something | `actorText(actor, me)`, `useMe()` (`lib/actor.ts`) | "you" for the signed-in principal, "operator op_maria", "API key …4HH1", "system". Every actor printed goes through it. |
 | Main + detail | `SplitPane` (`split-pane.tsx`) | `id` (remembers the width), `detail` (null closes it; main goes full width). Divider: drag, ←/→. `gutter` makes the divider a 12px gap between two bordered containers. In a pane too narrow for `minMain` beside the detail, the detail is a sheet of at most 420px: over the main area, or with `minBeside` beside it while the main area keeps that much (the run page: the selected row stays readable). |
 | A trace | `TraceWaterfall` (`trace-waterfall/`) | See "Waterfall: the component" below. `compact` for a session turn. |
-| Deciding an approval | `DecideForm` (`approval/decide.tsx`) | `approval` (a pending `Approval`), `onDecided?`, `showArgs?`. Approve / Deny with a reason / More → "Answer for the tool". Sends the approval's own `args_sha256`; says a 409 in a sentence; refreshes runs, sessions and approvals. |
+| Deciding an approval | `DecideForm` (`approval/decide.tsx`) | `approval` (a pending one's `id`, `args`, `args_sha256`), `onDecided?`, `showArgs?`. Approve / Deny with a reason / More → "Answer for the tool". Sends the approval's own `args_sha256`; says a 409 in a sentence; refreshes runs, sessions and approvals. |
 | Parts of a detail | `Fold`, `Inline`, `Facts`, `Text`, `Muted` (`run/fold.tsx`); `Messages`, `Value` (`run/messages.tsx`) | A remembered collapsible section; a small disclosure; label/value rows; a conversation with tool calls folded to one line; recorded content as JSON or text. |
 | ⌘K | `CommandMenu` (`command-menu.tsx`) | Pages, New run, agents; a run, session or public id jumps there (`lib/jump.ts`; a public id that only runs carry jumps to the run); else a run search. It filters its own rows (`shouldFilter={false}`): add a group there when a new kind of thing becomes findable. `?` opens `ShortcutsSheet` (`shortcuts.tsx`): list a new key there. |
 | Runs columns | `RUN_COLUMNS`, `RUN_COLUMNS_OF_AGENT`, `runColumns({ sort, onSort })` (`run-columns.tsx`) | Reuse for any list of runs (a session's turns, an agent's activity). Every cell reads the row through `lib/runs.ts` (`rowStatus`, `rowTimes`, `rowTokens`, `rowCost`, …), which uses the row's `chain` when it has one. |
@@ -88,14 +88,16 @@ partly priced sum).
   (`errors.ts`): the 409 codes (`already_finished`, `already_resumed`,
   `not_parked`, `not_running`, `session_busy`, `session_settling`,
   `session_history_missing`) in words, else the server's message.
-- `status.ts`: `displayStatus(run)` is the only mapping from server
-  fields to a status (queued, running, waiting, succeeded, failed,
-  cancelled, interrupted). It prefers the server's `display_status`.
+- `status.ts`: the words for a status. The status itself is always the
+  server's `status`; nothing here works one out. A turn (and a session:
+  its newest turn's) has three words a run never has: `ended`,
+  `unknown`, `dropped`. Only `succeeded` is drawn as a success and only
+  `failed` as a failure.
 - Live: mount a hook from `live.ts` and the queries stay current.
   `useRunsLive()` is mounted once by the shell (read its state with
   `useLiveState()` for a `LivePill`); a run page mounts
   `useRunLive(id, { enabled, keys })`, a session page
-  `useSessionLive(id)`. A run's row is patched into every cached list
+  `useSessionLive({ session_id, namespace })`. A run's row is patched into every cached list
   and into `["run", id]`. A step of a listed run is that patch, never a
   refetch: lists refetch only when a run appears or changes status and
   the list could gain or lose it (`takesNew`, `reshuffles`), at most
@@ -105,8 +107,10 @@ partly priced sum).
   An idle page on a busy project stays well under one request a second.
   Follow the key shapes at the top of `queries.ts` or the stream
   will not find your query: anything about one run lives under
-  `["run", id, …]`, one session under `["session", id, …]`.
-- **Two streams for the whole app, never one per screen** (`hub.ts`).
+  `["run", id, …]`, one session under `["session", namespace, id, …]`
+  (`sessionKey`): an id is one session in each namespace.
+- **Two streams for the whole app, and one more while a session's page
+  is on screen; no other** (`hub.ts`).
   A browser gives one host six HTTP/1.1 connections for all its tabs,
   and Chrome keeps the pages it left in its back/forward cache with
   their connections open; streams per component, per tab or per page
@@ -125,6 +129,10 @@ partly priced sum).
   run), which is what keeps a run or session page current: need
   something live? Listen to the hub and invalidate. `onStale` means
   frames may have been missed: refetch.
+  The session's own stream (`subscribeSession`,
+  `/v1/sessions/{id}/stream?kinds=session`) says what no run does: a
+  call began to wait or was decided, a message was dropped. A hidden tab
+  closes it, and coming back refetches: the server repeats none.
 - Requests end: `http.ts` fails any request unanswered for 20 s with a
   sentence (`ApiError`, code `timeout`). A mutation button is disabled
   only while `isPending`, and shows `error` when it comes back.
@@ -150,7 +158,7 @@ after it went. Toasts sit at the bottom left of the content area
 
 Runs lists are logical runs (a park and its resumes are one row: the
 server's default; `chains=0` would list every run, and `api.runs` never
-sends it) and filter on the status as shown (`display_status`), in a search too: build the query
+sends it) and filter on the status as shown (`status`), in a search too: build the query
 with `toRunsQuery(search, since)` (`lib/runs.ts`). A search (any of `q`,
 `tool`, `model`, `since`, `sort`, `min_cost`, `min_tokens`) is
 offset-paged. A list's `total` is exact only with `total_exact`;
@@ -301,28 +309,33 @@ parts (`model.ts`, `scale.ts`, `clock.ts`) are tested in
 
 A session is one conversation, read top to bottom
 (`src/routes/sessions/$sessionId.tsx`, `components/console/session/`).
-`q.conversationWindow(id)` is the page's one query: the newest 20 turns
-(`GET /v1/sessions/{id}/conversation?tail=1`, which also carries the
-session's own row for the rail) and, in the same cached list, the
-earlier pages the person loaded. A refetch (every live tick) reads the
+A session is named by its id and its namespace together (`SessionRef`):
+every call, key and link (`sessionLink`, `lib/search.ts`) carries both.
+`q.conversationWindow(session)` is the page's main query: the newest 20
+turns (`GET /v1/sessions/{id}/conversation?tail=1`) and, in the same
+cached list, the earlier pages the person loaded. A refetch (every live tick) reads the
 tail only and `mergeTail` puts it at the end of what is loaded;
 "earlier turns" reads `loadEarlier` once and `mergeEarlier` puts it on
 top (`lib/api/sessions.ts`). A session row's `turns` are turns as a
-person counts them (a resume is not one); an off-path turn is the
-server's `off_path`.
+person counts them, however many runs each took. `q.session(session)`
+is the session's own row, for the rail.
 `session/model.ts` is the logic, without React and tested on captured
 documents (`src/test/session.test.ts`):
 
 | Function | Answers |
 |---|---|
-| `summaryParts(turn, now)` | The collapsed line: `4 model calls · 3 tools · 10.5s · $0.01`. |
-| `turnNote(turn, endedBy?)` | In words, why a turn has no reply (failed, cancelled, interrupted, rolled back, running). |
-| `turnMarkers(turn, now, ctx?)` | The one-line markers of a turn, each thing told once: a wait on a person with the decision that ended it ("Waited 3.0s · refund approved by you"; no wait wording under 100 ms), a grant's answer, a steered message with its text, compactions, forks, handoffs. Receipts of plain messages and marks that repeat the turn's closing sentence are not lines. |
-| `buildItems(view, now, me?)` | The page's items in order: "earlier turns", where a fork came from, turns, session-level marks, and a line per skipped turn number the server gives a reason for. |
-| `turnPosition`, `turnParam(turn, position)` | A turn is shown by its position (1, 2, 3…: the server's `index`, else the page's offset + its place) and linked (`?turn=`, `#turn-N`) by the thread's own turn number, the one its run carries. |
-| `outcomeStrip(sessionRow)` | The list's dots, one per turn (a decided park folded into its turn). |
+| `summaryParts(turn, now)` | The collapsed line: `4 steps · 3 tools · 10.5s · $0.01`. |
+| `turnNote(turn, endedBy?)` | In words, why a turn has no reply (failed, cancelled, ended early, unknown, dropped, rolled back, running). |
+| `turnMarkers(turn, me?)` | The one-line markers of a turn, each thing told once: a call a decision was asked for and what came of it, from the turn's `waits` ("Waited 3.0s · refund approved by you"; an edited call and the approval that went on from it are one line; no wait wording under 100 ms), a grant, a steered message with its text, compactions, forks, helper sessions. Records that repeat the turn's closing sentence are not lines. |
+| `openWait(turn, now, me?)` | What the turn waits for now: each call, how many must approve, when it expires, and the decision to take, or, when `answer.here` is not true, who can take it. |
+| `buildItems(view, now, { me, forkedFrom })` | The page's items in order: "earlier turns", where a fork came from, turns, session-level records, and a line per range of turns the server holds no record of. A turn is shown by its position (1, 2, 3…) and linked (`?turn=`) by its `key`. |
+| `outcomeStrip(sessionRow)` | The list's dots, one per turn. |
 
-A park and its resume are one turn. `OutcomeStrip`, `MarkerLine` and
+`turn-trace.ts` makes a turn's waterfall of `turnTraceQuery` (all its
+runs as one root row, their spans, what they started). What the server
+names in `not_recorded` is said as that, never guessed.
+
+A turn's runs are one turn. `OutcomeStrip`, `MarkerLine` and
 `SessionLink` are reusable; a new mark kind gets its line in `markText`.
 `WEFTBASE_API=http://127.0.0.1:7341 bunx vite dev --port 3141` points
 the dev proxy at a server on another port.

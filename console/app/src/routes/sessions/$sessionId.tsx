@@ -16,11 +16,10 @@ import {
   buildItems,
   positionOfTurn,
   sessionTitle,
-  turnParam,
 } from "@/components/console/session/model"
 import { SessionRail } from "@/components/console/session/rail"
 import { SessionMenu } from "@/components/console/session/session-menu"
-import { TurnBlock } from "@/components/console/session/turn"
+import { TurnBlock, turnAnchor } from "@/components/console/session/turn"
 import { LivePill, StatusBadge } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { useMe } from "@/lib/actor"
@@ -28,9 +27,9 @@ import { useSessionLive } from "@/lib/api/live"
 import { conversationKey, q } from "@/lib/api/queries"
 import { TURNS_PAGE, loadEarlier, mergeEarlier } from "@/lib/api/sessions"
 import type { ConversationView } from "@/lib/api/sessions"
-import { sessionStatus } from "@/lib/api/status"
+import type { SessionRef } from "@/lib/api/types"
 import { count } from "@/lib/format"
-import { useSetSearch, validateSession } from "@/lib/search"
+import { sessionLink, useSetSearch, validateSession } from "@/lib/search"
 import type { SessionSearch } from "@/lib/search"
 
 // A session: ONE conversation, read top to bottom. Per turn the user's
@@ -39,8 +38,8 @@ import type { SessionSearch } from "@/lib/search"
 // the way (a wait on a person, a compaction, a fork) is a one-line
 // marker where it happened. The session's facts are in a slim rail.
 // Turns are numbered by position (1, 2, 3…). `?turn=` is the turn whose
-// waterfall is open, by the thread's own turn number (the one its run
-// carries, so the run page's breadcrumb links back with it).
+// waterfall is open, by its key; `?namespace=` is part of which session
+// the page shows.
 export const Route = createFileRoute("/sessions/$sessionId")({
   validateSearch: validateSession,
   head: () => ({ meta: [{ title: "Session · weftbase" }] }),
@@ -49,15 +48,32 @@ export const Route = createFileRoute("/sessions/$sessionId")({
 
 function SessionPage() {
   const { sessionId } = Route.useParams()
-  // A new session is a new page: nothing of the last one is kept.
-  return <Session key={sessionId} sessionId={sessionId} />
+  const { namespace } = Route.useSearch()
+  // Another session is another page: nothing of the last one is kept.
+  return (
+    <Session
+      key={JSON.stringify([namespace, sessionId])}
+      sessionId={sessionId}
+      namespace={namespace}
+    />
+  )
 }
 
-function Session({ sessionId }: { sessionId: string }) {
+function Session({
+  sessionId,
+  namespace,
+}: {
+  sessionId: string
+  namespace: string | undefined
+}) {
+  const session = React.useMemo<SessionRef>(
+    () => ({ session_id: sessionId, namespace }),
+    [sessionId, namespace]
+  )
   const search = Route.useSearch()
   const set = useSetSearch<SessionSearch>(Route.fullPath)
   const qc = useQueryClient()
-  const stream = useSessionLive(sessionId)
+  const stream = useSessionLive(session)
   const now = useNow()
   const me = useMe()
 
@@ -65,15 +81,15 @@ function Session({ sessionId }: { sessionId: string }) {
   // turns, and a live tick reads those again and nothing else. "Earlier
   // turns" are read once and put at the top of the same cached list;
   // they are finished turns, so no tick reads them again.
-  // The conversation carries the session's own row too (the rail's
-  // facts), so the page is one request, and one per tick.
-  const conversation = useQuery(q.conversationWindow(sessionId))
+  const conversation = useQuery(q.conversationWindow(session))
+  // The session's own row: its totals, its cost and where it came from.
+  const facts = useQuery(q.session(session))
   const view = conversation.data
   const earlier = useMutation({
     mutationFn: ({ from, to }: { from: number; to: number }) =>
-      loadEarlier(sessionId, from, to),
+      loadEarlier(session, from, to),
     onSuccess: (pages) =>
-      qc.setQueryData<ConversationView>(conversationKey(sessionId), (v) =>
+      qc.setQueryData<ConversationView>(conversationKey(session), (v) =>
         v ? mergeEarlier(v, pages) : v
       ),
   })
@@ -82,25 +98,28 @@ function Session({ sessionId }: { sessionId: string }) {
     earlier.mutate({ from: Math.max(0, from), to: view.offset })
   }
 
+  const s = facts.data
+  const forkedFrom = s?.forked_from_session
   const items = React.useMemo(
-    () => (view ? buildItems(view, Math.max(now, Date.now()), me) : []),
-    [view, now, me]
+    () =>
+      view
+        ? buildItems(view, Math.max(now, Date.now()), { me, forkedFrom })
+        : [],
+    [view, now, me, forkedFrom]
   )
 
-  // A link to a turn that is not loaded: read back to it.
+  // A link to a turn that is not loaded: read back to it, page by page.
   const wanted = search.turn
   const has =
     wanted === undefined ||
-    items.some(
-      (i) => i.type === "turn" && turnParam(i.turn, i.position) === wanted
-    )
+    items.some((i) => i.type === "turn" && i.turn.key === wanted)
   const reading = earlier.isPending
   const stuck = earlier.isError
   const offset = view?.offset
   const readBack = React.useEffectEvent(readBackTo)
   React.useEffect(() => {
     if (has || offset === undefined || offset === 0 || reading || stuck) return
-    readBack(Math.min(offset - TURNS_PAGE, (wanted ?? 1) - 1))
+    readBack(offset - TURNS_PAGE)
   }, [has, offset, reading, stuck, wanted])
 
   // Open at the newest turn (or the linked one), and stay at the end
@@ -109,14 +128,15 @@ function Session({ sessionId }: { sessionId: string }) {
   const atEnd = React.useRef(true)
   const placed = React.useRef(false)
   const turnCount = view?.turns.length ?? 0
-  const lastStatus = view?.turns.at(-1)?.display_status
+  const lastStatus = view?.turns.at(-1)?.status
   React.useLayoutEffect(() => {
     const el = scroller.current
     if (!el || !view) return
     if (!placed.current) {
       if (wanted !== undefined) {
-        const target = el.querySelector(`#turn-${wanted}`)
-        if (!target) return // still reading back to it
+        const target = document.getElementById(turnAnchor(wanted))
+        if (!target && !has) return // still reading back to it
+        if (!target) return
         target.scrollIntoView({ block: "start" })
         atEnd.current = false
       } else el.scrollTop = el.scrollHeight
@@ -127,7 +147,6 @@ function Session({ sessionId }: { sessionId: string }) {
     // Only when a turn arrives or the newest one changes state.
   }, [view === undefined, turnCount, lastStatus])
 
-  const s = view?.session
   const title = sessionTitle(
     s ??
       (view
@@ -155,14 +174,14 @@ function Session({ sessionId }: { sessionId: string }) {
               <span className="min-w-0 truncate">{title}</span>
             </span>
           }
-          status={s && <StatusBadge state={sessionStatus(s)} />}
+          status={view && <StatusBadge state={view.status} />}
           id={<CopyId id={sessionId} label="session id" />}
           meta={
             // The pill appears once the stream is open: a quiet session's
             // stream answers with its first frame, which can take a while.
             stream !== "connecting" && <LivePill state={stream} />
           }
-          actions={view && <SessionMenu sessionId={sessionId} turns={total} />}
+          actions={view && <SessionMenu session={session} turns={total} />}
         />
       }
     >
@@ -215,7 +234,6 @@ function Session({ sessionId }: { sessionId: string }) {
                 </summary>
                 <SessionRail
                   session={s}
-                  delegated={view.delegated}
                   newest={view.turns.at(-1)}
                   className="border-t"
                 />
@@ -263,7 +281,7 @@ function Session({ sessionId }: { sessionId: string }) {
                     return (
                       <ForkedFrom
                         key={item.key}
-                        session={item.session}
+                        session={{ session_id: item.session, namespace }}
                         turn={item.turn}
                       />
                     )
@@ -279,22 +297,24 @@ function Session({ sessionId }: { sessionId: string }) {
                   case "mark":
                     return (
                       <div key={item.key} className="pl-9">
-                        <MarkerLine marker={item.marker} />
+                        <MarkerLine
+                          marker={item.marker}
+                          namespace={namespace}
+                        />
                       </div>
                     )
                   case "turn": {
-                    const n = turnParam(item.turn, item.position)
+                    const { key } = item.turn
                     return (
                       <TurnBlock
                         key={item.key}
                         item={item}
+                        session={session}
+                        stream={stream}
                         agent={view.agent}
-                        open={search.turn === n}
+                        open={wanted === key}
                         onToggle={() =>
-                          set({
-                            turn: search.turn === n ? undefined : n,
-                            span: undefined,
-                          })
+                          set({ turn: wanted === key ? undefined : key })
                         }
                       />
                     )
@@ -306,7 +326,6 @@ function Session({ sessionId }: { sessionId: string }) {
           {s && (
             <SessionRail
               session={s}
-              delegated={view.delegated}
               newest={view.turns.at(-1)}
               className="w-[272px] flex-none overflow-auto border-l max-[900px]:hidden"
             />
@@ -318,11 +337,9 @@ function Session({ sessionId }: { sessionId: string }) {
 }
 
 /** ForkedFrom: where a forked session came from, said once above its
- * first turn. The origin numbers its turns by position too, so its
- * conversation is asked for the position of the turn the fork was made
- * after; the line stands without the number until (or unless) it is
- * known. */
-function ForkedFrom({ session, turn }: { session: string; turn?: number }) {
+ * first turn. The origin is asked which of its turns the fork was made
+ * after; the line stands without it until (or unless) it is known. */
+function ForkedFrom({ session, turn }: { session: SessionRef; turn?: number }) {
   const origin = useQuery({
     ...q.conversationWindow(session),
     enabled: turn !== undefined,
@@ -337,14 +354,12 @@ function ForkedFrom({ session, turn }: { session: string; turn?: number }) {
       <GitForkIcon aria-hidden className="size-3.5 flex-none" />
       <span className="flex-none">Forked from</span>
       <Link
-        to="/sessions/$sessionId"
-        params={{ sessionId: session }}
-        search={{ turn }}
+        {...sessionLink(session, at?.key)}
         className="min-w-0 truncate font-mono text-foreground underline-offset-2 hover:underline"
       >
-        {session}
+        {session.session_id}
       </Link>
-      {at !== undefined && <span className="flex-none">at its turn {at}</span>}
+      {at && <span className="flex-none">at its turn {at.position}</span>}
     </p>
   )
 }

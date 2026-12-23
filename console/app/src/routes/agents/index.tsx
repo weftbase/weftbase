@@ -60,14 +60,6 @@ function columns(range: Window): Column<AgentSummary>[] {
       cell: (a) => a.summary.model.name || "—",
     },
     {
-      key: "placement",
-      hideBelow: 1000,
-      header: "Placement",
-      width: "88px",
-      muted: true,
-      cell: (a) => a.summary.placement || "—",
-    },
-    {
       key: "labels",
       header: "Labels",
       width: "minmax(150px, 220px)",

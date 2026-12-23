@@ -35,6 +35,7 @@ import type {
   RunsQuery,
   SearchPage,
   SessionDetail,
+  SessionRef,
   SessionsPage,
   SessionsQuery,
   SignInResponse,
@@ -48,6 +49,7 @@ import type {
   TraceDetail,
   TracesPage,
   Transcript,
+  TurnDoc,
 } from "./types"
 
 /** undefined and "" are left out; null sends the key with an empty value
@@ -144,7 +146,9 @@ const post = <T>(path: string, body?: unknown) =>
   request<T>("POST", path, undefined, body ?? {})
 
 const run = (id: string) => `/v1/runs/${seg(id)}`
-const session = (id: string) => `/v1/sessions/${seg(id)}`
+const session = (s: SessionRef) => `/v1/sessions/${seg(s.session_id)}`
+/** Which of the sessions with that id: sent with every call of one. */
+const inNamespace = (s: SessionRef): Query => ({ namespace: s.namespace })
 
 /** The parameters that make GET /v1/runs a search (offset-paged). */
 const SEARCH_KEYS = [
@@ -162,7 +166,7 @@ export function isSearch(q: RunsQuery): boolean {
   return SEARCH_KEYS.some((k) => q[k] !== undefined && q[k] !== "")
 }
 
-export type ExportFormat = "json" | "jsonl" | "otlp" | "wefttest"
+export type ExportFormat = "json" | "jsonl" | "otlp"
 
 export const api = {
   // Auth
@@ -282,22 +286,31 @@ export const api = {
   // Sessions
   sessions: (q: SessionsQuery = {}) =>
     get<SessionsPage>("/v1/sessions", { ...q }),
-  session: (id: string) => get<SessionDetail>(session(id)),
+  /** One session: its row, and the sessions its own turns started. */
+  session: (s: SessionRef) => get<SessionDetail>(session(s), inNamespace(s)),
   /** The session a public id (the browser-safe handle an app shows)
    * stands for. */
   publicSession: (publicId: string) =>
-    get<{ session_id: string }>(`/v1/public/${seg(publicId)}`),
+    get<SessionRef>(`/v1/public/${seg(publicId)}`),
   /** The session as a person reads it, one entry per turn, oldest
    * first; paged by turn (limit at most 100). */
   conversation: (
-    id: string,
+    s: SessionRef,
     /** tail: the newest page, in one request, whatever the offset. */
     page: { offset?: number; limit?: number; tail?: boolean } = {}
-  ) => get<Conversation>(`${session(id)}/conversation`, { ...page }),
-  sessionExportUrl: (id: string) =>
-    buildUrl(`${session(id)}/export`, { format: "jsonl" }),
+  ) =>
+    get<Conversation>(`${session(s)}/conversation`, {
+      ...inNamespace(s),
+      ...page,
+    }),
+  /** One turn, by its key: its runs, its steps and what they started. */
+  turn: (s: SessionRef, key: string) =>
+    get<TurnDoc>(`${session(s)}/turns/${seg(key)}`, inNamespace(s)),
+  sessionExportUrl: (s: SessionRef) =>
+    buildUrl(`${session(s)}/export`, { ...inNamespace(s), format: "jsonl" }),
   /** Delete a session, its turns and what they recorded. Cannot be undone. */
-  deleteSession: (id: string) => request<unknown>("DELETE", session(id)),
+  deleteSession: (s: SessionRef) =>
+    request<unknown>("DELETE", session(s), inNamespace(s)),
 
   // Traces
   /** notRun: only traces that belong to no weft run. */
@@ -314,7 +327,7 @@ export const api = {
    * Counts top-level runs only, like the Runs list, unless all is set. */
   stats: (by: StatsBy, since: string, opts: { all?: boolean } = {}) =>
     get<Stats>("/v1/stats", { by, since, parent: opts.all ? "*" : null }),
-  /** Top-level runs by display status: the window's total and 24 buckets. */
+  /** Top-level runs by status: the window's total and 24 buckets. */
   statsTotal: (since: string) =>
     get<StatsTotal>("/v1/stats", { by: "total", since }),
 

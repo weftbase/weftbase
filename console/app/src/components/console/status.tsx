@@ -3,6 +3,9 @@ import {
   CircleDashedIcon,
   CircleDotDashedIcon,
   CircleSlashIcon,
+  CircleOffIcon,
+  CircleQuestionMarkIcon,
+  CircleStopIcon,
   CircleXIcon,
   HourglassIcon,
   LoaderIcon,
@@ -15,15 +18,15 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
-import type { DisplayStatus } from "@/lib/api/status"
+import type { TurnStatus } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
-// Run and session states (lib/run-state.ts). Every state has an icon and
+// The states of a run, a turn and a session (lib/api/status.ts). Every state has an icon and
 // a word as well as a colour; the dot alone is used only in table rows,
 // where it carries a tooltip and a screen-reader label.
 
 const STYLE: Record<
-  DisplayStatus,
+  TurnStatus,
   { icon: LucideIcon; dot: string; text: string; ground: string }
 > = {
   queued: {
@@ -68,6 +71,24 @@ const STYLE: Record<
     text: "text-neutral-foreground",
     ground: "bg-neutral-muted",
   },
+  ended: {
+    icon: CircleStopIcon,
+    dot: "bg-neutral",
+    text: "text-neutral-foreground",
+    ground: "bg-neutral-muted",
+  },
+  unknown: {
+    icon: CircleQuestionMarkIcon,
+    dot: "border border-neutral bg-transparent",
+    text: "text-neutral-foreground",
+    ground: "bg-neutral-muted",
+  },
+  dropped: {
+    icon: CircleOffIcon,
+    dot: "border border-neutral bg-transparent",
+    text: "text-neutral-foreground",
+    ground: "bg-neutral-muted",
+  },
 }
 
 /** StatusDot: the 8px state mark alone, where there is no room for the
@@ -77,7 +98,7 @@ export function StatusDot({
   cause,
   className,
 }: {
-  state: DisplayStatus
+  state: TurnStatus
   /** Why, when there is a cause: "max_steps", "by user". */
   cause?: string
   className?: string
@@ -110,7 +131,7 @@ export function Status({
   cause,
   className,
 }: {
-  state: DisplayStatus
+  state: TurnStatus
   cause?: string
   className?: string
 }) {
@@ -145,7 +166,7 @@ export function StatusBadge({
   state,
   className,
 }: {
-  state: DisplayStatus
+  state: TurnStatus
   className?: string
 }) {
   const s = STYLE[state]

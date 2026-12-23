@@ -41,7 +41,8 @@ waterfall's lane and kind maps.
 - `src/lib/api/`: the `/v1` layer on the real server. `types.ts` (wire
   types), `http.ts` (the client, the only file that calls `fetch`),
   `stream.ts` (SSE, the only file that opens an `EventSource`), `hub.ts`
-  (the app's two streams, shared by every screen and tab),
+  (the app's two streams, shared by every screen and tab, and the open
+  session page's own),
   `queries.ts` (TanStack Query options), `live.ts` (streams wired into
   the query cache), `status.ts` (the one status mapping), `auth.ts` (the
   sign-in link). There is no mock client: the Console shows what the

@@ -69,9 +69,10 @@ const pick = (f: (r: RunRow) => boolean) => {
 describe("a row of the runs list", () => {
   const chained = pick((r) => !!r.chain && r.chain.runs.length > 1)
   const failed = pick((r) => r.error_type === "max_steps")
-  const cancelled = pick((r) => r.display_status === "cancelled")
+  const cancelled = pick((r) => r.status === "cancelled")
   const modelError = pick((r) => r.error_type === "model_error")
-  const parent = pick((r) => (r.children_count ?? 0) > 0)
+  // It delegated to a subagent whose model has no price.
+  const parent = pick((r) => (r.delegated_usage?.input_tokens ?? 0) > 0)
 
   it("shows a park and its resume as one run with the chain's totals", () => {
     // The head row parked ("succeeded", stopped_by parked); the chain
@@ -129,11 +130,11 @@ describe("a row of the runs list", () => {
   })
 
   it("says once, under the list, which costs are unknown and why", () => {
-    const n = rows.filter(costUnknown).length
-    expect(n).toBeGreaterThan(0)
+    expect(rows.filter(costUnknown)).toEqual([parent])
     expect(unpricedLine(rows)).toBe(
-      `${n} runs have no full cost: no price for acme/acme-billing-ft-1.`
+      "1 run has no full cost: no price for acme/acme-billing-ft-1."
     )
+    expect(unpricedLine([parent, parent])).toMatch(/^2 runs have no full cost/)
     expect(unpricedLine(rows.filter((r) => !costUnknown(r)))).toBeUndefined()
   })
 })
@@ -167,7 +168,7 @@ describe("the runs list's filters", () => {
   it("asks the server for chains' statuses on a plain list", () => {
     const s = validateRuns({ status: "failed", agent: "support" })
     expect(toRunsQuery(s)).toMatchObject({
-      display_status: "failed",
+      status: "failed",
       agent: "support",
     })
   })
@@ -175,7 +176,7 @@ describe("the runs list's filters", () => {
   it("asks for the status as shown in a search too", () => {
     const s = validateRuns({ status: "failed", tool: "update_address" })
     expect(toRunsQuery(s)).toMatchObject({
-      display_status: "failed",
+      status: "failed",
       tool: "update_address",
     })
   })
@@ -295,7 +296,13 @@ describe("the overview", () => {
   it("breaks down by agent on outcomes, with links to the runs", () => {
     const stats = statsAgent as unknown as Stats
     const rs = breakdownRows("agent", stats)
-    expect(rs.map((r) => r.key)).toEqual(["support", "refunds"])
+    // Every agent that ran, most runs first.
+    expect(rs.map((r) => r.key).slice(0, 3)).toEqual([
+      "support",
+      "desk",
+      "refunds",
+    ])
+    expect(rs.length).toBe(stats.groups.length)
     const support = rs[0]
     const o = stats.groups.find((g) => g.key === "support")!.outcomes!
     // The trace store's "failed" counts cancelled runs; outcomes do not.
@@ -359,22 +366,22 @@ describe("the agent inventory", () => {
   const toolsDoc = tools as unknown as ToolsDoc
 
   it("counts registered agents, and says how many are not", () => {
-    // The rows hold one agent no build registered; `totals.agents`
-    // counts the registered ones only. The header counts the rows.
-    expect(summary.agents.length).toBe(summary.totals.agents + 1)
+    // The rows hold agents no build registered; `totals.agents` counts
+    // the registered ones only. The header counts the rows.
+    expect(summary.agents.length).toBe(summary.totals.agents + 5)
     expect(agentCounts(summary.agents)).toEqual({
       registered: summary.totals.agents,
-      unregistered: 1,
+      unregistered: 5,
     })
     expect(inventoryHeader(summary)).toBe(
-      "2 registered · 1 seen in runs only · 12 tools · 2 placements"
+      "5 registered · 5 seen in runs only · 18 tools"
     )
     expect(
       inventoryHeader({
         agents: summary.agents.filter((a) => a.registered).slice(0, 1),
-        totals: { agents: 1, tools: 1, placements: null },
+        totals: { agents: 1, tools: 1 },
       })
-    ).toBe("1 agent · 1 tool · 0 placements")
+    ).toBe("1 agent · 1 tool")
   })
 
   it("reads where a label points from the server", () => {
@@ -422,13 +429,14 @@ describe("the agent inventory", () => {
       number: 2,
       labels: [],
     })
-    expect(approvalVersion(undefined)).toBeUndefined()
+    // A run no version was resolved for.
+    expect(approvalVersion({ id: "", number: 0, labels: null })).toBeUndefined()
   })
 
   it("knows which agents are not registered", () => {
     expect(
       summary.agents.filter((a) => !a.registered).map((a) => a.name)
-    ).toEqual(["billing"])
+    ).toEqual(["desk", "billing", "price-checker", "loyalty", "recommender"])
   })
 
   it("says what changed in a version", () => {

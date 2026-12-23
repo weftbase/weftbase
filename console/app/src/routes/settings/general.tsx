@@ -101,6 +101,18 @@ function Snippet({ text }: { text: string }) {
   )
 }
 
+/** Why a producer's records were not stored. */
+const SKIPPED: Record<
+  NonNullable<NonNullable<Meta["ingest"]>["skipped"]>[number]["reason"],
+  string
+> = {
+  "older format":
+    "written in an older format than this server reads; upgrade the app's weft",
+  "newer format":
+    "written in a newer format than this server reads; upgrade this server",
+  "out of bounds": "an id or a count is larger than weft writes",
+}
+
 function ingestRows(
   m: Meta
 ): [string, React.ReactNode, ("text" | "danger")?][] {
@@ -154,6 +166,24 @@ function ingestRows(
       ),
       dropped === 0 ? undefined : "danger",
     ],
+    ...(i.skipped?.length
+      ? [
+          [
+            "Records not stored",
+            <ul key="skipped" className="flex flex-col gap-0.5">
+              {i.skipped.map((s) => (
+                <li key={`${s.service} ${s.weft_version} ${s.reason}`}>
+                  {count(s.rows)} from{" "}
+                  <span className="font-medium">{s.service}</span> (weft{" "}
+                  {s.weft_version}): {SKIPPED[s.reason]} (last heard{" "}
+                  <RelativeTime time={s.last_heard} />)
+                </li>
+              ))}
+            </ul>,
+            "danger",
+          ] as [string, React.ReactNode, "danger"],
+        ]
+      : []),
   ]
 }
 

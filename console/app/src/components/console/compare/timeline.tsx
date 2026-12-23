@@ -260,7 +260,7 @@ function StepCell({
             failed
           </span>
         )}
-        {step.parked && (
+        {step.waiting && (
           <span className="flex-none text-xs text-muted-foreground">
             waited for approval
           </span>

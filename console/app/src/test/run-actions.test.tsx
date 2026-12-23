@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { ApiError } from "@/lib/api/errors"
 import type * as HttpModule from "@/lib/api/http"
 import { RunActions, appUrl } from "@/components/console/run/actions"
-import type { DisplayStatus } from "@/lib/api/status"
+import type { RunStatus } from "@/lib/api/types"
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }))
 vi.mock("@tanstack/react-router", () => ({
@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 const mount = (
-  status: DisplayStatus,
+  status: RunStatus,
   extra: Partial<React.ComponentProps<typeof RunActions>> = {},
   qc = new QueryClient()
 ) =>
@@ -132,7 +132,14 @@ describe("Delete", () => {
     ])
       qc.setQueryData(key, { id: "x" })
     const spy = vi.spyOn(qc, "invalidateQueries")
-    mount("succeeded", { chainIds: ["run_0", "run_1"], sessionId: "ses_1" }, qc)
+    mount(
+      "succeeded",
+      {
+        chainIds: ["run_0", "run_1"],
+        session: { session_id: "ses_1", namespace: "shop" },
+      },
+      qc
+    )
     fireEvent.pointerDown(
       screen.getByRole("button", { name: "More actions" }),
       {
@@ -152,7 +159,7 @@ describe("Delete", () => {
       ["runs"],
       ["stats"],
       ["sessions"],
-      ["session", "ses_1"],
+      ["session", "shop", "ses_1"],
       ["approvals"],
     ])
       expect(keys).toContain(JSON.stringify(k))

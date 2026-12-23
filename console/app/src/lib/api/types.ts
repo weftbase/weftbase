@@ -6,7 +6,8 @@
 // Each type here mirrors a Go struct's JSON tags in api/http/v1/*.go (the
 // struct is named beside it) and was checked against the goldens in
 // api/http/v1/testdata/v1 and a running server. Fields the Console does
-// not read yet are still listed, so a later screen finds them typed.
+// not read yet are still listed, so a later screen finds them typed;
+// `placement` is not: it always says "local".
 //
 // Rules that hold everywhere:
 // - An absent optional field means "not applicable"; a null cost means
@@ -53,10 +54,25 @@ export interface Hole {
   runs?: string[]
 }
 
-// ── Runs ────────────────────────────────────────────────────────────
+// ── Status words ────────────────────────────────────────────────────
 
-/** The four statuses a run row carries. */
-export type RunRowStatus = "running" | "succeeded" | "failed" | "interrupted"
+/** The state of a run, or of a run and its resumes. */
+export type RunStatus =
+  | "queued"
+  | "running"
+  | "waiting"
+  | "succeeded"
+  | "failed"
+  | "cancelled"
+  | "interrupted"
+
+/** The state of a turn; a session's is its newest turn's. A run's words
+ * and three more: ended (a later message or turn ended it), unknown (its
+ * last step asked for calls and nothing says whether they ran), dropped
+ * (its message was dropped before it started: it has no run). */
+export type TurnStatus = RunStatus | "ended" | "unknown" | "dropped"
+
+// ── Runs ────────────────────────────────────────────────────────────
 
 export interface ModelInfo {
   provider: string
@@ -77,38 +93,38 @@ export interface RunRow extends CostFields {
   service: string
   /** "" when the run belongs to no session. */
   session_id: string
+  /** With session_id, which session; absent for the empty one. */
+  namespace?: string
   public_id: string
+  /** Its turn's number; 0: none given. */
   turn: number
+  /** The index the run's own events, requests and step route give its
+   * first step: a weft session's run counts on from the run before it.
+   * Absent: 0. */
+  own_first_step?: number
+  /** On a run's page and a turn's nested runs: the turn it belongs to. */
+  turn_key?: string
+  /** With turn_key: the place of its first step in the turn. */
+  first_step?: number
+  /** There too: the step, in the turn, of the call that started it. */
+  parent_step?: number
   forked_from: string
   meta: Record<string, string>
   started: string
   finished: string | null
   last_seen: string
-  /** The trace store's word; absent on a ledger_only row (the trace
-   * store does not hold the run). Draw display_status instead. */
-  status?: RunRowStatus
-  /** The status to show. Read it through displayStatus (status.ts). */
-  display_status?:
-    | "queued"
-    | "running"
-    | "waiting"
-    | "succeeded"
-    | "failed"
-    | "cancelled"
-    | "interrupted"
+  status: RunStatus
   /** What happened to the run's approvals, worst first (with chains=1
    * and on run detail). A run whose approval expired still ends
    * succeeded: the node resumes it with a deny and the model goes on. */
   approvals_outcome?: ApprovalsOutcome
   /** Usage and cost are what the run has spent so far (it is running). */
   usage_partial?: boolean
-  /** The registry version the run was admitted on (agv_…), how it was
-   * resolved (label:<name> | latest | pin | migrate) and where it ran
-   * (local). Present on newer servers, and only for runs the
+  /** The registry version the run was admitted on (agv_…) and how it was
+   * resolved (label:<name> | latest | pin | migrate); only for runs the
    * server admitted. */
   agent_version?: VersionRef
   resolved_via?: string
-  placement?: string
   /** The manifest the run reported is not the one its version registered. */
   manifest_drift?: boolean
   /** A queued run the trace store does not hold yet: only the ledger's
@@ -120,8 +136,7 @@ export interface RunRow extends CostFields {
   settling?: boolean
   err: string
   steps: number
-  /** Tool calls waiting on a person. With status "succeeded" and no
-   * resumed_by, the run is parked (displayStatus in status.ts). */
+  /** Tool calls it ended waiting for. */
   pending: number
   stop_reason: string
   stopped_by?: string
@@ -129,10 +144,12 @@ export interface RunRow extends CostFields {
   error_type?: string
   resumed_from?: string
   resumed_by?: string
-  ended_by?: string
-  ended_kind?: string
+  /** On a turn's last run: the later turn whose message ended it. */
+  ended_by?: EndedBy
+  /** The run one of whose tool calls made this one; not a Subagent. */
   caller_run_id?: string
   caller_call_id?: string
+  /** Its own and its Subagents' (delegated_usage) together. */
   usage: Usage
   own_usage?: Usage
   delegated_usage?: Usage
@@ -160,10 +177,21 @@ export interface RunRow extends CostFields {
   denied?: number
   truncated?: number
   repaired?: number
-  log_warn?: number
-  log_error?: number
+  tap_panics?: number
+  /** The compactions made in its turn: on the turn's last run only. */
   session_compactions?: number
+  /** The sessions its calls started. */
   delegated_sessions?: number
+}
+
+/** endedBy (turns.go): the later turn whose message ended a turn, and
+ * the busy policy that did it. rollback: the session went on from before
+ * the ended turn. */
+export interface EndedBy {
+  /** That turn's key. */
+  key: string
+  turn: number
+  policy: "interrupt" | "rollback" | (string & {})
 }
 
 /** versionRef (runview.go): a run's AgentVersion, labels as they are now. */
@@ -189,18 +217,21 @@ export interface Actor {
 /** sessions.Approval: one tool call waiting on, or decided by, a person. */
 export interface Approval {
   id: string
+  object: "approval"
+  tenant_id: string
   run_id: string
   call_id: string
   agent: string
   /** The version the run ran, labels as they are now. */
-  agent_version?: VersionRef
+  agent_version: VersionRef
   tool: string
   args: unknown
   args_sha256: string
-  /** pending | approved | denied | resolved | expired | cancelled */
-  status: string
+  status:
+    "pending" | "approved" | "denied" | "resolved" | "expired" | "cancelled"
   requested_at: string
-  outcome?: string
+  /** Once decided (expired reads deny). */
+  outcome?: "approve" | "deny" | "resolve"
   reason?: string
   decided_at?: string
   actor?: Actor
@@ -223,27 +254,27 @@ export interface WaitDoc {
   resumed_by?: string
   from: string
   to: string | null
-  approvals?: Approval[] | null
-  decided_by?: Actor[] | null
+  approvals: Approval[]
+  decided_by: Actor[]
 }
 
-/** chainDoc (runview.go): one logical run across parks. */
 /** approvals_outcome: pending > expired > denied > approved. */
 export type ApprovalsOutcome = "pending" | "expired" | "denied" | "approved"
 
+/** chainDoc (runview.go): one logical run across parks. */
 export interface ChainDoc {
   approvals_outcome?: ApprovalsOutcome
-  approvals_expired?: number
-  approvals_denied?: number
-  approvals_approved?: number
-  approvals_pending?: number
+  approvals_expired: number
+  approvals_denied: number
+  approvals_approved: number
+  approvals_pending: number
   runs: {
     id: string
-    display_status: string
+    status: RunStatus
     started: string
     finished: string | null
   }[]
-  display_status: string
+  status: RunStatus
   stopped_by?: string
   error_type?: string
   cancel_cause?: string
@@ -256,7 +287,7 @@ export interface ChainDoc {
   usage: Usage
   cost_usd: number
   cost_known: boolean
-  waits: WaitDoc[] | null
+  waits: WaitDoc[]
 }
 
 /** runsPage: GET /v1/runs without a search parameter (cursor-paged). */
@@ -296,10 +327,15 @@ export interface SearchPage {
 
 /** What the Console asks GET /v1/runs for. */
 export interface RunsQuery {
-  /** The status as shown. */
-  display_status?: NonNullable<RunRow["display_status"]>
+  status?: RunStatus
   agent?: string
+  /** A session's runs: with `namespace`, absent for the empty one. */
   session?: string
+  namespace?: string
+  /** With session: the runs of its turns below / above this number. */
+  turn_below?: number
+  turn_above?: number
+  oldest?: boolean
   /** A run id: its children. "*": every run. Absent: top-level runs. */
   parent?: string
   id_prefix?: string
@@ -336,28 +372,39 @@ export interface RunsList {
 export type RunsCursor =
   { before: string; before_id?: string } | { offset: number }
 
-/** decisionDoc (decisions.go): who decided a parked run's calls. */
+/** decisionDoc (decisions.go): what was decided about the calls a run
+ * asked for. */
 export interface DecisionDoc {
-  run: string
+  /** The other run (the resume, or the run it resumed); absent in a
+   * session, which has no resume. */
+  run?: string
   at: string
   actor?: string
   actor_kind?: string
-  source: string
+  source: "session" | "resume_calls" | "transcript" | "spans" | "none"
   calls: {
     approval_id?: string
     call_id: string
     name?: string
+    /** approved | denied | resolved | resolve_error | expired |
+     * not_recorded */
     outcome: string
+    /** Read from the spans: no record names the outcome. */
+    derived?: boolean
+    /** user | signed | rule | grant | deadline, or a span's word. */
     via?: string
+    key_id?: string
+    grant_id?: string
     who?: string
     reason?: string
+    reason_badge?: string
     result?: string
+    result_badge?: string
+    edited_args_sha256?: string
     at?: string
-    [k: string]: unknown
   }[]
   more?: number
   hole?: string
-  notes?: string[]
   error?: string
 }
 
@@ -386,12 +433,20 @@ export interface RunDetail extends RunRow {
   holes: Hole[]
   compactions: RunCompaction[]
   manifest_available?: boolean
+  /** The runs its tool calls made that are not its Subagents. */
   caller_linked?: RunRow[]
-  decided?: DecisionDoc | null
-  resumes?: DecisionDoc | null
+  caller_linked_more?: boolean
+  caller_linked_unknown?: boolean
+  /** What was decided about the calls the run asked for. */
+  decided?: DecisionDoc
+  /** On a resume: what it was given for the run it resumed. */
+  resumes?: DecisionDoc
   /** The run's tool calls that wait on, or were decided by, a person. */
-  approvals?: Approval[] | null
+  approvals?: Approval[]
   summarizer?: { usage: Usage } & CostFields
+  log_warn?: number
+  log_error?: number
+  logs_capped?: boolean
 }
 
 /** LedgerRun (sessions/ledger.go): what admit, cancel and
@@ -411,6 +466,7 @@ export interface LedgerRun {
   input?: { prompt?: string; messages?: Message[] }
   resume_of?: string
   resumed_by?: string
+  migrated_to?: string
   pending?: { call_id: string; tool: string; args?: unknown }[]
   error?: string
   cancel_cause?: string
@@ -419,6 +475,7 @@ export interface LedgerRun {
   created_at: string
   started_at?: string
   parked_at?: string
+  pin_expired_at?: string
   finished_at?: string
 }
 
@@ -429,6 +486,9 @@ export interface AdmitRequest {
   version?: string
   input: { prompt?: string; messages?: Message[] }
   metadata?: Record<string, string>
+  /** Makes the run the next turn of this session. */
+  session_id?: string
+  priority?: number
 }
 
 // ── Run content ─────────────────────────────────────────────────────
@@ -528,7 +588,7 @@ export interface SpansDoc {
   /** With chain=1: the run ids of the chain, oldest first, and the
    * waits on a person between them. */
   chain?: string[]
-  waits?: WaitDoc[] | null
+  waits?: WaitDoc[]
 }
 
 export interface ToolEntry {
@@ -588,8 +648,13 @@ export interface RequestsPage {
 /** stepDoc: GET /v1/runs/{id}/steps/{n}, one step assembled. */
 export interface StepDoc {
   run_id: string
+  /** The index the run gives it (it counts from own_first_step). */
   step: number
-  status: string
+  /** Its place in its turn; absent for a run of no turn. `attempts` are
+   * the runs that tried it, oldest first. */
+  turn?: { key: string; turn: number; step: number; attempts: string[] }
+  /** waiting: a call of it waits for a person. */
+  status: "ok" | "error" | "waiting" | "running"
   reason?: string
   started?: string
   finished?: string
@@ -631,7 +696,10 @@ export interface StepDoc {
     }
     span?: { id: string; started: string; finished: string; status: string }
     child_run_id?: string
+    /** It waits for a person. */
     pending?: boolean
+    /** What was asked about it, and decided. */
+    approvals?: HeldCall[]
     badge?: string
   }[]
   children: {
@@ -644,7 +712,19 @@ export interface StepDoc {
   usage: Usage
   cost_usd?: number | null
   cost_known?: boolean
+  cost_badge?: string
   cost_reason?: string
+  cache?: string
+  /** The context compaction its request was made with. */
+  compaction?: {
+    scope: string
+    index: number
+    from_seq: number
+    to_seq: number
+    hash: string
+    replaced: number
+    entries: number
+  }
   holes: Hole[]
 }
 
@@ -657,6 +737,7 @@ export interface LogRow {
   body: string
   attrs: Record<string, unknown>
   span_id?: string
+  run_id: string
 }
 
 /** logsPage: GET /v1/runs/{id}/logs. */
@@ -670,45 +751,56 @@ export interface LogsPage extends Badge {
 
 // ── Sessions ────────────────────────────────────────────────────────
 
-/** A session's status is its newest turn's outcome: a run status, or
- * "parked" (waiting on a person), "resumed" (a park whose resume has not
- * reported yet), "cancelled", "ended" (a newer message ended the turn). */
-export type SessionStatus =
-  RunRowStatus | "parked" | "resumed" | "cancelled" | "ended"
+/** Which session: an id is one session in each namespace (absent: the
+ * empty one). Every session call and link carries both. */
+export interface SessionRef {
+  session_id: string
+  namespace?: string
+}
+
+/** waitingDoc (turns.go): the calls that wait for a person: how many,
+ * since when the oldest does, when the first expires (absent: never). */
+export interface Waiting {
+  count: number
+  oldest: string
+  expires?: string
+}
 
 /** sessionRow. */
-export interface SessionRow extends CostFields {
-  id: string
+export interface SessionRow extends SessionRef, CostFields {
   public_id: string
   agent: string
-  /** Turns as a person counts them: a resume is part of the turn it
-   * continues. */
+  /** Turns as a person counts them, a dropped message included. */
   turns: number
+  /** The turns' own runs: a weft session has one per model step. */
+  runs: number
   first_seen: string
   last_seen: string
-  status: SessionStatus
-  /** The one word a list draws (a run's display_status words): the
-   * ledger's where it holds the newest turn. Read it through
-   * sessionStatus (status.ts). */
-  display_status: NonNullable<RunRow["display_status"]>
+  /** Its newest turn's. */
+  status: TurnStatus
+  waiting?: Waiting
+  /** What the turns and their Subagent children spent. */
   usage: Usage
-  /** What the thread's summarizer model calls cost the session: apart
-   * from usage, never folded into it nor priced. Absent when it
-   * summarized nothing. */
+  /** Apart from usage: what the helper sessions its turns started did. */
+  delegated_usage?: Usage
+  /** Apart from usage: what its summarizer's model calls did. */
   summarizer_usage?: Usage
   title?: string
   first_prompt?: string
   content_off?: boolean
-  pending?: number
   failed_turns?: number
   ended_turns?: number
   cancelled_turns?: number
-  resumes?: number
-  outcomes?: string[]
+  /** The newest turns' statuses, oldest first. */
+  outcomes?: TurnStatus[]
+  /** <origin session>#<entry> */
   forked_from_session?: string
+  /** The session that started this one, the step that did, and the turn
+   * it was made in (its number, and its key). */
   parent_session?: string
+  parent_call?: string
   parent_turn?: number
-  parent_run?: string
+  parent_turn_key?: string
   derived?: boolean
 }
 
@@ -717,38 +809,120 @@ export interface SessionsPage {
   sessions: SessionRow[]
   next_before: string | null
   next_before_id: string | null
+  /** The cursor session's namespace; absent for the empty one. */
+  next_before_namespace?: string
 }
 
-export interface SessionsQuery {
+export interface SessionsCursor {
+  before: string
+  before_id?: string
+  before_namespace?: string
+}
+
+export interface SessionsQuery extends Partial<SessionsCursor> {
   q?: string
   agent?: string
-  /** running | succeeded | failed | interrupted (the newest turn). */
-  status?: RunRowStatus
+  /** The newest turn's status. */
+  status?: TurnStatus
   /** true: sessions with a turn waiting on a person. */
   awaiting?: boolean
+  /** true: sessions with any failed turn, not only the newest. */
+  failed?: boolean
   /** Exact match on the app's own id for the conversation. */
   public_id?: string
-  failed?: boolean
   since?: string
   id_prefix?: string
-  before?: string
-  before_id?: string
+  /** Absent: every namespace. */
+  namespace?: string
   limit?: number
 }
 
-/** sessionDoc: GET /v1/sessions/{id}. `runs` are its turns, oldest first. */
+/** sessionDoc: GET /v1/sessions/{id}: the row, and the sessions its own
+ * turns started. */
 export interface SessionDetail extends SessionRow {
-  runs: RunRow[]
-  /** The raw count of runs is `runs.length` here; a row of the list and
-   * the conversation's `session` carry it as a number (SessionFacts). */
   delegated: SessionRow[]
-  delegated_usage: Usage
+  delegated_more?: boolean
+  /** The delegated sessions could not be read. */
+  delegated_unknown?: boolean
+  /** What every session under this one spent, at any depth. */
+  delegated_sessions_usage: Usage
   delegated_sessions_cost_usd: number | null
   delegated_sessions_cost_known: boolean
+  delegated_sessions_cost_reason?: string
+  delegated_sessions_cache?: string
 }
 
-/** sessionEntry: one state-log mark (approval, compaction, fork, …). */
-export interface SessionEntry {
+/** heldCall (heldcalls.go): one call a decision was asked for, and what
+ * came of it. */
+export interface HeldCall {
+  /** weft's name of the approval in a session. */
+  wait_id?: string
+  /** The ledger's: decided at POST /v1/approvals/{approval_id}/decision. */
+  approval_id?: string
+  call_id: string
+  tool?: string
+  /** A call of a helper session, and this turn's call that started it. */
+  session_id?: string
+  helper_call_id?: string
+  /** Where this turn asked for it (step: in the turn); null when the
+   * records do not say. */
+  run_id?: string
+  step: number | null
+  state:
+    | "waiting"
+    | "approved"
+    | "denied"
+    /** An edit closed it: the approval whose revision_of names it goes on. */
+    | "edited"
+    | "resolved"
+    | "resolve_error"
+    | "expired"
+    | "no_decision"
+    | "ended"
+    | "not_recorded"
+  requested_at?: string
+  /** Absent: it does not expire, or not_recorded names it. */
+  expires_at?: string
+  closed_at?: string
+  args?: unknown
+  args_sha256?: string
+  /** The wait_id an edit closed to open this one. */
+  revision_of?: string
+  /** How many people must approve, and how many have. */
+  approvers_needed?: number
+  approvers_counted: number
+  decisions: HeldDecision[]
+  /** While it waits: whether Weftbase can take the answer, else who can. */
+  answer?: { here: boolean; reason?: string }
+  /** What no record holds: reason, deciders, args, expires_at, outcome. */
+  not_recorded?: string[]
+}
+
+export interface HeldDecision {
+  /** approve | deny | edit | resolve | resolve_error | expired | canceled |
+   * declined | timeout | panic | not_recorded */
+  outcome: string
+  via?: string
+  /** false: it changed nothing (refused, or a rule with no verdict). */
+  applied: boolean
+  refused?: string
+  who?: string
+  key_id?: string
+  grant_id?: string
+  /** For every later call too. */
+  always?: boolean
+  reason?: string
+  /** The answer given to the agent. */
+  result?: string
+  edited_args_sha256?: string
+  at?: string
+  /** not_recorded: who, why and the result given are unknown. */
+  badge?: string
+}
+
+/** sessionEntry: one record of the session's state log (an approval, a
+ * grant, a compaction, a fork, …). */
+export interface SessionMark {
   at: string
   fact_at?: string
   record: string
@@ -756,154 +930,125 @@ export interface SessionEntry {
   kind: string
   event: string
   lane: string
-  run_id: string | null
+  /** The turn it is filed under; null: the session's own. */
+  turn_key: string | null
   turn: number | null
   entry?: string
   content_mark: string
+  /** On an approval.request and a grant.use: how the approval stands. */
+  state?: string
   fields: Record<string, unknown>
   content?: Record<string, unknown>
-  actor?: string
-  /** "resume": `actor` lists the resume's several deciders. */
-  actor_of?: string
 }
 
-export interface TimelineTurn {
-  run_id: string
-  turn: number
-  agent: string
-  status: RunRowStatus
+/** turnRun: one of a turn's own runs. */
+export interface TurnRun {
+  id: string
+  status: RunStatus
+  /** Its first step's place in the turn; absent when it named no step. */
+  first_step?: number
+  steps: number
+  stopped_by?: string
+  resumed_from?: string
   started: string
   finished: string | null
-  last_seen: string
-  steps: number
-  pending?: number
-  prompt_preview?: string
-  resumed_from?: string
-  resumed_by?: string
-  stopped_by?: string
-  error_type?: string
-  usage: Usage
-  marks: number
 }
 
-/** timelineDoc: GET /v1/sessions/{id}/timeline. */
-export interface SessionTimeline {
-  session_id: string
-  public_id?: string
-  agent: string
-  status: SessionStatus
-  turns: TimelineTurn[]
-  marks: SessionEntry[]
-  lanes: { lane: string; marks: number }[]
-  marks_total: number
-  holes: Hole[]
-  forks?: {
-    session_id: string
-    entry?: string
-    run_id: string | null
-    turns: number
-    status?: string
-  }[]
-}
-
-/** conversationTurn (conversation.go): one turn as a person reads it. A
- * park and its resumes are one turn (`runs` has every run). */
-export interface ConversationTurn {
-  /** The number the app's thread gave the turn. It can jump: a resume
-   * or a steered message takes a number of its own. */
+/** turnRow (turns.go): a turn wherever one is listed. */
+export interface TurnRow extends CostFields {
+  /** The turn's name: its number can repeat, and may be missing. */
+  key: string
+  /** 0: the session numbers none. */
   turn: number
-  /** The turn's position in the session as a person counts (1-based);
-   * absent from a server that does not send it yet. */
-  index?: number
-  /** What happened to the turn's approvals, worst first. */
-  approvals_outcome?: ApprovalsOutcome
-  /** The turn's first run; `runs` every run of it, oldest first. */
-  run_id: string
-  runs: string[]
-  /** The user's message; with input_known false it is the prompt
-   * preview or "" (the run's messages were not recorded). */
-  input: string
-  input_known: boolean
-  /** null while there is none (the turn failed, waits or still runs). */
-  reply: string | null
-  display_status: NonNullable<RunRow["display_status"]>
+  status: TurnStatus
+  agent?: string
+  /** In step order; none for a dropped message, or while nothing is
+   * stored of it. */
+  runs: TurnRun[]
+  steps: number
+  started: string
+  /** null until it is over, and for a turn that never ran. */
+  finished: string | null
+  last_seen: string
+  waiting?: Waiting
+  /** Every call a decision was asked for, then the open ones of the
+   * helper sessions its calls started. */
+  waits: HeldCall[]
+  prompt_preview?: string
+  model?: ModelInfo
   stopped_by?: string
   error_type?: string
   cancel_cause?: string
   err?: string
-  /** What ended a turn a newer message felled: the run and turn that
-   * did, and how (interrupt | rollback). */
-  ended_by?: string
-  ended_by_turn?: number
-  ended_kind?: string
-  started: string
-  finished: string | null
+  session_compactions?: number
+  delegated_sessions?: number
+  ended_by?: EndedBy
+  attempts_retried?: number
+  fallbacks?: number
+  tool_errors?: number
+  denied?: number
+  truncated?: number
+  repaired?: number
+  tap_panics?: number
+  usage: Usage
+  /** Apart from usage: the helper sessions its calls started. */
+  delegated_usage?: Usage
+  agent_version?: VersionRef
+}
+
+/** turnDoc: GET /v1/sessions/{id}/turns/{key}. */
+export interface TurnDoc extends SessionRef {
+  turn: TurnRow
+  steps: { step: number; run_id: string; attempts: string[] }[]
+  /** The runs its tools started, at any depth. */
+  nested: RunRow[]
+  nested_more?: boolean
+  compactions: RunCompaction[]
+}
+
+/** conversationTurn (conversation.go): one turn as a person reads it. */
+export interface ConversationTurn extends TurnRow {
+  /** The user's message; with input_known false it is the prompt
+   * preview or "" (the message was not recorded). */
+  input: string
+  input_known: boolean
+  /** null while there is none (the turn failed, waits or still runs). */
+  reply: string | null
+  /** What happened to the turn's approvals, worst first. */
+  approvals_outcome?: ApprovalsOutcome
   duration_ms: number
   waiting_ms: number
-  model_calls: number
   tool_calls: number
-  usage: Usage
-  cost_usd: number | null
-  cost_known: boolean
-  agent_version?: VersionRef
-  waits: WaitDoc[] | null
-  marks: SessionEntry[] | null
-  compactions?: number
-  delegated_sessions?: number
-  /** The turn was rolled back: the conversation went on without it. */
-  off_path?: boolean
+  marks: SessionMark[]
 }
 
 /** conversationDoc: GET /v1/sessions/{id}/conversation, paged by turn. */
-export interface Conversation {
-  session_id: string
+export interface Conversation extends SessionRef {
   public_id?: string
   agent: string
   title?: string
-  status: SessionStatus
+  status: TurnStatus
   turns: ConversationTurn[]
-  /** The session's turns, chains folded. */
   total_turns: number
   offset: number
   next_offset: number | null
-  /** Marks filed under no turn. */
-  session_marks: SessionEntry[] | null
+  /** Marks filed under no turn: the same on every page. */
+  session_marks: SessionMark[]
   marks_capped?: boolean
-  /** The whole session row: totals, cost, times, lineage. */
-  session?: SessionFacts
-  /** The sessions this one handed work to. */
-  delegated?: SessionFacts[] | null
-  /** Turn numbers no turn of the session carries, each with the
-   * server's reason when it knows one. */
-  skipped_turns?: SkippedTurn[] | null
+  /** The ranges of turn numbers, missing between the page's turns. */
+  skipped_turns: SkippedTurn[]
 }
 
-/** A turn number with no turn of its own (GET …/conversation,
- * `skipped_turns`). */
+/** The turn numbers `turn` to `to`, which no stored turn has. */
 export interface SkippedTurn {
   turn: number
-  reason?: "resumed" | "steered" | "deferred" | "dropped" | "not_recorded"
-  /** The turn number it went into (resumed, steered). */
-  into?: number
-  run_id?: string
+  to: number
+  /** forked: they are turns of session_id, the session this one was
+   * forked from. */
+  reason: "not_recorded" | "forked"
   /** The server's sentence for it. */
-  note?: string
-}
-
-/** sessionRow as GET /v1/sessions and the conversation send it: the
- * row plus `runs`, the raw number of runs (resumes included). */
-export interface SessionFacts extends SessionRow {
-  runs?: number
-}
-
-/** entriesDoc: GET /v1/sessions/{id}/entries. */
-export interface SessionEntries {
-  session_id: string
-  entries: SessionEntry[]
-  total: number
-  offset: number
-  next_offset: number | null
-  holes: Hole[]
+  note: string
+  session_id?: string
 }
 
 // ── Traces ──────────────────────────────────────────────────────────
@@ -923,9 +1068,10 @@ export interface TraceRow extends Badge {
     id: string
     agent?: string
     prompt_preview?: string
-    status: string
+    status: RunStatus
   }
   failed_runs?: number
+  failed_runs_capped?: boolean
 }
 
 export interface TracesPage {
@@ -972,7 +1118,7 @@ export interface StatsGroup extends CostFields {
   /** One bucket per `bucket_ms` from `since`, oldest first. */
   series: StatsBucket[]
   runs_query?: string
-  /** by=agent: the group's runs by display status, whole window and
+  /** by=agent: the group's runs by status, whole window and
    * per bucket. Prefer these to runs / failed (whose failed counts
    * cancelled runs too). */
   outcomes?: OutcomeBucket
@@ -1006,8 +1152,8 @@ export interface Agent {
   label_versions?: Record<string, { id: string; number: number }>
 }
 
-/** manifestDrift: whether the runs of a version reported the manifest
- * the version registered. */
+/** versionDrift (agentview.go): the runs of a version that reported
+ * another manifest than the version registered. */
 export interface ManifestDrift {
   drift: boolean
   runs_checked: number
@@ -1063,6 +1209,14 @@ export interface Meta {
   ingest?: {
     /** Services that reported records lost on the way here. */
     dropped: { service: string; records: number; last_heard?: string }[]
+    /** Producers whose rows this server did not store, and why. */
+    skipped?: {
+      service: string
+      weft_version: string
+      reason: "older format" | "newer format" | "out of bounds"
+      rows: number
+      last_heard: string
+    }[]
     accepted: number
     refused: number
     last_error?: string
@@ -1125,13 +1279,14 @@ export interface RunFrame {
 /** `event: record`: one weft record as ingested. */
 export interface RecordFrame {
   run_id: string
-  session_id: string
-  public_id: string
+  session_id?: string
+  namespace?: string
+  public_id?: string
   kind: "event" | "delta" | "messages"
   pos: number
   time: string
-  trace_id: string
-  span_id: string
+  trace_id?: string
+  span_id?: string
   event: WeftEvent
   attrs?: Record<string, unknown>
 }
@@ -1140,8 +1295,11 @@ export interface RecordFrame {
 export interface AttemptFrame {
   run_id: string
   session_id?: string
+  namespace?: string
+  public_id?: string
   step: number
   attempt: number
+  layer?: string
   status: "ok" | "error"
   error_type?: string
   provider?: string
@@ -1149,17 +1307,29 @@ export interface AttemptFrame {
   start: string
   end: string
   wait_ms?: number
+  retry_after_ms?: number
+  trace_id?: string
+  span_id?: string
+}
+
+/** `event: session`: something of the session was stored that no run
+ * frame tells of (a call that ended, a wait, a dropped message, an
+ * interrupt, a compaction). Only on the streams of one session. */
+export interface SessionFrame extends SessionRef {
+  /** The turn that changed; absent when it is the session itself. */
+  turn_key?: string
 }
 
 export type StreamFrame =
   | { type: "run"; id: string; data: RunFrame }
   | { type: "record"; id: string; data: RecordFrame }
   | { type: "attempt"; id: string; data: AttemptFrame }
+  | { type: "session"; id: string; data: SessionFrame }
   | { type: "backfill_error"; id: string; data: Record<string, unknown> }
 
 // ── Inventory: agents and tools (agentview.go) ──────────────────────
 
-/** agentStats: an agent's top-level runs over a window, by display
+/** windowStats: an agent's top-level runs over a window, by
  * status. failure_rate = failed / (succeeded + failed). */
 export interface AgentStats {
   since: string
@@ -1184,7 +1354,6 @@ export interface AgentSummary extends Agent {
     version: string
     number: number
     model: ModelInfo
-    placement: string
     tools: number
     subagents: number
     needs_approval: number
@@ -1195,7 +1364,7 @@ export interface AgentSummary extends Agent {
 /** GET /v1/agents?include=summary. */
 export interface AgentsSummary {
   agents: AgentSummary[]
-  totals: { agents: number; tools: number; placements: string[] | null }
+  totals: { agents: number; tools: number }
 }
 
 export interface ManifestTool {
@@ -1239,7 +1408,6 @@ export interface VersionChanges {
 
 /** A version as GET /v1/agents/{name} returns it. */
 export interface VersionDetail extends AgentVersion {
-  placement: string
   manifest_drift?: ManifestDrift
   /** null when the registered manifest could not be read. */
   manifest: {
@@ -1255,7 +1423,6 @@ export interface VersionDetail extends AgentVersion {
 
 /** GET /v1/agents/{name}. */
 export interface AgentDetail extends Agent {
-  placement: string
   model: ModelInfo
   newest: VersionDetail | null
   by_label: Record<string, VersionDetail>
@@ -1296,7 +1463,7 @@ export interface ToolsDoc {
 
 // ── Stats by=total (stats.go) ───────────────────────────────────────
 
-/** Runs by display status over one bucket, or over the whole window.
+/** Runs by status over one bucket, or over the whole window.
  * failure_rate = failed / (succeeded + failed): cancelled runs are not
  * failures. cost_known false: cost_usd is the priced part only. */
 export interface OutcomeBucket {
@@ -1353,8 +1520,8 @@ export interface OutboxEvent {
 
 /** diffSide (diff.go): one run's step, reduced to the compared columns. */
 export interface DiffSide {
-  /** ok | parked | error | … (the step's own status). */
-  status: string
+  /** The step's own status. */
+  status: StepDoc["status"]
   system_hash: string
   system: string | null
   /** args: canonical JSON (sorted keys). */
@@ -1368,7 +1535,7 @@ export interface DiffSide {
   /** null: no record of the step holds its assistant message. */
   text: string | null
   usage: Usage
-  /** subagent, parked, error, compaction, … */
+  /** subagent, waiting, error, compaction, … */
   marks: string[]
   holes: Hole[]
 }

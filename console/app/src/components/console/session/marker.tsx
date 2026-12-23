@@ -17,10 +17,11 @@ import * as React from "react"
 
 import { DecideForm } from "@/components/console/approval/decide"
 import { JsonView } from "@/components/console/json-view"
-import type { Approval } from "@/lib/api/types"
+import type { SessionRef } from "@/lib/api/types"
+import { sessionLink } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
-import type { Marker, MarkerKind } from "./model"
+import type { Marker, MarkerKind, OpenWait } from "./model"
 
 const ICON: Record<MarkerKind, LucideIcon> = {
   wait: HourglassIcon,
@@ -37,7 +38,14 @@ const ICON: Record<MarkerKind, LucideIcon> = {
 /** MarkerLine: one thing that happened in the conversation besides the
  * messages, as one line. Click (or Enter) opens who / how / when under
  * it. */
-export function MarkerLine({ marker }: { marker: Marker }) {
+export function MarkerLine({
+  marker,
+  namespace,
+}: {
+  marker: Marker
+  /** The session's: another session a marker points to shares it. */
+  namespace: string | undefined
+}) {
   const [open, setOpen] = React.useState(false)
   const Icon = ICON[marker.kind]
   return (
@@ -67,12 +75,18 @@ export function MarkerLine({ marker }: { marker: Marker }) {
           )}
         />
       </button>
-      {open && <MarkerFacts marker={marker} />}
+      {open && <MarkerFacts marker={marker} namespace={namespace} />}
     </div>
   )
 }
 
-function MarkerFacts({ marker }: { marker: Marker }) {
+function MarkerFacts({
+  marker,
+  namespace,
+}: {
+  marker: Marker
+  namespace: string | undefined
+}) {
   return (
     <div className="mt-1 mb-1.5 ml-5 flex flex-col gap-2 rounded-input border bg-card p-2">
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
@@ -88,7 +102,9 @@ function MarkerFacts({ marker }: { marker: Marker }) {
           <>
             <dt className="text-muted-foreground">Open</dt>
             <dd>
-              <SessionLink id={marker.session} />
+              <SessionLink
+                session={{ session_id: marker.session, namespace }}
+              />
             </dd>
           </>
         )}
@@ -105,30 +121,35 @@ function MarkerFacts({ marker }: { marker: Marker }) {
   )
 }
 
-export function SessionLink({ id }: { id: string }) {
+export function SessionLink({
+  session,
+  turn,
+}: {
+  session: SessionRef
+  /** Open at this turn (its key). */
+  turn?: string
+}) {
   return (
     <Link
-      to="/sessions/$sessionId"
-      params={{ sessionId: id }}
+      {...sessionLink(session, turn)}
       className="inline-flex max-w-full items-center gap-1 font-mono text-xs underline-offset-2 hover:underline"
     >
-      <span className="truncate">{id}</span>
+      <span className="truncate">{session.session_id}</span>
       <ArrowRightIcon aria-hidden className="size-3 flex-none" />
     </Link>
   )
 }
 
-/** OpenWait: the turn waits on a person now. The line, then each
- * pending call with its exact arguments and the decision. */
-export function OpenWait({
-  marker,
-  approvals,
+/** OpenWaitBox: the turn waits for a decision now. The line, then each
+ * waiting call: its exact arguments, how many must approve, when it
+ * expires, and the decision, or who can take it. */
+export function OpenWaitBox({
+  wait,
+  namespace,
 }: {
-  marker: Marker
-  approvals: readonly Approval[]
+  wait: OpenWait
+  namespace: string | undefined
 }) {
-  const pending = approvals.filter((a) => a.status === "pending")
-  const decided = approvals.length - pending.length
   return (
     <section
       aria-label="Waiting for a decision"
@@ -139,31 +160,40 @@ export function OpenWait({
           aria-hidden
           className="size-3.5 flex-none text-warning-foreground"
         />
-        <span className="font-medium">{marker.text}</span>
-        {decided > 0 && (
-          <span className="text-muted-foreground">
-            · {decided} of {approvals.length} decided; the turn continues when
-            all are
-          </span>
-        )}
+        <span className="font-medium">{wait.text}</span>
       </p>
-      {pending.map((a) => (
-        <div key={a.id} className="flex min-w-0 flex-col gap-1.5">
+      {wait.calls.map((c) => (
+        <div key={c.key} className="flex min-w-0 flex-col gap-1.5">
           <span className="text-xs text-muted-foreground">
-            The agent wants to call{" "}
+            {c.call.session_id ? "A helper session wants" : "The agent wants"}{" "}
+            to call{" "}
             <span className="font-mono font-medium text-foreground">
-              {a.tool}
-            </span>{" "}
-            with these arguments.
+              {c.call.tool ?? "a tool that is not recorded"}
+            </span>
+            {c.noArgs ? `. ${c.noArgs}` : " with these arguments."}
           </span>
-          <DecideForm approval={a} />
+          {c.call.session_id && (
+            <SessionLink
+              session={{ session_id: c.call.session_id, namespace }}
+            />
+          )}
+          <span className="text-xs text-muted-foreground">
+            {[c.approvers, c.expires].filter(Boolean).join(" · ")}
+          </span>
+          {c.decide ? (
+            <DecideForm approval={c.decide} showArgs={!c.noArgs} />
+          ) : (
+            <>
+              {!c.noArgs && (
+                <JsonView value={c.call.args} depth={3} className="bg-card" />
+              )}
+              <p className="text-xs text-muted-foreground">
+                It cannot be decided here. {c.elsewhere}
+              </p>
+            </>
+          )}
         </div>
       ))}
-      {pending.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          Every call has a decision; the turn is about to continue.
-        </p>
-      )}
     </section>
   )
 }

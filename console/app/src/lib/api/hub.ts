@@ -16,6 +16,10 @@
 //   trace store never sees for a run that never started (queued, then
 //   cancelled or failed by its queue TTL; a run another client admitted).
 //   The server has no route that carries both, so two is the floor today;
+// - one more while a session's page is on screen: the session's own
+//   stream (subscribeSession), the only one that says a call of it began
+//   to wait, was decided, or that a message was dropped. A hidden tab
+//   closes it, so tabs in the background still add nothing;
 // - one tab holds them (a Web Lock picks it) and hands every frame to
 //   the others over a BroadcastChannel, so ten tabs still use two
 //   connections. Without those APIs (an insecure origin) each tab opens
@@ -30,9 +34,9 @@
 // every 15 s) takes the lock over: a frozen tab must not leave the
 // others blind.
 
-import { streamEvents, streamRuns } from "./stream"
+import { streamEvents, streamRuns, streamSession } from "./stream"
 import type { StreamState } from "./stream"
-import type { OutboxEvent, RunFrame } from "./types"
+import type { OutboxEvent, RunFrame, SessionRef } from "./types"
 
 /** The outbox events the Console follows (GET /v1/events?type=…: the
  * server matches types exactly). */
@@ -308,3 +312,40 @@ export const subscribeApprovals = (h: HubHandlers<OutboxEvent>) =>
  * `data.session_id` what went. */
 export const subscribeRunEvents = (h: HubHandlers<OutboxEvent>) =>
   subscribe("events", ofKind(["run.", "session.deleted"], h))
+
+/** One session's own changes, while the tab is on screen: `onChange` is
+ * called for each, and when frames may have been missed (the stream came
+ * back, the tab was shown again), since the server repeats none. */
+export function subscribeSession(
+  session: SessionRef,
+  onChange: () => void
+): () => void {
+  let close: (() => void) | undefined
+  const open = () => {
+    close ??= streamSession(session, { onFrame: onChange, onReopen: onChange })
+  }
+  const shut = () => {
+    close?.()
+    close = undefined
+  }
+  const onVisible = () => {
+    if (hidden()) shut()
+    else {
+      open()
+      onChange()
+    }
+  }
+  const onShow = (e: PageTransitionEvent) => {
+    if (e.persisted) onVisible()
+  }
+  if (!hidden()) open()
+  document.addEventListener("visibilitychange", onVisible)
+  window.addEventListener("pagehide", shut)
+  window.addEventListener("pageshow", onShow)
+  return () => {
+    document.removeEventListener("visibilitychange", onVisible)
+    window.removeEventListener("pagehide", shut)
+    window.removeEventListener("pageshow", onShow)
+    shut()
+  }
+}

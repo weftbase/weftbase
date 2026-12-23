@@ -42,7 +42,7 @@ describe("stepFacts", () => {
   it("reads each step's duration, model and subagent tools from the spans", () => {
     expect([...facts.keys()].sort()).toEqual([0, 1, 2])
     // Step 0: the model call's start to its tool call's end.
-    expect(facts.get(0)?.durationMs).toBe(1251)
+    expect(facts.get(0)?.durationMs).toBe(firstStepMs())
     expect(facts.get(0)?.model).toBe("gpt-4o-mini")
     expect([...(facts.get(0)?.handoffs ?? [])]).toEqual([])
     expect([...(facts.get(1)?.handoffs ?? [])]).toEqual(["billing"])
@@ -59,6 +59,19 @@ describe("stepFacts", () => {
   })
 })
 
+/** From the start of the model call of A's step 0 to the end of the
+ * lookup it asked for: what a person reads as the step's duration. */
+function firstStepMs(): number {
+  const of = (op: string) =>
+    spans.find(
+      (s) =>
+        s.run_id === failed.a.run_id &&
+        s.attrs["weft.step.index"] === 0 &&
+        s.attrs["gen_ai.operation.name"] === op
+    )!
+  return Date.parse(of("execute_tool").end) - Date.parse(of("chat").start)
+}
+
 describe("buildCompare", () => {
   it("names a step as the waterfall names a model call", () => {
     const facts = stepFacts(spans, failed.a.run_id)
@@ -74,7 +87,7 @@ describe("buildCompare", () => {
     expect(m.rows.map((r) => r.b?.name)).toEqual(
       Array(4).fill("Call update_address")
     )
-    expect(m.rows[0].a?.durationMs).toBe(1251)
+    expect(m.rows[0].a?.durationMs).toBe(firstStepMs())
     expect(m.rows[0].b?.durationMs).toBeUndefined()
   })
 
@@ -116,14 +129,38 @@ describe("buildCompare", () => {
     const m = buildCompare([{ doc: refunds }])
     expect(m.rows.map((r) => r.what)).toEqual([
       ["arguments", "result"],
-      ["arguments"],
+      ["arguments", "result"],
     ])
     expect(m.rows[0].a?.calls[0].mark).toBe("args")
-    // The parked step: the call has no result yet, on either side.
-    expect(m.rows[1].a?.parked).toBe(true)
-    expect(m.rows[1].a?.calls[0].result).toBeUndefined()
+    // The step that waited for a decision holds what came of it: A was
+    // approved, B denied.
+    expect(m.rows[1].a?.calls[0].result?.isError).toBe(false)
+    expect(m.rows[1].b?.calls[0].result?.isError).toBe(true)
     // Same tokens on both sides: the server did not flag usage.
     expect(m.rows[1].a?.tokensDiffer).toBe(false)
+  })
+
+  it("a step that still waits has a call and no result", () => {
+    const [first, second] = refunds.steps
+    const m = buildCompare([
+      {
+        doc: {
+          ...refunds,
+          steps: [
+            first,
+            {
+              ...second,
+              a: { ...second.a!, status: "waiting", tool_results: [] },
+            },
+          ],
+        },
+      },
+    ])
+    expect(m.rows[1].a?.waiting).toBe(true)
+    expect(m.rows[1].a?.failed).toBe(false)
+    expect(m.rows[1].a?.calls[0].result).toBeUndefined()
+    expect(m.rows[1].b?.waiting).toBe(false)
+    expect(m.rows[1].what).toContain("outcome")
   })
 
   it("finds nothing in two runs of one scenario", () => {
@@ -146,8 +183,8 @@ describe("buildCompare", () => {
       "changed",
       "only_a",
     ])
-    // Approved: the refund is made. Denied: the model says so.
-    expect(m.rows[2].a?.name).toBe("Call issue_refund, notify_customer")
+    // Approved: the customer is told. Denied: the model says so.
+    expect(m.rows[2].a?.name).toBe("Call notify_customer")
     expect(m.rows[2].b?.name).toBe("Reply")
     expect(itemsOf(m, false).map((i) => i.type)).toEqual([
       "row",
@@ -165,7 +202,7 @@ describe("buildCompare", () => {
     expect(m.rows.map((r) => r.a?.no)).toEqual([0, 1, 2, 3])
     expect(m.rows.map((r) => r.b?.no)).toEqual([0, 1, 2, undefined])
     expect(summaryOf(m)).toBe("4 of 4 steps differ, from step #0.")
-    // The page says where each run's steps start in its chain (chainStep):
+    // The page says where each run's steps start in its chain (stepsBefore):
     // a side whose earlier run took more steps keeps its own number.
     const before = (id: string) =>
       id === resume.a.run_id ? 2 : id === resume.b.run_id ? 5 : 0

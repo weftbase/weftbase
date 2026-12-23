@@ -20,9 +20,9 @@
 //   no last id, so the caller is told it is a fresh stream and refetches.
 // Auth is the same-origin session cookie; nothing goes in the URL.
 
-import { buildUrl } from "./http"
+import { buildUrl, seg } from "./http"
 import type { Query } from "./http"
-import type { OutboxEvent, StreamFrame } from "./types"
+import type { OutboxEvent, SessionRef, StreamFrame } from "./types"
 
 export type StreamState = "connecting" | "live" | "reconnecting"
 
@@ -37,12 +37,19 @@ export interface StreamHandlers {
   onPing?: () => void
 }
 
-const FRAMES = ["run", "record", "attempt", "backfill_error"] as const
+const FRAMES = [
+  "run",
+  "record",
+  "attempt",
+  "session",
+  "backfill_error",
+] as const
 const BACKOFF_MS = [1000, 2000, 5000, 10_000, 30_000]
 
 /** Frame kinds the server filters on (`kinds=`). Deltas (token-by-token
  * model output) are off unless asked for. */
-export type FrameKind = "event" | "delta" | "messages" | "run" | "attempt"
+export type FrameKind =
+  "event" | "delta" | "messages" | "run" | "session" | "attempt"
 
 const DEDUP_MAX = 8192
 
@@ -163,6 +170,20 @@ export function streamRuns(
     opts.agent
       ? { agent: opts.agent, kinds: kinds(opts.kinds) }
       : { all: 1, kinds: kinds(opts.kinds) },
+    handlers
+  )
+}
+
+/** What changed in one session that no run says (a wait, a decision, a
+ * dropped message, a compaction): `session` frames, which the server
+ * sends on a session's own stream only. Opened by hub.ts only. */
+export function streamSession(
+  session: SessionRef,
+  handlers: StreamHandlers
+): () => void {
+  return openStream(
+    `/v1/sessions/${seg(session.session_id)}/stream`,
+    { namespace: session.namespace, kinds: kinds(["session"]) },
     handlers
   )
 }

@@ -1,1 +1,142 @@
-{"session_id":"ses_1444ffda10820d5c","agent":"refunds","status":"parked","turns":[{"turn":1,"run_id":"run_01M72K76YXXZJ6KXKQD1VNZVY1","runs":["run_01M72K76YXXZJ6KXKQD1VNZVY1"],"input":"Great, thanks!","input_known":true,"reply":"You're welcome.","display_status":"succeeded","stopped_by":"final_answer","started":"2026-11-10T11:24:16.224451136Z","finished":"2026-11-10T11:24:16.724903281Z","duration_ms":500,"waiting_ms":0,"model_calls":1,"tool_calls":0,"usage":{"input_tokens":1040,"output_tokens":12},"cost_usd":0.0033,"cost_known":true,"agent_version":{"id":"agv_01M72K2KBWZ4WSCNQ6XHAAMGYG","number":2,"labels":["staging"]},"waits":[],"marks":[]},{"turn":2,"run_id":"run_01M72K77ENR2DPFWQ7P472DXP1","runs":["run_01M72K77ENR2DPFWQ7P472DXP1"],"input":"Refund the duplicate charge on order #1077.","input_known":true,"reply":null,"display_status":"waiting","stopped_by":"parked","started":"2026-11-10T11:24:16.726506993Z","finished":null,"duration_ms":85442,"waiting_ms":83091,"model_calls":2,"tool_calls":2,"usage":{"input_tokens":1035,"output_tokens":92},"cost_usd":0.004485,"cost_known":true,"agent_version":{"id":"agv_01M72K2KBWZ4WSCNQ6XHAAMGYG","number":2,"labels":["staging"]},"waits":[{"run":"run_01M72K77ENR2DPFWQ7P472DXP1","from":"2026-11-10T11:24:19.077705229Z","to":null,"approvals":[{"id":"appr_01M72K79R5V7CG8R39DN3GC4MK","object":"approval","tenant_id":"ten_project","run_id":"run_01M72K77ENR2DPFWQ7P472DXP1","call_id":"call_issue_refund_18","agent":"refunds","agent_version":"agv_01M72K2KBWZ4WSCNQ6XHAAMGYG","tool":"issue_refund","args":{"order_id":"1077","amount_usd":129.00,"reason":"duplicate charge"},"args_sha256":"a56cc5a703f0aba24f21a6167064efe53f69f8d35ff795baa7a86a6bfb76c60f","status":"pending","requested_at":"2026-11-10T11:24:19.077987304Z"}],"decided_by":[]}],"marks":[]}],"total_turns":2,"offset":0,"next_offset":null,"session_marks":[]}
+{
+  "session_id": "ses_aaaaaaaaaaaaaaad",
+  "agent": "refunds",
+  "status": "waiting",
+  "total_turns": 2,
+  "offset": 0,
+  "next_offset": null,
+  "turns": [
+    {
+      "key": "0000000000000000000000000000002e",
+      "turn": 1,
+      "status": "succeeded",
+      "agent": "refunds",
+      "runs": [
+        {
+          "id": "run_0000000000000000000000000S",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer",
+          "started": "2026-12-23T19:11:03.050492562Z",
+          "finished": "2026-12-23T19:11:03.551246098Z"
+        }
+      ],
+      "steps": 1,
+      "started": "2026-12-23T19:11:03.050492562Z",
+      "finished": "2026-12-23T19:11:03.551246098Z",
+      "last_seen": "2026-12-23T19:11:03.551674491Z",
+      "waits": [],
+      "prompt_preview": "Great, thanks!",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-sonnet-4-6"
+      },
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 1040,
+        "output_tokens": 12
+      },
+      "cost_usd": 0.0033,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "agent_version": {
+        "id": "agv_00000000000000000000000005",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "input": "Great, thanks!",
+      "input_known": true,
+      "reply": "You're welcome.",
+      "duration_ms": 500,
+      "waiting_ms": 0,
+      "tool_calls": 0,
+      "marks": []
+    },
+    {
+      "key": "0000000000000000000000000000002f",
+      "turn": 2,
+      "status": "waiting",
+      "agent": "refunds",
+      "runs": [
+        {
+          "id": "run_00000000000000000000000007",
+          "status": "waiting",
+          "first_step": 0,
+          "steps": 2,
+          "stopped_by": "parked",
+          "started": "2026-12-23T19:11:03.598502679Z",
+          "finished": "2026-12-23T19:11:05.950618876Z"
+        }
+      ],
+      "steps": 2,
+      "started": "2026-12-23T19:11:03.598502679Z",
+      "finished": null,
+      "last_seen": "2026-12-23T19:11:05.951007273Z",
+      "waiting": {
+        "count": 1,
+        "oldest": "2026-12-23T19:11:05.951007273Z"
+      },
+      "waits": [
+        {
+          "approval_id": "appr_00000000000000000000000001",
+          "call_id": "call_issue_refund_19",
+          "tool": "issue_refund",
+          "run_id": "run_00000000000000000000000007",
+          "step": 1,
+          "state": "waiting",
+          "requested_at": "2026-12-23T19:11:05.951087505Z",
+          "args": {
+            "order_id": "1077",
+            "amount_usd": 129.00,
+            "reason": "duplicate charge"
+          },
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
+          "approvers_needed": 1,
+          "approvers_counted": 0,
+          "decisions": [],
+          "answer": {
+            "here": true
+          },
+          "not_recorded": [
+            "reason"
+          ]
+        }
+      ],
+      "prompt_preview": "Refund the duplicate charge on order #1077.",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-sonnet-4-6"
+      },
+      "stopped_by": "parked",
+      "usage": {
+        "input_tokens": 1035,
+        "output_tokens": 92
+      },
+      "cost_usd": 0.004485,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "agent_version": {
+        "id": "agv_00000000000000000000000005",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "input": "Refund the duplicate charge on order #1077.",
+      "input_known": true,
+      "reply": null,
+      "approvals_outcome": "pending",
+      "duration_ms": 169952,
+      "waiting_ms": 167600,
+      "tool_calls": 2,
+      "marks": []
+    }
+  ],
+  "skipped_turns": [],
+  "session_marks": []
+}

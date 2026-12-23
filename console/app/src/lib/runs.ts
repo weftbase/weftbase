@@ -5,28 +5,12 @@
 // row carries `chain`, and the chain's status, times, steps, usage and
 // cost are the row's.
 
-import { displayStatus } from "./api/status"
-import type { DisplayStatus } from "./api/status"
-import type { RunRow, RunsList, RunsQuery, Usage } from "./api/types"
+import type { RunRow, RunStatus, RunsList, RunsQuery, Usage } from "./api/types"
 import { DASH, cost, count, usd } from "./format"
 import type { RunsSearch } from "./search"
 
-const isStatus = (v: string): v is DisplayStatus =>
-  [
-    "queued",
-    "running",
-    "waiting",
-    "succeeded",
-    "failed",
-    "cancelled",
-    "interrupted",
-  ].includes(v)
-
-/** The status to show for a row: its chain's when it has one. */
-export function rowStatus(r: RunRow): DisplayStatus {
-  const s = r.chain?.display_status
-  return s && isStatus(s) ? s : displayStatus(r)
-}
+/** The status of a row: its chain's when it has one. */
+export const rowStatus = (r: RunRow): RunStatus => (r.chain ?? r).status
 
 /** Why the row has that status, in a few words; undefined when the
  * status says it all. For the tooltip of the status. */
@@ -73,7 +57,7 @@ export function rowTimes(r: RunRow): RowTimes {
   const c = r.chain
   const started = (c?.started ?? r.started) || undefined
   const finished = c ? c.finished : r.finished
-  const open = c?.waits?.find((w) => w.to === null)
+  const open = c?.waits.find((w) => w.to === null)
   const span =
     started && finished ? Date.parse(finished) - Date.parse(started) : undefined
   return {
@@ -155,8 +139,6 @@ const COUNTERS: [keyof RunRow, string, string][] = [
   ["denied", "denied call", "denied calls"],
   ["truncated", "truncated output", "truncated outputs"],
   ["repaired", "repaired arguments", "repaired arguments"],
-  ["log_warn", "log warning", "log warnings"],
-  ["log_error", "log error", "log errors"],
 ]
 
 /** The row's issue counters as phrases ("4 tool errors"), for the one
@@ -256,7 +238,7 @@ export function runsCount(
 export function toRunsQuery(s: RunsSearch, since?: string): RunsQuery {
   return {
     q: s.q,
-    display_status: s.status,
+    status: s.status,
     agent: s.agent,
     since: s.range ? since : undefined,
     tool: s.tool,
@@ -266,6 +248,7 @@ export function toRunsQuery(s: RunsSearch, since?: string): RunsQuery {
     min_tokens: s.min_tokens,
     tag: s.tag,
     session: s.session,
+    namespace: s.session ? s.namespace : undefined,
     parent: s.sub ? "*" : undefined,
     sort: s.sort,
     limit: 50,
@@ -277,7 +260,6 @@ function pendingTools(r: RunRow): string[] {
   const names = new Set<string>()
   for (const w of r.chain?.waits ?? [])
     if (w.to === null)
-      for (const a of w.approvals ?? [])
-        if (a.status === "pending") names.add(a.tool)
+      for (const a of w.approvals) if (a.status === "pending") names.add(a.tool)
   return [...names]
 }

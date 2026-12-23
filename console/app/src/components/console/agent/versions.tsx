@@ -255,14 +255,6 @@ export function Versions({
       },
     },
     {
-      key: "placement",
-      hideBelow: 760,
-      header: "Placement",
-      width: "88px",
-      muted: true,
-      cell: (v) => v.placement || "—",
-    },
-    {
       key: "id",
       hideBelow: 680,
       header: "Id",

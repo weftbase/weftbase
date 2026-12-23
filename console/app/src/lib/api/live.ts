@@ -25,11 +25,22 @@ import { useQueryClient } from "@tanstack/react-query"
 import type { InfiniteData, QueryClient } from "@tanstack/react-query"
 import * as React from "react"
 
-import { subscribeApprovals, subscribeRunEvents, subscribeRuns } from "./hub"
-import { forget } from "./queries"
-import { displayStatus } from "./status"
+import {
+  subscribeApprovals,
+  subscribeRunEvents,
+  subscribeRuns,
+  subscribeSession,
+} from "./hub"
+import { forget, sameSession, sessionKey } from "./queries"
 import type { StreamState } from "./stream"
-import type { OutboxEvent, RunDetail, RunRow, RunsList } from "./types"
+import type {
+  OutboxEvent,
+  RunDetail,
+  RunRow,
+  RunStatus,
+  RunsList,
+  SessionRef,
+} from "./types"
 
 type Key = readonly unknown[]
 
@@ -143,8 +154,8 @@ export function movesTracker(max = 4096) {
   }
 }
 
-/** The status a ledger event moves its run to, in display words. */
-const EVENT_STATUS: Record<string, string> = {
+/** The status a ledger event moves its run to. */
+const EVENT_STATUS: Partial<Record<string, RunStatus>> = {
   "run.queued": "queued",
   "run.started": "running",
   "run.parked": "waiting",
@@ -175,8 +186,8 @@ export function reshuffles(key: Key, status: string): boolean {
   if (key[0] !== "runs") return false
   if (key[1] === "failed") return status === "failed"
   if (key[1] === "expired") return false
-  const q = key[2] as { display_status?: string; approvals?: string } | null
-  return !!q && typeof q === "object" && !!(q.display_status || q.approvals)
+  const q = key[2] as { status?: string; approvals?: string } | null
+  return !!q && typeof q === "object" && !!(q.status || q.approvals)
 }
 
 /** approvalMoves: the runs lists an approval event can change by
@@ -221,7 +232,7 @@ export function useRunsLive(): StreamState {
           if (!known && row.parent_run_id !== "") return
           // A step of a run is in the patch; a new run, or a run whose
           // status changed, may enter or leave a list and moves a count.
-          const status = displayStatus(row)
+          const status = row.status
           if (!news(row.id, status)) return
           lists.invalidateWhere((k) =>
             known ? reshuffles(k, status) : takesNew(k, status)
@@ -340,46 +351,64 @@ function forgetDeleted(qc: QueryClient, e: OutboxEvent) {
   const ids = Array.isArray(d.run_ids)
     ? d.run_ids.filter((x): x is string => typeof x === "string")
     : []
-  const session = typeof d.session_id === "string" ? d.session_id : undefined
+  const session = sessionOf(d)
   if (e.type === "session.deleted" && session) forget(qc, { session })
   else forget(qc, { runs: ids, session })
 }
 
-/** useSessionLive keeps one session current: `["session", id, …]`
+/** The session an event's data names; undefined when it names none. */
+function sessionOf(d: Record<string, unknown>): SessionRef | undefined {
+  if (typeof d.session_id !== "string" || !d.session_id) return undefined
+  return {
+    session_id: d.session_id,
+    namespace: typeof d.namespace === "string" ? d.namespace : undefined,
+  }
+}
+
+/** useSessionLive keeps one session current: everything under its key
  * refetches (at most once a second) whenever one of its runs, or a
- * child of one, moves, and on a ledger event of one of its runs (a
- * queued turn cancelled, or failed by its TTL, never has a trace). */
-export function useSessionLive(id: string): StreamState {
+ * child of one, moves; on a ledger event of one of its runs (a queued
+ * turn cancelled, or failed by its TTL, never has a trace); and on the
+ * session's own stream (a call that began to wait or was decided, a
+ * message dropped, a compaction: no run moves then). */
+export function useSessionLive({
+  session_id,
+  namespace,
+}: SessionRef): StreamState {
   const qc = useQueryClient()
   return useHub(
     (onState) => {
       const t = throttled(qc)
+      const session: SessionRef = { session_id, namespace }
+      const stale = () => t.invalidate(sessionKey(session))
       // A child run's row may not name the session: it is known by its
       // parent's id.
       const mine = new Set<string>()
       const close = subscribeRuns({
         onState,
         onData({ run: row }) {
-          if (row.session_id === id) mine.add(rootOf(row.id))
+          if (sameSession(row, session)) mine.add(rootOf(row.id))
           else if (!mine.has(rootOf(row.id))) return
-          t.invalidate(["session", id])
+          stale()
         },
-        onStale: () => t.invalidate(["session", id]),
+        onStale: stale,
       })
       const closeEvents = subscribeRunEvents({
         onData(e) {
           if (e.type === "session.deleted") return // forgetDeleted
-          if (e.data?.session_id === id) t.invalidate(["session", id])
+          if (sameSession(sessionOf(e.data ?? {}) ?? {}, session)) stale()
         },
-        onStale: () => t.invalidate(["session", id]),
+        onStale: stale,
       })
+      const closeSession = subscribeSession(session, stale)
       return () => {
         t.stop()
         close()
         closeEvents()
+        closeSession()
       }
     },
-    [qc, id]
+    [qc, session_id, namespace]
   )
 }
 

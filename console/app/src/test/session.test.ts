@@ -1,22 +1,23 @@
 // The conversation's logic on the server's own documents.
 //
-// conversation-*.json and sessions-demo.json are bodies of
-// GET /v1/sessions/{id}/conversation and GET /v1/sessions captured,
-// unedited, from `go run ./examples/demo` (the refunds conversation is
-// one the demo plays by itself; the failed and the waiting ones were
-// started through POST /v1/runs with the demo's scripted prompts).
-// session-timeline.json is the server's golden: it is where grants,
-// compactions, steered messages and labels come from, since the demo's
-// sessions had no thread records then. conversation-desk.json is a
-// capture from the demo too (round 3): the thread-backed `desk` session
-// (GET /v1/sessions/{id}/conversation?tail=1, unedited), whose thread
-// numbers its turns 1, 2, 4, 6, 8, 9, 10, 11, 12.
+// conversation-*.json, session-desk.json and sessions-demo.json are
+// bodies of GET /v1/sessions/{id}/conversation, /v1/sessions/{id} and
+// /v1/sessions taken from the demo; session-timeline.json is the
+// server's golden, whose records (marks) hold what the demo's sessions
+// do not: an approval for every later call, a revoked grant, a label, a
+// pin. All of them are taken by `make console-fixtures`.
+//
+// desk is a session weft keeps itself, in the namespace storefront; the
+// fork of it waits on a call only the app can answer.
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   buildItems,
+  callStories,
+  heldMarker,
   markMarkers,
   offPath,
+  openWait,
   outcomeStrip,
   positionOfTurn,
   sessionTitle,
@@ -24,32 +25,36 @@ import {
   summaryTitle,
   turnMarkers,
   turnNote,
-  turnParam,
-  waitMarker,
 } from "@/components/console/session/model"
+import type { Item } from "@/components/console/session/model"
 import { deleteError } from "@/components/console/session/session-menu"
+import { turnTraceInput } from "@/components/console/session/turn-trace"
 import { ApiError } from "@/lib/api/errors"
 import {
+  loadSessions,
   mergeEarlier,
+  mergeSessions,
   mergeTail,
   refreshConversation,
-  loadSessions,
-  mergeSessions,
   toSessionsQuery,
 } from "@/lib/api/sessions"
 import type { ConversationView } from "@/lib/api/sessions"
-import { outcomeStatus, sessionStatus } from "@/lib/api/status"
 import type {
   Conversation,
   ConversationTurn,
-  SessionTimeline,
+  HeldCall,
+  SessionDetail,
+  SessionMark,
   SessionsPage,
 } from "@/lib/api/types"
 
+import forkDoc from "./fixtures/conversation-desk-fork.json"
 import deskDoc from "./fixtures/conversation-desk.json"
 import failedDoc from "./fixtures/conversation-failed.json"
+import queuedDoc from "./fixtures/conversation-queued.json"
 import refundsDoc from "./fixtures/conversation-refunds.json"
 import waitingDoc from "./fixtures/conversation-waiting.json"
+import deskSessionDoc from "./fixtures/session-desk.json"
 import timelineDoc from "./fixtures/session-timeline.json"
 import sessionsDemo from "./fixtures/sessions-demo.json"
 import sessionsGolden from "./fixtures/sessions.json"
@@ -57,49 +62,47 @@ import sessionsGolden from "./fixtures/sessions.json"
 const refunds = refundsDoc as unknown as Conversation
 const failed = failedDoc as unknown as Conversation
 const waiting = waitingDoc as unknown as Conversation
+const queued = queuedDoc as unknown as Conversation
 const desk = deskDoc as unknown as Conversation
-const timeline = timelineDoc as unknown as SessionTimeline
+const fork = forkDoc as unknown as Conversation
+const deskSession = deskSessionDoc as unknown as SessionDetail
+const { marks } = timelineDoc as unknown as { marks: SessionMark[] }
 const demo = sessionsDemo as unknown as SessionsPage
 const golden = sessionsGolden as unknown as SessionsPage
 
 const NOW = Date.parse("2026-11-10T11:30:00Z")
 
-const view = (c: Conversation, over: Partial<ConversationView> = {}) =>
-  ({
-    sessionId: c.session_id,
-    agent: c.agent,
-    status: c.status,
-    offset: c.offset,
-    tailOffset: c.offset,
-    delegated: [],
-    totalTurns: c.total_turns,
-    turns: c.turns,
-    sessionMarks: c.session_marks ?? [],
-    marksCapped: false,
-    skipped: c.skipped_turns ?? [],
-    session: c.session,
-    ...over,
-  }) satisfies ConversationView
+const view = (c: Conversation, over: Partial<ConversationView> = {}) => ({
+  ...mergeTail(undefined, [c]),
+  ...over,
+})
 
 const turn = (over: Partial<ConversationTurn>): ConversationTurn => ({
   ...refunds.turns[1],
   ...over,
 })
 
+type TurnItem = Extract<Item, { type: "turn" }>
+const turnsOf = (items: Item[]) =>
+  items.filter((i): i is TurnItem => i.type === "turn")
+
 afterEach(() => vi.unstubAllGlobals())
 
 describe("the summary line", () => {
-  it("says model calls, tools, duration and cost", () => {
-    expect(summaryParts(refunds.turns[0], NOW).join(" · ")).toBe(
-      "4 model calls · 3 tools · 10.5s · $0.01"
-    )
+  it("says steps, tools, duration and cost", () => {
+    expect(refunds.turns[0].steps).toBe(4)
+    expect(refunds.turns[0].tool_calls).toBe(3)
+    const parts = summaryParts(refunds.turns[0], NOW)
+    expect(parts.slice(0, 2)).toEqual(["4 steps", "3 tools"])
+    expect(parts[2]).toMatch(/^\d+\.\ds$/)
+    expect(parts[3]).toBe("$0.01")
   })
 
   it("leaves out zero tools and keeps the singular", () => {
-    expect(summaryParts(refunds.turns[1], NOW).join(" · ")).toBe(
-      "1 model call · 500ms · $0.0033"
-    )
-    expect(summaryParts(turn({ model_calls: 2, tool_calls: 1 }), NOW)[1]).toBe(
+    const parts = summaryParts(refunds.turns[1], NOW)
+    expect(parts.length).toBe(3)
+    expect(parts[0]).toBe("1 step")
+    expect(summaryParts(turn({ steps: 2, tool_calls: 1 }), NOW)[1]).toBe(
       "1 tool"
     )
   })
@@ -111,17 +114,17 @@ describe("the summary line", () => {
 
   it("measures an open turn to now", () => {
     const t = waiting.turns[1]
-    expect(t.display_status).toBe("waiting")
+    expect(t.status).toBe("waiting")
     const later = Date.parse(t.started) + 600_000
-    expect(summaryParts(t, later)[2]).toBe("10m 00s")
+    expect(summaryParts(t, later)).toContain("10m 00s")
   })
 
   it("says only what is known of a turn still running", () => {
     const t = turn({
-      display_status: "running",
+      status: "running",
       reply: null,
       finished: null,
-      model_calls: 0,
+      steps: 0,
       tool_calls: 1,
       duration_ms: 900,
       cost_usd: null,
@@ -133,88 +136,211 @@ describe("the summary line", () => {
     ])
   })
 
-  it("puts the wait and the runs in the tooltip", () => {
-    expect(summaryTitle(refunds.turns[0])).toBe(
-      "2,730 tokens in, 192 out · 5.0s of it waiting on a person · 2 runs (it parked and resumed)"
+  it("puts the wait, the helper sessions and the runs in the tooltip", () => {
+    expect(summaryTitle(refunds.turns[0])).toMatch(
+      /^[\d,]+ tokens in, \d+ out · 5\.\ds of it waiting on a person · 2 runs$/
     )
-    expect(summaryTitle(refunds.turns[1])).toBe("1,040 tokens in, 12 out")
+    expect(summaryTitle(desk.turns[11])).toContain(
+      "its helper sessions apart: 370 tokens in, 46 out"
+    )
   })
 })
 
-describe("a park and its resume are one turn", () => {
-  it("is one turn with one wait marker", () => {
+describe("a turn of several runs", () => {
+  it("is one turn, with one line for the call that waited", () => {
     const items = buildItems(view(refunds), NOW)
     expect(items.map((i) => i.type)).toEqual(["turn", "turn"])
-    const first = items[0]
-    if (first.type !== "turn") throw new Error("not a turn")
+    const [first] = turnsOf(items)
     expect(first.turn.runs.length).toBe(2)
     expect(first.markers.map((m) => m.text)).toEqual([
-      "Waited 5.0s · issue_refund approved by API key …CWT9",
+      "Waited 5.0s · issue_refund approved by API key …0001",
     ])
+    expect(first.wait).toBeUndefined()
     expect(first.note).toBeNull()
   })
 
   it("opens to who, how and when, with the exact arguments", () => {
-    const m = waitMarker(refunds.turns[0].waits![0], NOW)!
-    const fact = (label: string) => m.facts.find((f) => f.label === label)
-    expect(fact("Tool")?.value).toBe("issue_refund")
-    expect(fact("Decision")?.value).toBe("approved")
-    expect(fact("Decided by")?.value).toBe("API key …CWT9")
+    const [m] = turnMarkers(refunds.turns[0])
+    const fact = (label: string) =>
+      m.facts.find((f) => f.label === label)?.value
+    expect(fact("Tool")).toBe("issue_refund")
+    expect(fact("Decision")).toBe("approved by API key …0001")
     expect(fact("Asked")).toBeDefined()
-    expect(fact("Resumed")).toBeDefined()
+    expect(fact("Decided")).toBeDefined()
+    // The server says it does not know why the call needed a decision.
+    expect(fact("Not recorded")).toBe("why it needs a decision")
     expect(m.args).toEqual([
       {
         tool: "issue_refund",
         value: { order_id: "1042", amount_usd: 64, reason: "arrived damaged" },
       },
     ])
-    expect(m.pendingRun).toBeUndefined()
   })
 
   it("says who decided as you when it is the signed-in principal", () => {
-    const w = refunds.turns[0].waits![0]
-    const me = w.decided_by![0]
-    expect(waitMarker(w, NOW, { me })!.text).toBe(
+    const [w] = refunds.turns[0].waits
+    const me = { kind: "key", id: w.decisions[0].who }
+    expect(turnMarkers(refunds.turns[0], me)[0].text).toBe(
       "Waited 5.0s · issue_refund approved by you"
     )
   })
 
-  it("names the run to decide while the wait lasts", () => {
+  it("is one trace: its runs are one root, its wait is a row", () => {
+    const t = refunds.turns[0]
+    const input = turnTraceInput({
+      doc: {
+        session_id: refunds.session_id,
+        turn: t,
+        steps: [],
+        nested: [],
+        compactions: [],
+      },
+      spans: [],
+      pageOf: new Map(),
+      events: {},
+    })
+    expect(input.rootRunId).toBe(t.runs[0].id)
+    expect(input.chain).toEqual(t.runs.map((r) => r.id))
+    expect(input.waits).toEqual([
+      {
+        run: t.runs[0].id,
+        from: Date.parse(t.waits[0].requested_at!),
+        to: Date.parse(t.waits[0].closed_at!),
+        decided: "Waited 5.0s · issue_refund approved by API key …0001",
+      },
+    ])
+    expect(input.costs?.get(t.runs[0].id)?.cost_usd).toBe(t.cost_usd)
+    expect(input.running).toBe(false)
+  })
+})
+
+describe("a turn that waits", () => {
+  it("says what waits, and takes the decision only when it can be taken here", () => {
     const t = waiting.turns[1]
-    const [m] = turnMarkers(t, Date.parse(t.waits![0].from) + 5000)
-    expect(m.text).toBe("Waiting 5.0s for approval of issue_refund")
-    expect(m.pendingRun).toBe(t.run_id)
-    expect(m.tone).toBe("warning")
-    // The decision is offered by the marker; no sentence stands in for
-    // the reply.
+    const [w] = t.waits
+    const open = openWait(t, Date.parse(w.requested_at!) + 5000)!
+    expect(open.text).toBe("Waiting 5.0s for approval of issue_refund")
+    expect(open.calls.length).toBe(1)
+    const [call] = open.calls
+    expect(w.answer).toEqual({ here: true })
+    expect(call.decide).toEqual({
+      id: w.approval_id,
+      args: { order_id: "1077", amount_usd: 129, reason: "duplicate charge" },
+      args_sha256: w.args_sha256,
+    })
+    expect(call.elsewhere).toBeUndefined()
+    expect(call.approvers).toBe("1 approval needed")
+    // The server names no expiry, and nothing is made of that.
+    expect(call.expires).toBeUndefined()
+    // The open wait says it: no sentence stands in for the reply, and no
+    // line repeats it.
     expect(turnNote(t)).toBeNull()
-    expect(t.waits![0].approvals![0].status).toBe("pending")
+    expect(turnMarkers(t)).toEqual([])
   })
 
-  it("says a denial and several approvals", () => {
-    const w = refunds.turns[0].waits![0]
-    const a = w.approvals![0]
-    const denied = waitMarker(
-      {
-        ...w,
-        approvals: [
-          { ...a, status: "denied", outcome: "deny", reason: "too late" },
-        ],
-      },
-      NOW
-    )!
-    expect(denied.text).toMatch(
-      /^Waited 5\.0s · issue_refund denied by API key …\w{4} · too late$/
+  it("says where to decide when Weftbase cannot take the answer", () => {
+    const t = fork.turns[1]
+    const [w] = t.waits
+    expect(w.answer?.here).toBe(false)
+    const [call] = openWait(t, NOW)!.calls
+    expect(call.decide).toBeUndefined()
+    expect(call.elsewhere).toContain("the app answers it with weft")
+    expect(call.approvers).toBe("1 approval needed")
+    expect(call.expires).toMatch(/^Expires \d/)
+  })
+
+  it("counts the approvals and says what is not recorded", () => {
+    const [w] = fork.turns[1].waits
+    const of = (over: Partial<HeldCall>) =>
+      openWait({ waits: [{ ...w, ...over }] }, NOW)!.calls[0]
+    expect(of({ approvers_needed: 3, approvers_counted: 1 }).approvers).toBe(
+      "3 approvals needed, 1 so far"
     )
-    expect(denied.tone).toBe("danger")
-    expect(denied.facts.find((f) => f.label === "Reason")?.value).toBe(
-      "too late"
+    expect(of({ approvers_needed: undefined }).approvers).toBe(
+      "0 approvals so far; how many are needed is not recorded"
     )
-    const two = waitMarker(
-      { ...w, approvals: [a, { ...a, id: "appr_2", tool: "send_email" }] },
-      NOW
-    )!
-    expect(two.text).toContain("· all 2 calls approved by API key")
+    expect(
+      of({ expires_at: undefined, not_recorded: ["expires_at"] }).expires
+    ).toBe("When it expires is not recorded")
+    expect(of({ args: undefined }).noArgs).toBe(
+      "The arguments are not recorded."
+    )
+    expect(of({ answer: undefined }).elsewhere).toContain("not recorded")
+  })
+
+  it("a waiting turn that names no call says so", () => {
+    expect(turnNote(turn({ status: "waiting", waits: [] }))?.text).toBe(
+      "The turn waits for a decision; which call is not recorded."
+    )
+  })
+})
+
+describe("what came of a held call", () => {
+  const [approved] = refunds.turns[0].waits
+  const line = (over: Partial<HeldCall>) =>
+    heldMarker(
+      [{ ...approved, requested_at: undefined, ...over }],
+      refunds.turns[0].started
+    )
+
+  it("a denial, with its reason", () => {
+    const m = line({
+      state: "denied",
+      decisions: [
+        {
+          outcome: "deny",
+          via: "user",
+          applied: true,
+          who: "op_1",
+          reason: "too late",
+        },
+      ],
+    })
+    expect(m.text).toBe("issue_refund denied by op_1 · too late")
+    expect(m.tone).toBe("danger")
+  })
+
+  it("no end that was not recorded is guessed", () => {
+    const none = { decisions: [] }
+    expect(line({ state: "expired", ...none }).text).toBe(
+      "issue_refund expired: nobody decided in time"
+    )
+    expect(line({ state: "no_decision", ...none }).text).toBe(
+      "issue_refund: no decision is recorded"
+    )
+    expect(line({ state: "ended", ...none }).text).toBe(
+      "issue_refund: the turn ended before a decision"
+    )
+    expect(line({ state: "not_recorded", ...none }).text).toBe(
+      "issue_refund decided by a grant; which way is not recorded"
+    )
+    expect(line({ state: "approved", ...none }).text).toBe(
+      "issue_refund approved"
+    )
+    expect(line({ state: "expired", tool: undefined, ...none }).text).toBe(
+      "A call (its tool is not recorded) expired: nobody decided in time"
+    )
+    for (const state of ["expired", "no_decision", "ended"] as const)
+      expect(line({ state, ...none }).tone).toBeUndefined()
+  })
+
+  it("an answer that changed nothing is told as that", () => {
+    const m = line({
+      decisions: [
+        {
+          outcome: "approve",
+          via: "user",
+          applied: false,
+          who: "op_2",
+          refused: "not_allowed",
+        },
+        ...approved.decisions,
+      ],
+    })
+    expect(m.text).toBe("issue_refund approved by API key …0001")
+    expect(m.facts.find((f) => f.label === "Decision")?.value).toBe(
+      "approved by op_2 (it changed nothing: not allowed)"
+    )
   })
 })
 
@@ -224,103 +350,103 @@ describe("a turn without a reply says why", () => {
     expect(t.reply).toBeNull()
     expect(turnNote(t)).toEqual({
       tone: "danger",
-      text: "No reply: the run failed because it reached its step limit.",
-      detail:
-        "weft: run failed at step 4: weft: run exceeded the maximum number of steps",
+      text: "No reply: the turn failed because it reached its step limit.",
+      detail: t.err,
     })
+    expect(t.err).toContain("exceeded the maximum number of steps")
     expect(turnNote(failed.turns[0])).toBeNull()
   })
 
   it("an error kind it has no words for is shown as it came", () => {
     expect(
-      turnNote(
-        turn({ display_status: "failed", error_type: "odd", reply: null })
-      )?.text
-    ).toBe("No reply: the run failed (odd).")
+      turnNote(turn({ status: "failed", error_type: "odd", reply: null }))?.text
+    ).toBe("No reply: the turn failed (odd).")
   })
 
-  it("cancelled, interrupted, running, queued", () => {
+  it("no other end reads as a failure or a success", () => {
     const of = (over: Partial<ConversationTurn>) =>
-      turnNote(turn({ reply: null, ...over }))?.text
-    expect(of({ display_status: "cancelled", cancel_cause: "user" })).toBe(
-      "No reply: the run was cancelled by a person."
+      turnNote(turn({ reply: null, ...over }))
+    expect(of({ status: "cancelled", cancel_cause: "user" })?.text).toBe(
+      "No reply: the turn was cancelled by a person."
     )
-    expect(of({ display_status: "cancelled" })).toBe(
-      "No reply: the run was cancelled."
+    expect(of({ status: "cancelled" })?.text).toBe(
+      "No reply: the turn was cancelled."
     )
-    expect(of({ display_status: "interrupted" })).toBe(
-      "No reply: the run stopped reporting without an end."
+    expect(of({ status: "interrupted" })?.text).toContain(
+      "may or may not have happened"
     )
-    expect(of({ display_status: "running" })).toBe(
-      "The agent is working on it…"
+    expect(of({ status: "ended" })?.text).toBe(
+      "This turn was not over when a later one began."
     )
-    expect(of({ display_status: "queued" })).toBe(
-      "Queued: waiting for a worker."
+    expect(of({ status: "unknown" })?.text).toContain(
+      "whether they ran cannot be told"
     )
+    expect(of({ status: "dropped", runs: [] })?.text).toBe(
+      "The message was dropped before the agent started on it."
+    )
+    expect(of({ status: "running" })?.text).toBe("The agent is working on it…")
+    for (const status of [
+      "cancelled",
+      "interrupted",
+      "ended",
+      "unknown",
+      "dropped",
+    ] as const)
+      expect(of({ status })?.tone).toBe("muted")
   })
 
   it("a turn a newer message ended says which and how", () => {
-    const interrupted = turn({
-      display_status: "cancelled",
-      reply: null,
-      ended_kind: "interrupt",
-      ended_by: "run_x",
-      ended_by_turn: 5,
-    })
-    // The turn that ended it is named by its position, when it is known.
+    const by = (policy: string) =>
+      turn({
+        status: "ended",
+        reply: null,
+        ended_by: { key: "k5", turn: 5, policy },
+      })
+    const interrupted = by("interrupt")
     expect(turnNote(interrupted, 4)?.text).toMatch(/^Interrupted by turn 4:/)
+    // Its position is not known while that turn is not loaded.
     expect(turnNote(interrupted)?.text).toMatch(
       /^Interrupted by a newer message:/
     )
     expect(offPath(interrupted)).toBe(false)
-    const rolled = turn({
-      display_status: "cancelled",
-      reply: null,
-      ended_kind: "rollback",
-      ended_by_turn: 5,
-      off_path: true,
-    })
+    const rolled = by("rollback")
     expect(turnNote(rolled, 4)?.text).toMatch(/^Rolled back by turn 4:/)
     expect(offPath(rolled)).toBe(true)
-    const item = buildItems(view(refunds, { turns: [rolled] }), NOW).find(
-      (i) => i.type === "turn"
-    )
-    expect(item?.type === "turn" && item.offPath).toBe(true)
   })
 })
 
-describe("thread marks (the server's golden timeline)", () => {
-  const markers = markMarkers(timeline.marks)
+describe("a turn with no run", () => {
+  it("a queued one is a turn that waits for a worker", () => {
+    const items = turnsOf(buildItems(view(queued), NOW))
+    expect(items.map((t) => t.position)).toEqual([1, 2, 3])
+    const last = items[2]
+    expect(last.turn.status).toBe("queued")
+    expect(last.turn.runs).toEqual([])
+    expect(last.turn.input).not.toBe("")
+    expect(last.note?.text).toBe("Queued: waiting for a worker.")
+    // No step, no cost and no tokens are claimed for it.
+    expect(
+      summaryParts(last.turn, Date.parse(last.turn.started) + 2000)
+    ).toEqual(["2.0s"])
+    expect(summaryTitle(last.turn)).toBeUndefined()
+  })
+
+  it("a dropped message claims nothing", () => {
+    const t = { ...queued.turns[2], status: "dropped" as const }
+    expect(summaryParts(t, NOW)).toEqual([])
+    const [item] = turnsOf(buildItems(view(queued, { turns: [t] }), NOW))
+    expect(item.note?.text).toContain("dropped")
+  })
+})
+
+describe("a session's records (the server's golden)", () => {
+  const markers = markMarkers(marks, new Set(["r1", "r2", "e1"]))
   const texts = markers.map((m) => m.text)
 
-  it("tells an approval once: the request is folded into its decision", () => {
-    expect(
-      timeline.marks.filter((m) => m.kind === "approval.request").length
-    ).toBe(3)
-    expect(texts.filter((t) => t.startsWith("Approval requested"))).toEqual([])
-    expect(texts).toContain(
-      "issue_refund denied by agent-7 · need a photo of the damage"
-    )
-    expect(texts).toContain("issue_refund approved by agent-7")
-    expect(texts).toContain(
-      "send_email approved by agent-7, and for every later call"
-    )
-  })
-
-  it("a request with no decision stands alone", () => {
-    const alone = markMarkers(
-      timeline.marks.filter((m) => m.kind === "approval.request").slice(0, 1)
-    )
-    expect(alone.map((m) => m.text)).toEqual([
-      "Approval requested for issue_refund",
-    ])
-    expect(alone[0].tone).toBe("warning")
-  })
-
-  it("does not repeat the calls a wait already tells", () => {
-    const told = markMarkers(timeline.marks, new Set(["r1", "r2", "e1"]))
-    expect(told.some((m) => m.kind === "approval")).toBe(false)
-    expect(told.length).toBe(markers.length - 3)
+  it("leaves what a call's approvals did to the turn's waits", () => {
+    expect(marks.filter((m) => m.kind.startsWith("approval.")).length).toBe(6)
+    expect(markers.filter((m) => /approval/i.test(m.text))).toEqual([])
+    expect(markers.length).toBe(marks.length - 6)
   })
 
   it("grants given and revoked", () => {
@@ -330,9 +456,19 @@ describe("thread marks (the server's golden timeline)", () => {
     expect(texts).toContain("Grant revoked: send_email, after 1 use")
   })
 
+  it("a grant that refuses is not told as one that allows", () => {
+    const mint = marks.find((m) => m.kind === "grant.mint")!
+    const [m] = markMarkers([
+      { ...mint, fields: { ...mint.fields, deny: true } },
+    ])
+    expect(m.text).toBe(
+      "Grant given: send_email is refused without asking, for this session"
+    )
+  })
+
   it("a steered message", () => {
     const m = markers.find((x) => x.kind === "message")!
-    expect(m.text).toMatch(/^Message steered into the turn/)
+    expect(m.text).toBe("Message added to the running turn")
     expect(m.facts.find((f) => f.label === "Content")?.value).toBe(
       "removed before it reached this server"
     )
@@ -346,8 +482,8 @@ describe("thread marks (the server's golden timeline)", () => {
     expect(fact("Messages before")).toBe("9")
     expect(fact("Messages after")).toBe("2")
     expect(fact("Reason")).toBe("threshold")
-    expect(fact("summarizer model")).toBe("openai gpt-4o-mini")
-    expect(fact("summarizer usage")).toBe("1,800 in, 60 out")
+    expect(fact("Summarized by")).toBe("openai gpt-4o-mini")
+    expect(fact("Summarizer's tokens")).toBe("1,800 in, 60 out")
   })
 
   it("a label and a pin", () => {
@@ -355,152 +491,63 @@ describe("thread marks (the server's golden timeline)", () => {
     expect(texts).toContain("An entry was pinned: compaction keeps it")
   })
 
-  it("every marker opens to who, how and when", () => {
+  it("every marker opens to when", () => {
     for (const m of markers)
       expect(m.facts.some((f) => f.label === "When")).toBe(true)
-    const decision = markers.find((m) => m.text.includes("denied by agent-7"))!
-    expect(decision.facts.slice(0, 3).map((f) => [f.label, f.value])).toEqual([
-      ["Who", "agent-7"],
-      ["How", "user"],
-      ["When", decision.facts[2].value],
-    ])
-    expect(decision.tone).toBe("danger")
   })
 
-  it("forks, handoffs and kinds it does not know", () => {
-    const base = timeline.marks[0]
+  it("forks, a message in every state, and kinds it does not know", () => {
     const of = (kind: string, fields: Record<string, unknown>) =>
-      markMarkers([{ ...base, kind, fields, entry: "e99" }])[0]
-    const fork = of("fork", { new_session: "s_trip_2" })
-    expect(fork.text).toBe("Forked here into another session")
-    expect(fork.session).toBe("s_trip_2")
-    const handoff = of("pool.delegate", {
-      child_session: "s_child",
-      state: "running",
-    })
-    expect(handoff.text).toBe("Handed to another session (running)")
-    expect(handoff.session).toBe("s_child")
-    expect(of("branch", { to_entry: "e3" }).text).toBe(
-      "Branched here: the conversation went on from entry e3"
+      markMarkers([{ ...marks[0], kind, fields, entry: "e99" }]).at(0)
+    const forked = of("fork", { new_session: "s_trip_2" })
+    expect(forked?.text).toBe("Forked here into another session")
+    expect(forked?.session).toBe("s_trip_2")
+    expect(of("receipt", { input: "steer", state: "queued" })?.text).toBe(
+      "Message held for a queued turn"
     )
-    expect(of("receipt", { input: "queue", state: "delivered" }).text).toBe(
-      "Message queued until the turn ended"
-    )
-    expect(of("something.new", {}).text).toBe("something new")
-  })
-
-  it("a grant allowing the same tool several times is one line", () => {
-    const base = timeline.marks[0]
-    const use = (n: number) => ({
-      ...base,
-      kind: "grant.use",
-      entry: `u${n}`,
-      at: `2020-01-01T09:00:1${n}.000Z`,
-      fields: { grant_id: "e32", tool: "send_email", call_id: `c${n}` },
-    })
-    const out = markMarkers([use(1), use(2), use(3)])
-    expect(out.map((m) => m.text)).toEqual([
-      "send_email allowed by a grant, 3 times",
-    ])
-  })
-
-  it("a plain message's receipt is not a line; a message's receipts are one", () => {
-    const base = timeline.marks[0]
-    const receipt = (fields: Record<string, unknown>, text?: string) => ({
-      ...base,
-      kind: "receipt",
-      fields,
-      content: text ? { text } : undefined,
-    })
-    expect(
-      markMarkers([receipt({ input: "send", state: "accepted" }, "hello")])
-    ).toEqual([])
-    const out = markMarkers([
-      receipt(
-        { input: "steer", state: "queued", receipt_id: "r1" },
-        "be brief"
-      ),
-      receipt({ input: "steer", state: "delivered", receipt_id: "r1" }),
-    ])
-    expect(out.map((m) => m.text)).toEqual([
-      "Message steered into the turn: “be brief”",
-    ])
-    expect(
-      markMarkers([
-        receipt({ input: "steer", state: "queued", receipt_id: "r1" }, "x"),
-      ])[0].text
-    ).toBe("Message steered into the turn (queued): “x”")
+    expect(of("receipt", { input: "send", state: "accepted" })).toBeUndefined()
+    expect(of("something.new", {})?.text).toBe("something new")
   })
 })
 
-// The demo's thread-backed session, as the server sent it.
+// A session weft keeps itself: one run per model step.
 describe("the desk conversation (a capture from the demo)", () => {
   const items = buildItems(view(desk), NOW)
-  const turns = items.filter((i) => i.type === "turn")
+  const turns = turnsOf(items)
   const lines = (position: number) =>
-    turns.find((t) => t.position === position)!.markers.map((m) => m.text)
+    turns[position - 1].markers.map((m) => m.text)
 
-  it("numbers the turns by position, whatever the thread numbered them", () => {
-    expect(desk.turns.map((t) => t.turn)).toEqual([
-      1, 2, 4, 6, 8, 9, 10, 11, 12,
-    ])
-    expect(turns.map((t) => t.position)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
-    expect(desk.total_turns).toBe(9)
-    // Nothing is said about the numbers the thread skipped.
-    expect(items.filter((i) => i.type === "gap")).toEqual([])
-    // A turn is linked by the thread's number (the one its run carries).
-    expect(turns.map((t) => turnParam(t.turn, t.position))).toEqual([
-      1, 2, 4, 6, 8, 9, 10, 11, 12,
-    ])
-    expect(positionOfTurn(view(desk), 10)).toBe(7)
-    expect(positionOfTurn(view(desk), 7)).toBeUndefined()
-  })
-
-  it("prefers the server's index, and counts from the page's offset without it", () => {
-    const indexed = buildItems(
-      view(desk, {
-        turns: desk.turns.map((t, i) => ({ ...t, index: i + 11 })),
-      }),
-      NOW
-    ).filter((i) => i.type === "turn")
-    expect(indexed.map((t) => t.position)).toEqual([
-      11, 12, 13, 14, 15, 16, 17, 18, 19,
-    ])
-    const paged = buildItems(
-      view(desk, { offset: 5, turns: desk.turns.slice(5), totalTurns: 9 }),
-      NOW
-    ).filter((i) => i.type === "turn")
-    expect(paged.map((t) => t.position)).toEqual([6, 7, 8, 9])
-  })
-
-  it("says a skipped number only when it is not shown elsewhere", () => {
-    const built = buildItems(
-      view(desk, {
-        skipped: [
-          { turn: 3, reason: "resumed", into: 2 },
-          { turn: 5 },
-          { turn: 7, reason: "dropped", note: "The message was dropped." },
-        ],
-      }),
-      NOW
+  it("is twelve turns, however many runs each took", () => {
+    expect(items.length).toBe(12)
+    expect(turns.map((t) => t.position)).toEqual(
+      Array.from({ length: 12 }, (_, i) => i + 1)
     )
-    // resumed and steered numbers are the wait / steered marker on the
-    // turn they went into; a number with no reason is not mentioned.
-    const at = built.findIndex((i) => i.type === "gap")
-    expect(built.filter((i) => i.type === "gap")).toEqual([
-      { type: "gap", key: "skipped:7", text: "The message was dropped." },
-    ])
-    // Just before the turn that follows the skipped number.
-    const next = built[at + 1]
-    expect(next.type === "turn" && next.turn.turn).toBe(8)
+    expect(desk.turns.reduce((n, t) => n + t.runs.length, 0)).toBe(
+      deskSession.runs
+    )
+    // Every turn has a key of its own: what it is linked by.
+    expect(new Set(turns.map((t) => t.key)).size).toBe(12)
+    expect(positionOfTurn(view(desk), 10)).toEqual({
+      position: 10,
+      key: desk.turns[9].key,
+    })
+    expect(positionOfTurn(view(desk), 99)).toBeUndefined()
   })
 
-  it("says nothing for a steered number", () => {
-    const built = buildItems(
-      view(desk, { skipped: [{ turn: 7, reason: "steered", into: 6 }] }),
-      NOW
+  it("counts from the page's offset, not by the session's numbers", () => {
+    const paged = turnsOf(
+      buildItems(view(desk, { offset: 5, turns: desk.turns.slice(5) }), NOW)
     )
-    expect(built.filter((i) => i.type === "gap")).toEqual([])
+    expect(paged.map((t) => t.position)).toEqual([6, 7, 8, 9, 10, 11, 12])
+    const renumbered = turnsOf(
+      buildItems(
+        view(desk, { turns: desk.turns.map((t) => ({ ...t, turn: 0 })) }),
+        NOW
+      )
+    )
+    expect(renumbered.map((t) => t.position)).toEqual(
+      turns.map((t) => t.position)
+    )
   })
 
   it("a wait and the decision that ended it are one line", () => {
@@ -508,140 +555,150 @@ describe("the desk conversation (a capture from the demo)", () => {
       "Waited 3.0s · add_gift_wrap approved by op_maria",
       "Grant given: add_gift_wrap may run without asking, for this session · gift wrap is free this month",
     ])
-    const wait = turns[1].markers[0]
-    expect(wait.kind).toBe("wait")
-    const labels = wait.facts.map((f) => f.label)
-    expect(labels).toEqual(expect.arrayContaining(["Who", "How", "When"]))
-    expect(labels).toEqual(expect.arrayContaining(["Asked", "Resumed"]))
   })
 
   it("a grant's answer is one line, with no wait to speak of", () => {
     expect(lines(3)).toEqual(["add_gift_wrap allowed by a grant from op_maria"])
     expect(turns[2].markers[0].kind).toBe("grant")
-    // The mint is in an earlier turn: without it the tool is not known.
-    expect(turnMarkers(desk.turns[2], NOW).map((m) => m.text)).toEqual([
-      "Call allowed by a grant from op_maria",
+  })
+
+  it("a steered message is one line with its text", () => {
+    expect(lines(4)).toEqual([
+      "Message added to the running turn: “Only this month's orders, please.”",
     ])
   })
 
-  it("a steered message is one line with its text; receipts of plain messages are none", () => {
-    expect(lines(4)).toEqual([
-      "Message steered into the turn: “Only this month's orders, please.”",
-    ])
-    expect(
-      desk.turns
-        .flatMap((t) => t.marks ?? [])
-        .filter((m) => m.kind === "receipt").length
-    ).toBe(6)
-    expect(
-      turns.flatMap((t) => t.markers).filter((m) => m.kind === "message").length
-    ).toBe(1)
+  it("a compaction is a line of its turn", () => {
+    expect(lines(5)).toEqual(["Context compacted: 520 → 96 tokens"])
   })
 
   it("a turn a newer message ended says so once, by position", () => {
     const interrupted = turns[5]
-    expect(interrupted.turn.ended_by_turn).toBe(10)
     expect(interrupted.endedBy).toBe(7)
     expect(interrupted.note?.text).toMatch(/^Interrupted by turn 7:/)
-    // The interrupt and rewind marks would say it a second time.
+    // The interrupt and rewind records would say it a second time.
     expect(interrupted.markers).toEqual([])
+    expect(interrupted.offPath).toBe(false)
     const rolled = turns[7]
     expect(rolled.offPath).toBe(true)
     expect(rolled.endedBy).toBe(9)
     expect(rolled.markers).toEqual([])
   })
 
-  it("the fork says where it came from, once, above its first turn", () => {
-    const fork = view(desk, {
-      session: {
-        ...desk.session!,
-        forked_from_session: "s_origin#e_1",
-      },
-      turns: [{ ...desk.turns[1] }],
+  it("an edited call and the approval that went on from it are one story", () => {
+    expect(desk.turns[9].waits.length).toBe(3)
+    expect(callStories(desk.turns[9].waits).map((s) => s.length)).toEqual([
+      2, 1,
+    ])
+    expect(lines(10)).toEqual([
+      "Waited 3.0s · refund_shipping approved with edited arguments by op_maria",
+      "Waited 3.0s · cancel_order denied by op_maria · the order is already packed",
+    ])
+    // The arguments shown are the ones asked for; that the edited ones
+    // are not recorded is said.
+    const [edited] = turns[9].markers
+    expect(edited.args?.length).toBe(1)
+    expect(edited.facts.find((f) => f.label === "Not recorded")?.value).toBe(
+      "why it needs a decision, who may decide, the arguments"
+    )
+  })
+
+  it("a helper session is one line that leads to it", () => {
+    expect(lines(12)).toEqual(["Handed to a helper session: it answered"])
+    expect(turns[11].markers[0].session).toBe(
+      deskSession.delegated[0].session_id
+    )
+  })
+
+  it("a session with no fork says nothing of one", () => {
+    expect(items[0].type).toBe("turn")
+  })
+})
+
+describe("the fork of it", () => {
+  it("says where it came from, once, above its first turn", () => {
+    const items = buildItems(view(fork), NOW)
+    expect(items.map((i) => i.type)).toEqual(["origin", "turn", "turn"])
+    expect(items[0]).toMatchObject({ session: desk.session_id, turn: 1 })
+    expect(turnsOf(items).map((t) => t.position)).toEqual([1, 2])
+  })
+
+  it("the session's own row says it when no turn is missing", () => {
+    const items = buildItems(view(fork, { skipped: [] }), NOW, {
+      forkedFrom: "s_origin#e_1",
     })
-    expect(buildItems(fork, NOW)[0]).toEqual({
+    expect(items[0]).toMatchObject({
       type: "origin",
-      key: "origin",
       session: "s_origin",
-      turn: 1,
+      turn: undefined,
     })
-    expect(buildItems(view(desk), NOW)[0].type).toBe("turn")
   })
 })
 
 describe("the conversation's items", () => {
-  // The golden's marks, filed under the demo conversation's turns the
-  // way the conversation endpoint files them (by run): a composition of
-  // two real documents, since no captured conversation has thread marks.
-  const withMarks = (): ConversationView => {
-    const turns = refunds.turns.map((t, i) => ({
+  it("puts a turn's markers in time order", () => {
+    const t = desk.turns[1]
+    const late = { ...marks[5], turn_key: t.key, at: t.started }
+    const texts = turnMarkers({
       ...t,
-      marks: timeline.marks
-        .filter((m) => m.turn === (i === 0 ? 4 : 5))
-        .map((m) => ({
-          ...m,
-          at: t.started,
-          fact_at: undefined,
-        })),
-    }))
-    return view(refunds, {
-      turns,
-      sessionMarks: timeline.marks
-        .filter((m) => m.run_id === null)
-        .map((m) => ({
+      marks: [...t.marks, { ...late, fact_at: undefined }],
+    }).map((m) => m.kind)
+    expect(texts).toEqual(["compaction", "wait", "grant"])
+  })
+
+  it("places the session's own records where they fall in time", () => {
+    const own = marks.filter((m) => m.turn_key === null)
+    expect(own.map((m) => m.kind)).toEqual(["pin", "grant.revoke"])
+    const items = buildItems(
+      view(refunds, {
+        sessionMarks: own.map((m) => ({
           ...m,
           at: refunds.turns[1].started,
           fact_at: undefined,
         })),
-    })
-  }
-
-  it("puts a turn's markers with the turn, in time order", () => {
-    const items = buildItems(withMarks(), NOW)
-    const first = items.find((i) => i.type === "turn")
-    if (first?.type !== "turn") throw new Error("no turn")
-    expect(first.markers.map((m) => m.kind)).toEqual(["compaction", "wait"])
-  })
-
-  it("places the session's own marks where they fall in time", () => {
-    const items = buildItems(withMarks(), NOW)
+      }),
+      NOW
+    )
     expect(items.map((i) => i.type)).toEqual(["turn", "turn", "mark", "mark"])
-    const loose = items.filter((i) => i.type === "mark")
-    expect(loose.map((i) => i.type === "mark" && i.marker.kind)).toEqual([
-      "compaction",
-      "grant",
-    ])
   })
 
   it("offers the earlier turns when the page starts later", () => {
     const items = buildItems(view(failed, { offset: 6, totalTurns: 9 }), NOW)
     expect(items[0]).toEqual({ type: "older", key: "older", count: 6 })
-    // No gap is claimed before the first loaded turn.
     expect(items[1].type).toBe("turn")
   })
 
-  it("says nothing about a jump in the thread's turn numbers", () => {
+  it("says the turns this server holds no record of, before the next one", () => {
     const [a, , c] = failed.turns
     const items = buildItems(
-      view(failed, { turns: [a, { ...c, turn: 4 }] }),
+      view(failed, {
+        turns: [a, { ...c, turn: 4 }],
+        skipped: [
+          {
+            turn: 2,
+            to: 3,
+            reason: "not_recorded",
+            note: "this server holds no record of these turns",
+          },
+        ],
+      }),
       NOW
     )
-    expect(items.map((i) => i.type)).toEqual(["turn", "turn"])
-    expect(items.map((i) => i.type === "turn" && i.position)).toEqual([1, 2])
+    expect(items.map((i) => i.type)).toEqual(["turn", "gap", "turn"])
+    expect(items[1]).toMatchObject({
+      text: "2 turns not shown here: this server holds no record of these turns.",
+    })
+    expect(turnsOf(items).map((i) => i.position)).toEqual([1, 2])
   })
 })
 
 describe("the list", () => {
-  it("draws one dot per turn and folds a decided park", () => {
-    // The server counts turns: a resume is not one (the desk session:
-    // 9 turns, 11 runs, two of them resumes).
-    const s = desk.session!
-    expect(s.runs).toBe(11)
-    expect(s.outcomes!.filter((w) => w === "resumed").length).toBe(2)
-    const strip = outcomeStrip(s)
-    expect(strip.dots.length).toBe(9)
+  it("draws one dot per turn, whatever its runs", () => {
+    expect(deskSession.runs).toBe(18)
+    const strip = outcomeStrip(deskSession)
+    expect(strip.dots.length).toBe(12)
     expect(strip.earlier).toBe(0)
-    expect(strip.title).toBe("9 turns: 7 succeeded, 2 cancelled")
+    expect(strip.title).toBe("12 turns: 10 succeeded, 2 ended")
   })
 
   it("shows a failed turn inside a session that ended well", () => {
@@ -652,23 +709,16 @@ describe("the list", () => {
     expect(outcomeStrip(s).title).toBe("3 turns: 2 succeeded, 1 failed")
   })
 
-  it("reads waiting and cancelled from the server's words", () => {
-    const parked = demo.sessions.find((x) => x.status === "parked")!
+  it("keeps the server's words", () => {
+    const parked = demo.sessions.find((x) => x.status === "waiting")!
     expect(outcomeStrip(parked).dots.at(-1)).toBe("waiting")
     const cancelled = demo.sessions.find((x) => x.status === "cancelled")!
     expect(outcomeStrip(cancelled).dots).toEqual(["succeeded", "cancelled"])
-    expect(outcomeStatus("ended")).toBe("cancelled")
-    expect(outcomeStatus("resumed")).toBe("running")
-    expect(outcomeStatus("a new word")).toBe("interrupted")
-  })
-
-  it("draws the server's display_status as the session's status", () => {
-    for (const s of golden.sessions)
-      expect(sessionStatus(s)).toBe(s.display_status)
-    // The ledger's word wins over the outcome of the newest trace.
-    expect(
-      sessionStatus({ ...golden.sessions[0], display_status: "queued" })
-    ).toBe("queued")
+    const odd = outcomeStrip({
+      turns: 3,
+      outcomes: ["ended", "unknown", "dropped"],
+    })
+    expect(odd.dots).toEqual(["ended", "unknown", "dropped"])
   })
 
   it("keeps the newest dots of a long session and counts the rest", () => {
@@ -682,12 +732,12 @@ describe("the list", () => {
     for (const s of golden.sessions) {
       const strip = outcomeStrip(s)
       expect(strip.dots.length).toBe(s.turns)
-      expect(strip.dots.at(-1)).toBe(sessionStatus(s))
+      expect(strip.dots.at(-1)).toBe(s.status)
     }
   })
 
   it("titles a row by its title, then its first message", () => {
-    expect(sessionTitle(demo.sessions[0])).toBe(demo.sessions[0].first_prompt)
+    expect(sessionTitle({ first_prompt: "Where is it?" })).toBe("Where is it?")
     expect(sessionTitle({ title: "Refund #1042", first_prompt: "x" })).toBe(
       "Refund #1042"
     )
@@ -737,7 +787,9 @@ describe("reading", () => {
     expect(urls.some((u) => u.includes("public_id=pub_orders"))).toBe(true)
     expect(urls.some((u) => u.includes("id_prefix=pub_orders"))).toBe(true)
     // The id matches first, each session once.
-    expect(page.sessions.map((s) => s.id)).toEqual([c.id, b.id, a.id])
+    expect(page.sessions.map((s) => s.session_id)).toEqual(
+      [c, b, a].map((s) => s.session_id)
+    )
     expect(page.total).toBe(3)
   })
 
@@ -750,16 +802,16 @@ describe("reading", () => {
   it("mergeSessions keeps each session once", () => {
     const [a, b] = demo.sessions
     const page = { ...demo, total: 2, sessions: [a, b] }
-    expect(mergeSessions(page, [b]).sessions.map((s) => s.id)).toEqual([
-      b.id,
-      a.id,
-    ])
+    expect(mergeSessions(page, [b]).sessions).toEqual([b, a])
     expect(mergeSessions(page, [b]).total).toBe(2)
+    // One id in another namespace is another session.
+    const twin = { ...b, namespace: "elsewhere" }
+    expect(mergeSessions(page, [twin]).sessions).toEqual([twin, a, b])
   })
 
   it("a short conversation is one request", async () => {
     serve(() => refunds)
-    const v = await refreshConversation(refunds.session_id, () => undefined)
+    const v = await refreshConversation(refunds, () => undefined)
     expect(urls.length).toBe(1)
     expect(urls[0]).toContain("tail=true")
     expect(v.offset).toBe(0)
@@ -782,7 +834,7 @@ describe("the windowed conversation", () => {
   const turnOf = (i: number, over: Partial<ConversationTurn> = {}) => ({
     ...refunds.turns[1],
     turn: i,
-    run_id: `run_${i}`,
+    key: `k_${i}`,
     ...over,
   })
   /** Turns [offset+1 … offset+n] of a session of `total`. */
@@ -807,7 +859,7 @@ describe("the windowed conversation", () => {
   it("a new tail replaces the window and keeps what is before it", () => {
     // Loaded: turns 7..26 (the tail of 26), each still "running".
     const before = mergeTail(undefined, [
-      page(6, 20, 26, { display_status: "running" }),
+      page(6, 20, 26, { status: "running" }),
     ])
     // Two turns later the tail is 9..28, finished.
     const after = mergeTail(before, [page(8, 20, 28)])
@@ -817,9 +869,9 @@ describe("the windowed conversation", () => {
     expect(numbers(after)).toEqual(range(7, 28))
     // Turns 7 and 8 left the window: kept exactly as they were read.
     expect(after.turns[0]).toBe(before.turns[0])
-    expect(after.turns[1].display_status).toBe("running")
+    expect(after.turns[1].status).toBe("running")
     // The window's turns are the fresh ones.
-    expect(after.turns[2].display_status).toBe(refunds.turns[1].display_status)
+    expect(after.turns[2].status).toBe(refunds.turns[1].status)
   })
 
   it("a tail that does not join what is loaded stands alone", () => {
@@ -849,7 +901,7 @@ describe("the windowed conversation", () => {
     let total = 46
     serve(() => tailOf(total))
     let cached: ConversationView | undefined
-    cached = await refreshConversation("s", () => cached)
+    cached = await refreshConversation({ session_id: "s" }, () => cached)
     expect(urls.length).toBe(1)
     expect(numbers(cached)).toEqual(range(27, 46))
     // The person loads 40 earlier turns.
@@ -860,7 +912,7 @@ describe("the windowed conversation", () => {
     // A live tick, with a new turn: one request, for the tail.
     total = 47
     urls.length = 0
-    cached = await refreshConversation("s", () => cached)
+    cached = await refreshConversation({ session_id: "s" }, () => cached)
     expect(urls.length).toBe(1)
     expect(urls[0]).toContain("tail=true")
     expect(urls[0]).not.toContain("offset=")
@@ -876,7 +928,7 @@ describe("the windowed conversation", () => {
     let cached: ConversationView | undefined = mergeTail(undefined, [
       tailOf(46),
     ])
-    const flying = refreshConversation("s", () => cached)
+    const flying = refreshConversation({ session_id: "s" }, () => cached)
     cached = mergeEarlier(cached, [page(6, 20, 46)])
     expect(numbers(await flying)).toEqual(range(7, 46))
   })
@@ -886,14 +938,8 @@ describe("the windowed conversation", () => {
     const cached = mergeEarlier(mergeTail(undefined, [tailOf(46)]), [
       page(6, 20, 46),
     ])
-    const v = await refreshConversation("s", () => cached)
+    const v = await refreshConversation({ session_id: "s" }, () => cached)
     expect(numbers(v)).toEqual(range(11, 30))
-  })
-
-  it("an off-path turn is the server's word, folded", () => {
-    const t = turnOf(3, { off_path: true })
-    expect(offPath(t)).toBe(true)
-    expect(offPath(turnOf(3, { ended_kind: "rollback" }))).toBe(false)
   })
 
   it("a refused delete says what to do", () => {

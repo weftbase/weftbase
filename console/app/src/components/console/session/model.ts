@@ -1,24 +1,22 @@
 // The conversation's logic, without React: what a turn's one-line
-// summary says, which one-line markers a turn gets (waits on a person
-// with what was decided, grants, steered messages, compactions, forks,
-// handoffs), the number a turn is shown and linked by,
-// what is said in words when a turn has no reply, and the list of items
-// the page draws top to bottom. Tested on the server's own documents
-// (src/test/session.test.ts).
+// summary says, which one-line markers a turn gets (the calls a decision
+// was asked for with what was decided, grants, steered messages,
+// compactions, forks, helper sessions), what is said in words when a
+// turn has no reply, and the list of items the page draws top to bottom.
+// Tested on the server's own documents (src/test/session.test.ts).
 
 import { actorText } from "@/lib/actor"
 import type { ActorLike } from "@/lib/actor"
 import type { ConversationView } from "@/lib/api/sessions"
-import { outcomeStatus } from "@/lib/api/status"
-import { approvalReason } from "@/lib/approval-view"
-import type { DisplayStatus } from "@/lib/api/status"
 import type {
   Approval,
   ConversationTurn,
-  SessionEntry,
+  HeldCall,
+  HeldDecision,
+  SessionMark,
   SessionRow,
   SkippedTurn,
-  WaitDoc,
+  TurnStatus,
 } from "@/lib/api/types"
 import { cost, dateTime, duration, tokens } from "@/lib/format"
 
@@ -35,10 +33,8 @@ function shortDuration(ms: number): string {
 }
 
 /** An open turn is still being worked on (or waited on). */
-const isOpen = (t: Pick<ConversationTurn, "display_status">) =>
-  t.display_status === "running" ||
-  t.display_status === "waiting" ||
-  t.display_status === "queued"
+const isOpen = (t: Pick<ConversationTurn, "status">) =>
+  t.status === "running" || t.status === "waiting" || t.status === "queued"
 
 /** turnElapsed: first start to last end; an open turn is measured to now. */
 function turnElapsed(t: ConversationTurn, now: number): number {
@@ -47,15 +43,18 @@ function turnElapsed(t: ConversationTurn, now: number): number {
 }
 
 /** summaryParts is the collapsed line of a turn:
- * "3 model calls · 2 tools · 4.1s · $0.012". Zero tool calls are left
- * out; an unknown cost reads "cost unknown", never $0. */
+ * "3 steps · 2 tools · 4.1s · $0.012". Zero tool calls are left out; an
+ * unknown cost reads "cost unknown", never $0. A turn with no run did
+ * nothing: a queued one says how long it has waited, a dropped message
+ * nothing. */
 export function summaryParts(t: ConversationTurn, now: number): string[] {
-  // A turn still going has no finished model call and no cost yet: say
-  // what is known so far, not "0 model calls · cost unknown".
+  if (t.runs.length === 0)
+    return isOpen(t) ? [shortDuration(turnElapsed(t, now))] : []
+  // A turn still going has no finished step and no cost yet: say what is
+  // known so far, not "0 steps · cost unknown".
   const open = isOpen(t)
   const parts: string[] = []
-  if (t.model_calls > 0 || !open)
-    parts.push(plural(t.model_calls, "model call"))
+  if (t.steps > 0 || !open) parts.push(plural(t.steps, "step"))
   if (t.tool_calls > 0) parts.push(plural(t.tool_calls, "tool"))
   parts.push(shortDuration(turnElapsed(t, now)))
   const c = cost(t)
@@ -65,14 +64,18 @@ export function summaryParts(t: ConversationTurn, now: number): string[] {
 }
 
 /** summaryTitle: the figures the line leaves out, for its tooltip. */
-export function summaryTitle(t: ConversationTurn): string {
+export function summaryTitle(t: ConversationTurn): string | undefined {
+  if (t.runs.length === 0) return undefined
   const lines = [
     `${tokens(t.usage.input_tokens)} tokens in, ${tokens(t.usage.output_tokens)} out`,
   ]
   if (t.waiting_ms > 0)
     lines.push(`${shortDuration(t.waiting_ms)} of it waiting on a person`)
-  if (t.runs.length > 1)
-    lines.push(`${t.runs.length} runs (it parked and resumed)`)
+  if (t.delegated_usage)
+    lines.push(
+      `its helper sessions apart: ${tokens(t.delegated_usage.input_tokens)} tokens in, ${tokens(t.delegated_usage.output_tokens)} out`
+    )
+  if (t.runs.length > 1) lines.push(`${t.runs.length} runs`)
   return lines.join(" · ")
 }
 
@@ -98,26 +101,27 @@ const ERROR_KIND: Record<string, string> = {
 const CANCEL_CAUSE: Record<string, string> = {
   user: "by a person",
   "thread.closed": "because the session was closed",
-  "weftbase.cancel": "from the server",
   deadline: "because its deadline passed",
 }
 
-/** endedNote: a newer message ended this turn (interrupt | rollback).
- * `endedBy` is the position of that message's turn, when it is known. */
+/** offPath: the turn was rolled back, so the conversation went on
+ * without it. Drawn dimmed and folded. */
+export const offPath = (t: Pick<ConversationTurn, "ended_by">) =>
+  t.ended_by?.policy === "rollback"
+
+/** endedNote: a newer message ended this turn. `endedBy` is the position
+ * of that message's turn, when it is known. */
 function endedNote(
   t: ConversationTurn,
   endedBy?: number
 ): TurnNote | undefined {
-  if (!t.ended_kind && !t.ended_by) return undefined
+  if (!t.ended_by) return undefined
   const by = endedBy ? `turn ${endedBy}` : "a newer message"
-  if (t.ended_kind === "rollback")
-    return {
-      tone: "muted",
-      text: `Rolled back by ${by}: what this turn did is not part of the conversation that followed.`,
-    }
   return {
     tone: "muted",
-    text: `Interrupted by ${by}: the agent stopped here and went on with the newer message.`,
+    text: offPath(t)
+      ? `Rolled back by ${by}: what this turn did is not part of the conversation that followed.`
+      : `Interrupted by ${by}: the agent stopped here and went on with the newer message.`,
   }
 }
 
@@ -129,18 +133,19 @@ export function turnNote(
 ): TurnNote | null {
   const ended = endedNote(t, endedBy)
   if (ended) return ended
-  switch (t.display_status) {
+  const muted = (text: string): TurnNote => ({ tone: "muted", text })
+  switch (t.status) {
     case "succeeded":
       return t.reply === null
-        ? { tone: "muted", text: "The turn finished without a text reply." }
+        ? muted("The turn finished without a text reply.")
         : null
     case "failed": {
       const why = t.error_type ? ERROR_KIND[t.error_type] : undefined
       return {
         tone: "danger",
         text: why
-          ? `No reply: the run failed because ${why}.`
-          : `No reply: the run failed${t.error_type ? ` (${t.error_type})` : ""}.`,
+          ? `No reply: the turn failed because ${why}.`
+          : `No reply: the turn failed${t.error_type ? ` (${t.error_type})` : ""}.`,
         detail: t.err || undefined,
       }
     }
@@ -148,28 +153,31 @@ export function turnNote(
       const who = t.cancel_cause
         ? (CANCEL_CAUSE[t.cancel_cause] ?? `(${t.cancel_cause})`)
         : undefined
-      return {
-        tone: "muted",
-        text: `No reply: the run was cancelled${who ? ` ${who}` : ""}.`,
-      }
+      return muted(`No reply: the turn was cancelled${who ? ` ${who}` : ""}.`)
     }
     case "interrupted":
-      return {
-        tone: "muted",
-        text: "No reply: the run stopped reporting without an end.",
-      }
+      return muted(
+        "No reply: the turn stopped reporting without an end. What it was doing may or may not have happened."
+      )
+    case "ended":
+      return muted("This turn was not over when a later one began.")
+    case "unknown":
+      return muted(
+        "The turn's last step asked for tool calls and nothing came after: whether they ran cannot be told."
+      )
+    case "dropped":
+      return muted("The message was dropped before the agent started on it.")
     case "waiting":
-      return null // the open wait's marker says it, with the decision
+      // The open wait says it, with the decision.
+      return t.waits.some((w) => w.state === "waiting")
+        ? null
+        : muted("The turn waits for a decision; which call is not recorded.")
     case "running":
-      return { tone: "muted", text: "The agent is working on it…" }
+      return muted("The agent is working on it…")
     case "queued":
-      return { tone: "muted", text: "Queued: waiting for a worker." }
+      return muted("Queued: waiting for a worker.")
   }
 }
-
-/** offPath: the turn was rolled back, so the conversation went on
- * without it (the server's `off_path`). Drawn dimmed and folded. */
-export const offPath = (t: ConversationTurn) => t.off_path === true
 
 // ── Markers ─────────────────────────────────────────────────────────
 
@@ -200,27 +208,11 @@ export interface Marker {
   at: string
   /** Who / how / when and whatever else the record carries. */
   facts: Fact[]
-  /** The exact arguments of the calls decided, for the expanded view. */
+  /** The exact arguments of the call decided, for the expanded view. */
   args?: { tool: string; value: unknown }[]
-  /** Another session this marker points to (a fork, a handoff). */
+  /** Another session this marker points to (a fork, a helper). */
   session?: string
-  /** An open wait: the run whose calls a person can decide now. */
-  pendingRun?: string
   tone?: "warning" | "danger"
-  /** The decision of a call (or, "asked", its request still open): the
-   * wait it ended tells it, in the wait's own line. */
-  decides?: "decided" | "asked"
-  /** The tool that call is of, when the record names it. */
-  tool?: string
-}
-
-/** What the markers need from outside the turn. */
-export interface MarkerContext {
-  /** The signed-in principal: its own decisions read "you". */
-  me?: ActorLike
-  /** The tool each grant covers, by grant id (the mint can be in an
-   * earlier turn than the use). */
-  grants?: ReadonlyMap<string, string>
 }
 
 const str = (v: unknown): string | undefined =>
@@ -228,142 +220,338 @@ const str = (v: unknown): string | undefined =>
 const num = (v: unknown): number | undefined =>
   typeof v === "number" ? v : undefined
 
-const VERB: Record<string, string> = {
-  approve: "approved",
-  approved: "approved",
-  deny: "denied",
-  denied: "denied",
-  resolve: "answered for the tool",
-  resolved: "answered for the tool",
-  expired: "expired",
-  cancelled: "cancelled",
-  pending: "pending",
-}
-const verb = (word: string | undefined) =>
-  word ? (VERB[word] ?? word) : "decided"
-
-const unique = <T>(xs: T[]) => [...new Set(xs)]
-
 /** A line starts with a capital, except a tool's name. */
-const startLine = (s: string) => (s.startsWith("call ") ? `C${s.slice(1)}` : s)
+const startLine = (s: string) =>
+  s.startsWith("a call ") ? `A${s.slice(1)}` : s
 
-const midLine = (s: string) => (s.startsWith("Call ") ? `c${s.slice(1)}` : s)
+// ── The calls a decision was asked for ──────────────────────────────
 
-/** A wait this short is not worth saying: a grant answered, nobody was
- * asked. */
+/** A wait this short is not worth saying: a rule or a grant answered,
+ * nobody was asked. */
 const WAIT_WORTH_SAYING_MS = 100
 
-/** waitMarker: one wait on a person, from the park until the resume, in
- * one line with what was decided: "Waited 3.0s · refund approved by
- * you". `decisions` are the thread's decision markers the wait covers
- * (a session whose ledger wait carries no approvals); a wait too short
- * to notice reads as its decision alone, and is undefined when there is
- * nothing to say about it. */
-export function waitMarker(
-  w: WaitDoc,
-  now: number,
-  ctx: MarkerContext = {},
-  decisions: readonly Marker[] = []
-): Marker | undefined {
-  const approvals = w.approvals ?? []
-  const from = Date.parse(w.from)
-  if (w.to === null) {
-    const tools = unique([
-      ...approvals.map((a) => a.tool),
-      ...decisions.flatMap((d) => (d.tool ? [d.tool] : [])),
-    ])
-    const what =
-      approvals.length > 1 ? `${approvals.length} approvals` : "approval"
-    return {
-      key: `wait:${w.run}`,
-      kind: "wait",
-      tone: "warning",
-      text: `Waiting ${shortDuration(Math.max(0, now - from))} for ${what}${tools.length ? ` of ${tools.join(", ")}` : ""}`,
-      at: w.from,
-      facts: [{ label: "Asked", value: dateTime(w.from) }],
-      pendingRun: w.run,
-    }
+/** One call as a person follows it: an edit closes an approval and opens
+ * another for the same call, so the approvals of one call are one story,
+ * oldest first. */
+export type CallStory = readonly [HeldCall, ...HeldCall[]]
+
+/** callStories groups a turn's held calls, an edited one with the
+ * approval that went on from it. */
+export function callStories(waits: readonly HeldCall[]): CallStory[] {
+  const stories: [HeldCall, ...HeldCall[]][] = []
+  const of = new Map<string, [HeldCall, ...HeldCall[]]>()
+  for (const w of waits) {
+    const story = w.revision_of ? of.get(w.revision_of) : undefined
+    if (story) story.push(w)
+    const mine: [HeldCall, ...HeldCall[]] = story ?? [w]
+    if (!story) stories.push(mine)
+    if (w.wait_id) of.set(w.wait_id, mine)
   }
-  const ms = Date.parse(w.to) - from
-  const waited =
-    ms >= WAIT_WORTH_SAYING_MS ? `Waited ${shortDuration(ms)}` : undefined
-  const facts: Fact[] = []
-  let told: string | undefined
-  let tone: Marker["tone"]
-  let kind: MarkerKind = "wait"
-  if (approvals.length > 0) {
-    const outcomes = unique(approvals.map((a) => verb(a.outcome ?? a.status)))
-    const who = unique(
-      (w.decided_by ?? [])
-        .map((a) => actorText(a, ctx.me))
-        .filter((x): x is string => x !== undefined)
-    )
-    const reason =
-      approvals.length === 1 ? approvalReason(approvals[0]) : undefined
-    told =
-      (approvals.length === 1
-        ? `${approvals[0].tool} ${outcomes[0]}`
-        : outcomes.length === 1
-          ? `all ${approvals.length} calls ${outcomes[0]}`
-          : approvals
-              .map((a) => `${a.tool} ${verb(a.outcome ?? a.status)}`)
-              .join(", ")) +
-      (who.length ? ` by ${who.join(", ")}` : "") +
-      (reason ? ` · ${reason}` : "")
-    if (approvals.some((a) => a.status === "denied")) tone = "danger"
-    for (const a of approvals)
-      approvalFacts(a, approvals.length > 1, facts, ctx)
-  } else if (decisions.length > 0) {
-    told = decisions.map((d) => midLine(d.text)).join(", ")
-    tone = decisions.find((d) => d.tone)?.tone
-    if (!waited) kind = decisions[0].kind
-    for (const d of decisions)
-      for (const f of d.facts)
-        if (!facts.some((x) => x.label === f.label && x.value === f.value))
-          facts.push(f)
+  return stories
+}
+
+const newest = (s: CallStory): HeldCall => s[s.length - 1]
+
+/** toolText: the tool of a held call, or that it is not known. */
+const toolText = (w: HeldCall) => w.tool ?? "a call (its tool is not recorded)"
+
+/** whoDecided: who gave a decision, as every screen names an actor.
+ * undefined when the record names nobody. */
+function whoDecided(d: HeldDecision, me?: ActorLike): string | undefined {
+  if (d.via === "operator" || d.via === "key" || d.via === "system")
+    return actorText({ kind: d.via, id: d.who }, me)
+  return actorText(d.who, me)
+}
+
+const names = (ds: readonly HeldDecision[], me?: ActorLike): string => {
+  const all = new Set(
+    ds.map((d) => whoDecided(d, me)).filter((x): x is string => !!x)
+  )
+  return [...all].join(", ")
+}
+
+const by = (who: string) => (who ? ` by ${who}` : "")
+
+/** heldText: what came of one call, without how long it took. */
+function heldText(
+  story: CallStory,
+  me?: ActorLike
+): { kind: MarkerKind; text: string; tone?: Marker["tone"] } {
+  const w = newest(story)
+  const tool = toolText(w)
+  const applied = w.decisions.filter((d) => d.applied)
+  const last = applied.at(-1)
+  const editors = names(
+    story.flatMap((x) => x.decisions.filter((d) => d.outcome === "edit")),
+    me
+  )
+  const reason = last?.reason ? ` · ${last.reason}` : ""
+  switch (w.state) {
+    case "waiting":
+      return { kind: "wait", text: `${tool} waits`, tone: "warning" }
+    case "approved":
+      // A grant answered: nobody was asked this time.
+      if (last?.via === "grant")
+        return {
+          kind: "grant",
+          text: `${tool} allowed by a grant${last.who ? ` from ${names([last], me)}` : ""}`,
+        }
+      if (story.length > 1)
+        return {
+          kind: "approval",
+          text:
+            `${tool} approved with edited arguments${by(editors)}` +
+            (applied.length > 0 && names(applied, me) !== editors
+              ? `, approved${by(names(applied, me))}`
+              : "") +
+            reason,
+        }
+      return {
+        kind: "approval",
+        text:
+          `${tool} approved${by(names(applied, me))}` +
+          (applied.some((d) => d.always) ? ", and for every later call" : "") +
+          reason,
+      }
+    case "denied":
+      return {
+        kind: last?.via === "grant" ? "grant" : "approval",
+        tone: "danger",
+        text:
+          last?.via === "grant"
+            ? `${tool} refused by a grant${last.who ? ` from ${names([last], me)}` : ""}`
+            : `${tool} denied${by(names(last ? [last] : [], me))}${reason}`,
+      }
+    case "resolved":
+    case "resolve_error":
+      return {
+        kind: "approval",
+        text:
+          `${tool} answered for the tool${w.state === "resolved" ? "" : " with an error"}` +
+          by(names(last ? [last] : [], me)) +
+          reason,
+      }
+    case "edited":
+      return {
+        kind: "approval",
+        text: `${tool}: arguments edited${by(editors)}; what came of it is not recorded`,
+      }
+    case "expired":
+      return {
+        kind: "approval",
+        text: `${tool} expired: nobody decided in time`,
+      }
+    case "no_decision":
+      return { kind: "approval", text: `${tool}: no decision is recorded` }
+    case "ended":
+      return {
+        kind: "approval",
+        text: `${tool}: the turn ended before a decision`,
+      }
+    case "not_recorded":
+      return {
+        kind: "grant",
+        text: `${tool} decided by a grant; which way is not recorded`,
+      }
   }
-  if (!waited && !told) return undefined
-  if (waited)
-    facts.push(
-      { label: "Asked", value: dateTime(w.from) },
-      { label: "Resumed", value: dateTime(w.to) }
-    )
-  const args = [
-    ...approvals.map((a) => ({ tool: a.tool, value: a.args })),
-    ...decisions.flatMap((d) => d.args ?? []),
+}
+
+const DECISION: Record<string, string> = {
+  approve: "approved",
+  deny: "denied",
+  edit: "edited the arguments",
+  resolve: "answered for the tool",
+  resolve_error: "answered for the tool with an error",
+  expired: "expired",
+  canceled: "cancelled",
+  declined: "gave no verdict",
+  timeout: "ran out of time",
+  panic: "failed",
+  not_recorded: "not recorded",
+}
+
+const VIA: Record<string, string> = {
+  user: "a person",
+  operator: "a person",
+  key: "an API key",
+  system: "the server",
+  signed: "a signed decision",
+  rule: "a rule",
+  grant: "a grant",
+  deadline: "its deadline",
+  cancel: "a cancellation",
+  tool_changed: "the tool changed",
+}
+
+const NOT_RECORDED: Record<string, string> = {
+  reason: "why it needs a decision",
+  deciders: "who may decide",
+  args: "the arguments",
+  expires_at: "when it expires",
+  outcome: "the outcome",
+}
+
+function decisionFacts(d: HeldDecision, me: ActorLike | undefined): Fact[] {
+  const who = whoDecided(d, me)
+  const out: Fact[] = [
+    {
+      label: "Decision",
+      value:
+        (DECISION[d.outcome] ?? d.outcome) +
+        by(who ?? (d.via ? (VIA[d.via] ?? d.via) : "")) +
+        (d.applied
+          ? ""
+          : ` (it changed nothing${d.refused ? `: ${d.refused.replace(/_/g, " ")}` : ""})`),
+    },
   ]
+  if (d.via && who) out.push({ label: "How", value: VIA[d.via] ?? d.via })
+  if (d.reason) out.push({ label: "Reason", value: d.reason })
+  if (d.result)
+    out.push({ label: "Answer given to the agent", value: d.result })
+  if (d.always) out.push({ label: "For every later call", value: "yes" })
+  if (d.at) out.push({ label: "Decided", value: dateTime(d.at) })
+  if (d.grant_id) out.push({ label: "Grant", value: d.grant_id, mono: true })
+  if (d.key_id) out.push({ label: "Key", value: d.key_id, mono: true })
+  if (d.badge === "not_recorded")
+    out.push({
+      label: "Not recorded",
+      value: "who decided, why, and the answer given",
+    })
+  return out
+}
+
+/** heldMarker: one call a decision was asked for and what came of it, in
+ * one line: "Waited 3.0s · refund approved by you". */
+export function heldMarker(
+  story: CallStory,
+  fallbackAt: string,
+  me?: ActorLike
+): Marker {
+  const asked = story[0]
+  const w = newest(story)
+  const told = heldText(story, me)
+  const from = asked.requested_at
+  const ms =
+    from && w.closed_at ? Date.parse(w.closed_at) - Date.parse(from) : 0
+  const waited = ms >= WAIT_WORTH_SAYING_MS
+  const facts: Fact[] = []
+  if (w.tool) facts.push({ label: "Tool", value: w.tool, mono: true })
+  if (from) facts.push({ label: "Asked", value: dateTime(from) })
+  facts.push(
+    ...story.flatMap((x) => x.decisions).flatMap((d) => decisionFacts(d, me))
+  )
+  if (w.closed_at) facts.push({ label: "Closed", value: dateTime(w.closed_at) })
+  if ((w.approvers_needed ?? 0) > 1)
+    facts.push({
+      label: "Approvals",
+      value: `${w.approvers_counted} of ${w.approvers_needed}`,
+    })
+  const missing = (w.not_recorded ?? []).map((p) => NOT_RECORDED[p] ?? p)
+  if (missing.length)
+    facts.push({ label: "Not recorded", value: missing.join(", ") })
+  const args = story
+    .filter((x) => x.args !== undefined)
+    .map((x) => ({ tool: x.tool ?? "the call", value: x.args }))
   return {
-    key: `wait:${w.run}`,
-    kind,
-    tone,
-    text:
-      waited && told
-        ? `${waited} · ${told}`
-        : (waited && `${waited} for approval`) || startLine(told ?? ""),
-    at: w.from,
+    key: `held:${asked.wait_id ?? asked.approval_id ?? asked.call_id}`,
+    ...told,
+    kind: waited ? "wait" : told.kind,
+    text: waited
+      ? `Waited ${shortDuration(ms)} · ${told.text}`
+      : startLine(told.text),
+    at: from ?? w.closed_at ?? fallbackAt,
     facts,
     args: args.length ? args : undefined,
   }
 }
 
-function approvalFacts(
-  a: Approval,
-  named: boolean,
-  out: Fact[],
-  ctx: MarkerContext
-) {
-  const p = named ? `${a.tool}: ` : ""
-  if (!named) out.push({ label: "Tool", value: a.tool, mono: true })
-  out.push({ label: `${p}Decision`, value: verb(a.outcome ?? a.status) })
-  const who = actorText(a.actor, ctx.me)
-  if (who) out.push({ label: `${p}Decided by`, value: who })
-  const reason = approvalReason(a)
-  if (reason) out.push({ label: `${p}Reason`, value: reason })
-  if (a.content)
-    out.push({ label: `${p}Answer given to the agent`, value: a.content })
-  if (a.decided_at)
-    out.push({ label: `${p}Decided`, value: dateTime(a.decided_at) })
+/** The calls of a turn that wait for a decision now. */
+export interface OpenWait {
+  /** "Waiting 4.0s for approval of issue_refund". */
+  text: string
+  calls: OpenCall[]
 }
+
+export interface OpenCall {
+  key: string
+  call: HeldCall
+  /** "1 approval needed", "2 approvals needed, 1 so far"… */
+  approvers: string
+  /** "Expires 24 Dec 2026, 18:45". Undefined when the server names no
+   * expiry. */
+  expires?: string
+  /** What to say instead of the arguments when they are not recorded. */
+  noArgs?: string
+  /** Set when Weftbase can take the answer: what the decision is of. */
+  decide?: Pick<Approval, "id" | "args" | "args_sha256">
+  /** Set when it cannot: who can. */
+  elsewhere?: string
+}
+
+/** openWait: what a turn waits for, or undefined when it does not. */
+export function openWait(
+  t: Pick<ConversationTurn, "waits">,
+  now: number,
+  me?: ActorLike
+): OpenWait | undefined {
+  const open = callStories(t.waits).filter((s) => newest(s).state === "waiting")
+  if (open.length === 0) return undefined
+  const since = open
+    .map((s) => Date.parse(newest(s).requested_at ?? ""))
+    .filter((x) => !Number.isNaN(x))
+  const tools = [...new Set(open.map((s) => toolText(newest(s))))].join(", ")
+  const what = open.length > 1 ? `${open.length} approvals` : "approval"
+  return {
+    text: `Waiting ${since.length ? `${shortDuration(Math.max(0, now - Math.min(...since)))} ` : ""}for ${what} of ${tools}`,
+    calls: open.map((story) => {
+      const call = newest(story)
+      const missing = call.not_recorded ?? []
+      const editors = names(
+        story.flatMap((x) => x.decisions.filter((d) => d.outcome === "edit")),
+        me
+      )
+      const n = call.approvers_needed
+      // A decision is bound to the call's arguments by their hash.
+      const decide =
+        call.answer?.here && call.approval_id && call.args_sha256
+          ? {
+              id: call.approval_id,
+              args: call.args,
+              args_sha256: call.args_sha256,
+            }
+          : undefined
+      return {
+        key: call.wait_id ?? call.approval_id ?? call.call_id,
+        call,
+        approvers:
+          n === undefined
+            ? `${plural(call.approvers_counted, "approval")} so far; how many are needed is not recorded`
+            : `${plural(n, "approval")} needed` +
+              (n > 1 || call.approvers_counted > 0
+                ? `, ${call.approvers_counted} so far`
+                : ""),
+        expires: call.expires_at
+          ? `Expires ${dateTime(call.expires_at)}`
+          : missing.includes("expires_at")
+            ? "When it expires is not recorded"
+            : undefined,
+        noArgs:
+          call.args !== undefined
+            ? undefined
+            : story.length > 1
+              ? `The arguments were edited${by(editors)}; the new ones are not recorded.`
+              : "The arguments are not recorded.",
+        decide,
+        elsewhere: decide
+          ? undefined
+          : (call.answer?.reason ??
+            "Weftbase cannot take this decision; who can is not recorded."),
+      }
+    }),
+  }
+}
+
+// ── The session's records ───────────────────────────────────────────
 
 const FIELD_LABEL: Record<string, string> = {
   tool: "Tool",
@@ -374,6 +562,9 @@ const FIELD_LABEL: Record<string, string> = {
   state: "State",
   input: "Kind",
   uses: "Uses",
+  max_uses: "Most uses",
+  expiry: "Expires",
+  args: "Conditions on the arguments",
   name: "Name",
   target: "Entry",
   from_entry: "From entry",
@@ -383,23 +574,20 @@ const FIELD_LABEL: Record<string, string> = {
   call_id: "Call",
   grant_id: "Grant",
   receipt_id: "Receipt",
-  request_entry: "Request entry",
-  key_id: "Key",
   args_sha256: "Arguments hash",
   messages_before: "Messages before",
   messages_after: "Messages after",
   tokens_before: "Tokens before",
   tokens_after: "Tokens after",
+  summarizer_model: "Summarized by",
+  summarizer_usage: "Summarizer's tokens",
   replaced: "Messages replaced",
   entries: "Entries",
   hash: "Summary hash",
-  always: "For every later call",
-  wrapper_call: "Delegating call",
   who: "Who",
   text: "Message",
   prompt: "Prompt",
-  stop: "Stopped because",
-  content: "Answer given to the agent",
+  summary: "Summary",
 }
 
 const MONO =
@@ -421,18 +609,10 @@ function valueText(v: unknown): string {
 
 /** markFacts: who, how, when first, then every other field the record
  * carries, so the expanded marker hides nothing. */
-function markFacts(m: SessionEntry, ctx: MarkerContext = {}): Fact[] {
+function markFacts(m: SessionMark, me?: ActorLike): Fact[] {
   const facts: Fact[] = []
-  // A resume's deciders come as one list, kept as written.
-  const who = m.actor_of
-    ? m.actor
-    : actorText(str(m.content?.who) ?? m.actor, ctx.me)
-  if (who)
-    facts.push({
-      label:
-        m.actor_of === "resume" ? "Decided by (the resume's deciders)" : "Who",
-      value: who,
-    })
+  const who = actorText(str(m.content?.who), me)
+  if (who) facts.push({ label: "Who", value: who })
   const via = str(m.fields.via)
   if (via) facts.push({ label: "How", value: via })
   facts.push({ label: "When", value: dateTime(m.fact_at ?? m.at) })
@@ -457,89 +637,42 @@ function markFacts(m: SessionEntry, ctx: MarkerContext = {}): Fact[] {
   return facts
 }
 
-/** What a message that arrived during a turn did, by the receipt's
- * `input`. A receipt of any other kind (a plain "send" that was
- * accepted) is the thread's bookkeeping: the message is the next turn,
- * and no line is drawn for it. */
-const RECEIPT: Record<string, string> = {
-  steer: "Message steered into the turn",
-  queue: "Message queued until the turn ended",
-  reject: "Message refused: the session was busy",
-  interrupt: "Message interrupted the turn",
-  rollback: "Message rolled the turn back",
+/** What became of a message sent into a running turn, by its receipt's
+ * state. (The receipt of a plain message has no line: the message is a
+ * turn itself.) */
+const STEER: Record<string, string> = {
+  delivered: "Message added to the running turn",
+  queued: "Message held for a queued turn",
+  dropped: "Message for the running turn was dropped",
 }
 
-/** receiptText: the line of a message's receipt, in its newest state. */
-function receiptText(input: string, state: string | undefined, text?: string) {
-  const base = RECEIPT[input]
-  return (
-    (state && state !== "delivered" ? `${base} (${state})` : base) +
-    (text ? `: “${text}”` : "")
-  )
+const HELPER_STATE: Record<string, string> = {
+  answered: "it answered",
+  failed: "it failed",
+  canceled: "it was cancelled",
 }
 
-const viaGrant = (m: SessionEntry) =>
-  m.fields.via === "grant" || str(m.fields.grant_id) !== undefined
-
-/** markText: the one line of a thread mark. */
+/** markText: the one line of a session's record; undefined for one that
+ * has none. */
 function markText(
-  m: SessionEntry,
-  request?: SessionEntry,
-  ctx: MarkerContext = {}
-): { kind: MarkerKind; text: string; tone?: Marker["tone"]; session?: string } {
+  m: SessionMark
+):
+  | { kind: MarkerKind; text: string; tone?: Marker["tone"]; session?: string }
+  | undefined {
   const f = m.fields
-  const tool = str(f.tool) ?? str(request?.fields.tool)
+  const tool = str(f.tool)
   switch (m.kind) {
-    case "approval.request":
-      return {
-        kind: "approval",
-        tone: "warning",
-        text: `Approval requested${tool ? ` for ${tool}` : ""}`,
-      }
-    case "approval.decision": {
-      const who = actorText(
-        str(m.content?.who) ?? (m.actor_of ? undefined : m.actor),
-        ctx.me
-      )
-      const reason = str(m.content?.reason)
-      const outcome = str(f.outcome)
-      // A grant answered: nobody was asked this time. The reason is the
-      // grant's, and is told where the grant was given.
-      if (viaGrant(m) && outcome !== "deny") {
-        const granted = tool ?? ctx.grants?.get(str(f.grant_id) ?? "")
-        return {
-          kind: "grant",
-          text: `${granted ?? "call"} allowed by a grant${who ? ` from ${who}` : ""}`,
-        }
-      }
-      return {
-        kind: "approval",
-        tone: outcome === "deny" ? "danger" : undefined,
-        text:
-          `${tool ?? "call"} ${verb(outcome)}` +
-          (who ? ` by ${who}` : "") +
-          (f.always === true ? ", and for every later call" : "") +
-          (reason ? ` · ${reason}` : ""),
-      }
-    }
-    case "approval.refused":
-      return {
-        kind: "approval",
-        tone: "danger",
-        text: `A decision was refused${str(f.reason) ? `: ${str(f.reason)!.replace(/_/g, " ")}` : ""}`,
-      }
     case "grant.mint": {
       const reason = str(m.content?.reason)
       return {
         kind: "grant",
         text:
-          `Grant given: ${tool ?? "a tool"} may run without asking${f.scope === "session" ? ", for this session" : ""}` +
+          (f.deny === true
+            ? `Grant given: ${tool ?? "a tool"} is refused without asking`
+            : `Grant given: ${tool ?? "a tool"} may run without asking`) +
+          (f.scope === "session" ? ", for this session" : "") +
           (reason ? ` · ${reason}` : ""),
       }
-    }
-    case "grant.use": {
-      const granted = tool ?? ctx.grants?.get(str(f.grant_id) ?? "")
-      return { kind: "grant", text: `${granted ?? "call"} allowed by a grant` }
     }
     case "grant.revoke": {
       const uses = num(f.uses)
@@ -551,23 +684,22 @@ function markText(
       }
     }
     case "grant.expire":
-      return { kind: "grant", text: `Grant expired${tool ? `: ${tool}` : ""}` }
-    case "receipt":
+      return { kind: "grant", text: `Grant used up${tool ? `: ${tool}` : ""}` }
+    case "receipt": {
+      if (f.input !== "steer") return undefined
+      const state = str(f.state) ?? ""
+      const text = str(m.content?.text)
       return {
         kind: "message",
-        text: receiptText(
-          str(f.input) ?? "",
-          str(f.state),
-          str(m.content?.text)
-        ),
+        text:
+          (STEER[state] ?? "Message sent into the running turn") +
+          (text ? `: “${text}”` : ""),
       }
+    }
     case "interrupt":
       return { kind: "message", text: "The turn was interrupted" }
     case "rewind":
-      return {
-        kind: "fork",
-        text: `Rewound${str(f.to_entry) ? ` to entry ${str(f.to_entry)}` : ""}`,
-      }
+      return { kind: "fork", text: "The conversation went back to before this" }
     case "compaction": {
       const before = num(f.tokens_before)
       const after = num(f.tokens_after)
@@ -589,7 +721,7 @@ function markText(
     case "branch":
       return {
         kind: "fork",
-        text: `Branched here${str(f.to_entry) ? `: the conversation went on from entry ${str(f.to_entry)}` : ""}`,
+        text: "Branched here: the conversation went on from an earlier point",
       }
     case "fork": {
       const to = str(f.new_session)
@@ -599,187 +731,108 @@ function markText(
         session: to,
       }
     }
-    case "label":
-      return {
-        kind: "label",
-        text: `Labelled${str(f.name) ? ` “${str(f.name)}”` : ""}`,
-      }
-    case "pool.delegate": {
-      const state = str(f.state)
+    case "label": {
+      const name = str(f.name)
+      return { kind: "label", text: `Labelled${name ? ` “${name}”` : ""}` }
+    }
+    case "helper.call":
       return {
         kind: "handoff",
-        text: `Handed to another session${state ? ` (${state})` : ""}`,
+        text: "Handed to a helper session",
         session: str(f.child_session),
       }
-    }
-    case "pool.retire":
+    case "helper.result":
       return {
         kind: "handoff",
-        text: "The session it was handed to was retired",
+        text: `Back from a helper session: ${HELPER_STATE[str(f.state) ?? ""] ?? "how it ended is not recorded"}`,
         session: str(f.child_session),
       }
   }
   return { kind: "other", text: m.kind.replace(/[._]/g, " ") }
 }
 
-const markKey = (m: SessionEntry) => `mark:${m.entry ?? ""}:${m.kind}:${m.at}`
+const markKey = (m: SessionMark) => `mark:${m.entry ?? ""}:${m.kind}:${m.at}`
 
-function fromMark(
-  m: SessionEntry,
-  request: SessionEntry | undefined,
-  ctx: MarkerContext
-): Marker {
-  return {
-    key: markKey(m),
-    ...markText(m, request, ctx),
-    at: m.fact_at ?? m.at,
-    facts: markFacts(m, ctx),
-  }
-}
-
-/** markMarkers turns thread marks into markers, each thing told once:
- * an approval's request and its decision are one marker (the
- * decision's), and so are a grant's use and the decision it gave; a
- * request with no decision stands alone; `skipCalls` are the calls a
- * wait already tells (the ledger's record); the same grant allowing the
- * same tool several times is one line; a message's receipts (queued,
- * then delivered) are one line in its newest state, and the receipt of
- * a plain message is not a line at all. */
+/** markMarkers turns a session's records into markers, each thing told
+ * once: a call given to a helper session and its answer are one line,
+ * and what a call's approvals did is left to the turn's waits (`told`:
+ * their wait ids and call ids). */
 export function markMarkers(
-  marks: readonly SessionEntry[],
-  skipCalls: ReadonlySet<string> = new Set(),
-  ctx: MarkerContext = {}
+  marks: readonly SessionMark[],
+  told: ReadonlySet<string> = new Set(),
+  me?: ActorLike
 ): Marker[] {
-  const requests = new Map<string, SessionEntry>()
-  const requestOfCall = new Map<string, SessionEntry>()
-  const decided = new Set<string>()
-  const decidedCalls = new Set<string>()
-  for (const m of marks) {
-    const call = str(m.fields.call_id)
-    if (m.kind === "approval.request") {
-      if (m.entry) requests.set(m.entry, m)
-      if (call) requestOfCall.set(call, m)
-    }
-    if (m.kind === "approval.decision") {
-      const r = str(m.fields.request_entry)
-      if (r) decided.add(r)
-      if (call) decidedCalls.add(call)
-    }
-  }
   const out: Marker[] = []
-  const allowed = new Map<string, Marker & { n: number; line: string }>()
-  const receipts = new Map<string, { marker: Marker; text?: string }>()
+  const calls = new Map<string, Marker>()
   for (const m of marks) {
     const call = str(m.fields.call_id)
-    if (m.kind.startsWith("approval.") && call && skipCalls.has(call)) continue
-    if (m.kind === "grant.use" && call && skipCalls.has(call)) continue
-    if (
-      m.kind === "approval.request" &&
-      ((m.entry && decided.has(m.entry)) || (call && decidedCalls.has(call)))
-    )
-      continue
-    // The decision the grant gave says it.
-    if (m.kind === "grant.use" && call && decidedCalls.has(call)) continue
-
-    if (m.kind === "receipt") {
-      const input = str(m.fields.input) ?? ""
-      if (!(input in RECEIPT)) continue
-      const id = str(m.fields.receipt_id)
-      const seen = id ? receipts.get(id) : undefined
-      if (seen) {
-        const state = str(m.fields.state)
-        seen.marker.text = receiptText(input, state, seen.text)
-        seen.marker.facts.push({
-          label: state ? `${state[0].toUpperCase()}${state.slice(1)}` : "Then",
+    if (m.kind.startsWith("approval.") || m.kind === "grant.use") {
+      const wait = str(m.fields.wait_id)
+      if ((wait && told.has(wait)) || (call && told.has(call))) continue
+    }
+    if (m.kind === "helper.result" && call) {
+      const asked = calls.get(call)
+      if (asked) {
+        const state = HELPER_STATE[str(m.fields.state) ?? ""]
+        if (state) asked.text = `Handed to a helper session: ${state}`
+        asked.facts.push({
+          label: "Settled",
           value: dateTime(m.fact_at ?? m.at),
         })
         continue
       }
-      const marker = fromMark(m, undefined, ctx)
-      if (id) receipts.set(id, { marker, text: str(m.content?.text) })
-      out.push(marker)
-      continue
     }
-
-    const request =
-      requests.get(str(m.fields.request_entry) ?? "") ??
-      (call ? requestOfCall.get(call) : undefined)
-    const marker = fromMark(m, request, ctx)
-    marker.tool = str(m.fields.tool) ?? str(request?.fields.tool)
-    if (m.kind === "approval.request") marker.decides = "asked"
-    if (m.kind === "approval.decision" || m.kind === "grant.use") {
-      marker.decides = "decided"
-      if (marker.tool && request?.content?.args !== undefined)
-        marker.args = [{ tool: marker.tool, value: request.content.args }]
-      if (marker.kind === "grant") {
-        const seen = allowed.get(marker.text)
-        if (seen) {
-          seen.n++
-          seen.text = `${seen.line}, ${seen.n} times`
-          continue
-        }
-        const first = { ...marker, n: 1, line: marker.text }
-        allowed.set(marker.text, first)
-        out.push(first)
-        continue
-      }
+    const line = markText(m)
+    if (!line) continue
+    const marker: Marker = {
+      key: markKey(m),
+      ...line,
+      at: m.fact_at ?? m.at,
+      facts: markFacts(m, me),
     }
+    if (m.kind === "helper.call" && call) calls.set(call, marker)
     out.push(marker)
   }
-  return out.map((m) => ({ ...m, text: startLine(m.text) }))
+  return out
 }
 
-/** A decision is told by the wait it ended when it falls inside it
- * (the two clocks are the thread's and the ledger's). */
-const WAIT_SLACK_MS = 250
-
-/** saidByNote: marks that only repeat what the turn's closing sentence
- * says (turnNote): that a newer message interrupted it or rolled it
+/** saidByNote: records that only repeat what the turn's closing sentence
+ * says (endedNote): that a newer message interrupted it or rolled it
  * back. */
-function saidByNote(t: ConversationTurn, m: SessionEntry): boolean {
-  if (!t.ended_kind && !t.ended_by) return false
-  if (m.kind === "interrupt") return true
-  return (
-    m.kind === "rewind" &&
-    t.ended_kind === "rollback" &&
-    m.fields.reason === "rollback"
-  )
-}
+const saidByNote = (t: ConversationTurn, m: SessionMark) =>
+  !!t.ended_by &&
+  (m.kind === "interrupt" ||
+    (m.kind === "rewind" && m.fields.reason === "rollback"))
 
 /** turnMarkers: everything that happened inside a turn besides the
- * model's work, in time order: its waits on a person and its marks,
- * a wait and the decision that ended it in one line. */
-export function turnMarkers(
-  t: ConversationTurn,
-  now: number,
-  ctx: MarkerContext = {}
-): Marker[] {
-  const waits = t.waits ?? []
+ * model's work, in time order: the calls a decision was asked for and
+ * what came of them, and the session's records. What still waits is not
+ * here (openWait). */
+export function turnMarkers(t: ConversationTurn, me?: ActorLike): Marker[] {
   const told = new Set(
-    waits.flatMap((w) => (w.approvals ?? []).map((a) => a.call_id))
+    t.waits.flatMap((w) => (w.wait_id ? [w.wait_id, w.call_id] : [w.call_id]))
   )
-  let marks = markMarkers(
-    (t.marks ?? []).filter((m) => !saidByNote(t, m)),
-    told,
-    ctx
-  )
-  const out: Marker[] = []
-  for (const w of waits) {
-    const from = Date.parse(w.from) - WAIT_SLACK_MS
-    const to = (w.to === null ? Infinity : Date.parse(w.to)) + WAIT_SLACK_MS
-    const wants = w.to === null ? "asked" : "decided"
-    const mine =
-      (w.approvals ?? []).length > 0
-        ? []
-        : marks.filter((m) => {
-            const at = Date.parse(m.at)
-            return m.decides === wants && at >= from && at <= to
-          })
-    marks = marks.filter((m) => !mine.includes(m))
-    const marker = waitMarker(w, now, ctx, mine)
-    if (marker) out.push(marker)
+  const held: Marker[] = []
+  // The same grant allowing the same tool several times is one line.
+  const granted = new Map<string, { marker: Marker; line: string; n: number }>()
+  for (const story of callStories(t.waits)) {
+    if (newest(story).state === "waiting") continue
+    const marker = heldMarker(story, t.started, me)
+    const seen = marker.kind === "grant" ? granted.get(marker.text) : undefined
+    if (seen) {
+      seen.marker.text = `${seen.line}, ${++seen.n} times`
+      continue
+    }
+    if (marker.kind === "grant")
+      granted.set(marker.text, { marker, line: marker.text, n: 1 })
+    held.push(marker)
   }
-  return [...out, ...marks].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
+  const marks = markMarkers(
+    t.marks.filter((m) => !saidByNote(t, m)),
+    told,
+    me
+  )
+  return [...held, ...marks].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }
 
 // ── The page's items ────────────────────────────────────────────────
@@ -791,8 +844,8 @@ export type Item =
       type: "origin"
       key: string
       session: string
-      /** The origin's turn the fork was made after, by the thread's
-       * number (the page asks the origin for its position). */
+      /** The number of the origin's turn the fork was made after, when
+       * the server says which turns are the origin's. */
       turn?: number
     }
   | { type: "gap"; key: string; text: string }
@@ -801,36 +854,25 @@ export type Item =
       type: "turn"
       key: string
       turn: ConversationTurn
-      /** Its position among the session's turns as a person counts
-       * them (1-based): the number shown. */
+      /** Its place among the session's turns, counted from 1: the number
+       * shown. (The session's own numbers can repeat or be missing.) */
       position: number
       markers: Marker[]
+      wait?: OpenWait
       note: TurnNote | null
       offPath: boolean
       /** The position of the turn whose message ended this one. */
       endedBy?: number
     }
 
-/** turnPosition: where a turn stands in its session, counted as a
- * person counts (1-based): the server's `index` when it sends one, else
- * its place in the page (`ordinal`: the page's offset + its place + 1). */
-const turnPosition = (t: ConversationTurn, ordinal: number) =>
-  t.index ?? ordinal
-
-/** turnParam: the number a turn is linked by (`?turn=`, `#turn-N`): the
- * thread's own turn number, which the run carries too (the run page's
- * breadcrumb links with it); its position when the runs carry none. */
-export const turnParam = (t: ConversationTurn, position: number) =>
-  t.turn > 0 ? t.turn : position
-
-/** positionOfTurn: the position of the turn the thread numbers `raw`,
- * among the turns a view has loaded. */
+/** positionOfTurn: the position and the key of the turn the session
+ * numbers `n`, among the turns a view has loaded. */
 export function positionOfTurn(
   c: Pick<ConversationView, "turns" | "offset">,
-  raw: number
-): number | undefined {
-  const i = c.turns.findIndex((t) => t.turn === raw)
-  return i < 0 ? undefined : turnPosition(c.turns[i], c.offset + i + 1)
+  n: number
+): { position: number; key: string } | undefined {
+  const i = c.turns.findIndex((t) => t.turn === n)
+  return i < 0 ? undefined : { position: c.offset + i + 1, key: c.turns[i].key }
 }
 
 /** forkOrigin splits a fork's "<origin session>#<entry>". */
@@ -841,72 +883,49 @@ export function forkOrigin(v: string): { session: string; entry?: string } {
     : { session: v.slice(0, i), entry: v.slice(i + 1) }
 }
 
-/** skippedText is the one muted line for a turn number the server
- * says never became a turn of its own. */
-export function skippedText(s: SkippedTurn): string {
-  if (s.note) return s.note
-  switch (s.reason) {
-    case "deferred":
-      return "A message was deferred to a later turn."
-    case "dropped":
-      return "A message was dropped before it ran."
-    default:
-      return "A turn is missing from this server's records."
-  }
-}
+/** skippedText is the one muted line for turn numbers no turn has, with
+ * the server's sentence for why. */
+export const skippedText = (s: SkippedTurn): string =>
+  `${plural(s.to - s.turn + 1, "turn")} not shown here: ${s.note}.`
 
 /** buildItems lays the conversation out top to bottom: a "load older"
- * row when earlier turns are not loaded, where a fork came from, each
- * turn with its markers, the session's own marks (filed under no turn)
- * where they fall in time, and one line per turn number the server
- * says was skipped and why. A jump in the thread's turn numbers with no
- * reason given is not mentioned: turns are numbered by position. */
+ * row when earlier turns are not loaded, where a fork came from
+ * (`forkedFrom`: the session's forked_from_session), each turn with its
+ * markers, the session's own records (filed under no turn) where they
+ * fall in time, and one line per range of turns the server says it has
+ * no record of. */
 export function buildItems(
   c: ConversationView,
   now: number,
-  me?: ActorLike
+  { me, forkedFrom }: { me?: ActorLike; forkedFrom?: string } = {}
 ): Item[] {
   const items: Item[] = []
   if (c.offset > 0) items.push({ type: "older", key: "older", count: c.offset })
-  const origin = c.session?.forked_from_session
-  if (origin && c.offset === 0) {
-    const first = c.turns.at(0)?.turn ?? 0
+  const forked = c.skipped.find((s) => s.reason === "forked")
+  const origin =
+    forked?.session_id ?? (forkedFrom && forkOrigin(forkedFrom).session)
+  if (origin && c.offset === 0)
     items.push({
       type: "origin",
       key: "origin",
-      session: forkOrigin(origin).session,
-      turn: first > 1 ? first - 1 : undefined,
+      session: origin,
+      turn: forked?.to,
     })
-  }
-  const grants = new Map<string, string>()
-  for (const m of [...c.sessionMarks, ...c.turns.flatMap((t) => t.marks ?? [])])
-    if (m.kind === "grant.mint") {
-      const id = str(m.fields.grant_id)
-      const tool = str(m.fields.tool)
-      if (id && tool) grants.set(id, tool)
-    }
-  const ctx: MarkerContext = { me, grants }
-  const loose = markMarkers(c.sessionMarks, undefined, ctx)
+  const loose = markMarkers(c.sessionMarks, undefined, me)
     .map((marker) => ({ marker, t: Date.parse(marker.at) }))
     .sort((a, b) => a.t - b.t)
-  // Marks older than the first loaded turn belong with the turns that
+  // Records older than the first loaded turn belong with the turns that
   // are not loaded.
   const first = c.turns[0] ? Date.parse(c.turns[0].started) : -Infinity
   let li = 0
   if (c.offset > 0) while (li < loose.length && loose[li].t < first) li++
 
-  const position = (i: number) => turnPosition(c.turns[i], c.offset + i + 1)
-  const positions = new Map<number, number>()
-  c.turns.forEach((t, i) => {
-    if (t.turn > 0) positions.set(t.turn, position(i))
-  })
-  // A number that was resumed or steered into another turn is already
-  // shown there (the wait, the steered message): say nothing for it.
-  const reasons = c.skipped.filter(
-    (s) => s.reason && s.reason !== "resumed" && s.reason !== "steered"
+  const positions = new Map(
+    c.turns.map((t, i) => [t.key, c.offset + i + 1] as const)
   )
+  const gaps = c.skipped.filter((s) => s.reason !== "forked")
 
-  c.turns.forEach((turn, i) => {
+  for (const turn of c.turns) {
     const started = Date.parse(turn.started)
     for (; li < loose.length && loose[li].t < started; li++)
       items.push({
@@ -914,31 +933,28 @@ export function buildItems(
         key: loose[li].marker.key,
         marker: loose[li].marker,
       })
-    // The numbers skipped just before this turn (none is claimed before
-    // the first turn of a page that starts later).
-    const after = i === 0 ? (c.offset > 0 ? Infinity : 0) : c.turns[i - 1].turn
-    for (const s of reasons)
-      if (turn.turn > 0 && s.turn > after && s.turn < turn.turn)
-        items.push({
-          type: "gap",
-          key: `skipped:${s.turn}`,
-          text: skippedText(s),
-        })
-    const endedBy =
-      turn.ended_by_turn === undefined
-        ? undefined
-        : positions.get(turn.ended_by_turn)
+    // The ranges are in order; each stands before the first turn past it.
+    while (gaps.length > 0 && gaps[0].to < turn.turn) {
+      const s = gaps.shift()!
+      items.push({
+        type: "gap",
+        key: `skipped:${s.turn}`,
+        text: skippedText(s),
+      })
+    }
+    const endedBy = turn.ended_by && positions.get(turn.ended_by.key)
     items.push({
       type: "turn",
-      key: turn.run_id,
+      key: turn.key,
       turn,
-      position: position(i),
-      markers: turnMarkers(turn, now, ctx),
+      position: positions.get(turn.key)!,
+      markers: turnMarkers(turn, me),
+      wait: openWait(turn, now, me),
       note: turnNote(turn, endedBy),
       offPath: offPath(turn),
       endedBy,
     })
-  })
+  }
   for (; li < loose.length; li++)
     items.push({
       type: "mark",
@@ -952,7 +968,7 @@ export function buildItems(
 
 export interface OutcomeStrip {
   /** One per turn shown, oldest first. */
-  dots: DisplayStatus[]
+  dots: TurnStatus[]
   /** Older turns the strip leaves out. */
   earlier: number
   /** "3 turns: 2 succeeded, 1 failed". */
@@ -961,22 +977,16 @@ export interface OutcomeStrip {
 
 const STRIP_MAX = 12
 
-/** outcomeStrip reads a session row's `outcomes` (one word per run,
- * oldest first) as one dot per turn: a park that was decided ("resumed")
- * is folded into the run that continued it. */
+/** outcomeStrip reads a session row's `outcomes` (the newest turns'
+ * statuses, oldest first) as one dot per turn. */
 export function outcomeStrip(
   s: Pick<SessionRow, "turns" | "outcomes">,
   max = STRIP_MAX
 ): OutcomeStrip {
-  const words = s.outcomes ?? []
-  const turns = words.filter(
-    (w, i) => w !== "resumed" || i === words.length - 1
-  )
-  const all = turns.map(outcomeStatus)
+  const all = s.outcomes ?? []
   const dots = all.slice(-max)
-  // `turns` is the server's count of turns (a resume is not one).
   const total = s.turns
-  const counts = new Map<DisplayStatus, number>()
+  const counts = new Map<TurnStatus, number>()
   for (const d of all) counts.set(d, (counts.get(d) ?? 0) + 1)
   const parts = [...counts].map(([k, n]) => `${n} ${k}`)
   return {
