@@ -90,14 +90,14 @@ func recordRequestsRun(t *testing.T, url, runID string, dest ...otel.DestOption)
 
 // fetchJSON GETs path until it answers 200 and cond holds on the body
 // (ingest lands asynchronously), then returns the body.
-func fetchJSON(t *testing.T, ts *httptest.Server, path string, cond func(string) bool) string {
+func fetchJSON(t testing.TB, ts *httptest.Server, path string, cond func(string) bool) string {
 	t.Helper()
 	return fetchJSONAs(t, ts, path, "", cond)
 }
 
 // fetchJSONAs is fetchJSON with a bearer token (the header: a token in
 // the URL is refused, plan C5).
-func fetchJSONAs(t *testing.T, ts *httptest.Server, path, bearer string, cond func(string) bool) string {
+func fetchJSONAs(t testing.TB, ts *httptest.Server, path, bearer string, cond func(string) bool) string {
 	t.Helper()
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		req, err := http.NewRequest(http.MethodGet, ts.URL+path, nil)
@@ -163,7 +163,7 @@ type toolsDocT struct {
 	Fix    string `json:"fix"`
 }
 
-func decode(t *testing.T, body string, v any) {
+func decode(t testing.TB, body string, v any) {
 	t.Helper()
 	if err := json.Unmarshal([]byte(body), v); err != nil {
 		t.Fatalf("decode %s: %v", body, err)

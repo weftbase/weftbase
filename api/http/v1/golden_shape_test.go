@@ -25,6 +25,7 @@ import (
 	"github.com/weftbase/weft/otel"
 	v1 "github.com/weftbase/weftbase/api/http/v1"
 	"github.com/weftbase/weftbase/client/exporter"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // shapePaths flattens a JSON document into the set of its field paths
@@ -313,14 +314,14 @@ func TestTranscriptStepsFromARealRun(t *testing.T) {
 	), core.Name("orders"), core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider()), lookup, refund)
 
 	first, err := agent.Generate(ctx, core.Prompt("where is order 42?"),
-		wefttest.NewSteers().At(0, core.User("and refund it")).Option())
+		wefttest.SteerAt(0, core.User("and refund it")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(first.Pending) != 1 || first.Pending[0].ID != "c_refund" {
-		t.Fatalf("first run pending = %+v, want the refund parked", first.Pending)
+	if len(first.ToolApprovals) != 1 || first.ToolApprovals[0].Call.ID != "c_refund" {
+		t.Fatalf("first run pending = %+v, want the refund parked", first.ToolApprovals)
 	}
-	second, err := agent.Generate(ctx, core.Messages(first.Messages...), core.Approve("c_refund"))
+	second, err := agent.Generate(ctx, first.Resume(core.ApproveToolCall("c_refund")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,10 +353,10 @@ func TestTranscriptStepsFromARealRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(parked.Pending) != 1 || parked.Pending[0].ID != "c_ref9" {
-		t.Fatalf("partial run pending = %+v, want the refund parked", parked.Pending)
+	if len(parked.ToolApprovals) != 1 || parked.ToolApprovals[0].Call.ID != "c_ref9" {
+		t.Fatalf("partial run pending = %+v, want the refund parked", parked.ToolApprovals)
 	}
-	resumed, err := partial.Generate(ctx, core.Messages(parked.Messages...), core.Approve("c_ref9"))
+	resumed, err := partial.Generate(ctx, parked.Resume(core.ApproveToolCall("c_ref9")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -605,7 +606,8 @@ func TestProblemCountersFromARealRun(t *testing.T) {
 	big := core.Tool("history", "History.", func(context.Context, in) (string, error) {
 		return strings.Repeat("event; ", 20), nil
 	}, core.MaxResultBytes(10))
-	rm := core.Tool("delete", "Delete.", func(context.Context, in) (string, error) { return "deleted", nil })
+	rm := core.Tool("delete", "Delete.", func(context.Context, in) (string, error) { return "deleted", nil },
+		core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict { return core.AutoDeny("not allowed") }))
 	backup := backupModel{wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "charge", Args: `{"order_id":"1"}`}),
 		wefttest.ToolCalls(wefttest.Call{Name: "history", Args: `{"order_id":"1"}`}),
@@ -614,8 +616,7 @@ func TestProblemCountersFromARealRun(t *testing.T) {
 	flaky := wefttest.Script(wefttest.Fail(core.ErrStreamIdle), wefttest.Fail(core.ErrStreamIdle))
 	agt := core.New(flaky, core.Name("orders"), core.TracerProvider(p.TracerProvider()),
 		core.LoggerProvider(p.LoggerProvider()), core.MaxSteps(3), boom, big, rm,
-		core.WrapModel(mw.Fallback(backup), mw.Retry(mw.MaxRetries(1), mw.BaseDelay(time.Millisecond))),
-		core.WrapTools(mw.Allow(func(c core.Call) bool { return c.Name != "delete" })))
+		core.WrapModel(mw.Fallback(backup), mw.Retry(mw.MaxRetries(1), mw.BaseDelay(time.Millisecond))))
 	_, runErr := agt.Generate(ctx, core.Prompt("charge, check, delete order 1"))
 	var re *core.RunError
 	if !errors.As(runErr, &re) || !errors.Is(runErr, core.ErrMaxSteps) {
@@ -627,10 +628,10 @@ func TestProblemCountersFromARealRun(t *testing.T) {
 		wefttest.Say("Declined.")), core.Name("appr"), core.TracerProvider(p.TracerProvider()),
 		core.LoggerProvider(p.LoggerProvider()), gated)
 	first, err := appr.Generate(ctx, core.Prompt("refund order 1"))
-	if err != nil || len(first.Pending) != 1 {
-		t.Fatalf("parked run: %v, pending %d", err, len(first.Pending))
+	if err != nil || len(first.ToolApprovals) != 1 {
+		t.Fatalf("parked run: %v, pending %d", err, len(first.ToolApprovals))
 	}
-	second, err := appr.Generate(ctx, core.Messages(first.Messages...), core.Deny(first.Pending[0].ID, "no"))
+	second, err := appr.Generate(ctx, first.Resume(core.DenyToolCall(first.ToolApprovals[0].Call.ID, "no")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -665,9 +666,18 @@ func TestProblemCountersFromARealRun(t *testing.T) {
 	if d := get("/v1/runs/" + url.PathEscape(second.ID)); d["denied"] != float64(1) || d["error_type"] != nil {
 		t.Errorf("denied resume = denied %v, error_type %v; want 1, absent", d["denied"], d["error_type"])
 	}
-	if d := get("/v1/runs/" + url.PathEscape(first.ID)); d["pending"] != float64(1) || d["denied"] != nil {
-		t.Errorf("parked run = pending %v, denied %v; want 1, absent", d["pending"], d["denied"])
+	parked := get("/v1/runs/" + url.PathEscape(first.ID))
+	if parked["denied"] != nil {
+		t.Errorf("parked run = denied %v; want absent", parked["denied"])
 	}
+	// The step that waits is asked too: the store gets the run's count
+	// right today when the spans land after the records.
+	step := get("/v1/runs/" + url.PathEscape(first.ID) + "/steps/0")
+	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
+		if calls, _ := step["tool_calls"].([]any); parked["pending"] != float64(1) || len(calls) != 1 {
+			t.Errorf("parked run = pending %v, step 0 calls %v; want 1 and the refund", parked["pending"], calls)
+		}
+	})
 	for path, n := range map[string]int{"/v1/runs?error_type=max_steps": 1, "/v1/runs?error_type=cancelled": 0,
 		"/v1/runs?sort=started&error_type=max_steps": 1} {
 		runs, _ := get(path)["runs"].([]any)

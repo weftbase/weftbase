@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -99,13 +105,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845620001000000",
+              "endTimeUnixNano": "1790845560001000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000002",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790845620000000000",
+              "startTimeUnixNano": "1790845560000000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },

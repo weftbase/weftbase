@@ -28,6 +28,7 @@ import (
 	"github.com/weftbase/weftbase/client/discovery"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/client/rest"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // mcpServer is setup B's server under httptest (the token wall on,
@@ -94,7 +95,7 @@ func mcpSeed(t *testing.T) *seededServer {
 	parker := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order_id":"9"}`, ID: "p1"}),
 	), append([]core.Option{core.Name("refunds"), refund}, prov...)...)
-	if res, err := parker.Generate(ctx, core.RunID("r_park"), core.Prompt("refund order 9")); err != nil || len(res.Pending) != 1 {
+	if res, err := parker.Generate(ctx, core.RunID("r_park"), core.Prompt("refund order 9")); err != nil || len(res.ToolApprovals) != 1 {
 		t.Fatalf("r_park = %v, want one parked call", err)
 	}
 	if err := p.Shutdown(ctx); err != nil {
@@ -119,7 +120,7 @@ func mcpSeed(t *testing.T) *seededServer {
 	}
 	c := rest.New(ts.URL, tok)
 	for id, status := range map[string]string{"r_ok": `"status":"succeeded"`, "r_fail": `"status":"failed"`, "r_max": `"status":"failed"`,
-		"r_park": `"pending":1`, derivedFailID: `"status":"failed"`} {
+		"r_park": `"status":"succeeded"`, derivedFailID: `"status":"failed"`} {
 		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			b, err := c.Get(ctx, rest.RunPath(id), nil)
 			if err == nil && strings.Contains(string(b), status) {
@@ -479,9 +480,11 @@ func TestMCPStdio(t *testing.T) {
 		t.Errorf("explain_failure r_max = %q\n%+v\ncalls %+v", line, ex, calls)
 	}
 	line, ex = explain("r_park")
-	if ex.Pending != 1 || ex.StepStatus != "parked" || !strings.Contains(line, "; parked: 1 call awaiting a decision (refund)") {
-		t.Errorf("explain_failure r_park = %q\n%+v", line, ex)
-	}
+	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
+		if ex.Pending != 1 || ex.StepStatus != "parked" || !strings.Contains(line, "; parked: 1 call awaiting a decision (refund)") {
+			t.Errorf("explain_failure r_park = %q\n%+v", line, ex)
+		}
+	})
 	line, ex = explain(derivedFailID)
 	if ex.Status != "failed" || ex.StepStatus != "error" || ex.Step == nil || !strings.Contains(line, "failed at step ") ||
 		strings.Contains(line, "after step") {

@@ -1,22 +1,31 @@
 {
   "case": "session_title",
-  "description": "a thread session through a content-off destination, titled with SetInfo after its first turn: weft.session.title (metadata, so it survives content-off) on the second turn and its run row's meta; the session row's title is the newest turn's, its first prompt empty and content_off set (no messages stored)",
+  "description": "a session titled with SetInfo after its first turn, through a destination with content off: the newest title, no first prompt",
+  "pending": {
+    "runs": "S1",
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
   "runs": [
     {
-      "id": "01K00000000000000000000001-t1",
-      "trace_id": "7ace0000000000000000000000000001",
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "4c6be8e3dff939c03dfbc73f481dcc74",
       "service": "contract-app",
       "agent": "support",
       "provider": "wefttest",
       "model": "script",
-      "session_id": "01K00000000000000000000001",
+      "session_id": "s_title",
       "public_id": "pub_title",
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "started": "2026-10-01T09:16:00Z",
-      "finished": "2026-10-01T09:16:00.005Z",
-      "last_seen": "2026-10-01T09:16:00.005Z",
+      "meta": {
+        "weft.session.public_id": "pub_title"
+      },
+      "started": "2026-10-01T09:26:00Z",
+      "finished": "2026-10-01T09:26:00.005Z",
+      "last_seen": "2026-10-01T09:26:00.005Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "stop",
@@ -52,23 +61,24 @@
       ]
     },
     {
-      "id": "01K00000000000000000000001-t2",
-      "trace_id": "7ace0000000000000000000000000002",
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "5d685900f10e0067cb2b7744375d6e45",
       "service": "contract-app",
       "agent": "support",
       "provider": "wefttest",
       "model": "script",
-      "session_id": "01K00000000000000000000001",
+      "session_id": "s_title",
       "public_id": "pub_title",
       "turn": 2,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "meta": {
+        "weft.session.public_id": "pub_title",
         "weft.session.title": "Order desk"
       },
-      "started": "2026-10-01T09:16:00.004Z",
-      "finished": "2026-10-01T09:16:00.011Z",
-      "last_seen": "2026-10-01T09:16:00.011Z",
+      "started": "2026-10-01T09:26:00.004Z",
+      "finished": "2026-10-01T09:26:00.011Z",
+      "last_seen": "2026-10-01T09:26:00.011Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "stop",
@@ -106,16 +116,60 @@
   ],
   "sessions": [
     {
-      "id": "01K00000000000000000000001",
+      "id": "s_title",
       "public_id": "pub_title",
       "agent": "support",
       "turns": 2,
+      "runs": 2,
+      "status": "succeeded",
       "title": "Order desk",
       "content_off": true,
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      },
       "outcomes": [
         "succeeded",
         "succeeded"
       ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_title",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    },
+    {
+      "session": "s_title",
+      "turn": 2,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
     }
   ]
 }

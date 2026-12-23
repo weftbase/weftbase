@@ -1,0 +1,1075 @@
+{
+  "case": "wait_closed_content_off",
+  "description": "a wait closed each way it can be: denied, approved with a signature, edited, resolved by hand, resolved with an error, expired, approved for always, the same through a destination with content off: every state without who, why or the result",
+  "comment": "An edit closes the wait it answers and asks again for the edited arguments (revision_of), which the editor has thereby approved: weft writes no second decision for it.",
+  "pending": {
+    "runs": "S2a",
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "3368cea44d61411eaed2db69ee4e78d2",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off"
+      },
+      "started": "2026-10-01T09:28:00Z",
+      "finished": "2026-10-01T09:28:00.004Z",
+      "last_seen": "2026-10-01T09:28:00.004Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "3368cea44d61411eaed2db69ee4e78d2",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off"
+      },
+      "started": "2026-10-01T09:28:00.004Z",
+      "finished": "2026-10-01T09:28:00.012Z",
+      "last_seen": "2026-10-01T09:28:00.012Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "ff24d7b99fc6519d2b2bed0fa2bc55bb",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off"
+      },
+      "started": "2026-10-01T09:28:00.008Z",
+      "finished": "2026-10-01T09:28:00.017Z",
+      "last_seen": "2026-10-01T09:28:00.017Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "issue_refund",
+          "call_id": "r2",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "approved": true
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000004",
+      "trace_id": "ff24d7b99fc6519d2b2bed0fa2bc55bb",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off"
+      },
+      "started": "2026-10-01T09:28:00.014Z",
+      "finished": "2026-10-01T09:28:00.025Z",
+      "last_seen": "2026-10-01T09:28:00.025Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000005",
+      "trace_id": "82bf6e5553d66a20880df7c58e058bbf",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 3,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.018Z",
+      "finished": "2026-10-01T09:28:00.03Z",
+      "last_seen": "2026-10-01T09:28:00.03Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "issue_refund",
+          "call_id": "r3",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "approved": true
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000006",
+      "trace_id": "82bf6e5553d66a20880df7c58e058bbf",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 3,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.024Z",
+      "finished": "2026-10-01T09:28:00.039Z",
+      "last_seen": "2026-10-01T09:28:00.039Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000007",
+      "trace_id": "0081c523aeb66e7e2176bcf18743dc9b",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 4,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.028Z",
+      "finished": "2026-10-01T09:28:00.044Z",
+      "last_seen": "2026-10-01T09:28:00.044Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000008",
+      "trace_id": "0081c523aeb66e7e2176bcf18743dc9b",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 4,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.032Z",
+      "finished": "2026-10-01T09:28:00.052Z",
+      "last_seen": "2026-10-01T09:28:00.052Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a1100000000000000000000000000009",
+      "trace_id": "a093c4aadf68890afa9b4ed776f21cce",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 5,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.036Z",
+      "finished": "2026-10-01T09:28:00.057Z",
+      "last_seen": "2026-10-01T09:28:00.057Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a110000000000000000000000000000a",
+      "trace_id": "a093c4aadf68890afa9b4ed776f21cce",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 5,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.04Z",
+      "finished": "2026-10-01T09:28:00.065Z",
+      "last_seen": "2026-10-01T09:28:00.065Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a110000000000000000000000000000b",
+      "trace_id": "e307039782419d926bca62e585e39361",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 6,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.044Z",
+      "finished": "2026-10-01T09:28:00.07Z",
+      "last_seen": "2026-10-01T09:28:00.07Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a110000000000000000000000000000c",
+      "trace_id": "e307039782419d926bca62e585e39361",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 6,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.048Z",
+      "finished": "2026-10-01T09:28:00.078Z",
+      "last_seen": "2026-10-01T09:28:00.078Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a110000000000000000000000000000d",
+      "trace_id": "3a423b9a36aaab2c4214b38d17fa7511",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 7,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.052Z",
+      "finished": "2026-10-01T09:28:00.083Z",
+      "last_seen": "2026-10-01T09:28:00.083Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "issue_refund",
+          "call_id": "r7",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "approved": true
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    },
+    {
+      "id": "a110000000000000000000000000000e",
+      "trace_id": "3a423b9a36aaab2c4214b38d17fa7511",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "turn": 7,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "arena.batch": "b_contract",
+        "weft.session.public_id": "pub_s_closed_off",
+        "weft.session.title": "Refund desk"
+      },
+      "started": "2026-10-01T09:28:00.058Z",
+      "finished": "2026-10-01T09:28:00.092Z",
+      "last_seen": "2026-10-01T09:28:00.092Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 0,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "46075761b7430993998a6d532d1e7dd739241fd1a568cdfa34e6b39f4d9a42c2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 0,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": [
+        "stripped"
+      ]
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_closed_off",
+      "public_id": "pub_s_closed_off",
+      "agent": "support",
+      "turns": 7,
+      "runs": 14,
+      "status": "succeeded",
+      "title": "Refund desk",
+      "content_off": true,
+      "usage": {
+        "input_tokens": 140,
+        "output_tokens": 70
+      },
+      "outcomes": [
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded",
+        "succeeded"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_closed_off",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 2,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000003",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000004",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 3,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000005",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000006",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 4,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000007",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000008",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 5,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000009",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a110000000000000000000000000000a",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 6,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a110000000000000000000000000000b",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a110000000000000000000000000000c",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 7,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a110000000000000000000000000000d",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a110000000000000000000000000000e",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    }
+  ],
+  "waits": [
+    {
+      "session": "s_closed_off",
+      "turn": 1,
+      "step": 0,
+      "wait_id": "w00000000000000000000000001",
+      "call_id": "r1",
+      "tool": "issue_refund",
+      "state": "denied"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 2,
+      "step": 0,
+      "wait_id": "w00000000000000000000000002",
+      "call_id": "r2",
+      "tool": "issue_refund",
+      "state": "approved"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 3,
+      "step": 0,
+      "wait_id": "w00000000000000000000000003",
+      "call_id": "r3",
+      "tool": "issue_refund",
+      "state": "edited"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 3,
+      "step": 0,
+      "wait_id": "w00000000000000000000000004",
+      "call_id": "r3",
+      "tool": "issue_refund",
+      "state": "approved"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 4,
+      "step": 0,
+      "wait_id": "w00000000000000000000000005",
+      "call_id": "r4",
+      "tool": "issue_refund",
+      "state": "resolved"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 5,
+      "step": 0,
+      "wait_id": "w00000000000000000000000006",
+      "call_id": "r5",
+      "tool": "issue_refund",
+      "state": "resolve_error"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 6,
+      "step": 0,
+      "wait_id": "w00000000000000000000000007",
+      "call_id": "r6",
+      "tool": "issue_refund",
+      "state": "expired"
+    },
+    {
+      "session": "s_closed_off",
+      "turn": 7,
+      "step": 0,
+      "wait_id": "w00000000000000000000000008",
+      "call_id": "r7",
+      "tool": "issue_refund",
+      "state": "approved"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ package obsdb_test
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -21,6 +22,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +30,7 @@ import (
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	otellog "go.opentelemetry.io/otel/log"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	commonpb "go.opentelemetry.io/proto/otlp/common/v1"
@@ -38,11 +41,11 @@ import (
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/mw"
+	"github.com/weftbase/weft/core/seam"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/mcp"
 	"github.com/weftbase/weft/otel"
-	"github.com/weftbase/weft/thread"
-	"github.com/weftbase/weft/thread/pool"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/internal/weftsrc"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/clickhouse"
@@ -62,13 +65,36 @@ import (
 //
 // The inputs are what the pipeline really emits: `go test ./obsdb -run
 // TestContract -update-contract` regenerates them from real runs (a
-// wefttest.Script agent under exporter.Start, exporting OTLP/HTTP to a
-// loopback receiver), normalised so a regeneration with no code change
-// is byte-identical (normaliseCase: ids renumbered in first-seen order,
-// times ranked onto a fixed epoch, measured durations and the framework
-// version fixed). Only the stock-GenAI case is hand-typed, and a case
-// whose expect.json carries "pending" is skipped with that reason until
-// the item it names lands.
+// wefttest.Script agent, or a weft/thread session of one, under
+// exporter.Start, exporting OTLP/HTTP to a loopback receiver), normalised
+// so a regeneration with no code change is byte-identical (normaliseCase:
+// ids renumbered in first-seen order, times ranked onto a fixed epoch,
+// measured durations and the framework version fixed). Only the stock-GenAI
+// cases are hand-typed.
+//
+// expect.json is written by hand, from the record contract and from the
+// rules below, never from a store's answer. A section the stores do not
+// answer yet names, under "pending", the plan item that will: it is
+// compared all the same, and the test fails when it starts to hold, so
+// the mark goes with the item.
+//
+// The rules a session's sections follow:
+//
+//   - a session is a namespace and an id; a turn of it is one trace (a
+//     weft/thread session), or the run that started it and its resumes (a
+//     session the app or Weftbase's ledger numbers itself), or, with no
+//     turn number, one root run;
+//   - a turn's runs are its model steps, a retried step's canceled attempt
+//     included; a Subagent child and a Generate inside a tool are runs of
+//     their own, not of the turn. A tool call belongs to the run of the
+//     step that asked for it, and makes no run;
+//   - a turn's status is its last step's outcome, or waiting (a call waits
+//     for a person), running, unknown (the last step asked for calls and
+//     nothing came after), ended (a later message ended it) or dropped (it
+//     never started). A session's status is its newest turn's;
+//   - usage is what the turn's steps and their Subagent children spent, a
+//     canceled attempt included; delegated usage is what the helpers' child
+//     sessions spent. A Generate inside a tool is in neither.
 
 const contractDir = "testdata/contract"
 
@@ -81,19 +107,22 @@ var updateContract = flag.Bool("update-contract", false, "regenerate obsdb/testd
 
 // expectDoc is expect.json.
 type expectDoc struct {
-	Case        string        `json:"case"`
-	Description string        `json:"description"`
-	Pending     string        `json:"pending,omitempty"`
-	Derived     bool          `json:"derived,omitempty"`
-	Runs        []contractRun `json:"runs"`
-	// Sessions are the case's session rows (§6's "A session"), by id:
-	// identity, turns, and the title, first prompt and content-off mark
-	// a reader titles a session with. Omitted for a case with no session.
+	Case        string `json:"case"`
+	Description string `json:"description"`
+	// Comment says why an answer that is not obvious is right.
+	Comment string `json:"comment,omitempty"`
+	// Pending names, per section below (runs, sessions, turns, waits,
+	// traces, events), the plan item that makes the stores answer it:
+	// "S1", or "S1 in sqlite" when the other store answers already.
+	Pending map[string]string `json:"pending,omitempty"`
+	Runs    []contractRun     `json:"runs"`
+	// Sessions, Turns and Waits are the case's sessions (by namespace and
+	// id), their turns (in the order they began) and the calls that waited
+	// for a person (in the order they were asked). Omitted for a case with
+	// no session.
 	Sessions []contractSession `json:"sessions,omitempty"`
-	// ThreadRecords are the case's thread records (§4, kind thread;
-	// U12.1) as its logs.json carries them (threadRecordsOf): the
-	// record family's shape, pinned. Omitted for a case with none.
-	ThreadRecords []string `json:"thread_records,omitempty"`
+	Turns    []contractTurn    `json:"turns,omitempty"`
+	Waits    []contractWait    `json:"waits,omitempty"`
 	// Traces is each trace the case's spans make, by trace id (§9,
 	// UX-H-02/03): "<trace id> runs <run id>,…" — the trace list's
 	// run_ids, the weft runs its spans name and the runs derived from
@@ -105,33 +134,78 @@ type expectDoc struct {
 
 // contractSession is one session row as the contract states it.
 type contractSession struct {
-	ID          string `json:"id"`
-	PublicID    string `json:"public_id,omitempty"`
-	Agent       string `json:"agent,omitempty"`
-	Turns       int    `json:"turns"`
-	Title       string `json:"title,omitempty"`
-	FirstPrompt string `json:"first_prompt,omitempty"`
-	ContentOff  bool   `json:"content_off,omitempty"`
-	// ParentSession / ParentCall / ParentRun are a delegated session's
-	// lineage (§6, U14): omitted for a session nothing delegated.
+	Namespace   string       `json:"namespace,omitempty"`
+	ID          string       `json:"id"`
+	PublicID    string       `json:"public_id,omitempty"`
+	Agent       string       `json:"agent,omitempty"`
+	Turns       int          `json:"turns"`
+	Runs        int          `json:"runs"`
+	Status      obsdb.Status `json:"status"`
+	Title       string       `json:"title,omitempty"`
+	FirstPrompt string       `json:"first_prompt,omitempty"`
+	ContentOff  bool         `json:"content_off,omitempty"`
+	// ParentSession / ParentCall are a helper's child session's lineage:
+	// the session that delegated it and the step of the call it answers.
 	ParentSession string `json:"parent_session,omitempty"`
 	ParentCall    string `json:"parent_call,omitempty"`
-	ParentRun     string `json:"parent_run,omitempty"`
-	// SummarizerUsage is the session's summarizer spans' usage (§6, O15):
-	// omitted when it summarized nothing.
-	SummarizerUsage *contractUsage `json:"summarizer_usage,omitempty"`
-	// SummarizerModels is that usage split by the model each summarizer
-	// span named (§6, U15.1-fix): what a reader prices each part at.
+	// Waiting is the calls of the newest turn that wait for a person.
+	Waiting *contractWaiting `json:"waiting,omitempty"`
+	// Usage and DelegatedUsage follow the rules above; SummarizerUsage,
+	// apart from both, is what the session's compactions spent (their
+	// markers' summarizer_usage), split by model in SummarizerModels.
+	Usage            contractUsage        `json:"usage"`
+	DelegatedUsage   *contractUsage       `json:"delegated_usage,omitempty"`
+	SummarizerUsage  *contractUsage       `json:"summarizer_usage,omitempty"`
 	SummarizerModels []contractModelUsage `json:"summarizer_models,omitempty"`
 	// The turn facts (§6, U16; obsdb.SessionTurnFacts): each omitted
-	// when zero / empty but the outcome strip.
-	Pending     int                 `json:"pending,omitempty"`
+	// when zero but the outcome strip, the newest turns' statuses.
 	FailedTurns int                 `json:"failed_turns,omitempty"`
 	EndedTurns  int                 `json:"ended_turns,omitempty"`
 	Cancelled   int                 `json:"cancelled_turns,omitempty"`
-	Resumes     int                 `json:"resumes,omitempty"`
 	Outcomes    []obsdb.TurnOutcome `json:"outcomes"`
 	ForkedFrom  string              `json:"forked_from,omitempty"`
+}
+
+// contractWaiting is what a waiting session waits for.
+type contractWaiting struct {
+	Count   int    `json:"count"`
+	Oldest  string `json:"oldest"`
+	Expires string `json:"expires"`
+}
+
+// contractTurn is one turn of a session, its runs in order.
+type contractTurn struct {
+	Namespace      string            `json:"namespace,omitempty"`
+	Session        string            `json:"session"`
+	Turn           int               `json:"turn"` // 0: the app numbers none
+	Status         string            `json:"status"`
+	Steps          int               `json:"steps"`
+	Runs           []contractTurnRun `json:"runs"`
+	Usage          contractUsage     `json:"usage"`
+	DelegatedUsage *contractUsage    `json:"delegated_usage,omitempty"`
+}
+
+type contractTurnRun struct {
+	ID          string `json:"id"`
+	FirstStep   int    `json:"first_step"`
+	Steps       int    `json:"steps"`
+	StoppedBy   string `json:"stopped_by,omitempty"`
+	ResumedFrom string `json:"resumed_from,omitempty"`
+}
+
+// contractWait is one call that waited for a person and how that ended:
+// open, approved, denied, edited, resolved, resolve_error, expired,
+// no_decision (past its expiry, nothing recorded) or ended (the turn was
+// interrupted, or a later turn began).
+type contractWait struct {
+	Namespace string `json:"namespace,omitempty"`
+	Session   string `json:"session"`
+	Turn      int    `json:"turn"`
+	Step      int    `json:"step"`
+	WaitID    string `json:"wait_id"`
+	CallID    string `json:"call_id"`
+	Tool      string `json:"tool"`
+	State     string `json:"state"`
 }
 
 // contractModelUsage is one model's part of a usage figure.
@@ -155,7 +229,9 @@ type contractRun struct {
 	ID string `json:"id"`
 	// Derived is §9's mark: the reader built the row from stock spans
 	// (obsdb.RunRow.Derived); omitted for every weft run.
-	Derived      bool   `json:"derived,omitempty"`
+	Derived bool `json:"derived,omitempty"`
+	// ParentRunID is the run whose step asked for this Subagent child; a
+	// nested run's CallerRunID is the run whose step asked for its tool.
 	ParentRunID  string `json:"parent_run_id,omitempty"`
 	ParentCallID string `json:"parent_call_id,omitempty"`
 	TraceID      string `json:"trace_id,omitempty"`
@@ -163,6 +239,7 @@ type contractRun struct {
 	Agent        string `json:"agent,omitempty"`
 	Provider     string `json:"provider,omitempty"`
 	Model        string `json:"model,omitempty"`
+	Namespace    string `json:"namespace,omitempty"`
 	SessionID    string `json:"session_id,omitempty"`
 	PublicID     string `json:"public_id,omitempty"`
 	Turn         int    `json:"turn,omitempty"`
@@ -174,7 +251,7 @@ type contractRun struct {
 	ResumedBy   string `json:"resumed_by,omitempty"`
 	// CallerRunID / CallerCallID are the caller link (§2, U14; O11): the
 	// tool call a run that is no Subagent child was started from (a
-	// thread/pool child session's turn, a Generate inside a handler).
+	// Generate inside a handler).
 	CallerRunID      string            `json:"caller_run_id,omitempty"`
 	CallerCallID     string            `json:"caller_call_id,omitempty"`
 	ManifestHash     string            `json:"manifest_hash,omitempty"`
@@ -277,9 +354,6 @@ type contractLLM struct {
 	InputTokens   int64  `json:"input_tokens"`
 	OutputTokens  int64  `json:"output_tokens"`
 	Status        string `json:"status"`
-	// Role is weft.chat.role: summarizer for weft/thread's summarizer
-	// calls (§3, O15); omitted for the run's own steps.
-	Role string `json:"role,omitempty"`
 }
 
 // contractRPC is one execute_tool span: one tool call.
@@ -302,9 +376,6 @@ type contractRPC struct {
 	Approved   bool   `json:"approved,omitempty"`
 	Denied     bool   `json:"denied,omitempty"`
 	DeniedKind string `json:"denied_kind,omitempty"`
-	// An approved call's provenance (§3, UX-B-14; core.ApproveBy).
-	ApprovedBy string `json:"approved_by,omitempty"`
-	GrantID    string `json:"grant_id,omitempty"`
 	// The card facts (§3, U25): why a call parked, the deadline it ran
 	// under, a parked Subagent child's calls.
 	PendingSource   string `json:"pending_source,omitempty"`
@@ -357,34 +428,33 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 			want := readExpect(t, dir)
 			db := open(t)
 			ingestCase(t, db, dir) // a pending case's input must still be valid OTLP
-			if want.Pending != "" {
-				t.Skipf("pending %s: this case is the contract %s implements (docs/record-contract.md, \"Deriving a run from stock spans\"); it is asserted once that lands", want.Pending, want.Pending)
-			}
 			if want.Case != d.Name() {
 				t.Fatalf("expect.json names case %q, directory is %q", want.Case, d.Name())
 			}
-			got := observeRuns(t, db)
-			if !equalJSON(t, got, want.Runs) {
-				g, _ := json.MarshalIndent(got, "", "  ")
-				w, _ := json.MarshalIndent(want.Runs, "", "  ")
-				t.Errorf("%s: run rows differ from %s/expect.json\n got: %s\nwant: %s", backend, dir, g, w)
+			section := func(name string, check func(t testing.TB)) {
+				t.Run(name, func(t *testing.T) {
+					item, only, one := strings.Cut(want.Pending[name], " in ")
+					if item != "" && (!one || only == backend) {
+						obsdbtest.Pending(t, item, check)
+						return
+					}
+					check(t)
+				})
 			}
-			if gs := observeSessions(t, db); !equalJSON(t, gs, want.Sessions) {
-				g, _ := json.MarshalIndent(gs, "", "  ")
-				w, _ := json.MarshalIndent(want.Sessions, "", "  ")
-				t.Errorf("%s: session rows differ from %s/expect.json\n got: %s\nwant: %s", backend, dir, g, w)
+			section("runs", func(t testing.TB) { diffJSON(t, backend, dir, observeRuns(t, db), want.Runs) })
+			section("sessions", func(t testing.TB) { diffJSON(t, backend, dir, observeSessions(t, db), want.Sessions) })
+			if want.Sessions != nil {
+				section("turns", func(t testing.TB) { diffJSON(t, backend, dir, observeTurns(t, db), want.Turns) })
+				section("waits", func(t testing.TB) { diffJSON(t, backend, dir, observeWaits(t, db), want.Waits) })
 			}
 			if want.Traces != nil {
-				if gt := observeTraces(t, db); !slices.Equal(gt, want.Traces) {
-					t.Errorf("%s: traces differ from %s/expect.json\n got: %q\nwant: %q", backend, dir, gt, want.Traces)
-				}
+				section("traces", func(t testing.TB) { diffJSON(t, backend, dir, observeTraces(t, db), want.Traces) })
 			}
-			// The thread records as the backend stored them, read back per
-			// session through obsdb.SessionEventReader (U12.2's index, the
-			// authority for them; U12.1-fix: never the fixture's input).
-			checkSessionEvents(t, backend, dir, db, want.ThreadRecords)
+			// The session records as the backend stored them, read back per
+			// session (U12.2's index): what the case's logs.json carries.
+			section("events", func(t testing.TB) { checkSessionEvents(t, backend, dir, db, threadRecordsOf(t, dir)) })
 			// The turn-state filters against Go's facts (U16-fix).
-			obsdbtest.CheckTurnFactFilters(t, db)
+			section("filters", func(t testing.TB) { obsdbtest.CheckTurnFactFilters(t, db) })
 		})
 	}
 	if n < 10 {
@@ -392,30 +462,51 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 	}
 }
 
+// diffJSON fails t unless got and want encode alike.
+func diffJSON(t testing.TB, backend, dir string, got, want any) {
+	t.Helper()
+	g, err := json.MarshalIndent(got, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := json.MarshalIndent(want, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(g, w) {
+		t.Errorf("%s: differs from %s/expect.json\n got: %s\nwant: %s", backend, dir, g, w)
+	}
+}
+
+// observeTurns and observeWaits read a store's turns and waits back. No
+// store has them yet: S2a adds the turns, S3 the waits, and each replaces
+// its half here.
+func observeTurns(t testing.TB, _ obsdb.DB) []contractTurn {
+	t.Fatal("obsdb.DB reads no turns")
+	return nil
+}
+
+func observeWaits(t testing.TB, _ obsdb.DB) []contractWait {
+	t.Fatal("obsdb.DB reads no waits")
+	return nil
+}
+
 // readExpect decodes expect.json strictly: a field the contract struct
-// does not know fails, so an expectation is never silently ignored —
-// except in a pending case, whose fields are the next item's.
+// does not know fails, so an expectation is never silently ignored.
 func readExpect(t *testing.T, dir string) expectDoc {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, "expect.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var probe struct {
-		Pending string `json:"pending"`
-	}
-	if err := json.Unmarshal(b, &probe); err != nil {
-		t.Fatalf("%s/expect.json: %v", dir, err)
-	}
 	var doc expectDoc
-	if probe.Pending != "" {
-		doc.Pending = probe.Pending
-		return doc
-	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&doc); err != nil {
 		t.Fatalf("%s/expect.json: %v", dir, err)
+	}
+	if (doc.Sessions == nil) != (doc.Turns == nil) {
+		t.Fatalf("%s/expect.json: %d sessions and %d turns: a session and its turns come together", dir, len(doc.Sessions), len(doc.Turns))
 	}
 	return doc
 }
@@ -452,7 +543,7 @@ func ingestCase(t *testing.T, db obsdb.DB, dir string) {
 
 // observeRuns reads every run back (children included), oldest first,
 // as the contract states them.
-func observeRuns(t *testing.T, db obsdb.DB) []contractRun {
+func observeRuns(t testing.TB, db obsdb.DB) []contractRun {
 	t.Helper()
 	ctx := context.Background()
 	page, err := db.Runs(ctx, obsdb.RunQuery{ParentRunID: "*", Limit: 500})
@@ -515,7 +606,7 @@ func observeRuns(t *testing.T, db obsdb.DB) []contractRun {
 
 // observeTraces is expectDoc.Traces as the backend answers it: its
 // trace list's run ids, else why the trace's spans make no run.
-func observeTraces(t *testing.T, db obsdb.DB) []string {
+func observeTraces(t testing.TB, db obsdb.DB) []string {
 	t.Helper()
 	ctx := context.Background()
 	page, err := db.Traces(ctx, obsdb.TraceQuery{Limit: 500})
@@ -541,7 +632,7 @@ func observeTraces(t *testing.T, db obsdb.DB) []string {
 
 // logsOf is a run's app log lines (contractRun.Logs); none for a run
 // with no span to attribute them through.
-func logsOf(t *testing.T, db obsdb.DB, id string, spans []obsdb.Span) []string {
+func logsOf(t testing.TB, db obsdb.DB, id string, spans []obsdb.Span) []string {
 	t.Helper()
 	page, err := db.OtherLogs(context.Background(), id, obsdb.LogQuery{Limit: 1000})
 	var he *obsdb.HoleError
@@ -570,7 +661,7 @@ func logsOf(t *testing.T, db obsdb.DB, id string, spans []obsdb.Span) []string {
 // treeOf is a run's descendants in its run tree (contractRun.Tree):
 // nil when the tree holds the run's own spans alone — which must be
 // exactly RunSpans' own count.
-func treeOf(t *testing.T, db obsdb.DB, id string, own int) []string {
+func treeOf(t testing.TB, db obsdb.DB, id string, own int) []string {
 	t.Helper()
 	tr, ok := db.(obsdb.TreeReader)
 	if !ok {
@@ -609,7 +700,7 @@ func treeOf(t *testing.T, db obsdb.DB, id string, own int) []string {
 
 // observeSessions reads every session row back, by id; nil when the
 // case has none.
-func observeSessions(t *testing.T, db obsdb.DB) []contractSession {
+func observeSessions(t testing.TB, db obsdb.DB) []contractSession {
 	t.Helper()
 	page, err := db.Sessions(context.Background(), obsdb.SessionQuery{Limit: 500})
 	if err != nil {
@@ -617,10 +708,11 @@ func observeSessions(t *testing.T, db obsdb.DB) []contractSession {
 	}
 	var out []contractSession
 	for _, s := range page.Sessions {
-		cs := contractSession{ID: s.ID, PublicID: s.PublicID, Agent: s.Agent, Turns: s.Turns,
+		cs := contractSession{ID: s.ID, PublicID: s.PublicID, Agent: s.Agent, Turns: s.Turns, Status: s.Status,
+			Usage: contractUsage{InputTokens: s.Usage.InputTokens, OutputTokens: s.Usage.OutputTokens},
 			Title: s.Title, FirstPrompt: s.FirstPrompt, ContentOff: s.ContentOff,
-			ParentSession: s.ParentSession, ParentCall: s.ParentCall, ParentRun: s.ParentRun,
-			Pending: s.Pending, FailedTurns: s.FailedTurns, EndedTurns: s.EndedTurns, Cancelled: s.CancelledTurns, Resumes: s.Resumes,
+			ParentSession: s.ParentSession, ParentCall: s.ParentCall,
+			FailedTurns: s.FailedTurns, EndedTurns: s.EndedTurns, Cancelled: s.CancelledTurns,
 			Outcomes: s.Outcomes, ForkedFrom: s.ForkedFrom}
 		if u := s.SummarizerUsage; u != (core.Usage{}) {
 			cs.SummarizerUsage = &contractUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
@@ -663,7 +755,6 @@ func spanSteps(spans []obsdb.Span) ([]contractLLM, []contractRPC) {
 				InputTokens:   intAttr(s.Attrs, "gen_ai.usage.input_tokens", 0),
 				OutputTokens:  intAttr(s.Attrs, "gen_ai.usage.output_tokens", 0),
 				Status:        statusWord(s.StatusCode),
-				Role:          strAttr(s.Attrs, "weft.chat.role"),
 			}
 			if rs, ok := s.Attrs["gen_ai.response.finish_reasons"].([]any); ok && len(rs) > 0 {
 				l.FinishReason, _ = rs[0].(string)
@@ -686,8 +777,6 @@ func spanSteps(spans []obsdb.Span) ([]contractLLM, []contractRPC) {
 				Approved:       boolAttr(s.Attrs, "weft.tool.approved"),
 				Denied:         boolAttr(s.Attrs, "weft.tool.denied"),
 				DeniedKind:     strAttr(s.Attrs, "weft.tool.denied_kind"),
-				ApprovedBy:     strAttr(s.Attrs, "weft.tool.approved_by"),
-				GrantID:        strAttr(s.Attrs, "weft.grant.id"),
 
 				PendingSource:   strAttr(s.Attrs, "weft.tool.pending.source"),
 				TimeoutMS:       intAttr(s.Attrs, "weft.tool.timeout_ms", 0),
@@ -714,7 +803,7 @@ func spanSteps(spans []obsdb.Span) ([]contractLLM, []contractRPC) {
 
 // parallelismOf reads a run's request records' Parallelism dials
 // (contractRun.Parallelism).
-func parallelismOf(t *testing.T, db obsdb.DB, id string) []int {
+func parallelismOf(t testing.TB, db obsdb.DB, id string) []int {
 	t.Helper()
 	reqs, err := db.Requests(context.Background(), id, obsdb.RequestQuery{})
 	if err != nil {
@@ -774,7 +863,7 @@ func attemptsOf(spans []obsdb.Span, id string) ([]string, string) {
 }
 
 // wireOf reads a run's request records' wire facts (contractRun.Wire).
-func wireOf(t *testing.T, db obsdb.DB, id string) []string {
+func wireOf(t testing.TB, db obsdb.DB, id string) []string {
 	t.Helper()
 	reqs, err := db.Requests(context.Background(), id, obsdb.RequestQuery{})
 	if err != nil {
@@ -802,7 +891,7 @@ func wireOf(t *testing.T, db obsdb.DB, id string) []string {
 
 // sourcesOf reads a run's tools records' origins in parts
 // (contractRun.Sources).
-func sourcesOf(t *testing.T, db obsdb.DB, id string) []string {
+func sourcesOf(t testing.TB, db obsdb.DB, id string) []string {
 	t.Helper()
 	cats, err := db.Catalogs(context.Background(), id)
 	if err != nil {
@@ -914,7 +1003,7 @@ func intAttr(m map[string]any, k string, def int64) int64 {
 // max_tokens from the stop reason, stripped and truncated from the
 // events' content marks, gap from the event counter's holes, compacted
 // from a run-scope view.
-func runHoles(t *testing.T, db obsdb.DB, r obsdb.RunRow, hasSpans bool) ([]obsdb.Hole, []string) {
+func runHoles(t testing.TB, db obsdb.DB, r obsdb.RunRow, hasSpans bool) ([]obsdb.Hole, []string) {
 	t.Helper()
 	ctx := context.Background()
 	set := map[obsdb.Hole]bool{}
@@ -994,20 +1083,6 @@ func runHoles(t *testing.T, db obsdb.DB, r obsdb.RunRow, hasSpans bool) ([]obsdb
 	return out, slices.Compact(causes)
 }
 
-// equalJSON compares two values by their JSON encodings.
-func equalJSON(t *testing.T, a, b any) bool {
-	t.Helper()
-	x, err := json.Marshal(a)
-	if err != nil {
-		t.Fatal(err)
-	}
-	y, err := json.Marshal(b)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return bytes.Equal(x, y)
-}
-
 // openFreshClickHouse opens the ClickHouse backend on a brand-new
 // database derived from WEFT_CLICKHOUSE_DSN and drops it when the test
 // ends — obsdb/clickhouse's conformance helper, copied (that one lives
@@ -1060,13 +1135,14 @@ func openFreshClickHouse(t *testing.T) obsdb.DB {
 
 // TestRecordContractDocNames pins docs/record-contract.md to the code
 // both ways: every weft.* and gen_ai.* name the doc spells in
-// backticks is a string the emitters or the readers spell (core, otel,
-// thread, obsdb, and the read server api/http/v1, where the step 3 move
+// backticks is a string the emitters or the readers spell or build
+// (weft's core, otel, thread and internal, builtNames; obsdb, and the read server api/http/v1, where the step 3 move
 // left read logic such as weft.replay.view's; every package under them —
 // non-test sources), and every attribute name obsdb/model.go spells is
 // in the doc. Names are matched in any case and with hyphens, so a
 // misspelt `weft.forked-from` is caught, not skipped. A `weft.x.*`
-// family needs one name under it.
+// family needs one name under it. notEmitted and notInDoc are the known
+// differences, each with its reason; an entry that no longer holds fails.
 func TestRecordContractDocNames(t *testing.T) {
 	doc, err := os.ReadFile(weftsrc.Path(t, "docs/record-contract.md"))
 	if err != nil {
@@ -1074,7 +1150,7 @@ func TestRecordContractDocNames(t *testing.T) {
 	}
 	code := map[string]bool{}
 	lit := regexp.MustCompile(`"((?:weft|gen_ai)\.[A-Za-z0-9_.-]+)"`)
-	for _, root := range []string{weftsrc.Path(t, "core"), weftsrc.Path(t, "otel"), weftsrc.Path(t, "thread"), ".", "../api/http/v1"} {
+	for _, root := range []string{weftsrc.Path(t, "core"), weftsrc.Path(t, "otel"), weftsrc.Path(t, "thread"), weftsrc.Path(t, "internal"), ".", "../api/http/v1"} {
 		err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 			if err != nil {
 				return err
@@ -1105,6 +1181,9 @@ func TestRecordContractDocNames(t *testing.T) {
 	// (go.opentelemetry.io/otel/semconv/v1.41.0), not literals: the
 	// readers spell them, except the two mirrors below.
 	code["session.id"], code["user.id"] = true, true
+	for _, k := range builtNames(t) {
+		code[k] = true
+	}
 
 	inDoc := docAttrNames(doc)
 	for s := range inDoc {
@@ -1121,8 +1200,13 @@ func TestRecordContractDocNames(t *testing.T) {
 			}
 			continue
 		}
-		if !code[s] && !retiredRow(doc, "`"+s+"`") {
+		if !code[s] && notEmitted[s] == "" && !retiredRow(doc, "`"+s+"`") {
 			t.Errorf("doc names `%s`, which no emitter or reader spells", s)
+		}
+	}
+	for s, why := range notEmitted {
+		if code[s] || !inDoc[s] {
+			t.Errorf("notEmitted lists %q (%s): spelt by code %v, in the doc %v; drop it", s, why, code[s], inDoc[s])
 		}
 	}
 	model, err := os.ReadFile("model.go")
@@ -1130,13 +1214,66 @@ func TestRecordContractDocNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range lit.FindAllSubmatch(model, -1) {
-		if k := string(m[1]); !inDoc[k] {
+		if k := string(m[1]); !inDoc[k] && notInDoc[k] == "" {
 			t.Errorf("obsdb/model.go spells %q, docs/record-contract.md does not name it", k)
 		}
 	}
 	if len(inDoc) < 60 {
 		t.Errorf("the doc names %d attributes; the parse found too few to trust", len(inDoc))
 	}
+}
+
+// notEmitted are the names the doc keeps for data stored by an older weft.
+var notEmitted = map[string]string{
+	"weft.turn.parent":          "session format 7 and before",
+	"weft.session.branch":       "session format 7 and before",
+	"weft.thread.pool.delegate": "before weft 0.27; now weft.thread.helper.call",
+	"weft.thread.pool.retire":   "before weft 0.27; now weft.thread.helper.result",
+}
+
+// notInDoc are the names obsdb still spells and weft dropped.
+var notInDoc = map[string]string{
+	"weft.override.model": "gone since weft 0.27; S1 removes it from model.go and both schemas (D11)",
+}
+
+// builtNames are the names weft's session engine puts together instead of
+// writing out: weft.thread.<kind> for each record kind, and the metadata
+// keys under core's reserved prefix.
+func builtNames(t *testing.T) []string {
+	t.Helper()
+	var names []string
+	for _, k := range threadKinds(t) {
+		names = append(names, "weft.thread."+k)
+	}
+	b, err := os.ReadFile(weftsrc.Path(t, "internal/engine/tree.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range regexp.MustCompile(`ReservedMetaPrefix \+ "([a-z_.]+)"`).FindAllSubmatch(b, -1) {
+		names = append(names, "weft."+string(m[1]))
+	}
+	return names
+}
+
+// threadKinds are the session record kinds weft's engine declares
+// (internal/engine/observe.go's rec constants).
+func threadKinds(t *testing.T) []string {
+	t.Helper()
+	b, err := os.ReadFile(weftsrc.Path(t, "internal/engine/observe.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(b, []byte(`"weft.thread."+r.kind`)) {
+		t.Fatal("weft's internal/engine/observe.go no longer builds weft.thread.<kind>: read the kinds from where it does")
+	}
+	var kinds []string
+	for _, m := range regexp.MustCompile(`(?m)^\trec[A-Z]\w* += "([a-z.]+)"`).FindAllSubmatch(b, -1) {
+		kinds = append(kinds, string(m[1]))
+	}
+	if len(kinds) < 10 {
+		t.Fatalf("found %d session record kinds in weft's observe.go, too few to trust: %v", len(kinds), kinds)
+	}
+	return kinds
 }
 
 // docAttrNames is every weft.* and gen_ai.* name docs/record-contract.md
@@ -1196,7 +1333,7 @@ func TestRecordContractMigrationNames(t *testing.T) {
 			for _, m := range lit.FindAllSubmatch(b, -1) {
 				k := string(m[1])
 				seen[k] = true
-				if inDoc[k] {
+				if inDoc[k] || notInDoc[k] != "" {
 					continue
 				}
 				if why, ok := migrationOnlyNames[k]; ok {
@@ -1215,6 +1352,15 @@ func TestRecordContractMigrationNames(t *testing.T) {
 		}
 		if inDoc[k] {
 			t.Errorf("migrationOnlyNames lists %q, which the doc names in backticks: drop it", k)
+		}
+	}
+	model, err := os.ReadFile("model.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, why := range notInDoc {
+		if inDoc[k] || !seen[k] && !bytes.Contains(model, []byte(strconv.Quote(k))) {
+			t.Errorf("notInDoc lists %q (%s), which obsdb no longer spells or the doc now names: drop it", k, why)
 		}
 	}
 	if len(seen) < 60 {
@@ -1248,12 +1394,16 @@ func retiredRow(doc []byte, cell string) bool {
 // --- the generator (-update-contract) ---
 
 // genCase is one real-pipeline case: run drives agents under the
-// pipeline and returns the run ids it made (the generator's own check
-// that the store reads back the runs the code ran); edit, when set,
-// rewrites the captured export (the pre-upgrade case's surgery).
+// pipeline and returns the core run ids it made (nil: a session, whose
+// runs weft names), which the capture must name; edit, when set, rewrites
+// the captured export (what a lossy destination would have done to it).
+// What the case is and what a store must answer are written by hand in
+// its expect.json: the generator never reads a store.
 type genCase struct {
-	name, desc string
-	dest       []otel.DestOption
+	name string
+	// session marks a case of weft/thread sessions.
+	session bool
+	dest    []otel.DestOption
 	// firstParty marks the OTLP destination otel.FirstParty (content
 	// on, raw bodies eligible), and start adds pipeline options: the
 	// development detail level reaches a first-party destination alone
@@ -1271,47 +1421,26 @@ var fixtureEpoch = time.Date(2026, 10, 1, 9, 0, 0, 0, time.UTC)
 func generateContract(t *testing.T) {
 	t.Setenv("WEFT_MODEL_REQUESTS", "deny")
 	for i, gc := range genCases() {
-		dir := filepath.Join(contractDir, gc.name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		ids := captureCase(t, gc, fixtureEpoch.Add(time.Duration(i)*time.Minute), dir)
-		db, err := sqlite.Open(":memory:")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ingestCase(t, db, dir)
-		runs := observeRuns(t, db)
-		sessions := observeSessions(t, db)
-		_ = db.Close()
-		var got []string
-		for _, r := range runs {
-			got = append(got, r.ID)
-		}
-		slices.Sort(got)
-		slices.Sort(ids)
-		if !slices.Equal(got, ids) {
-			t.Fatalf("%s: the store read back runs %v, the pipeline ran %v", gc.name, got, ids)
-		}
-		doc := expectDoc{Case: gc.name, Description: gc.desc, Runs: runs, Sessions: sessions, ThreadRecords: threadRecordsOf(t, dir)}
-		writeJSON(t, filepath.Join(dir, "expect.json"), doc)
-		t.Logf("regenerated %s (%d runs)", dir, len(runs))
+		t.Run("generate/"+gc.name, func(t *testing.T) { // a Worker stops with its case
+			captureCase(t, gc, fixtureEpoch.Add(time.Duration(i)*time.Minute), filepath.Join(contractDir, gc.name))
+		})
 	}
 }
 
 // captureCase runs one case under a pipeline exporting OTLP/HTTP to a
 // loopback receiver and writes what arrived as the case's OTLP/JSON.
-func captureCase(t *testing.T, gc genCase, epoch time.Time, dir string) []string {
+func captureCase(t *testing.T, gc genCase, epoch time.Time, dir string) {
 	t.Helper()
 	ctx := context.Background()
 	c := &otlpCapture{}
 	srv := httptest.NewServer(c)
 	defer srv.Close()
+	c.url = srv.URL
 	dest := otel.OTLP(srv.URL, gc.dest...)
 	if gc.firstParty {
 		dest = otel.OTLP(srv.URL, append([]otel.DestOption{otel.FirstParty()}, gc.dest...)...)
 	}
-	opts := append([]otel.Option{otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0),
+	opts := append([]otel.Option{otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(time.Hour),
 		otel.Service("contract-app"), dest}, gc.start...)
 	p, err := local.Start(ctx, opts...)
 	if err != nil {
@@ -1325,19 +1454,26 @@ func captureCase(t *testing.T, gc genCase, epoch time.Time, dir string) []string
 	if gc.edit != nil {
 		gc.edit(tr, lg)
 	}
-	ren := normaliseCase(tr, lg, epoch)
-	writeOTLP(t, filepath.Join(dir, "traces.json"), tr)
-	writeOTLP(t, filepath.Join(dir, "logs.json"), lg)
-	for i, id := range ids {
-		ids[i] = ren.Replace(id)
+	for _, id := range ids {
+		if !strings.Contains(tr.String(), id) {
+			t.Fatalf("%s: no span names run %s", gc.name, id)
+		}
 	}
-	return ids
+	normaliseCase(tr, lg, epoch, gc.session)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeOTLP(t, filepath.Join(dir, "traces.json"), tr)
+	if len(lg.ResourceLogs) > 0 {
+		writeOTLP(t, filepath.Join(dir, "logs.json"), lg)
+	}
 }
 
 // otlpCapture is the loopback OTLP/HTTP receiver: it keeps every
 // export request until frozen (the interrupted case's "process died
 // here"), answering every post 200.
 type otlpCapture struct {
+	url    string
 	mu     sync.Mutex
 	frozen bool
 	traces []*coltracepb.ExportTraceServiceRequest
@@ -1426,20 +1562,35 @@ func (c *otlpCapture) merged() (*coltracepb.ExportTraceServiceRequest, *collogsp
 //     instrumentation scope's version) becomes fixtureVersion;
 //   - ids are renumbered in first-seen order (spans first, then
 //     records): trace ids 7ace…<n> (32 hex), span ids 5ba0…<n> (16 hex),
-//     weft's 32-hex run ids a110…<n> and thread's ULID session ids
-//     01K…<n> (26 Crockford characters) — the shapes kept, so a derived
-//     id (<parent>/<step>/<call>, <session>-t<n>) keeps its form; and
+//     weft's 32-hex run ids a110…<n> — the shapes kept, so a derived id
+//     (<parent>/<step>/<call>) keeps its form; and
 //     weft.manifest.hash values (which embed tool definitions' file:line,
-//     so they move with this file) become 3a21f…<n> (64 hex).
+//     so they move with this file) become 3a21f…<n> (64 hex), and so do
+//     compaction hashes, which cover random record ids;
+//   - the ids weft draws at random for a session's records, steps, waits
+//     and grants, and the child session ids made from them, are numbered
+//     in first-seen order, their first letter kept (sessionID).
 //
-// The returned replacer maps an original run or session id to its
-// fixture spelling.
-func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsServiceRequest, epoch time.Time) *strings.Replacer {
+// A turn's id and trace id stay (session): they come from fixed keys
+// (obsdbtest.Threads), and a reader must be able to work out the trace id
+// from the session and the turn id. A child session's trace is numbered
+// like any other; its turns write no session record to match it with.
+func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsServiceRequest, epoch time.Time, session bool) {
 	foldTraces(tr)
 	foldLogs(lg)
-	rankTimes(tr, lg, epoch)
+	rankTimes(tr, lg, epoch, session)
 
 	traceIDs, spanIDs := map[string][]byte{}, map[string][]byte{}
+	for _, rs := range tr.GetResourceSpans() {
+		for _, ss := range rs.GetScopeSpans() {
+			for _, s := range ss.GetSpans() {
+				if session && kvString(s.Attributes, "weft.turn") != "" && kvString(s.Attributes, "weft.session.parent") == "" {
+					traceIDs[string(s.TraceId)] = s.TraceId
+				}
+			}
+		}
+	}
+	next := map[string]int{}
 	mapID := func(m map[string][]byte, id []byte, prefix string, width int) []byte {
 		if len(id) == 0 {
 			return id
@@ -1447,7 +1598,8 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 		if v, ok := m[string(id)]; ok {
 			return v
 		}
-		h := fmt.Sprintf("%s%0*x", prefix, width-len(prefix), len(m)+1)
+		next[prefix]++
+		h := fmt.Sprintf("%s%0*x", prefix, width-len(prefix), next[prefix])
 		v, _ := hex.DecodeString(h)
 		m[string(id)] = v
 		return v
@@ -1455,20 +1607,13 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 	var pairs []string
 	seen := map[string]bool{}
 	runHex := regexp.MustCompile(`^[0-9a-f]{32}$`)
-	turnID := regexp.MustCompile(`^(.+)-t[0-9]+$`)
-	nRun, nSession, nManifest := 0, 0, 0
+	nRun, nManifest := 0, 0
 	addRun := func(id string) {
 		base, _, _ := strings.Cut(id, "/")
-		if seen[base] {
-			return
-		}
-		switch {
-		case runHex.MatchString(base):
+		if !seen[base] && runHex.MatchString(base) {
 			nRun++
 			seen[base] = true
 			pairs = append(pairs, base, fmt.Sprintf("a110%028x", nRun))
-		case turnID.MatchString(base):
-			addSession(turnID.FindStringSubmatch(base)[1], &nSession, seen, &pairs)
 		}
 	}
 	idAttrs := func(kvs []*commonpb.KeyValue) {
@@ -1476,9 +1621,7 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 			switch kv.GetKey() {
 			case "weft.run.id", "weft.parent.run.id":
 				addRun(kv.GetValue().GetStringValue())
-			case "weft.session.id":
-				addSession(kv.GetValue().GetStringValue(), &nSession, seen, &pairs)
-			case "weft.manifest.hash":
+			case "weft.manifest.hash", "weft.compaction.hash":
 				// The manifest names each tool's definition file:line
 				// (core/manifest.go toolSource), so it moves with this
 				// file's line numbers: renumbered like an id.
@@ -1526,11 +1669,22 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 	ren := strings.NewReplacer(pairs...)
 
 	duration := regexp.MustCompile(`"(latency_ms|ttft_ms)":[1-9][0-9]*`)
+	drawn, nDrawn := map[string]string{}, map[string]int{}
+	own := func(id string) string {
+		if !session {
+			return id
+		}
+		if drawn[id] == "" {
+			nDrawn[id[:1]]++
+			drawn[id] = fmt.Sprintf("%s%0*d", id[:1], len(id)-1, nDrawn[id[:1]])
+		}
+		return drawn[id]
+	}
 	var fix func(v *commonpb.AnyValue)
 	fix = func(v *commonpb.AnyValue) {
 		switch x := v.GetValue().(type) {
 		case *commonpb.AnyValue_StringValue:
-			x.StringValue = duration.ReplaceAllString(ren.Replace(x.StringValue), `"$1":1`)
+			x.StringValue = sessionID.ReplaceAllStringFunc(duration.ReplaceAllString(ren.Replace(x.StringValue), `"$1":1`), own)
 		case *commonpb.AnyValue_ArrayValue:
 			for _, e := range x.ArrayValue.GetValues() {
 				fix(e)
@@ -1586,22 +1740,16 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 			}
 		}
 	}
-	return ren
 }
+
+// sessionID matches the ids normaliseCase numbers in a session case: a
+// letter and 26 base32 characters (records, steps, waits), or a grant's
+// or a child session's letter and 32 hex.
+var sessionID = regexp.MustCompile(`\b(?:[a-z][a-z2-7]{26}|[cg][0-9a-f]{32})\b`)
 
 // fixtureVersion is the framework version the generated cases carry:
 // a release changes the real one, never the fixtures.
 const fixtureVersion = "v0.0.0-contract"
-
-// addSession numbers a thread session id (a ULID) in first-seen order.
-func addSession(id string, n *int, seen map[string]bool, pairs *[]string) {
-	if id == "" || seen[id] {
-		return
-	}
-	*n++
-	seen[id] = true
-	*pairs = append(*pairs, id, fmt.Sprintf("01K%023d", *n))
-}
 
 // foldTraces merges every ResourceSpans/ScopeSpans sharing a resource
 // and scope into one, in first-seen order.
@@ -1674,34 +1822,51 @@ func foldLogs(lg *collogspb.ExportLogsServiceRequest) {
 //
 //   - records keep their arrival order — the logs pipeline exports them
 //     first in, first out, in emission order — and the j-th gets epoch +
-//     j ms as its time and its observed time;
+//     j ms as its time and its observed time; a session's own records
+//     (another scope) are merged in where they were emitted, which
+//     orderedLogs makes the same every time;
 //   - spans are walked depth-first from the roots (a span whose parent was
-//     not exported is a root), siblings in structural order (spanOrder:
-//     run id shape, step, chat before execute_tool, attempt, tool seq,
-//     name — no raw time unless all of those tie), each span's start, its
-//     events, its children, then its end taking the next slot, the i-th
-//     slot epoch + i ms; the spans are then listed by start.
+//     not exported is a root), the roots trace by trace (a session's as
+//     they began: its worker runs one thing at a time), siblings in
+//     structural order (spanOrder: run id shape, step, chat before
+//     execute_tool, attempt, tool seq, name — no raw time unless all of
+//     those tie), each span's start, its events, its children, then its
+//     end taking the next slot, the i-th slot epoch + i ms; a child that
+//     began after its parent ended (a session's tool call, under the
+//     model step that asked for it) comes after that end; the spans are
+//     then listed by start.
 //
 // Within a signal every ordering is the run's own; across the two
 // signals the times are not comparable (a span's start and a record's
 // time may coincide), which no run-row rule the fixtures pin depends on
 // beyond min/max — started, finished, last_seen — and those are stable.
-func rankTimes(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsServiceRequest, epoch time.Time) {
+func rankTimes(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsServiceRequest, epoch time.Time, session bool) {
 	at := func(i int) uint64 { return uint64(epoch.Add(time.Duration(i) * time.Millisecond).UnixNano()) }
 	for _, rl := range lg.GetResourceLogs() {
-		j := 0
+		var recs []*logspb.LogRecord
+		slices.SortStableFunc(rl.ScopeLogs, func(a, b *logspb.ScopeLogs) int { return cmp.Compare(a.GetScope().GetName(), b.GetScope().GetName()) })
 		for _, sl := range rl.GetScopeLogs() {
-			for _, r := range sl.GetLogRecords() {
-				r.TimeUnixNano, r.ObservedTimeUnixNano = at(j), at(j)
-				j++
+			i := 0
+			for _, r := range sl.GetLogRecords() { // a merge: each scope's own order stays
+				for i < len(recs) && recs[i].ObservedTimeUnixNano <= r.ObservedTimeUnixNano {
+					i++
+				}
+				recs = slices.Insert(recs, i, r)
+				i++
 			}
+		}
+		for j, r := range recs {
+			r.TimeUnixNano, r.ObservedTimeUnixNano = at(j), at(j)
 		}
 	}
 	for _, rs := range tr.GetResourceSpans() {
 		for _, ss := range rs.GetScopeSpans() {
-			byID := map[string]*tracepb.Span{}
+			byID, began := map[string]*tracepb.Span{}, map[string]uint64{}
 			for _, s := range ss.GetSpans() {
 				byID[string(s.SpanId)] = s
+				if t, ok := began[string(s.TraceId)]; !ok || s.StartTimeUnixNano < t {
+					began[string(s.TraceId)] = s.StartTimeUnixNano
+				}
 			}
 			children := map[string][]*tracepb.Span{}
 			var roots []*tracepb.Span
@@ -1715,30 +1880,85 @@ func rankTimes(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLog
 			i := 0
 			var walk func([]*tracepb.Span)
 			walk = func(level []*tracepb.Span) {
-				slices.SortStableFunc(level, spanOrder)
 				for _, s := range level {
+					inside, after := []*tracepb.Span{}, []*tracepb.Span{}
+					for _, c := range children[string(s.SpanId)] {
+						if c.StartTimeUnixNano >= s.EndTimeUnixNano {
+							after = append(after, c)
+						} else {
+							inside = append(inside, c)
+						}
+					}
 					s.StartTimeUnixNano = at(i)
 					i++
 					for _, e := range s.GetEvents() {
 						e.TimeUnixNano = at(i)
 						i++
 					}
-					walk(children[string(s.SpanId)])
+					slices.SortStableFunc(inside, spanOrder)
+					slices.SortStableFunc(after, spanOrder)
+					walk(inside)
 					s.EndTimeUnixNano = at(i)
 					i++
+					walk(after)
 				}
 			}
-			walk(roots)
+			if session { // turns, their steps and calls: one after the other
+				slices.SortStableFunc(roots, func(a, b *tracepb.Span) int { return cmp.Compare(a.StartTimeUnixNano, b.StartTimeUnixNano) })
+				walk(roots)
+				roots = nil
+			}
+			for len(roots) > 0 { // trace by trace, as they began
+				first := slices.MinFunc(roots, func(a, b *tracepb.Span) int {
+					return cmp.Compare(began[string(a.TraceId)], began[string(b.TraceId)])
+				}).TraceId
+				var level, rest []*tracepb.Span
+				for _, s := range roots {
+					if bytes.Equal(s.TraceId, first) {
+						level = append(level, s)
+					} else {
+						rest = append(rest, s)
+					}
+				}
+				slices.SortStableFunc(level, spanOrder)
+				walk(level)
+				roots = rest
+			}
 			slices.SortStableFunc(ss.Spans, func(a, b *tracepb.Span) int {
-				return cmpU64(a.StartTimeUnixNano, b.StartTimeUnixNano)
+				return cmp.Compare(a.StartTimeUnixNano, b.StartTimeUnixNano)
 			})
 		}
 	}
 }
 
+// orderedLogs is the pipeline's logger provider for a case: a session
+// writes its own records on a goroutine of its own, so one could land
+// before or after the next run's first record. Each run_start waits a
+// moment first, and what the session recorded before the run arrives
+// before it on every regeneration.
+type orderedLogs struct{ otellog.LoggerProvider }
+
+func (o orderedLogs) Logger(name string, opts ...otellog.LoggerOption) otellog.Logger {
+	return orderedLogger{o.LoggerProvider.Logger(name, opts...)}
+}
+
+// Unwrap leads the core to the pipeline's own markers (DevDetail).
+func (o orderedLogs) Unwrap() otellog.LoggerProvider { return o.LoggerProvider }
+
+type orderedLogger struct{ otellog.Logger }
+
+func (o orderedLogger) Emit(ctx context.Context, r otellog.Record) {
+	for kv := range r.WalkAttributes {
+		if kv.Key == "weft.event.type" && kv.Value.AsString() == "run_start" {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	o.Logger.Emit(ctx, r)
+}
+
 // spanOrder orders sibling spans by what they are, never by when a
 // clock said they happened unless nothing else separates them: the run
-// id's shape (a thread turn's -t1 before -t2), the step, the operation
+// id's shape (a Subagent child's, "" for any other), the step, the operation
 // (an agent run, then a model call, then a tool call — a step's chat
 // span precedes its execute_tool spans), the attempt, the tool seq, the
 // name, and only then the raw start.
@@ -1765,7 +1985,7 @@ func spanOrder(a, b *tracepb.Span) int {
 		return c
 	}
 	for _, k := range []string{"weft.step.index"} {
-		if c := cmpI64(num(a, k), num(b, k)); c != 0 {
+		if c := cmp.Compare(num(a, k), num(b, k)); c != 0 {
 			return c
 		}
 	}
@@ -1773,34 +1993,21 @@ func spanOrder(a, b *tracepb.Span) int {
 		return c
 	}
 	for _, k := range []string{"weft.attempt.index", "weft.tool.seq"} {
-		if c := cmpI64(num(a, k), num(b, k)); c != 0 {
+		if c := cmp.Compare(num(a, k), num(b, k)); c != 0 {
 			return c
 		}
 	}
 	if c := strings.Compare(a.GetName(), b.GetName()); c != 0 {
 		return c
 	}
-	return cmpU64(a.StartTimeUnixNano, b.StartTimeUnixNano)
-}
-
-func cmpI64(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
+	return cmp.Compare(a.StartTimeUnixNano, b.StartTimeUnixNano)
 }
 
 // runShape is a run id with its random part removed — "" for a plain
-// run, "/0/call_1" for a Subagent child, "-t2" for a thread turn — a
-// tiebreak that is the same on every regeneration.
+// run, "/0/call_1" for a Subagent child — a tiebreak that is the same
+// on every regeneration.
 func runShape(id string) string {
 	if i := strings.Index(id, "/"); i >= 0 {
-		return id[i:]
-	}
-	if i := strings.LastIndex(id, "-t"); i >= 0 {
 		return id[i:]
 	}
 	return ""
@@ -1823,16 +2030,6 @@ func kvText(kvs []*commonpb.KeyValue, key string) string {
 		}
 	}
 	return ""
-}
-
-func cmpU64(a, b uint64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // protoKey is a message's deterministic encoding, a grouping key.
@@ -1899,7 +2096,7 @@ func writeJSON(t *testing.T, path string, v any) {
 
 // pipelineAgent builds a named agent reporting through p.
 func pipelineAgent(p *otel.Pipeline, name string, m core.Model, opts ...core.Option) *core.Agent {
-	all := []core.Option{core.Name(name), core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())}
+	all := []core.Option{core.Name(name), core.TracerProvider(p.TracerProvider()), core.LoggerProvider(orderedLogs{p.LoggerProvider()})}
 	return core.New(m, append(all, opts...)...)
 }
 
@@ -1923,7 +2120,7 @@ func mustRun(t *testing.T, ctx context.Context, agt *core.Agent, opts ...core.Ru
 }
 
 func genCases() []genCase {
-	content := []otel.DestOption{otel.WithContent()}
+	content := []otel.DestOption{otel.Content(otel.ContentConfig{})}
 	plain := func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 		agt := pipelineAgent(p, "support", wefttest.Script(wefttest.Say("Hello! How can I help?")),
 			core.Instructions("You are a support agent."))
@@ -1932,13 +2129,11 @@ func genCases() []genCase {
 	cases := []genCase{
 		{
 			name: "plain",
-			desc: "one model call, no tools: a succeeded run with one chat span and its request, prompt and messages records",
 			dest: content,
 			run:  plain,
 		},
 		{
 			name: "tool_calls",
-			desc: "two steps: a tool call (execute_tool lookup_order) then the answer; run metadata through core.Metadata — a caller key and enduser.id in meta (user.id, its mirror, not), and a fork link (weft.forked_from as a row column)",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				agt := pipelineAgent(p, "support", wefttest.Script(
@@ -1954,7 +2149,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "subagent",
-			desc: "a parent run delegating through core.Subagent: the child run's id is <parent>/<step>/<call id>, linked by weft.parent.run.id and weft.parent.call.id; the parent's usage includes the child's",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				child := pipelineAgent(p, "researcher", wefttest.Script(wefttest.Say("Order 1234 left the warehouse on Monday.")),
@@ -1969,38 +2163,7 @@ func genCases() []genCase {
 			},
 		},
 		{
-			name: "session_turns",
-			desc: "two turns of a thread session created with thread.PublicID: run ids <session>-t<n>, weft.session.id, weft.public_id and weft.turn on every record and span",
-			dest: content,
-			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-				agt := pipelineAgent(p, "support", wefttest.Script(
-					wefttest.Say("Hello! How can I help?"), wefttest.Say("Order 1234 has shipped.")),
-					core.Instructions("You are a support agent."))
-				s, err := thread.Create(ctx, thread.Memory(), agt, thread.PublicID("pub_contract"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				var ids []string
-				for _, text := range []string{"hi", "Where is order 1234?"} {
-					turn, err := s.Send(ctx, core.User(text))
-					if err != nil {
-						t.Fatal(err)
-					}
-					res, err := turn.Wait()
-					if err != nil {
-						t.Fatal(err)
-					}
-					ids = append(ids, res.ID)
-				}
-				if err := s.Close(ctx); err != nil {
-					t.Fatal(err)
-				}
-				return ids
-			},
-		},
-		{
 			name: "compacted",
-			desc: "a PrepareStep that replaces step 0's tool exchange with a summary at step 1: a messages record with weft.messages.reason = compacted (the run-scope view), never counted as transcript",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				summarize := core.PrepareStep(func(_ context.Context, step int, req core.ModelRequest) (core.ModelRequest, error) {
@@ -2018,7 +2181,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "content_off",
-			desc: "the tool_calls run through a content-off destination (otel.OTLP's default): event bodies stripped (weft.content = stripped), no messages, prompt or tools records, request records kept with their hashes",
 			dest: nil,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				agt := pipelineAgent(p, "support", wefttest.Script(
@@ -2030,17 +2192,15 @@ func genCases() []genCase {
 		},
 		{
 			name: "max_tokens",
-			desc: "a step that finished on the output token limit: weft.run.stop_reason = max_tokens, gen_ai.response.finish_reasons [max_tokens], the max_tokens badge",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-				agt := pipelineAgent(p, "support", wefttest.Script(wefttest.MaxTokens("Order 1234 has")),
+				agt := pipelineAgent(p, "support", wefttest.Script(wefttest.Truncated("Order 1234 has")),
 					core.Instructions("You are a support agent."))
 				return []string{mustRun(t, ctx, agt, core.Prompt("Where is order 1234?")).ID}
 			},
 		},
 		{
 			name: "interrupted",
-			desc: "a process that died inside a tool call: what it had exported by then (no invoke_agent span, no run_finish), so the status is derived interrupted from a stale last-seen",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, c *otlpCapture) []string {
 				entered, release := make(chan struct{}), make(chan struct{})
@@ -2068,46 +2228,7 @@ func genCases() []genCase {
 			},
 		},
 		{
-			name: "pre_upgrade",
-			desc: "the plain run as a weft before ADR 0028 wrote it: no request, prompt or tools records and no weft.instructions.hash — the not_recorded reading of ADR 0028 §10's table (nor weft.run.stopped_by / run_finish.stopped_by, younger still)",
-			dest: content,
-			run:  plain,
-			edit: func(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsServiceRequest) {
-				for _, rs := range tr.GetResourceSpans() {
-					for _, ss := range rs.GetScopeSpans() {
-						for _, s := range ss.GetSpans() {
-							s.Attributes = dropAttr(s.Attributes, "weft.instructions.hash")
-							s.Attributes = dropAttr(s.Attributes, "weft.run.stopped_by") // older still: U3.1
-						}
-					}
-				}
-				for _, rl := range lg.GetResourceLogs() {
-					for _, sl := range rl.GetScopeLogs() {
-						kept := sl.LogRecords[:0]
-						for _, r := range sl.GetLogRecords() {
-							switch kvString(r.Attributes, "weft.record") {
-							case "request", "prompt", "tools":
-								continue
-							}
-							r.Attributes = dropAttr(r.Attributes, "weft.instructions.hash")
-							if b := r.GetBody(); b != nil {
-								if sv, ok := b.GetValue().(*commonpb.AnyValue_StringValue); ok {
-									// run_start's body field, which pre-ADR 0028 cores never wrote.
-									sv.StringValue = instructionsHashField.ReplaceAllString(sv.StringValue, "")
-									// run_finish's stopped_by, which pre-U3.1 cores never wrote.
-									sv.StringValue = stoppedByField.ReplaceAllString(sv.StringValue, "")
-								}
-							}
-							kept = append(kept, r)
-						}
-						sl.LogRecords = kept
-					}
-				}
-			},
-		},
-		{
 			name: "failed",
-			desc: "a run that fails: MaxSteps(1) with a model that keeps calling a tool — the invoke_agent span ends with status Error, error.type max_steps and the error text as its description; no run_finish",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				agt := pipelineAgent(p, "support", wefttest.Script(
@@ -2124,7 +2245,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "parked",
-			desc: "a run parked at the approval boundary: a RequireApproval tool's call is pending, the run succeeds with run_finish.pending and weft.run.pending = 1, the execute_tool span marked weft.tool.pending",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				refund := core.Tool("refund_order", "Refund an order.", func(_ context.Context, in lookupIn) (string, error) {
@@ -2134,29 +2254,26 @@ func genCases() []genCase {
 					wefttest.ToolCalls(wefttest.Call{Name: "refund_order", Args: `{"order_id":"1234"}`})),
 					core.Instructions("You are a support agent."), refund)
 				res := mustRun(t, ctx, agt, core.Prompt("Refund order 1234."))
-				if len(res.Pending) != 1 {
-					t.Fatalf("want one pending call, got %d", len(res.Pending))
+				if len(res.ToolApprovals) != 1 {
+					t.Fatalf("want one pending call, got %d", len(res.ToolApprovals))
 				}
 				return []string{res.ID}
 			},
 		},
 		{
 			name: "tracer_only",
-			desc: "the tool_calls run from an app that wired a tracer and no logger: spans only, no record at all — the stored invoke_agent span (status Ok) ends the run, so it reads succeeded, never interrupted; steps, usage and stop_reason from the span, weft_version and manifest_hash from the span's attributes; the root says it emitted no record (weft.run.events 0): the not_recorded badge (cause no_logger), never a gap",
 			dest: content,
 			run:  tracerOnly(false),
 			edit: dropLogs,
 		},
 		{
 			name: "tracer_only_failed",
-			desc: "the failed run (MaxSteps(1)) from an app that wired a tracer and no logger: spans only — the invoke_agent span's Error status reads failed with its description, no run_finish needed; the not_recorded badge (cause no_logger)",
 			dest: content,
 			run:  tracerOnly(true),
 			edit: dropLogs,
 		},
 		{
 			name: "tail_lost",
-			desc: "the tool_calls run whose record tail a destination dropped: every record after the tool_finish lost (step 1's records and run_finish), every span kept — the stored invoke_agent span (status Ok) ends the run, so it reads succeeded, not interrupted; steps, usage and stop_reason from the span; the root says it emitted 8 events (weft.run.events) and 4 are stored: the gap badge (cause events_lost: 4 of 8 events were lost — the last 4 events were lost) and, the root saying it emitted 4 growth messages records of which 2 are stored, the same badge's messages_lost cause (2 of 4 transcript batches were lost): the record tail is visibly missing and counted, not a clean success",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				agt := pipelineAgent(p, "support", wefttest.Script(
@@ -2199,7 +2316,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "stopped_by",
-			desc: "a run StopWhen ends: HasToolCall(\"submit_ticket\") fires after the tool call, so stop_reason reads tool_calls while weft.run.stopped_by and run_finish.stopped_by read has_tool_call:submit_ticket",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				submit := core.Tool("submit_ticket", "File a support ticket.", func(_ context.Context, in lookupIn) (string, error) {
@@ -2213,7 +2329,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "canceled",
-			desc: "a run canceled mid-tool with a typed cause (core.CancelCause(\"app.cancel\"), what a caller's own cancel passes): status failed, error.type context.Canceled, weft.run.stopped_by canceled and weft.cancel.cause app.cancel on the invoke_agent span; no run_finish",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				rctx, cancel := context.WithCancelCause(ctx)
@@ -2236,43 +2351,7 @@ func genCases() []genCase {
 			},
 		},
 		{
-			name: "session_title",
-			desc: "a thread session through a content-off destination, titled with SetInfo after its first turn: weft.session.title (metadata, so it survives content-off) on the second turn and its run row's meta; the session row's title is the newest turn's, its first prompt empty and content_off set (no messages stored)",
-			dest: nil,
-			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-				agt := pipelineAgent(p, "support", wefttest.Script(
-					wefttest.Say("Hello! How can I help?"), wefttest.Say("Order 1234 has shipped.")),
-					core.Instructions("You are a support agent."))
-				s, err := thread.Create(ctx, thread.Memory(), agt, thread.PublicID("pub_title"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				var ids []string
-				for i, text := range []string{"hi", "Where is order 1234?"} {
-					if i == 1 {
-						if err := s.SetInfo(ctx, "Order desk", nil); err != nil {
-							t.Fatal(err)
-						}
-					}
-					turn, err := s.Send(ctx, core.User(text))
-					if err != nil {
-						t.Fatal(err)
-					}
-					res, err := turn.Wait()
-					if err != nil {
-						t.Fatal(err)
-					}
-					ids = append(ids, res.ID)
-				}
-				if err := s.Close(ctx); err != nil {
-					t.Fatal(err)
-				}
-				return ids
-			},
-		},
-		{
 			name: "tool_problems",
-			desc: "a run whose tool calls fail four ways, one per step: a handler panic (error.type panic, weft.panic.layer handler), a StrictInput refusal (error.type INVALID_INPUT, weft.tool.input_error strict), a result the cap cut (status ok, weft.tool.truncated_bytes 90) and an mw.Allow refusal (error.type DENIED); the run succeeds with problems tool_errors 2, truncated 1, denied 1",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				boom := core.Tool("charge_card", "Charge a card.", func(context.Context, lookupIn) (string, error) {
@@ -2286,21 +2365,21 @@ func genCases() []genCase {
 				}, core.MaxResultBytes(15))
 				rm := core.Tool("delete_order", "Delete an order.", func(context.Context, lookupIn) (string, error) {
 					return "deleted", nil
-				})
+				}, core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict {
+					return core.AutoDeny("orders are never deleted")
+				}))
 				agt := pipelineAgent(p, "support", wefttest.Script(
 					wefttest.ToolCalls(wefttest.Call{Name: "charge_card", Args: `{"order_id":"1234"}`}),
 					wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"1234","verbose":true}`}),
 					wefttest.ToolCalls(wefttest.Call{Name: "order_history", Args: `{"order_id":"1234"}`}),
 					wefttest.ToolCalls(wefttest.Call{Name: "delete_order", Args: `{"order_id":"1234"}`}),
 					wefttest.Say("I could not finish that.")),
-					core.Instructions("You are a support agent."), core.MaxSteps(5), boom, strict, big, rm,
-					core.WrapTools(mw.Allow(func(c core.Call) bool { return c.Name != "delete_order" })))
+					core.Instructions("You are a support agent."), core.MaxSteps(5), boom, strict, big, rm)
 				return []string{mustRun(t, ctx, agt, core.Prompt("Charge, check and clean up order 1234.")).ID}
 			},
 		},
 		{
 			name: "retry_fallback",
-			desc: "four runs through model middleware: mw.Retry over a model whose first two requests fail (two attempt spans Error, the third Ok — problems attempts_retried 2); mw.Fallback over a model that fails once, the backup answering (the backup's attempt carries weft.attempt.layer fallback — problems attempts_retried 1, fallbacks 1); mw.Retry exhausted, three attempts all failing (the run fails stream_idle — attempts_retried 2: the last attempt was not retried; that attempt carries weft.attempt.giveup_reason budget, U30.3); mw.Fallback to a backup of the primary's model name on another provider (fallbacks 1: the layer marks it, no name comparison — attempts_retried 1); and mw.Fallback to a backup under its own mw.Retry that fails once (U23.1-fix: both backup requests carry weft.attempt.layer fallback — fallbacks 1, attempts_retried 2)",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				flaky := wefttest.Script(wefttest.Fail(core.ErrStreamIdle), wefttest.Fail(core.ErrStreamIdle),
@@ -2339,7 +2418,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "approval_denied",
-			desc: "two RequireApproval calls parked, then the resume (core.ResumeOf the parked run) denies one (core.Deny) and leaves the other undecided: the parked run reads pending 2 and resumed_by the resume; the resume reads resumed_from the parked run, a zero-length execute_tool span per denied call (weft.tool.denied, denied_kind denied / no_decision, error.type DENIED) and its invoke_agent span carries weft.resume.calls and weft.run.denied 2 — problems denied 2, the denied spans not counted again",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				refund := core.Tool("refund_order", "Refund an order.", func(_ context.Context, in lookupIn) (string, error) {
@@ -2351,17 +2429,17 @@ func genCases() []genCase {
 					wefttest.Say("The refunds were declined.")),
 					core.Instructions("You are a support agent."), refund)
 				first := mustRun(t, ctx, agt, core.Prompt("Refund orders 1234 and 5678."))
-				if len(first.Pending) != 2 {
-					t.Fatalf("want two pending calls, got %d", len(first.Pending))
+				if len(first.ToolApprovals) != 2 {
+					t.Fatalf("want two pending calls, got %d", len(first.ToolApprovals))
 				}
-				second := mustRun(t, ctx, agt, core.Messages(first.Messages...),
-					core.Deny(first.Pending[0].ID, "over the limit"), core.ResumeOf(first.ID))
+				second := mustRun(t, ctx, agt, first.Resume(
+					core.DenyToolCall(first.ToolApprovals[0].Call.ID, "over the limit"),
+					core.DenyToolCall(first.ToolApprovals[1].Call.ID, "")))
 				return []string{first.ID, second.ID}
 			},
 		},
 		{
 			name: "retries_taps",
-			desc: "a run that spends its tool retry budget, under a panicking Tap, with metadata over the core's limits and a tool's PromptSnippet: the tool answers core.ModelRetry under MaxModelRetries(1) twice — execute_tool spans with weft.tool.retry 1 and 2 (the tool_finish records carry none), weft.tool.retry_budget 1 — and the run fails model_retries_exceeded (RETRY is no tool error); the root carries weft.tap.panics and weft.metadata.dropped 1 (65 caller pairs) — problems tap_panics, metadata_dropped 1, the truncated hole cause metadata_cap; the prompt record carries segments (instructions, tool:flaky)",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				flaky := core.Tool("flaky", "A flaky lookup.", func(context.Context, lookupIn) (string, error) {
@@ -2391,7 +2469,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "resumed",
-			desc: "rw.support-desk's shape: a RequireApproval refund and a note parked (pending 2), then a GenerateAs resumes them with core.Approve, core.Resolve, core.ResumeOf the parked run and weft.approval.actor metadata: the approved call's execute_tool span carries weft.tool.approved, the resolved one has no span; the resume's root carries weft.resume.calls (approved, resolved) and weft.resumed_from; the actor lands in the resume's meta; the parked run reads resumed_by the resume",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				type verdict struct {
@@ -2409,12 +2486,12 @@ func genCases() []genCase {
 					wefttest.ToolCalls(wefttest.Call{Name: "submit_output", Args: `{"refunded":true}`})),
 					core.Instructions("You are a support agent."), core.Output[verdict](), refund, note)
 				first := mustRun(t, ctx, agt, core.Prompt("Refund order 1234."))
-				if len(first.Pending) != 2 {
-					t.Fatalf("want two pending calls, got %d", len(first.Pending))
+				if len(first.ToolApprovals) != 2 {
+					t.Fatalf("want two pending calls, got %d", len(first.ToolApprovals))
 				}
-				v, second, err := core.GenerateAs[verdict](ctx, agt, core.Messages(first.Messages...),
-					core.Approve(first.Pending[0].ID), core.Resolve(first.Pending[1].ID, "noted by hand"),
-					core.ResumeOf(first.ID), core.Metadata(map[string]string{"weft.approval.actor": "op_42"}))
+				v, second, err := core.GenerateAs[verdict](ctx, agt, first.Resume(
+					core.ApproveToolCall(first.ToolApprovals[0].Call.ID), core.ResolveToolCall(first.ToolApprovals[1].Call.ID, "noted by hand")),
+					core.Metadata(map[string]string{"weft.approval.actor": "op_42"}))
 				if err != nil || !v.Refunded {
 					t.Fatalf("resume: verdict %+v, err %v", v, err)
 				}
@@ -2423,7 +2500,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "records_dropped",
-			desc: "the tool_calls run from a destination that had lost 3 records: weft.records.dropped 3 on its run_start and run_finish records (record contract §4; the run has no heartbeat — heartbeats are never stored). The count is ingest health's (the server keeps the largest per service.name): it is not caller metadata, so meta omits it, and no row field or hole reads it — the row is tool_calls' own",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				agt := pipelineAgent(p, "support", wefttest.Script(
@@ -2455,7 +2531,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "messages_lost",
-			desc: "the tool_calls run whose middle transcript batch a destination dropped: the growth messages record at index 1 (the assistant's tool call) lost, every event and span kept — the root says it emitted 4 growth messages records (weft.run.messages) and 3 are stored: the gap badge (cause messages_lost: 1 of 4 transcript batches were lost), never a clean transcript; the events all arrived, so no events_lost",
 			dest: content,
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				agt := pipelineAgent(p, "support", wefttest.Script(
@@ -2486,7 +2561,6 @@ func genCases() []genCase {
 		},
 		{
 			name: "slog_bridged",
-			desc: "the tool_calls run with the slog bridge on (otel.SlogHandler bound to the pipeline, the OTLP destination opted in with otel.AppLogs(true)): mw.Log's two lines per model call under each chat span and the tool handler's WARN under its execute_tool span arrive as app log records — no weft.run.id, attributed to the run through their spans (§4's app log records), severity DEBUG 5 / WARN 13, attributes flattened; a line logged outside any span is not bridged. The root span carries weft.logs.bridged (int, the lines bridged before the run began: 0) — the logs route's mark, not metadata (meta omits it); the row is tool_calls' own. The generator sets mw.Log's measured dur to 1ms",
 			dest: append(append([]otel.DestOption{}, content...), otel.AppLogs(true)),
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				logger := slog.New(p.SlogHandler(nil))
@@ -2517,69 +2591,27 @@ func genCases() []genCase {
 		},
 		{
 			name: "run_cards",
-			desc: "the run cards' facts (U25): an Output run repaired after one invalid submission (submit_output INVALID_INPUT then a valid call; the tools record marks it output, the root weft.output.submitted true) and an Output run that answered in text (weft.output.submitted false); a call parked by the run's ParkOn (pending_source park_on) and one parked by an agent ParkSource (park_source); a tool cut by its Timeout (timeout_ms 5, error.type timeout); a Subagent child parked at its RequireApproval tool (SUBAGENT_PENDING, weft.subagent.pending names its call); a PrepareStep rewriting the system text, the tool choice and the params at step 0 (the request record's prepared [system, tool_choice, params]) on a model declaring its thinking wire (thinking.wire reasoning_effort); mw.Retry over a 503 then an answer (the second attempt's weft.attempt.wait_ms, the first's http.response.status_code 503 and its classified error.type overloaded, U30.3); the Output runs' roots name their type (weft.output.type obsdb_test.verdict), every request record its Parallelism dial (parallelism)",
 			dest: content,
 			run:  runCards,
 		},
 		{
 			name: "bridge_overrides",
-			desc: "the facts the earlier cases do not hold (P8-pre-go): a run whose Params replace the agent's (temperature 0.2, top_p 0.9) with temperature 0.4 alone and whose ToolChoice forces any tool — the root's weft.override.params {\"temperature\":0.4,\"top_p\":null} (null: an agent knob the replacement leaves unset) and weft.override.tool_choice any (the mode; a named choice reads tool:<name>), beside weft.override.hash; and a bridged WARN under its execute_tool span (the OTLP destination opted in with otel.AppLogs(true), content on, a Redact over otel.ContentLog) carrying 125 attributes: the message redacted (\"card [redacted]\"), the first 120 kept and weft.log.attrs_dropped 5 (int) counted",
-			dest: []otel.DestOption{otel.WithContent(otel.ContentConfig{Redact: redactCards}), otel.AppLogs(true)},
+			dest: []otel.DestOption{otel.Content(otel.ContentConfig{Redact: redactCards}), otel.AppLogs(true)},
 			run:  runBridgeOverrides,
 		},
 		{
 			name: "bridge_stripped",
-			desc: "a bridged WARN on a content-off destination that opted in (otel.NoContent, otel.AppLogs(true)): the line stored stripped — its message and string attribute values emptied, weft.content stripped, severity, span and the int attribute kept (the run itself content-off: the stripped hole)",
 			dest: []otel.DestOption{otel.NoContent(), otel.AppLogs(true)},
 			run:  runBridgeStripped,
-		},
-		{
-			name: "pool_child",
-			desc: "a thread session's turn delegating through thread/pool (pool.Wrap, ADR 0022): the child session's turn <child>-t1 carries its own weft.session.id, its lineage weft.session.parent / weft.session.parent_call in meta and weft.caller.run.id / weft.caller.call.id naming the delegating call — never weft.parent.* (O11); both sessions are listed, each over its own turns, the child's with its lineage (D3)",
-			dest: content,
-			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-				analyst := pipelineAgent(p, "market-analyst", wefttest.Script(wefttest.Say("ACME: P/E 18.2, momentum +12% — strong.")),
-					core.Instructions("You analyse markets."))
-				pl := pool.New(1)
-				lead := pipelineAgent(p, "investment-lead", wefttest.Script(
-					wefttest.ToolCalls(wefttest.Call{Name: "market_analyst", ID: "d1", Args: `{"prompt":"Analyse ACME"}`}),
-					wefttest.Say("Recommend ACME.")),
-					core.Instructions("You lead investments."),
-					pl.MustWrap("market_analyst", "Delegate a market analysis.", analyst))
-				s, err := thread.Create(ctx, thread.Memory(), lead, append(fixtureSession("pool_child"), thread.PublicID("pub_pool"))...)
-				if err != nil {
-					t.Fatal(err)
-				}
-				turn, err := s.Send(ctx, core.User("Get a market analysis of ACME and give me a one-line recommendation."))
-				if err != nil {
-					t.Fatal(err)
-				}
-				res, err := turn.Wait()
-				if err != nil {
-					t.Fatal(err)
-				}
-				rs := pool.Receipts(s)
-				if len(rs) != 1 || rs[0].Child == "" {
-					t.Fatalf("receipts = %+v, want one delegation", rs)
-				}
-				if err := s.Close(ctx); err != nil {
-					t.Fatal(err)
-				}
-				if err := pl.Close(ctx); err != nil {
-					t.Fatal(err)
-				}
-				return []string{res.ID, rs[0].Child + "-t1"}
-			},
 		},
 	}
 	// Last: the fixtures' clock is shared, so a case added before
 	// another shifts its times.
 	onion := genCase{
 		name:       "onion",
-		desc:       "the middleware onion recorded (U23.1), with a handler panic's stack and the model's wire facts (the request records' wire: gateway.example:8443, ExtraBody keys, ExtraHeaders names — no credential, no value): mw.Log › mw.Retry › mw.RepairJSON around the model and mw.Audit › mw.Allow › mw.MapErrors around the tools, under the development detail level (otel.DevDetail, a first-party destination with content on). The first model request fails with HTTP 503 and mw.Retry sends it again (attempt 2 carries weft.attempt.layer retry); the answer asks for a lookup with fenced arguments mw.RepairJSON repairs (a weft.repair event on the chat span with the original; the call's weft.tool.args_repaired), a delete mw.Allow refuses (weft.tool.denied_by allow) a flaky call whose io.EOF mw.MapErrors hides (error.type INTERNAL, weft.tool.error_masked *errors.errorString) and a charge whose handler panics (error.type panic, weft.panic.layer handler; its stack a weft.panic event, the text fixed by the generator); one layer span per layer per call (weft.layer.*), nested outer to inner. Problems attempts_retried 1, tool_errors 2, denied 1, repaired 1; the six new span keys stay out of meta",
 		dest:       content,
 		firstParty: true,
-		start:      []otel.Option{otel.DevMode(), otel.DevDetail()},
+		start:      []otel.Option{otel.DevMode(), platform.DevDetail()},
 		// A stack names addresses, goroutine ids and this machine's
 		// paths: the event is kept, its text fixed.
 		edit: func(tr *coltracepb.ExportTraceServiceRequest, _ *collogspb.ExportLogsServiceRequest) {
@@ -2608,7 +2640,9 @@ func genCases() []genCase {
 			})
 			del := core.Tool("delete_order", "Delete an order.", func(context.Context, lookupIn) (string, error) {
 				return "deleted", nil
-			})
+			}, core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict {
+				return core.AutoDeny("orders are never deleted")
+			}))
 			flaky := core.Tool("refund_order", "Refund an order.", func(context.Context, lookupIn) (string, error) {
 				return "", io.EOF
 			})
@@ -2625,7 +2659,7 @@ func genCases() []genCase {
 				wefttest.Say("Order 1234 is shipped; I could not delete, refund or charge it."))},
 				core.Instructions("You are a support agent."), core.Parallelism(1), lookup, del, flaky, boom,
 				core.WrapModel(mw.Log(quiet), mw.Retry(mw.MaxRetries(2), mw.BaseDelay(time.Millisecond)), mw.RepairJSON()),
-				core.WrapTools(mw.Audit(quiet), mw.Allow(func(c core.Call) bool { return c.Name != "delete_order" }), mw.MapErrors(nil)))
+				core.WrapTools(mw.Audit(quiet), mw.MapErrors(nil)))
 			return []string{mustRun(t, ctx, agt, core.Prompt("Look up, delete and refund order 1234.")).ID}
 		},
 	}
@@ -2633,7 +2667,6 @@ func genCases() []genCase {
 	mcpMesh := genCase{
 		name: "mcp_mesh",
 		dest: content,
-		desc: "rw.mcp-mesh's shape, MCP identity recorded (U23.2, O8): a front desk imports a billing server's tools with mcp.Server(\"billing\"), mcp.Transport(\"memory\") and mcp.Prefix(\"svc_\") beside a local tool (and, from a second session to the billing service closed before the run, svc_archive_statement), one step calling all five. The tools record names each imported tool's source mcp:billing with its source_detail (server, transport, prefix, remote_name) and the tool the listing skipped (a non-object schema root) once in skipped[] with its reason; each imported call's execute_tool span carries weft.tool.origin mcp:billing — the local call none. svc_get_invoice answers; svc_legacy_ledger's server answers isError (error.type mcp_tool_error); svc_export_statement's handler fails and the server answers a JSON-RPC error (error.type mcp_rpc_error, U23.2-fix); svc_archive_statement's closed session never answers (error.type mcp_transport): three tool errors told apart, problems tool_errors 3; weft.tool.origin stays out of meta",
 		run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 			ok := func(context.Context, *sdk.CallToolRequest) (*sdk.CallToolResult, error) {
 				return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "INV-9: 120 EUR, due 2026-10-01, unpaid"}}}, nil
@@ -2704,7 +2737,6 @@ func genCases() []genCase {
 	remoteCaller := genCase{
 		name: "remote_caller",
 		dest: content,
-		desc: "a caller link across MCP (U33.1-fix, §2): a lead imports a helper agent served with mcp.Serve, under mcp.CallerMeta, and calls it (d1). The tools/call's params._meta carries the lead's execute_tool traceparent and dev.weftgo/caller {run_id, call_id}; the served run's invoke_agent span and run_start record carry weft.caller.run.id (the lead's run), weft.caller.call.id d1 and weft.caller.remote \"true\", and the span an OpenTelemetry link to the lead's tool span — its own trace, never the lead's child. Readers never place a run by a remote link: both runs are top-level, the served run's row has no caller columns, and weft.caller.remote stays out of meta",
 		run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 			var served string
 			helper := pipelineAgent(p, "helper", wefttest.Script(wefttest.Say("ACME closed at 41.2.")),
@@ -2715,7 +2747,7 @@ func genCases() []genCase {
 					}
 				}))
 			srv := sdk.NewServer(&sdk.Implementation{Name: "quotes", Version: "1"}, nil)
-			mcp.Serve(srv, helper, "Look up a stock quote.")
+			mcp.AddAgent(srv, helper, "Look up a stock quote.")
 			st, ct := sdk.NewInMemoryTransports()
 			runCtx, stop := context.WithCancel(ctx)
 			defer stop()
@@ -2743,7 +2775,7 @@ func genCases() []genCase {
 			return []string{res.ID, served}
 		},
 	}
-	return append(append(cases, threadGenCases()...), onion, mcpMesh, remoteCaller)
+	return append(append(cases, sessionGenCases()...), onion, mcpMesh, remoteCaller)
 }
 
 // gatewayModel is the onion case's model declaring its wire facts (the
@@ -2849,12 +2881,6 @@ func dropLogs(_ *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsS
 	lg.ResourceLogs = nil
 }
 
-// instructionsHashField is run_start's instructions_hash body field.
-var instructionsHashField = regexp.MustCompile(`,"instructions_hash":"[0-9a-f]*"`)
-
-// stoppedByField is run_finish's stopped_by body field.
-var stoppedByField = regexp.MustCompile(`,"stopped_by":"[^"]*"`)
-
 func dropAttr(kvs []*commonpb.KeyValue, key string) []*commonpb.KeyValue {
 	return slices.DeleteFunc(kvs, func(kv *commonpb.KeyValue) bool { return kv.GetKey() == key })
 }
@@ -2877,10 +2903,41 @@ func kvInt(kvs []*commonpb.KeyValue, key string) int64 {
 	return -1
 }
 
-// TestContractTableMatchesFixtures: docs/record-contract.md §10's table
-// names every fixture directory under testdata/contract and nothing
-// else, both ways — a case added without its row, or a row whose case
-// is gone, fails here rather than in a review.
+// onlyHere and onlyInWeft are the differences between our fixtures and the
+// table in weft's docs/record-contract.md §10, which still lists the cases
+// of weft 0.25: a case we have and it does not, and a row whose case weft
+// 0.28 cannot produce.
+var (
+	onlyHere = map[string]string{
+		"helper_child":            "replaces pool_child and thread_pool: a helper's child session",
+		"ledger_turn":             "a session Weftbase's own ledger keeps",
+		"session_forked":          "a fork's own turns",
+		"session_namespaces":      "one session id in two namespaces",
+		"session_nested":          "a Subagent and a Generate inside a turn",
+		"session_restarted":       "a session deleted and started again",
+		"step_retried":            "a model step cut off and made again",
+		"stock_session":           "a session under the app's own OpenTelemetry SDK, no turn number",
+		"wait_canceled":           "waits that end with their turn",
+		"wait_closed":             "replaces thread_approvals: every way a wait closes",
+		"wait_closed_content_off": "replaces thread_content_off",
+		"wait_open":               "a wait still open, and one that ran out unrecorded",
+		"wait_quorum":             "a call two people must approve",
+	}
+	onlyInWeft = map[string]string{
+		"pool_child":         "thread/pool is gone: helper_child",
+		"pre_upgrade":        "a run of a weft before record version 2, which the store does not read (D3)",
+		"thread_approvals":   "written by the 0.25 thread runtime (approval.refused): wait_closed",
+		"thread_branches":    "weft.turn.parent and weft.session.branch are no longer sent; the branch record is in thread_compaction",
+		"thread_content_off": "written by the 0.25 thread runtime: wait_closed_content_off",
+		"thread_pool":        "thread/pool is gone: helper_child",
+		"thread_summarizer":  "a summary call makes no span any more; its spend is in the marker: thread_compaction",
+	}
+)
+
+// TestContractTableMatchesFixtures: weft's docs/record-contract.md §10
+// names every fixture directory under testdata/contract and nothing else,
+// but for the two lists above; an entry there that is no longer a
+// difference fails too.
 func TestContractTableMatchesFixtures(t *testing.T) {
 	doc, err := os.ReadFile(weftsrc.Path(t, "docs/record-contract.md"))
 	if err != nil {
@@ -2909,14 +2966,24 @@ func TestContractTableMatchesFixtures(t *testing.T) {
 	for _, e := range entries {
 		if e.IsDir() {
 			onDisk[e.Name()] = true
-			if !inDoc[e.Name()] {
-				t.Errorf("fixture %s/%s has no row in docs/record-contract.md §10", contractDir, e.Name())
+			if inDoc[e.Name()] != (onlyHere[e.Name()] == "") {
+				t.Errorf("fixture %s/%s: a row in docs/record-contract.md §10 %v, in onlyHere %v", contractDir, e.Name(), inDoc[e.Name()], onlyHere[e.Name()] != "")
 			}
 		}
 	}
 	for name := range inDoc {
-		if !onDisk[name] && !retiredRow([]byte(sec), "`"+name+"`") {
-			t.Errorf("docs/record-contract.md §10 lists %q, which has no fixture under %s", name, contractDir)
+		if onDisk[name] != (onlyInWeft[name] == "") && !retiredRow([]byte(sec), "`"+name+"`") {
+			t.Errorf("docs/record-contract.md §10 lists %q: a fixture under %s %v, in onlyInWeft %v", name, contractDir, onDisk[name], onlyInWeft[name] != "")
+		}
+	}
+	for name := range onlyHere {
+		if !onDisk[name] {
+			t.Errorf("onlyHere lists %q, which has no fixture: drop it", name)
+		}
+	}
+	for name := range onlyInWeft {
+		if !inDoc[name] {
+			t.Errorf("onlyInWeft lists %q, which §10 no longer has: drop it", name)
 		}
 	}
 	if len(onDisk) == 0 {
@@ -2944,10 +3011,10 @@ func runCards(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCaptur
 	})
 	parkOn := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "refund_order", Args: `{"order_id":"1"}`})), refund)
-	ids = append(ids, mustRun(t, ctx, parkOn, core.Prompt("Refund order 1."), core.ParkOn("refund_order")).ID)
+	ids = append(ids, mustRun(t, ctx, parkOn, core.Prompt("Refund order 1."), seam.ParkOn("refund_order")).ID)
 	sourced := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"2"}`})), lookupTool(),
-		core.ParkSource(func(context.Context) []string { return []string{"lookup_order"} }))
+		seam.ParkSource(func(context.Context) []string { return []string{"lookup_order"} }))
 	ids = append(ids, mustRun(t, ctx, sourced, core.Prompt("Where is order 2?")).ID)
 
 	slow := core.Tool("slow_lookup", "A lookup that hangs.", func(ctx context.Context, _ lookupIn) (string, error) {

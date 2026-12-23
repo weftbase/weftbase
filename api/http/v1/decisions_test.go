@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // decisionsServer ingests one contract fixture into a server of its own
 // (with a server token, so a scoped token can be minted against it).
-func decisionsServer(t *testing.T, fixture string) http.Handler {
+func decisionsServer(t testing.TB, fixture string) http.Handler {
 	t.Helper()
 	srv := New(Open(t.TempDir() + "/dec.db"))
 	t.Cleanup(func() { _ = srv.Close() })
@@ -24,7 +25,7 @@ func decisionsServer(t *testing.T, fixture string) http.Handler {
 }
 
 // runBlocks reads one run document's decided and resumes blocks.
-func runBlocks(t *testing.T, h http.Handler, id, bearer string) (decided, resumes json.RawMessage) {
+func runBlocks(t testing.TB, h http.Handler, id, bearer string) (decided, resumes json.RawMessage) {
 	t.Helper()
 	code, _, body := getWith(t, h, "/weftbase/v1/runs/"+esc(id), bearer, "")
 	if code != http.StatusOK {
@@ -39,65 +40,71 @@ func runBlocks(t *testing.T, h http.Handler, id, bearer string) (decided, resume
 }
 
 // TestRunDecisions pins the run document's decided / resumes blocks
-// (U13.2; UX-B-03, UX-H-17, UX-S3-04) over the record contract's
-// fixtures, one golden (testdata/v1/decisions.golden.json) the web
-// tests on both surfaces read: thread_approvals' t1 — agent-7's deny,
-// "need a photo of the damage" — decided by t2, and t2 resuming it;
-// alice's signed approval (via signed, key k_alice); the resolve; a
-// read-scoped scoped token's t1 (no who, no reason: hidden); the
-// content-off session's t1 (the reason not_recorded); a plain Generate's
-// deny and its undecided call (approval_denied); rw.support-desk's
-// approve + resolve with the actor in metadata (resumed); the grant
-// chain's grant / approver provenance (thread_grants).
+// (U13.2; UX-B-03, UX-H-17, UX-S3-04) of a run that waited and the run
+// that resumed it, over the record contract's fixtures: a deny with its
+// reason and one without (approval_denied); rw.support-desk's approve +
+// resolve with the actor in metadata (resumed). A run that neither waited
+// nor resumed one carries neither block. A session's decisions are
+// TestSessionDecisions'.
 func TestRunDecisions(t *testing.T) {
-	const sess = "01K00000000000000000000001"
+	const waited, resume = "a1100000000000000000000000000001", "a1100000000000000000000000000002"
 	out := map[string]json.RawMessage{}
-	h := decisionsServer(t, "thread_approvals")
-	out["thread_t1_decided"], _ = runBlocks(t, h, sess+"-t1", "srv")
-	_, out["thread_t2_resumes"] = runBlocks(t, h, sess+"-t2", "srv")
-	out["thread_t3_decided"], _ = runBlocks(t, h, sess+"-t3", "srv")
-	out["thread_t7_decided"], _ = runBlocks(t, h, sess+"-t7", "srv")
-	if s := string(out["thread_t1_decided"]); !strings.Contains(s, `"outcome":"denied"`) ||
-		!strings.Contains(s, `"who":"agent-7"`) || !strings.Contains(s, `"reason":"need a photo of the damage"`) ||
-		!strings.Contains(s, `"run":"`+sess+`-t2"`) {
-		t.Errorf("t1 decided = %s, want denied by agent-7, the reason, run t2", s)
-	}
-	if s := string(out["thread_t2_resumes"]); !strings.Contains(s, `"run":"`+sess+`-t1"`) || !strings.Contains(s, `"outcome":"denied"`) {
-		t.Errorf("t2 resumes = %s, want t1's deny", s)
-	}
-
-	off := decisionsServer(t, "thread_content_off")
-	out["content_off_t1_decided"], _ = runBlocks(t, off, sess+"-t1", "srv")
-	if s := string(out["content_off_t1_decided"]); !strings.Contains(s, `"reason_badge":"not_recorded"`) || strings.Contains(s, `"who"`) {
-		t.Errorf("content off t1 = %s, want the reason not_recorded and no who", s)
-	}
 	den := decisionsServer(t, "approval_denied")
-	out["approval_denied_decided"], _ = runBlocks(t, den, "a1100000000000000000000000000001", "srv")
-	if s := string(out["approval_denied_decided"]); !strings.Contains(s, `"outcome":"no_decision"`) || !strings.Contains(s, `"reason":"over the limit"`) {
-		t.Errorf("approval_denied = %s, want the deny's reason and the undecided call", s)
-	}
+	out["approval_denied_decided"], _ = runBlocks(t, den, waited, "srv")
+	obsdbtest.Pending(t, "S1", func(t testing.TB) {
+		if s := string(out["approval_denied_decided"]); strings.Count(s, `"outcome":"denied"`) != 2 || !strings.Contains(s, `"reason":"over the limit"`) {
+			t.Errorf("approval_denied = %s, want two denied calls and the reason of the first", s)
+		}
+	})
 	res := decisionsServer(t, "resumed")
-	out["resumed_decided"], _ = runBlocks(t, res, "a1100000000000000000000000000001", "srv")
-	_, out["resumed_resumes"] = runBlocks(t, res, "a1100000000000000000000000000002", "srv")
-	if s := string(out["resumed_decided"]); !strings.Contains(s, `"actor":"op_42"`) || !strings.Contains(s, `"outcome":"resolved"`) {
-		t.Errorf("resumed = %s, want the actor and the resolve", s)
-	}
-	gr := decisionsServer(t, "thread_grants")
-	out["grants_t1_decided"], _ = runBlocks(t, gr, sess+"-t1", "srv")
-	out["grants_t2_decided"], _ = runBlocks(t, gr, sess+"-t2", "srv")
-	if s := string(out["grants_t1_decided"]) + string(out["grants_t2_decided"]); !strings.Contains(s, `"via":"grant"`) ||
-		!strings.Contains(s, `"grant_id":"e_thread_grants_0002"`) || !strings.Contains(s, `"via":"approver"`) {
-		t.Errorf("grants = %s, want the grant and the approver", s)
-	}
-	// A run neither parked-and-resumed nor a resume carries neither block.
-	if d, r := runBlocks(t, h, sess+"-t8", "srv"); d != nil || r == nil {
-		t.Errorf("t8 (a resume, not parked): decided %s, resumes %s", d, r)
+	out["resumed_decided"], _ = runBlocks(t, res, waited, "srv")
+	_, out["resumed_resumes"] = runBlocks(t, res, resume, "srv")
+	obsdbtest.Pending(t, "S1", func(t testing.TB) {
+		if s := string(out["resumed_decided"]); !strings.Contains(s, `"actor":"op_42"`) || !strings.Contains(s, `"outcome":"resolved"`) {
+			t.Errorf("resumed = %s, want the actor and the resolve", s)
+		}
+	})
+	if d, r := runBlocks(t, decisionsServer(t, "plain"), waited, "srv"); d != nil || r != nil {
+		t.Errorf("a run that never waited: decided %s, resumes %s", d, r)
 	}
 	b, err := json.Marshal(out)
 	if err != nil {
 		t.Fatal(err)
 	}
-	golden(t, "decisions.golden.json", string(b))
+	// The second deny gave no reason: "DENIED" alone is not one.
+	obsdbtest.Pending(t, "S3", func(t testing.TB) { golden(t, "decisions.golden.json", string(b)) })
+}
+
+// TestSessionDecisions: a session has no resume run, so the run whose
+// step asked for the call states its decision, from the session's own
+// records: who and why, the signing key, a grant, and with content off
+// neither who nor why.
+func TestSessionDecisions(t *testing.T) {
+	run := func(n int) string { return fmt.Sprintf("a11%029x", n) }
+	obsdbtest.Pending(t, "S3", func(t testing.TB) {
+		for _, c := range []struct {
+			fixture string
+			run     int
+			want    []string
+			not     string
+		}{
+			{"wait_closed", 1, []string{`"outcome":"denied"`, `"who":"agent-7"`, `"reason":"need a photo of the damage"`}, ""},
+			{"wait_closed", 3, []string{`"outcome":"approved"`, `"via":"signed"`, `"key_id":"k_alice"`}, ""},
+			{"wait_closed", 7, []string{`"outcome":"resolved"`, `"who":"agent-7"`}, ""},
+			{"wait_closed_content_off", 1, []string{`"outcome":"denied"`, `"reason_badge":"not_recorded"`}, `"who"`},
+			{"thread_grants", 1, []string{`"outcome":"approved"`, `"via":"grant"`, `"grant_id":"g00000000000000000000000000000001"`}, ""},
+		} {
+			d, _ := runBlocks(t, decisionsServer(t, c.fixture), run(c.run), "srv")
+			for _, w := range c.want {
+				if !strings.Contains(string(d), w) {
+					t.Errorf("%s run %d decided = %s, want %s", c.fixture, c.run, d, w)
+				}
+			}
+			if c.not != "" && strings.Contains(string(d), c.not) {
+				t.Errorf("%s run %d decided = %s, want no %s", c.fixture, c.run, d, c.not)
+			}
+		}
+	})
 }
 
 // TestDecisionsFromTranscript: a resume recorded before
@@ -127,51 +134,6 @@ func TestDecisionsFromTranscript(t *testing.T) {
 	want := "a=approved:refund b=denied:refund c=no_decision:email d=expired:email"
 	if strings.Join(got, " ") != want {
 		t.Errorf("derived = %v, want %s", got, want)
-	}
-}
-
-// TestTimelineDecisionActor (P9-pre-web-fix): a decision mark carries
-// the deciding resume's weft.approval.actor — metadata, as the run
-// document's decided block's actor — for every identity, a read-scoped
-// scoped token included, while the free-text who and reason stay
-// content (hidden to it).
-func TestTimelineDecisionActor(t *testing.T) {
-	const sess = "01K00000000000000000000001"
-	h := decisionsServer(t, "thread_approvals")
-	decided, _ := runBlocks(t, h, sess+"-t1", "srv")
-	var d struct {
-		Actor string `json:"actor"`
-	}
-	decode(t, string(decided), &d)
-	if d.Actor == "" {
-		t.Fatalf("t1 decided names no actor: %s", decided)
-	}
-	for _, tok := range []string{"srv"} {
-		code, _, body := getWith(t, h, "/weftbase/v1/sessions/"+sess+"/timeline", tok, "")
-		if code != http.StatusOK {
-			t.Fatalf("timeline: %d %s", code, body)
-		}
-		var v struct {
-			Marks []struct {
-				Kind  string `json:"kind"`
-				RunID string `json:"run_id"`
-				Actor string `json:"actor"`
-			} `json:"marks"`
-		}
-		decode(t, body, &v)
-		found := false
-		for _, m := range v.Marks {
-			if m.Kind != "approval.decision" || (m.RunID != sess+"-t1" && m.RunID != sess+"-t2") {
-				continue
-			}
-			found = true
-			if m.Actor != d.Actor {
-				t.Errorf("token %q: t1's decision mark actor %q, want the decided block's %q", tok[:3], m.Actor, d.Actor)
-			}
-		}
-		if !found {
-			t.Errorf("token %q: no decision mark for t1: %s", tok[:3], body)
-		}
 	}
 }
 

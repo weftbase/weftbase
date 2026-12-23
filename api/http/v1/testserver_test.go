@@ -77,7 +77,7 @@ func Handler(opts ...Option) http.Handler { return New(opts...).Handler() }
 // getWith issues a GET with a bearer token and optional Origin. It
 // never drains the body of an SSE response: those stream forever, so
 // the status is read and the connection closed.
-func getWith(t *testing.T, h http.Handler, path, bearer, origin string) (int, http.Header, string) {
+func getWith(t testing.TB, h http.Handler, path, bearer, origin string) (int, http.Header, string) {
 	t.Helper()
 	srv := httptest.NewServer(mounted(h))
 	t.Cleanup(srv.Close)
@@ -102,7 +102,7 @@ func getWith(t *testing.T, h http.Handler, path, bearer, origin string) (int, ht
 	return resp.StatusCode, resp.Header, readAll(t, resp)
 }
 
-func readAll(t *testing.T, resp *http.Response) string {
+func readAll(t testing.TB, resp *http.Response) string {
 	t.Helper()
 	buf := new(bytes.Buffer)
 	if _, err := buf.ReadFrom(resp.Body); err != nil {

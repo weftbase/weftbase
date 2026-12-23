@@ -1,37 +1,47 @@
 {
   "case": "thread_compaction",
-  "description": "a pin, a manual compaction whose summary is a model call — a chat span with weft.chat.role summarizer and its usage (1800 in, 60 out) under the run the compaction concerns, the marker body's summarizer_usage and summarizer_model — an uncompact, a SummarizeLeft branch (branch summarized, its summarizer usage, a second summarizer span), a label and a fork (fork, new_session) of the origin",
+  "description": "a pin, a compaction whose summary is a model call (its spend is in the marker's body, on no span), an uncompact, a branch and a label",
+  "pending": {
+    "runs": "S2a",
+    "sessions": "S4",
+    "turns": "S2a",
+    "waits": "S3"
+  },
   "runs": [
     {
-      "id": "01K00000000000000000000001-t1",
-      "trace_id": "7ace0000000000000000000000000001",
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "2cfce9ae47d3c71079377b6f17e4dd24",
       "service": "contract-app",
       "agent": "research",
       "provider": "wefttest",
       "model": "script",
-      "session_id": "01K00000000000000000000001",
+      "session_id": "s_compact",
+      "public_id": "pub_compact",
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "started": "2026-10-01T09:32:00Z",
-      "finished": "2026-10-01T09:32:00.016Z",
-      "last_seen": "2026-10-01T09:32:00.016Z",
-      "status": "succeeded",
-      "steps": 2,
-      "stop_reason": "stop",
-      "stopped_by": "final_answer",
-      "usage": {
-        "input_tokens": 20,
-        "output_tokens": 10
+      "meta": {
+        "weft.session.public_id": "pub_compact"
       },
-      "event_count": 8,
-      "message_count": 4,
-      "delta_count": 1,
+      "started": "2026-10-01T09:42:00Z",
+      "finished": "2026-10-01T09:42:00.008Z",
+      "last_seen": "2026-10-01T09:42:00.008Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
       "instructions_hash": "360075d2ed174eeae4ad44bc8e6ee755b9ae57a709c49f1ad3931251f37211d8",
-      "catalog_hash": "950fbb5520cdb8af2ea55839e51c26f0c6f77d60dadb7a28a708af33aa595b0a",
-      "request_count": 2,
-      "events_emitted": 8,
-      "messages_emitted": 4,
+      "catalog_hash": "f2a4fe7be7bec3ee266cfc29d7cd25271a08e8d4b1cd54974305647b1c8acbae",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
       "chat": [
         {
           "step": 0,
@@ -41,21 +51,12 @@
           "input_tokens": 10,
           "output_tokens": 5,
           "status": "ok"
-        },
-        {
-          "step": 1,
-          "model": "script",
-          "response_model": "script",
-          "finish_reason": "stop",
-          "input_tokens": 10,
-          "output_tokens": 5,
-          "status": "ok"
         }
       ],
       "tools": [
         {
           "name": "fetch_doc",
-          "call_id": "call_1",
+          "call_id": "f1",
           "step": 0,
           "seq": 1,
           "status": "ok"
@@ -67,61 +68,40 @@
       "holes": []
     },
     {
-      "id": "01K00000000000000000000001-t2",
-      "trace_id": "7ace0000000000000000000000000002",
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "2cfce9ae47d3c71079377b6f17e4dd24",
       "service": "contract-app",
       "agent": "research",
       "provider": "wefttest",
       "model": "script",
-      "session_id": "01K00000000000000000000001",
-      "turn": 2,
+      "session_id": "s_compact",
+      "public_id": "pub_compact",
+      "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "started": "2026-10-01T09:32:00.008Z",
-      "finished": "2026-10-01T09:32:00.033Z",
-      "last_seen": "2026-10-01T09:32:00.033Z",
+      "meta": {
+        "weft.session.public_id": "pub_compact"
+      },
+      "started": "2026-10-01T09:42:00.006Z",
+      "finished": "2026-10-01T09:42:00.018Z",
+      "last_seen": "2026-10-01T09:42:00.018Z",
       "status": "succeeded",
-      "steps": 2,
+      "steps": 1,
       "stop_reason": "stop",
       "stopped_by": "final_answer",
       "usage": {
-        "input_tokens": 20,
-        "output_tokens": 10
+        "input_tokens": 10,
+        "output_tokens": 5
       },
-      "event_count": 8,
-      "message_count": 4,
+      "event_count": 4,
+      "message_count": 2,
       "delta_count": 1,
       "instructions_hash": "360075d2ed174eeae4ad44bc8e6ee755b9ae57a709c49f1ad3931251f37211d8",
-      "catalog_hash": "950fbb5520cdb8af2ea55839e51c26f0c6f77d60dadb7a28a708af33aa595b0a",
-      "request_count": 2,
-      "events_emitted": 8,
-      "messages_emitted": 4,
+      "catalog_hash": "f2a4fe7be7bec3ee266cfc29d7cd25271a08e8d4b1cd54974305647b1c8acbae",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
       "chat": [
-        {
-          "step": -1,
-          "model": "script",
-          "input_tokens": 1800,
-          "output_tokens": 60,
-          "status": "unset",
-          "role": "summarizer"
-        },
-        {
-          "step": -1,
-          "model": "script",
-          "input_tokens": 900,
-          "output_tokens": 30,
-          "status": "unset",
-          "role": "summarizer"
-        },
-        {
-          "step": 0,
-          "model": "script",
-          "response_model": "script",
-          "finish_reason": "tool_calls",
-          "input_tokens": 10,
-          "output_tokens": 5,
-          "status": "ok"
-        },
         {
           "step": 1,
           "model": "script",
@@ -132,10 +112,61 @@
           "status": "ok"
         }
       ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "28d5a99e784ff17c829f17ce949580f5",
+      "service": "contract-app",
+      "agent": "research",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_compact",
+      "public_id": "pub_compact",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.public_id": "pub_compact"
+      },
+      "started": "2026-10-01T09:42:00.01Z",
+      "finished": "2026-10-01T09:42:00.028Z",
+      "last_seen": "2026-10-01T09:42:00.028Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "360075d2ed174eeae4ad44bc8e6ee755b9ae57a709c49f1ad3931251f37211d8",
+      "catalog_hash": "f2a4fe7be7bec3ee266cfc29d7cd25271a08e8d4b1cd54974305647b1c8acbae",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
       "tools": [
         {
           "name": "fetch_doc",
-          "call_id": "call_1",
+          "call_id": "f2",
           "step": 0,
           "seq": 1,
           "status": "ok"
@@ -145,39 +176,209 @@
         4
       ],
       "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000004",
+      "trace_id": "28d5a99e784ff17c829f17ce949580f5",
+      "service": "contract-app",
+      "agent": "research",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_compact",
+      "public_id": "pub_compact",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.public_id": "pub_compact"
+      },
+      "started": "2026-10-01T09:42:00.016Z",
+      "finished": "2026-10-01T09:42:00.038Z",
+      "last_seen": "2026-10-01T09:42:00.038Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "360075d2ed174eeae4ad44bc8e6ee755b9ae57a709c49f1ad3931251f37211d8",
+      "catalog_hash": "f2a4fe7be7bec3ee266cfc29d7cd25271a08e8d4b1cd54974305647b1c8acbae",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000005",
+      "trace_id": "52aad3d8ed4dceb4cf318ebf8a600b3a",
+      "service": "contract-app",
+      "agent": "research",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_compact",
+      "public_id": "pub_compact",
+      "turn": 3,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.public_id": "pub_compact"
+      },
+      "started": "2026-10-01T09:42:00.02Z",
+      "finished": "2026-10-01T09:42:00.052Z",
+      "last_seen": "2026-10-01T09:42:00.052Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "360075d2ed174eeae4ad44bc8e6ee755b9ae57a709c49f1ad3931251f37211d8",
+      "catalog_hash": "f2a4fe7be7bec3ee266cfc29d7cd25271a08e8d4b1cd54974305647b1c8acbae",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
     }
   ],
   "sessions": [
     {
-      "id": "01K00000000000000000000001",
+      "id": "s_compact",
       "agent": "research",
-      "turns": 2,
+      "turns": 3,
+      "runs": 5,
+      "status": "succeeded",
       "first_prompt": "Fetch the raft document.",
+      "usage": {
+        "input_tokens": 50,
+        "output_tokens": 25
+      },
       "summarizer_usage": {
-        "input_tokens": 2700,
-        "output_tokens": 90
+        "input_tokens": 1800,
+        "output_tokens": 60
       },
       "summarizer_models": [
         {
-          "provider": "wefttest",
-          "model": "script",
+          "provider": "xai",
+          "model": "summary-mini",
           "usage": {
-            "input_tokens": 2700,
-            "output_tokens": 90
+            "input_tokens": 1800,
+            "output_tokens": 60
           }
         }
       ],
       "outcomes": [
         "succeeded",
+        "succeeded",
         "succeeded"
       ]
     }
   ],
-  "thread_records": [
-    "01K00000000000000000000001-t2 pin none {\"entry\":\"e_thread_compaction_0012\",\"session\":\"01K00000000000000000000001\",\"target\":\"e_thread_compaction_0002\"}",
-    "01K00000000000000000000001-t2 uncompact none {\"compaction\":\"e_thread_compaction_0013\",\"entry\":\"e_thread_compaction_0014\",\"from_entry\":\"e_thread_compaction_0013\",\"session\":\"01K00000000000000000000001\",\"to_entry\":\"e_thread_compaction_0012\"}",
-    "01K00000000000000000000001-t2 branch full {\"branch_from\":\"e_thread_compaction_0006\",\"content\":{\"summary\":\"SUMMARY of the abandoned branch: crdt notes.\"},\"entry\":\"e_thread_compaction_0015\",\"from_entry\":\"e_thread_compaction_0012\",\"session\":\"01K00000000000000000000001\",\"summarized\":true,\"summarizer_model\":{\"name\":\"script\",\"provider\":\"wefttest\"},\"summarizer_usage\":{\"input_tokens\":900,\"output_tokens\":30},\"summary_entry\":\"e_thread_compaction_0016\",\"to_entry\":\"e_thread_compaction_0006\"}",
-    "01K00000000000000000000001-t1 label none {\"entry\":\"e_thread_compaction_0017\",\"name\":\"after-raft\",\"session\":\"01K00000000000000000000001\",\"target\":\"e_thread_compaction_0006\"}",
-    "01K00000000000000000000001-t1 fork none {\"entry\":\"e_thread_compaction_0006\",\"new_session\":\"01K00000000000000000000001_fork\",\"session\":\"01K00000000000000000000001\"}"
+  "turns": [
+    {
+      "session": "s_compact",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_compact",
+      "turn": 2,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000003",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000004",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_compact",
+      "turn": 3,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000005",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
   ]
 }

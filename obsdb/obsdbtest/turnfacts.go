@@ -224,7 +224,7 @@ func sessionTurnFacts(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 // the same retention cut (ClickHouse's weft_runs TTL) on each: the
 // list's Turns is the Session's, its len(Runs) and Runs{SessionID}'s
 // Total, so a read that kept a turn another cut is caught.
-func CheckTurnFactFilters(t *testing.T, db obsdb.DB) {
+func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 	t.Helper()
 	all, err := db.Sessions(ctx(), obsdb.SessionQuery{Limit: 500})
 	if err != nil {

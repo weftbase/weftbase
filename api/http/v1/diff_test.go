@@ -125,7 +125,7 @@ func recordDiffRunTo(t *testing.T, url, runID, third string, calls int, meta map
 			}
 			return "order " + in.OrderID + " shipped", nil
 		})
-		var turns []wefttest.Turn
+		var turns []wefttest.Step
 		for k := range calls {
 			id := strconv.Itoa(k)
 			turns = append(turns, wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"` + id + `"}`, ID: "c" + id}))
@@ -740,7 +740,7 @@ func ordersPrefix(n int) []core.Message {
 // recordFork records a scripted replay of recordDiffRun's agent as
 // weftbase/runtime would: forked_from ff, the prefix as its input, turns
 // answered at zero usage.
-func recordFork(t *testing.T, url, runID, ff string, prefix []core.Message, turns ...wefttest.Turn) {
+func recordFork(t *testing.T, url, runID, ff string, prefix []core.Message, turns ...wefttest.Step) {
 	t.Helper()
 	withPipeline(t, url, true, func(prov []core.Option) {
 		lookup := core.Tool("lookup_order", "Look up an order.", func(_ context.Context, in diffOrderIn) (string, error) {

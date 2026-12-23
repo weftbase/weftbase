@@ -118,12 +118,17 @@
           "pos": 2,
           "time": "2026-10-01T09:00:00Z",
           "event": {
-            "type": "tool_start",
+            "type": "tool_approval_requested",
             "run_id": "r_bp_own",
             "seq": 1,
-            "call_id": "b1",
-            "name": "status",
-            "args": {}
+            "id": "b1",
+            "call": {
+              "type": "tool_call",
+              "id": "b1",
+              "name": "status",
+              "args": {}
+            },
+            "approvers": 1
           }
         },
         {
@@ -152,12 +157,14 @@
               "output_tokens": 5
             },
             "steps": 1,
-            "pending": [
+            "tool_approvals": [
               {
-                "type": "tool_call",
-                "id": "b1",
-                "name": "status",
-                "args": {}
+                "call": {
+                  "type": "tool_call",
+                  "id": "b1",
+                  "name": "status",
+                  "args": {}
+                }
               }
             ],
             "stopped_by": "parked"
@@ -477,12 +484,17 @@
             "pos": 2,
             "time": "2026-10-01T09:00:00Z",
             "event": {
-              "type": "tool_start",
+              "type": "tool_approval_requested",
               "run_id": "r_bp_own",
               "seq": 1,
-              "call_id": "b1",
-              "name": "status",
-              "args": {}
+              "id": "b1",
+              "call": {
+                "type": "tool_call",
+                "id": "b1",
+                "name": "status",
+                "args": {}
+              },
+              "approvers": 1
             }
           },
           {
@@ -652,12 +664,17 @@
           "pos": 2,
           "time": "2026-10-01T09:00:00Z",
           "event": {
-            "type": "tool_start",
+            "type": "tool_approval_requested",
             "run_id": "r_bp_pg",
             "seq": 1,
-            "call_id": "b2",
-            "name": "status",
-            "args": {}
+            "id": "b2",
+            "call": {
+              "type": "tool_call",
+              "id": "b2",
+              "name": "status",
+              "args": {}
+            },
+            "approvers": 1
           }
         },
         {
@@ -686,12 +703,14 @@
               "output_tokens": 5
             },
             "steps": 1,
-            "pending": [
+            "tool_approvals": [
               {
-                "type": "tool_call",
-                "id": "b2",
-                "name": "status",
-                "args": {}
+                "call": {
+                  "type": "tool_call",
+                  "id": "b2",
+                  "name": "status",
+                  "args": {}
+                }
               }
             ],
             "stopped_by": "parked"
@@ -1019,12 +1038,17 @@
             "pos": 2,
             "time": "2026-10-01T09:00:00Z",
             "event": {
-              "type": "tool_start",
+              "type": "tool_approval_requested",
               "run_id": "r_bp_pg",
               "seq": 1,
-              "call_id": "b2",
-              "name": "status",
-              "args": {}
+              "id": "b2",
+              "call": {
+                "type": "tool_call",
+                "id": "b2",
+                "name": "status",
+                "args": {}
+              },
+              "approvers": 1
             }
           },
           {
@@ -1191,12 +1215,17 @@
           "pos": 2,
           "time": "2026-10-01T09:00:00Z",
           "event": {
-            "type": "tool_start",
+            "type": "tool_approval_requested",
             "run_id": "r_park",
             "seq": 1,
-            "call_id": "d1",
-            "name": "deploy",
-            "args": {}
+            "id": "d1",
+            "call": {
+              "type": "tool_call",
+              "id": "d1",
+              "name": "deploy",
+              "args": {}
+            },
+            "approvers": 1
           }
         },
         {
@@ -1225,12 +1254,14 @@
               "output_tokens": 5
             },
             "steps": 1,
-            "pending": [
+            "tool_approvals": [
               {
-                "type": "tool_call",
-                "id": "d1",
-                "name": "deploy",
-                "args": {}
+                "call": {
+                  "type": "tool_call",
+                  "id": "d1",
+                  "name": "deploy",
+                  "args": {}
+                }
               }
             ],
             "stopped_by": "parked"
@@ -1550,12 +1581,17 @@
             "pos": 2,
             "time": "2026-10-01T09:00:00Z",
             "event": {
-              "type": "tool_start",
+              "type": "tool_approval_requested",
               "run_id": "r_park",
               "seq": 1,
-              "call_id": "d1",
-              "name": "deploy",
-              "args": {}
+              "id": "d1",
+              "call": {
+                "type": "tool_call",
+                "id": "d1",
+                "name": "deploy",
+                "args": {}
+              },
+              "approvers": 1
             }
           },
           {
@@ -4439,7 +4475,7 @@
       "pending": 0,
       "stop_reason": "stop",
       "stopped_by": "final_answer",
-      "events_emitted": 10,
+      "events_emitted": 8,
       "messages_emitted": 4,
       "denied": 1,
       "usage": {
@@ -4453,7 +4489,7 @@
       "cache": "exact",
       "delegated_cost_usd": 0,
       "delegated_cost_known": true,
-      "event_count": 10,
+      "event_count": 8,
       "message_count": 4,
       "delta_count": 1,
       "instructions_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -4497,10 +4533,10 @@
             "type": "tool_start",
             "run_id": "r_allow",
             "seq": 1,
-            "call_id": "a1",
-            "name": "delete_path",
+            "call_id": "a2",
+            "name": "disk_usage",
             "args": {
-              "path": "/var/lib/postgresql"
+              "path": "/var"
             }
           }
         },
@@ -4511,33 +4547,6 @@
             "type": "tool_finish",
             "run_id": "r_allow",
             "seq": 2,
-            "call_id": "a1",
-            "name": "delete_path",
-            "content": "DENIED: tool \"delete_path\" is not allowed",
-            "is_error": true
-          }
-        },
-        {
-          "pos": 4,
-          "time": "2026-10-01T09:00:00Z",
-          "event": {
-            "type": "tool_start",
-            "run_id": "r_allow",
-            "seq": 3,
-            "call_id": "a2",
-            "name": "disk_usage",
-            "args": {
-              "path": "/var"
-            }
-          }
-        },
-        {
-          "pos": 5,
-          "time": "2026-10-01T09:00:00Z",
-          "event": {
-            "type": "tool_finish",
-            "run_id": "r_allow",
-            "seq": 4,
             "call_id": "a2",
             "name": "disk_usage",
             "content": "/var: 91% used",
@@ -4545,7 +4554,7 @@
           }
         },
         {
-          "pos": 6,
+          "pos": 4,
           "time": "2026-10-01T09:00:00Z",
           "event": {
             "type": "step_finish",
@@ -4560,7 +4569,7 @@
           }
         },
         {
-          "pos": 7,
+          "pos": 5,
           "time": "2026-10-01T09:00:00Z",
           "event": {
             "type": "step_start",
@@ -4569,7 +4578,7 @@
           }
         },
         {
-          "pos": 8,
+          "pos": 6,
           "time": "2026-10-01T09:00:00Z",
           "event": {
             "type": "step_finish",
@@ -4585,7 +4594,7 @@
           }
         },
         {
-          "pos": 9,
+          "pos": 7,
           "time": "2026-10-01T09:00:00Z",
           "event": {
             "type": "run_finish",
@@ -4661,7 +4670,7 @@
                   "type": "tool_result",
                   "call_id": "a1",
                   "name": "delete_path",
-                  "content": "DENIED: tool \"delete_path\" is not allowed",
+                  "content": "DENIED: the ops shell never deletes",
                   "is_error": true
                 },
                 {
@@ -4715,7 +4724,8 @@
             "gen_ai.usage.output_tokens": 10,
             "weft.instructions.hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "weft.manifest.hash": "(manifest)",
-            "weft.run.events": 10,
+            "weft.run.denied": 1,
+            "weft.run.events": 8,
             "weft.run.id": "r_allow",
             "weft.run.messages": 4,
             "weft.run.steps": 2,
@@ -4773,8 +4783,9 @@
             "gen_ai.tool.name": "delete_path",
             "weft.run.id": "r_allow",
             "weft.step.index": 0,
-            "weft.tool.denied_by": "allow",
-            "weft.tool.seq": 1
+            "weft.tool.denied": true,
+            "weft.tool.denied_by": "rule",
+            "weft.tool.denied_kind": "denied"
           },
           "events": [],
           "run_id": "r_allow"
@@ -4797,7 +4808,7 @@
             "weft.run.id": "r_allow",
             "weft.step.index": 0,
             "weft.tool.result_bytes": 14,
-            "weft.tool.seq": 3
+            "weft.tool.seq": 1
           },
           "events": [],
           "run_id": "r_allow"
@@ -4887,7 +4898,7 @@
                   ]
                 },
                 "timeout_ms": 0,
-                "approval": false,
+                "approval": true,
                 "replay": "never",
                 "max_result_bytes": 65536,
                 "sequential": false,
@@ -4974,7 +4985,7 @@
                   ]
                 },
                 "timeout_ms": 0,
-                "approval": false,
+                "approval": true,
                 "replay": "never",
                 "max_result_bytes": 65536,
                 "sequential": false,
@@ -5032,7 +5043,7 @@
                 ]
               },
               "timeout_ms": 0,
-              "approval": false,
+              "approval": true,
               "replay": "never",
               "max_result_bytes": 65536,
               "sequential": false,
@@ -5130,7 +5141,7 @@
                   ]
                 },
                 "timeout_ms": 0,
-                "approval": false,
+                "approval": true,
                 "replay": "never",
                 "max_result_bytes": 65536,
                 "sequential": false,
@@ -5195,10 +5206,10 @@
               "type": "tool_start",
               "run_id": "r_allow",
               "seq": 1,
-              "call_id": "a1",
-              "name": "delete_path",
+              "call_id": "a2",
+              "name": "disk_usage",
               "args": {
-                "path": "/var/lib/postgresql"
+                "path": "/var"
               }
             }
           },
@@ -5209,33 +5220,6 @@
               "type": "tool_finish",
               "run_id": "r_allow",
               "seq": 2,
-              "call_id": "a1",
-              "name": "delete_path",
-              "content": "DENIED: tool \"delete_path\" is not allowed",
-              "is_error": true
-            }
-          },
-          {
-            "pos": 4,
-            "time": "2026-10-01T09:00:00Z",
-            "event": {
-              "type": "tool_start",
-              "run_id": "r_allow",
-              "seq": 3,
-              "call_id": "a2",
-              "name": "disk_usage",
-              "args": {
-                "path": "/var"
-              }
-            }
-          },
-          {
-            "pos": 5,
-            "time": "2026-10-01T09:00:00Z",
-            "event": {
-              "type": "tool_finish",
-              "run_id": "r_allow",
-              "seq": 4,
               "call_id": "a2",
               "name": "disk_usage",
               "content": "/var: 91% used",
@@ -5243,7 +5227,7 @@
             }
           },
           {
-            "pos": 6,
+            "pos": 4,
             "time": "2026-10-01T09:00:00Z",
             "event": {
               "type": "step_finish",
@@ -5260,28 +5244,9 @@
         ],
         "tool_calls": [
           {
-            "call_id": "a1",
-            "name": "delete_path",
-            "seq": 1,
-            "args": {
-              "path": "/var/lib/postgresql"
-            },
-            "result": {
-              "content": "DENIED: tool \"delete_path\" is not allowed",
-              "is_error": true,
-              "bytes": 41
-            },
-            "span": {
-              "id": "5ba0000000000021",
-              "started": "2026-10-01T09:00:00Z",
-              "finished": "2026-10-01T09:00:00Z",
-              "status": "error"
-            }
-          },
-          {
             "call_id": "a2",
             "name": "disk_usage",
-            "seq": 3,
+            "seq": 1,
             "args": {
               "path": "/var"
             },
@@ -5375,7 +5340,7 @@
                   ]
                 },
                 "timeout_ms": 0,
-                "approval": false,
+                "approval": true,
                 "replay": "never",
                 "max_result_bytes": 65536,
                 "sequential": false,
@@ -5425,7 +5390,7 @@
         },
         "events": [
           {
-            "pos": 7,
+            "pos": 5,
             "time": "2026-10-01T09:00:00Z",
             "event": {
               "type": "step_start",
@@ -5434,7 +5399,7 @@
             }
           },
           {
-            "pos": 8,
+            "pos": 6,
             "time": "2026-10-01T09:00:00Z",
             "event": {
               "type": "step_finish",
@@ -9543,7 +9508,7 @@
       "agent": "orders",
       "model": {
         "provider": "wefttest",
-        "name": "alt-model"
+        "name": "orders-model"
       },
       "manifest_hash": "(manifest)",
       "weft_version": "(test)",
@@ -9599,7 +9564,7 @@
             "id": "r_lab",
             "model": {
               "provider": "wefttest",
-              "name": "alt-model"
+              "name": "orders-model"
             },
             "agent": "orders",
             "instructions_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -9677,7 +9642,7 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "from alt"
+                  "text": "ok"
                 }
               ]
             }
@@ -9702,13 +9667,12 @@
             "gen_ai.agent.name": "orders",
             "gen_ai.operation.name": "invoke_agent",
             "gen_ai.provider.name": "wefttest",
-            "gen_ai.request.model": "alt-model",
+            "gen_ai.request.model": "orders-model",
             "gen_ai.usage.input_tokens": 10,
             "gen_ai.usage.output_tokens": 5,
             "weft.instructions.hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
             "weft.manifest.hash": "(manifest)",
-            "weft.override.hash": "037d4cd4b9bce0d417a4bb3c505b476dac27860c51c45a2540b5ed778a197623",
-            "weft.override.model": "wefttest/alt-model",
+            "weft.override.hash": "a6d1a5aaa00d3036a1abc06101680874b31df5c8b4d10b62561029a877373f18",
             "weft.override.params": "{\"temperature\":0.4,\"top_p\":0.9,\"max_tokens\":64,\"stop\":[\"END\"],\"seed\":7}",
             "weft.override.park_on": "echo",
             "weft.override.tool_choice": "none",
@@ -9729,7 +9693,7 @@
           "trace_id": "7ace0000000000000000000000000042",
           "span_id": "5ba0000000000044",
           "parent_span_id": "5ba0000000000043",
-          "name": "chat alt-model",
+          "name": "chat orders-model",
           "kind": "client",
           "start": "2026-10-01T09:00:00Z",
           "end": "2026-10-01T09:00:00Z",
@@ -9739,11 +9703,11 @@
           "attrs": {
             "gen_ai.operation.name": "chat",
             "gen_ai.provider.name": "wefttest",
-            "gen_ai.request.model": "alt-model",
+            "gen_ai.request.model": "orders-model",
             "gen_ai.response.finish_reasons": [
               "stop"
             ],
-            "gen_ai.response.model": "alt-model",
+            "gen_ai.response.model": "orders-model",
             "gen_ai.usage.input_tokens": 10,
             "gen_ai.usage.output_tokens": 5,
             "weft.model.tool_calls": 0,
@@ -9800,7 +9764,7 @@
             },
             "model": {
               "provider": "wefttest",
-              "name": "alt-model"
+              "name": "orders-model"
             },
             "stream": true
           },
@@ -9925,8 +9889,8 @@
         "ttft_ms": 1,
         "model": {
           "provider": "wefttest",
-          "requested": "alt-model",
-          "answered": "alt-model"
+          "requested": "orders-model",
+          "answered": "orders-model"
         },
         "request": {
           "index": 0,
@@ -9968,7 +9932,7 @@
             },
             "model": {
               "provider": "wefttest",
-              "name": "alt-model"
+              "name": "orders-model"
             },
             "stream": true
           },
@@ -10025,7 +9989,7 @@
         "attempts": [
           {
             "attempt": 1,
-            "model": "alt-model",
+            "model": "orders-model",
             "provider": "wefttest",
             "outcome": "ok",
             "started": "2026-10-01T09:00:00Z",
@@ -12969,7 +12933,7 @@
             "seq": 2,
             "call_id": "s1",
             "name": "slow",
-            "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; it may still complete; outcome unknown",
+            "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; outcome unknown: the call may already have run and may still take effect late; do not assume it did not happen",
             "is_error": true
           }
         },
@@ -13080,7 +13044,7 @@
                   "type": "tool_result",
                   "call_id": "s1",
                   "name": "slow",
-                  "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; it may still complete; outcome unknown",
+                  "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; outcome unknown: the call may already have run and may still take effect late; do not assume it did not happen",
                   "is_error": true
                 }
               ]
@@ -13479,7 +13443,7 @@
               "seq": 2,
               "call_id": "s1",
               "name": "slow",
-              "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; it may still complete; outcome unknown",
+              "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; outcome unknown: the call may already have run and may still take effect late; do not assume it did not happen",
               "is_error": true
             }
           },
@@ -13506,9 +13470,9 @@
             "seq": 1,
             "args": {},
             "result": {
-              "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; it may still complete; outcome unknown",
+              "content": "OUTCOME_UNKNOWN: tool \"slow\" did not answer within 50ms; outcome unknown: the call may already have run and may still take effect late; do not assume it did not happen",
               "is_error": true,
-              "bytes": 95
+              "bytes": 167
             },
             "span": {
               "id": "5ba0000000000056",

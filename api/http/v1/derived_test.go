@@ -42,7 +42,7 @@ func derivedFixture(t *testing.T) http.Handler {
 }
 
 // ingestFile posts an OTLP/JSON file to an ingest route of h.
-func ingestFile(t *testing.T, h http.Handler, route, path string) {
+func ingestFile(t testing.TB, h http.Handler, route, path string) {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -299,7 +299,7 @@ func TestDerivedDiff(t *testing.T) {
 // them, for a session's run) on its spans and is never derived a twin:
 // ingesting a generated case through server leaves exactly one row.
 func TestDerivedNoTwinForWeftRuns(t *testing.T) {
-	for _, c := range []string{"tool_calls", "session_turns"} {
+	for _, c := range []string{"tool_calls", "session_title"} {
 		srv := New(Open(t.TempDir() + "/twin.db"))
 		t.Cleanup(func() { _ = srv.Close() })
 		h := srv.Handler()

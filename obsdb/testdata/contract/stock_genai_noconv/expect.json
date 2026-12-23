@@ -1,7 +1,6 @@
 {
   "case": "stock_genai_noconv",
   "description": "stock OpenTelemetry GenAI spans without gen_ai.conversation.id (docs/record-contract.md §9): a TypeScript app's invoke_agent span under an HTTP root is a derived run with no session; a Python Flask app's chat span from the openai-v2 instrumentation, no invoke_agent above it, is no run — its trace says why.",
-  "derived": true,
   "runs": [
     {
       "id": "otel-7c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f-7c00000000000002",
@@ -24,6 +23,8 @@
       "message_count": 0,
       "delta_count": 0,
       "request_count": 0,
+      "events_emitted": 0,
+      "messages_emitted": 0,
       "chat": [
         {
           "step": 0,

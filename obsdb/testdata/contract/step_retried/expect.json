@@ -1,0 +1,142 @@
+{
+  "case": "step_retried",
+  "description": "a step whose model call was cut off with its worker and made again by the next: two runs of one step",
+  "pending": {
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "0ac0ce6a66f41d677bb6ffb852ec8955",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_retried",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:34:00Z",
+      "finished": "2026-10-01T09:34:00.005Z",
+      "last_seen": "2026-10-01T09:34:00.005Z",
+      "status": "failed",
+      "error": "weft: run failed at step 0: model stream: context canceled",
+      "steps": 0,
+      "stopped_by": "canceled",
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "event_count": 2,
+      "message_count": 1,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 0,
+      "events_emitted": 2,
+      "messages_emitted": 1,
+      "error_type": "cancelled",
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "input_tokens": 0,
+          "output_tokens": 0,
+          "status": "error"
+        }
+      ],
+      "tools": [],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "0ac0ce6a66f41d677bb6ffb852ec8955",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_retried",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:34:00.003Z",
+      "finished": "2026-10-01T09:34:00.011Z",
+      "last_seen": "2026-10-01T09:34:00.011Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_retried",
+      "agent": "support",
+      "turns": 1,
+      "runs": 2,
+      "status": "succeeded",
+      "first_prompt": "hi",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "outcomes": [
+        "succeeded"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_retried",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 0,
+          "stopped_by": "canceled"
+        },
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
+  ]
+}

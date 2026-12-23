@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -82,10 +88,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460000000000",
+              "observedTimeUnixNano": "1790846280000000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460000000000",
+              "timeUnixNano": "1790846280000000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -144,10 +150,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460001000000",
+              "observedTimeUnixNano": "1790846280001000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460001000000",
+              "timeUnixNano": "1790846280001000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -200,10 +206,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460002000000",
+              "observedTimeUnixNano": "1790846280002000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460002000000",
+              "timeUnixNano": "1790846280002000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -250,10 +256,10 @@
               },
               "eventName": "weft.prompt",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460003000000",
+              "observedTimeUnixNano": "1790846280003000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000002",
-              "timeUnixNano": "1790846460003000000",
+              "timeUnixNano": "1790846280003000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -296,14 +302,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"hash\":\"cf37d3f2ebf1da3838725edc5dd83ffe5a29df3a9083fc145fa70ff07ddd2016\",\"tools\":[{\"name\":\"add_note\",\"description\":\"Note the ticket.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"issue_refund\",\"description\":\"Refund an order.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"submit_output\",\"description\":\"Submit your final answer. Call this exactly once, when you are done: the run ends with it.\",\"schema\":{\"type\":\"object\",\"properties\":{\"refunded\":{\"type\":\"boolean\"}},\"required\":[\"refunded\"]},\"timeout_ms\":0,\"approval\":false,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\",\"output\":true}]}"
+                "stringValue": "{\"hash\":\"cf37d3f2ebf1da3838725edc5dd83ffe5a29df3a9083fc145fa70ff07ddd2016\",\"tools\":[{\"name\":\"add_note\",\"description\":\"Note the ticket.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"issue_refund\",\"description\":\"Refund an order.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"submit_output\",\"description\":\"Submit your final answer. Call this exactly once, when you are done: the run ends with it.\",\"schema\":{\"type\":\"object\",\"properties\":{\"refunded\":{\"type\":\"boolean\"}},\"required\":[\"refunded\"]},\"timeout_ms\":0,\"approval\":false,\"replay\":\"safe\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\",\"output\":true}]}"
               },
               "eventName": "weft.tools",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460004000000",
+              "observedTimeUnixNano": "1790846280004000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000002",
-              "timeUnixNano": "1790846460004000000",
+              "timeUnixNano": "1790846280004000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -368,10 +374,10 @@
               },
               "eventName": "weft.request",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460005000000",
+              "observedTimeUnixNano": "1790846280005000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000002",
-              "timeUnixNano": "1790846460005000000",
+              "timeUnixNano": "1790846280005000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -424,10 +430,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460006000000",
+              "observedTimeUnixNano": "1790846280006000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460006000000",
+              "timeUnixNano": "1790846280006000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -447,7 +453,7 @@
                 {
                   "key": "weft.event.type",
                   "value": {
-                    "stringValue": "tool_start"
+                    "stringValue": "tool_approval_requested"
                   }
                 },
                 {
@@ -488,14 +494,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_start\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":1,\"call_id\":\"call_1\",\"name\":\"issue_refund\",\"args\":{\"order_id\":\"1234\"}}"
+                "stringValue": "{\"type\":\"tool_approval_requested\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":1,\"id\":\"call_1\",\"call\":{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"issue_refund\",\"args\":{\"order_id\":\"1234\"}},\"approvers\":1}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460007000000",
+              "observedTimeUnixNano": "1790846280007000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460007000000",
+              "timeUnixNano": "1790846280007000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -515,7 +521,7 @@
                 {
                   "key": "weft.event.type",
                   "value": {
-                    "stringValue": "tool_start"
+                    "stringValue": "tool_approval_requested"
                   }
                 },
                 {
@@ -556,14 +562,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_start\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":2,\"call_id\":\"call_2\",\"name\":\"add_note\",\"args\":{\"order_id\":\"1234\"}}"
+                "stringValue": "{\"type\":\"tool_approval_requested\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":2,\"id\":\"call_2\",\"call\":{\"type\":\"tool_call\",\"id\":\"call_2\",\"name\":\"add_note\",\"args\":{\"order_id\":\"1234\"}},\"approvers\":1}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460008000000",
+              "observedTimeUnixNano": "1790846280008000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460008000000",
+              "timeUnixNano": "1790846280008000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -628,10 +634,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460009000000",
+              "observedTimeUnixNano": "1790846280009000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460009000000",
+              "timeUnixNano": "1790846280009000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -674,14 +680,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"run_finish\",\"run_id\":\"a1100000000000000000000000000001\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"steps\":1,\"pending\":[{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"issue_refund\",\"args\":{\"order_id\":\"1234\"}},{\"type\":\"tool_call\",\"id\":\"call_2\",\"name\":\"add_note\",\"args\":{\"order_id\":\"1234\"}}],\"stopped_by\":\"parked\"}"
+                "stringValue": "{\"type\":\"run_finish\",\"run_id\":\"a1100000000000000000000000000001\",\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"steps\":1,\"tool_approvals\":[{\"call\":{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"issue_refund\",\"args\":{\"order_id\":\"1234\"}}},{\"call\":{\"type\":\"tool_call\",\"id\":\"call_2\",\"name\":\"add_note\",\"args\":{\"order_id\":\"1234\"}}}],\"stopped_by\":\"parked\"}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460010000000",
+              "observedTimeUnixNano": "1790846280010000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790846460010000000",
+              "timeUnixNano": "1790846280010000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -764,10 +770,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460011000000",
+              "observedTimeUnixNano": "1790846280011000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460011000000",
+              "timeUnixNano": "1790846280011000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -832,10 +838,146 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460012000000",
+              "observedTimeUnixNano": "1790846280012000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460012000000",
+              "timeUnixNano": "1790846280012000000",
+              "traceId": "7ace0000000000000000000000000002"
+            },
+            {
+              "attributes": [
+                {
+                  "key": "weft.record",
+                  "value": {
+                    "stringValue": "event"
+                  }
+                },
+                {
+                  "key": "weft.run.id",
+                  "value": {
+                    "stringValue": "a1100000000000000000000000000002"
+                  }
+                },
+                {
+                  "key": "weft.event.type",
+                  "value": {
+                    "stringValue": "tool_approval_decided"
+                  }
+                },
+                {
+                  "key": "weft.content",
+                  "value": {
+                    "stringValue": "full"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "support-desk"
+                  }
+                },
+                {
+                  "key": "weft.event.pos",
+                  "value": {
+                    "intValue": "1"
+                  }
+                },
+                {
+                  "key": "weft.tool.seq",
+                  "value": {
+                    "intValue": "1"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "call_1"
+                  }
+                },
+                {
+                  "key": "weft.approval.actor",
+                  "value": {
+                    "stringValue": "op_42"
+                  }
+                }
+              ],
+              "body": {
+                "stringValue": "{\"type\":\"tool_approval_decided\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":1,\"id\":\"call_1\",\"call_id\":\"call_1\",\"outcome\":\"approve\"}"
+              },
+              "eventName": "weft.event",
+              "flags": 1,
+              "observedTimeUnixNano": "1790846280013000000",
+              "severityNumber": "SEVERITY_NUMBER_INFO",
+              "spanId": "5ba0000000000005",
+              "timeUnixNano": "1790846280013000000",
+              "traceId": "7ace0000000000000000000000000002"
+            },
+            {
+              "attributes": [
+                {
+                  "key": "weft.record",
+                  "value": {
+                    "stringValue": "event"
+                  }
+                },
+                {
+                  "key": "weft.run.id",
+                  "value": {
+                    "stringValue": "a1100000000000000000000000000002"
+                  }
+                },
+                {
+                  "key": "weft.event.type",
+                  "value": {
+                    "stringValue": "tool_approval_decided"
+                  }
+                },
+                {
+                  "key": "weft.content",
+                  "value": {
+                    "stringValue": "full"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "support-desk"
+                  }
+                },
+                {
+                  "key": "weft.event.pos",
+                  "value": {
+                    "intValue": "2"
+                  }
+                },
+                {
+                  "key": "weft.tool.seq",
+                  "value": {
+                    "intValue": "2"
+                  }
+                },
+                {
+                  "key": "gen_ai.tool.call.id",
+                  "value": {
+                    "stringValue": "call_2"
+                  }
+                },
+                {
+                  "key": "weft.approval.actor",
+                  "value": {
+                    "stringValue": "op_42"
+                  }
+                }
+              ],
+              "body": {
+                "stringValue": "{\"type\":\"tool_approval_decided\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":2,\"id\":\"call_2\",\"call_id\":\"call_2\",\"outcome\":\"resolve\"}"
+              },
+              "eventName": "weft.event",
+              "flags": 1,
+              "observedTimeUnixNano": "1790846280014000000",
+              "severityNumber": "SEVERITY_NUMBER_INFO",
+              "spanId": "5ba0000000000005",
+              "timeUnixNano": "1790846280014000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -873,13 +1015,13 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "1"
+                    "intValue": "3"
                   }
                 },
                 {
                   "key": "weft.tool.seq",
                   "value": {
-                    "intValue": "1"
+                    "intValue": "3"
                   }
                 },
                 {
@@ -902,14 +1044,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_start\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":1,\"call_id\":\"call_1\",\"name\":\"issue_refund\",\"args\":{\"order_id\":\"1234\"}}"
+                "stringValue": "{\"type\":\"tool_start\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":3,\"call_id\":\"call_1\",\"name\":\"issue_refund\",\"args\":{\"order_id\":\"1234\"}}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460013000000",
+              "observedTimeUnixNano": "1790846280015000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460013000000",
+              "timeUnixNano": "1790846280015000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -947,13 +1089,13 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "2"
+                    "intValue": "4"
                   }
                 },
                 {
                   "key": "weft.tool.seq",
                   "value": {
-                    "intValue": "2"
+                    "intValue": "4"
                   }
                 },
                 {
@@ -976,14 +1118,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_finish\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":2,\"call_id\":\"call_1\",\"name\":\"issue_refund\",\"content\":\"refunded 1234\",\"is_error\":false}"
+                "stringValue": "{\"type\":\"tool_finish\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":4,\"call_id\":\"call_1\",\"name\":\"issue_refund\",\"content\":\"refunded 1234\",\"is_error\":false}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460014000000",
+              "observedTimeUnixNano": "1790846280016000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460014000000",
+              "timeUnixNano": "1790846280016000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1042,10 +1184,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460015000000",
+              "observedTimeUnixNano": "1790846280017000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460015000000",
+              "timeUnixNano": "1790846280017000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1083,7 +1225,7 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "3"
+                    "intValue": "5"
                   }
                 },
                 {
@@ -1104,10 +1246,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460016000000",
+              "observedTimeUnixNano": "1790846280018000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460016000000",
+              "timeUnixNano": "1790846280018000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1160,10 +1302,10 @@
               },
               "eventName": "weft.prompt",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460017000000",
+              "observedTimeUnixNano": "1790846280019000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000006",
-              "timeUnixNano": "1790846460017000000",
+              "timeUnixNano": "1790846280019000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1212,14 +1354,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"hash\":\"cf37d3f2ebf1da3838725edc5dd83ffe5a29df3a9083fc145fa70ff07ddd2016\",\"tools\":[{\"name\":\"add_note\",\"description\":\"Note the ticket.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"issue_refund\",\"description\":\"Refund an order.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"submit_output\",\"description\":\"Submit your final answer. Call this exactly once, when you are done: the run ends with it.\",\"schema\":{\"type\":\"object\",\"properties\":{\"refunded\":{\"type\":\"boolean\"}},\"required\":[\"refunded\"]},\"timeout_ms\":0,\"approval\":false,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\",\"output\":true}]}"
+                "stringValue": "{\"hash\":\"cf37d3f2ebf1da3838725edc5dd83ffe5a29df3a9083fc145fa70ff07ddd2016\",\"tools\":[{\"name\":\"add_note\",\"description\":\"Note the ticket.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"issue_refund\",\"description\":\"Refund an order.\",\"schema\":{\"type\":\"object\",\"properties\":{\"order_id\":{\"type\":\"string\",\"description\":\"the order to look up\"}},\"required\":[\"order_id\"]},\"timeout_ms\":0,\"approval\":true,\"replay\":\"never\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\"},{\"name\":\"submit_output\",\"description\":\"Submit your final answer. Call this exactly once, when you are done: the run ends with it.\",\"schema\":{\"type\":\"object\",\"properties\":{\"refunded\":{\"type\":\"boolean\"}},\"required\":[\"refunded\"]},\"timeout_ms\":0,\"approval\":false,\"replay\":\"safe\",\"max_result_bytes\":65536,\"sequential\":false,\"source\":\"local\",\"output\":true}]}"
               },
               "eventName": "weft.tools",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460018000000",
+              "observedTimeUnixNano": "1790846280020000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000006",
-              "timeUnixNano": "1790846460018000000",
+              "timeUnixNano": "1790846280020000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1290,10 +1432,10 @@
               },
               "eventName": "weft.request",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460019000000",
+              "observedTimeUnixNano": "1790846280021000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000006",
-              "timeUnixNano": "1790846460019000000",
+              "timeUnixNano": "1790846280021000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1352,10 +1494,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460020000000",
+              "observedTimeUnixNano": "1790846280022000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460020000000",
+              "timeUnixNano": "1790846280022000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1393,13 +1535,13 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "4"
+                    "intValue": "6"
                   }
                 },
                 {
                   "key": "weft.tool.seq",
                   "value": {
-                    "intValue": "3"
+                    "intValue": "5"
                   }
                 },
                 {
@@ -1422,14 +1564,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_start\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":3,\"call_id\":\"call_1\",\"name\":\"submit_output\",\"args\":{\"refunded\":true}}"
+                "stringValue": "{\"type\":\"tool_start\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":5,\"call_id\":\"call_1\",\"name\":\"submit_output\",\"args\":{\"refunded\":true}}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460021000000",
+              "observedTimeUnixNano": "1790846280023000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460021000000",
+              "timeUnixNano": "1790846280023000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1467,13 +1609,13 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "5"
+                    "intValue": "7"
                   }
                 },
                 {
                   "key": "weft.tool.seq",
                   "value": {
-                    "intValue": "4"
+                    "intValue": "6"
                   }
                 },
                 {
@@ -1496,14 +1638,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_finish\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":4,\"call_id\":\"call_1\",\"name\":\"submit_output\",\"content\":\"recorded\",\"is_error\":false}"
+                "stringValue": "{\"type\":\"tool_finish\",\"run_id\":\"a1100000000000000000000000000002\",\"seq\":6,\"call_id\":\"call_1\",\"name\":\"submit_output\",\"content\":\"recorded\",\"is_error\":false}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460022000000",
+              "observedTimeUnixNano": "1790846280024000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460022000000",
+              "timeUnixNano": "1790846280024000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1562,10 +1704,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460023000000",
+              "observedTimeUnixNano": "1790846280025000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460023000000",
+              "timeUnixNano": "1790846280025000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1603,7 +1745,7 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "6"
+                    "intValue": "8"
                   }
                 },
                 {
@@ -1636,10 +1778,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460024000000",
+              "observedTimeUnixNano": "1790846280026000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460024000000",
+              "timeUnixNano": "1790846280026000000",
               "traceId": "7ace0000000000000000000000000002"
             },
             {
@@ -1677,7 +1819,7 @@
                 {
                   "key": "weft.event.pos",
                   "value": {
-                    "intValue": "7"
+                    "intValue": "9"
                   }
                 },
                 {
@@ -1692,10 +1834,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790846460025000000",
+              "observedTimeUnixNano": "1790846280027000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000005",
-              "timeUnixNano": "1790846460025000000",
+              "timeUnixNano": "1790846280027000000",
               "traceId": "7ace0000000000000000000000000002"
             }
           ],

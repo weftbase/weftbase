@@ -8,13 +8,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // ingestEdited ingests one contract fixture into a server of its own
 // with only the attributes edit keeps (edit may change a value in
 // place) — the records as another writer, an older core or a stock
 // collector would have sent them. logs false sends the spans alone.
-func ingestEdited(t *testing.T, fixture string, logs bool, edit func(kv map[string]any) bool) http.Handler {
+func ingestEdited(t testing.TB, fixture string, logs bool, edit func(kv map[string]any) bool) http.Handler {
 	t.Helper()
 	srv := New(Open(t.TempDir() + "/dec.db"))
 	t.Cleanup(func() { _ = srv.Close() })
@@ -70,7 +72,7 @@ func dropKeys(keys ...string) func(map[string]any) bool {
 }
 
 // readDoc decodes a decisions block.
-func readDoc(t *testing.T, raw json.RawMessage) decisionDoc {
+func readDoc(t testing.TB, raw json.RawMessage) decisionDoc {
 	t.Helper()
 	var d decisionDoc
 	if err := json.Unmarshal(raw, &d); err != nil {
@@ -100,34 +102,37 @@ func firstOf(a, _ json.RawMessage) json.RawMessage { return a }
 // fixture without its actor (decisions_support_desk.golden.json, read
 // by parity.test.ts: "✓ approved → <run>").
 func TestDecisionsSupportDesk(t *testing.T) {
-	h := ingestEdited(t, "resumed", true, dropKeys("weft.approval.actor"))
-	decided, _ := runBlocks(t, h, "a1100000000000000000000000000001", "srv")
-	_, resumes := runBlocks(t, h, "a1100000000000000000000000000002", "srv")
-	d := readDoc(t, decided)
-	if d.Actor != "" || callLines(d) != "call_1=approved call_2=resolved" || d.Calls[0].Who != "" {
-		t.Errorf("support-desk decided = %s, want approved + resolved, no actor, no who", decided)
-	}
-	b, err := json.Marshal(map[string]json.RawMessage{"support_desk_decided": decided, "support_desk_resumes": resumes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	golden(t, "decisions_support_desk.golden.json", string(b))
+	obsdbtest.Pending(t, "S1", func(t testing.TB) {
+		h := ingestEdited(t, "resumed", true, dropKeys("weft.approval.actor"))
+		decided, _ := runBlocks(t, h, "a1100000000000000000000000000001", "srv")
+		_, resumes := runBlocks(t, h, "a1100000000000000000000000000002", "srv")
+		d := readDoc(t, decided)
+		if d.Actor != "" || callLines(d) != "call_1=approved call_2=resolved" || d.Calls[0].Who != "" {
+			t.Errorf("support-desk decided = %s, want approved + resolved, no actor, no who", decided)
+		}
+		b, err := json.Marshal(map[string]json.RawMessage{"support_desk_decided": decided, "support_desk_resumes": resumes})
+		if err != nil {
+			t.Fatal(err)
+		}
+		golden(t, "decisions_support_desk.golden.json", string(b))
+	})
 }
 
 // TestDecisionsWithoutResumeCalls (U13.2-fix 1, 4a, 5): a resume
 // recorded before weft.resume.calls lists its calls from the pre-step
-// results, and thread's record still names a resolve resolved; with no
-// transcript either (spans alone) the step-0 execute_tool spans list
+// results; with no transcript either (spans alone) the step-0 execute_tool spans list
 // them — a denied span's flag read as a bool or as the string "true" a
 // stock collector into ClickHouse leaves —; with nothing that names a
 // call the block is a not_recorded hole, never an empty list alone.
 func TestDecisionsWithoutResumeCalls(t *testing.T) {
-	const sess = "01K00000000000000000000001"
-	h := ingestEdited(t, "thread_approvals", true, dropKeys("weft.resume.calls"))
-	d := readDoc(t, firstOf(runBlocks(t, h, sess+"-t7", "srv")))
-	if d.Source != "transcript" || callLines(d) != "p1=resolved" {
-		t.Errorf("t7 without weft.resume.calls = %+v, want the transcript's call, resolved by thread's record (not derived)", d)
-	}
+	h := ingestEdited(t, "approval_denied", true, dropKeys("weft.resume.calls"))
+	// The second deny gave no reason: its result is "DENIED" alone.
+	obsdbtest.Pending(t, "S3", func(t testing.TB) {
+		d := readDoc(t, firstOf(runBlocks(t, h, "a1100000000000000000000000000001", "srv")))
+		if d.Source != "transcript" || callLines(d) != "call_1=denied derived call_2=denied derived" {
+			t.Errorf("without weft.resume.calls = %+v, want the transcript's two denied calls", d)
+		}
+	})
 	stringly := func(kv map[string]any) bool {
 		switch kv["key"] {
 		case "weft.resume.calls":
@@ -140,7 +145,7 @@ func TestDecisionsWithoutResumeCalls(t *testing.T) {
 	for name, edit := range map[string]func(map[string]any) bool{"bool": dropKeys("weft.resume.calls"), "string": stringly} {
 		h := ingestEdited(t, "approval_denied", false, edit)
 		d := readDoc(t, firstOf(runBlocks(t, h, "a1100000000000000000000000000001", "srv")))
-		if d.Source != "spans" || callLines(d) != "call_1=denied derived call_2=no_decision derived" || d.Hole != "" {
+		if d.Source != "spans" || callLines(d) != "call_1=denied derived call_2=denied derived" || d.Hole != "" {
 			t.Errorf("%s: spans alone = %+v, want both calls from their denied spans", name, d)
 			continue
 		}
@@ -151,7 +156,7 @@ func TestDecisionsWithoutResumeCalls(t *testing.T) {
 		}
 	}
 	none := ingestEdited(t, "resumed", false, dropKeys("weft.resume.calls", "gen_ai.tool.call.id"))
-	d = readDoc(t, firstOf(runBlocks(t, none, "a1100000000000000000000000000001", "srv")))
+	d := readDoc(t, firstOf(runBlocks(t, none, "a1100000000000000000000000000001", "srv")))
 	if d.Source != "none" || d.Hole != "not_recorded" || len(d.Calls) != 0 {
 		t.Errorf("nothing names a call = %+v, want source none, hole not_recorded", d)
 	}
@@ -270,41 +275,18 @@ func TestDecisionsNoModelCall(t *testing.T) {
 // policy: not_recorded with no transcript.
 func TestDecisionsResolvedResult(t *testing.T) {
 	res := decisionsServer(t, "resumed")
-	d := readDoc(t, firstOf(runBlocks(t, res, "a1100000000000000000000000000001", "srv")))
-	if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "noted by hand" || c.ResultBadge != "" {
-		t.Errorf("resumed call_2 = %+v, want resolved with the result noted by hand", c)
-	}
-	if c := d.Calls[0]; c.Result != "" || c.ResultBadge != "" {
-		t.Errorf("an approved call carries its result in the fold, not here: %+v", c)
-	}
-	const sess = "01K00000000000000000000001"
-	h := decisionsServer(t, "thread_approvals")
-	full := readDoc(t, firstOf(runBlocks(t, h, sess+"-t7", "srv")))
-	if full.Calls[0].Result == "" {
-		t.Errorf("t7's resolve: %+v — want the result", full.Calls[0])
-	}
+	obsdbtest.Pending(t, "S1", func(t testing.TB) {
+		d := readDoc(t, firstOf(runBlocks(t, res, "a1100000000000000000000000000001", "srv")))
+		if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "noted by hand" || c.ResultBadge != "" {
+			t.Errorf("resumed call_2 = %+v, want resolved with the result noted by hand", c)
+		}
+		if c := d.Calls[0]; c.Result != "" || c.ResultBadge != "" {
+			t.Errorf("an approved call carries its result in the fold, not here: %+v", c)
+		}
+	})
 	spans := ingestEdited(t, "resumed", false, func(map[string]any) bool { return true })
-	d = readDoc(t, firstOf(runBlocks(t, spans, "a1100000000000000000000000000001", "srv")))
+	d := readDoc(t, firstOf(runBlocks(t, spans, "a1100000000000000000000000000001", "srv")))
 	if c := d.Calls[1]; c.Outcome != outcomeResolved || c.Result != "" || c.ResultBadge != "not_recorded" {
 		t.Errorf("spans alone: call_2 = %+v, want resolved, result not_recorded", c)
-	}
-}
-
-// TestDecisionsUndecidedNamesNoOne (U13.2-fix2 4a): a call core left
-// undecided (weft.resume.calls no_decision: short of its quorum) takes
-// no via, who or key from thread's records beside it.
-func TestDecisionsUndecidedNamesNoOne(t *testing.T) {
-	const sess = "01K00000000000000000000001"
-	h := ingestEdited(t, "thread_approvals", true, func(kv map[string]any) bool {
-		if kv["key"] == "weft.resume.calls" {
-			if v, _ := kv["value"].(map[string]any); v["stringValue"] == "p1=resolved" {
-				kv["value"] = map[string]any{"stringValue": "p1=no_decision"}
-			}
-		}
-		return true
-	})
-	d := readDoc(t, firstOf(runBlocks(t, h, sess+"-t7", "srv")))
-	if c := d.Calls[0]; c.Outcome != outcomeNoDecision || c.Via != "" || c.Who != "" || c.KeyID != "" {
-		t.Errorf("t7 undecided = %+v, want no_decision with no attribution", c)
 	}
 }

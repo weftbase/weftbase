@@ -85,6 +85,9 @@ func TestCutConsistency(t *testing.T) {
 		span(callKept, fresh, map[string]any{"weft.caller.run.id": root, "weft.caller.call.id": "c2"}),
 		span(parked, fresh, map[string]any{"weft.run.pending": 2}),
 		span(resume, old, map[string]any{"weft.resumed_from": parked}),
+		// The parked turn has its root span, as weft exports one: the store
+		// takes a run's pending count from there.
+		span("s_pk-t1", fresh, map[string]any{"weft.run.pending": 1, "weft.session.id": "s_pk", "weft.turn": 1, "weft.public_id": "pub_pk"}),
 		{TraceID: stockTr, SpanID: stockSp, Name: "invoke_agent stock", Kind: 1, Start: old, End: old.Add(time.Second),
 			StatusCode: 1, Service: "py-cc", Resource: map[string]any{"service.name": "py-cc"},
 			Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "gen_ai.agent.name": "stock-cc", "gen_ai.conversation.id": "conv_cc_cut"}},
@@ -103,7 +106,7 @@ func TestCutConsistency(t *testing.T) {
 		}
 		park := ""
 		if pending {
-			park = `,"pending":[{"type":"tool_call","id":"call_p","name":"refund","args":{}}]`
+			park = `,"tool_approvals":[{"call":{"type":"tool_call","id":"call_p","name":"refund","args":{}}}]`
 		}
 		return []obsdb.Record{
 			{Time: at, EventName: "weft.event", Severity: 9, Service: "cc-svc", Attrs: attrs("run_start", 0), Body: `{"type":"run_start","id":"` + id + `"}`},

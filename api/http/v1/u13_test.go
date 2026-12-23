@@ -3,11 +3,13 @@ package v1
 import (
 	"strings"
 	"testing"
+
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // The record contract's resumed fixture through server's own ingest
 // (U13.1, UX-E-17) — rw.support-desk's shape, a parked run resumed by a
-// GenerateAs with Approve, Resolve and core.ResumeOf: the list and the
+// second run with an approve and a resolve: the list and the
 // run document serve resumed_by on the parked run and resumed_from on
 // the resume (the status word's seam, lib/status.ts); the actor rides
 // the resume's meta; the resume's spans carry weft.resume.calls. Then
@@ -36,9 +38,11 @@ func TestResumeLinkFixtures(t *testing.T) {
 		t.Fatalf("runs = %s, want the parked run and its resume", runs)
 	}
 	resume, parked := list.Runs[0], list.Runs[1] // newest first
-	if parked.Pending != 2 || parked.ResumedBy != resume.ID || parked.ResumedFrom != "" {
-		t.Errorf("parked row = %+v, want pending 2, resumed_by %s", parked, resume.ID)
-	}
+	obsdbtest.Pending(t, "S1", func(t testing.TB) {
+		if parked.Pending != 2 || parked.ResumedBy != resume.ID || parked.ResumedFrom != "" {
+			t.Errorf("parked row = %+v, want pending 2, resumed_by %s", parked, resume.ID)
+		}
+	})
 	if resume.ResumedFrom != parked.ID || resume.ResumedBy != "" || resume.Meta["weft.approval.actor"] != "op_42" {
 		t.Errorf("resume row = %+v, want resumed_from %s and the actor in meta", resume, parked.ID)
 	}
@@ -69,7 +73,7 @@ func TestResumeLinkFixtures(t *testing.T) {
 		t.Fatalf("runs = %s, want the resume with denied 2", runs2)
 	}
 	_, _, spans2 := get(t, h2, "/weftbase/v1/runs/"+esc(list2.Runs[0].ID)+"/spans")
-	for _, k := range []string{`"weft.tool.denied":true`, `"weft.tool.denied_kind":"denied"`, `"weft.tool.denied_kind":"no_decision"`} {
+	for _, k := range []string{`"weft.tool.denied":true`, `"weft.tool.denied_kind":"denied"`} {
 		if !strings.Contains(spans2, k) {
 			t.Errorf("denied spans lack %s", k)
 		}

@@ -1,7 +1,6 @@
 {
   "case": "stock_genai_nested",
   "description": "stock OpenTelemetry GenAI spans without gen_ai.conversation.id, one agent nested in another (docs/record-contract.md §9, I6): the top-level invoke_agent span under an HTTP root is a derived run with no session; the nested invoke_agent span folds into it — its chat span is the run's second step, its usage the run's, no child run. One chat span carries message content: message_count 1.",
-  "derived": true,
   "runs": [
     {
       "id": "otel-9e3f4a5b6c7d8e9f0a1b2c3d4e5f6071-9e00000000000002",
@@ -24,6 +23,8 @@
       "message_count": 1,
       "delta_count": 0,
       "request_count": 0,
+      "events_emitted": 0,
+      "messages_emitted": 0,
       "chat": [
         {
           "step": 0,

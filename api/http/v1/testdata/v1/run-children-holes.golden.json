@@ -45,7 +45,7 @@
     "provider": "wefttest",
     "name": "glm-a"
   },
-  "manifest_hash": "d8a4e851192bd2ed966023d05ec4a2120afd2cc7701e975632aa9fef41e3ebc8",
+  "manifest_hash": "(manifest)",
   "weft_version": "(test)",
   "service": "v1.test",
   "session_id": "",
@@ -104,7 +104,7 @@
         "provider": "wefttest",
         "name": "script"
       },
-      "manifest_hash": "6926e54a73e45a204c42ebf4655098d6cf83224f4c3c6f809b982eb57e6d0d18",
+      "manifest_hash": "(manifest)",
       "weft_version": "(test)",
       "service": "v1.test",
       "session_id": "",

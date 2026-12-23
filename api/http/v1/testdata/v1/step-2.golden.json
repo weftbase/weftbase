@@ -161,14 +161,19 @@
       "pos": 10,
       "time": "(time)",
       "event": {
-        "type": "tool_start",
+        "type": "tool_approval_requested",
         "run_id": "r_steps",
         "seq": 10,
-        "call_id": "c_refund",
-        "name": "refund",
-        "args": {
-          "order_id": "42"
-        }
+        "id": "c_refund",
+        "call": {
+          "type": "tool_call",
+          "id": "c_refund",
+          "name": "refund",
+          "args": {
+            "order_id": "42"
+          }
+        },
+        "approvers": 1
       }
     },
     {

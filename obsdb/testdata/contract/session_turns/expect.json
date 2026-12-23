@@ -1,22 +1,31 @@
 {
   "case": "session_turns",
-  "description": "two turns of a thread session created with thread.PublicID: run ids <session>-t<n>, weft.session.id, weft.public_id and weft.turn on every record and span",
+  "description": "a weft session: a turn of one step, then a turn of two (a tool call, then the answer over its result): one core run per step, the turn's runs under one trace",
+  "pending": {
+    "runs": "S2a",
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
   "runs": [
     {
-      "id": "01K00000000000000000000001-t1",
-      "trace_id": "7ace0000000000000000000000000001",
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "3b290bd7eb8242b55020098bd2334024",
       "service": "contract-app",
       "agent": "support",
       "provider": "wefttest",
       "model": "script",
-      "session_id": "01K00000000000000000000001",
+      "session_id": "s_turns",
       "public_id": "pub_contract",
       "turn": 1,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "started": "2026-10-01T09:03:00Z",
-      "finished": "2026-10-01T09:03:00.008Z",
-      "last_seen": "2026-10-01T09:03:00.008Z",
+      "meta": {
+        "weft.session.public_id": "pub_contract"
+      },
+      "started": "2026-10-01T09:25:00Z",
+      "finished": "2026-10-01T09:25:00.009Z",
+      "last_seen": "2026-10-01T09:25:00.009Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "stop",
@@ -29,6 +38,7 @@
       "message_count": 2,
       "delta_count": 1,
       "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "d90d08d79c38775c5a61ba7037f26bb5e9f84ef466c82dae2a056cdd8614a1e8",
       "request_count": 1,
       "events_emitted": 4,
       "messages_emitted": 2,
@@ -50,20 +60,82 @@
       "holes": []
     },
     {
-      "id": "01K00000000000000000000001-t2",
-      "trace_id": "7ace0000000000000000000000000002",
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "c0b7bf0e9ad2cf660c9a88024ed15efe",
       "service": "contract-app",
       "agent": "support",
       "provider": "wefttest",
       "model": "script",
-      "session_id": "01K00000000000000000000001",
+      "session_id": "s_turns",
       "public_id": "pub_contract",
       "turn": 2,
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "started": "2026-10-01T09:03:00.004Z",
-      "finished": "2026-10-01T09:03:00.017Z",
-      "last_seen": "2026-10-01T09:03:00.017Z",
+      "meta": {
+        "weft.session.public_id": "pub_contract"
+      },
+      "started": "2026-10-01T09:25:00.004Z",
+      "finished": "2026-10-01T09:25:00.018Z",
+      "last_seen": "2026-10-01T09:25:00.018Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "d90d08d79c38775c5a61ba7037f26bb5e9f84ef466c82dae2a056cdd8614a1e8",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "lookup_order",
+          "call_id": "l1",
+          "step": 0,
+          "seq": 1,
+          "status": "ok"
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "c0b7bf0e9ad2cf660c9a88024ed15efe",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_turns",
+      "public_id": "pub_contract",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.public_id": "pub_contract"
+      },
+      "started": "2026-10-01T09:25:00.01Z",
+      "finished": "2026-10-01T09:25:00.028Z",
+      "last_seen": "2026-10-01T09:25:00.028Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "stop",
@@ -76,12 +148,13 @@
       "message_count": 2,
       "delta_count": 1,
       "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "d90d08d79c38775c5a61ba7037f26bb5e9f84ef466c82dae2a056cdd8614a1e8",
       "request_count": 1,
       "events_emitted": 4,
       "messages_emitted": 2,
       "chat": [
         {
-          "step": 0,
+          "step": 1,
           "model": "script",
           "response_model": "script",
           "finish_reason": "stop",
@@ -99,15 +172,65 @@
   ],
   "sessions": [
     {
-      "id": "01K00000000000000000000001",
+      "id": "s_turns",
       "public_id": "pub_contract",
       "agent": "support",
       "turns": 2,
+      "runs": 3,
+      "status": "succeeded",
       "first_prompt": "hi",
+      "usage": {
+        "input_tokens": 30,
+        "output_tokens": 15
+      },
       "outcomes": [
         "succeeded",
         "succeeded"
       ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_turns",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    },
+    {
+      "session": "s_turns",
+      "turn": 2,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000003",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
     }
   ]
 }

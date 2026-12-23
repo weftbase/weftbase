@@ -7,12 +7,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	collogspb "go.opentelemetry.io/proto/otlp/collector/logs/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -20,557 +24,514 @@ import (
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
 	"github.com/weftbase/weft/thread"
-	"github.com/weftbase/weft/thread/pool"
-	"github.com/weftbase/weftbase/internal/weftsrc"
+	"github.com/weftbase/weft/thread/threadtest"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
-// The thread record family's conformance cases (record contract §4,
-// kind thread; U12.1): one generated case per group of kinds, each a
-// real thread session under the pipeline. A case's expect.json lists
-// its thread records (thread_records): "<run id> <kind> <weft.content>
-// <body>" in arrival order — the body as emitted, its "at" removed (the
-// session clock is pinned, but the line says what the record is, not
-// when). Sessions mint their ids through thread.IDs and read time from
-// a pinned thread.Clock, so a regeneration is byte-identical.
+// The session cases (record contract §2, §4 kind thread): real
+// weft/thread sessions under the pipeline. The session clock stands
+// still at fixtureEpoch unless a case moves it, the Storage's secret and
+// every message's idempotency key are fixed (obsdbtest.Threads), so the
+// ids weft derives — turns, steps, child sessions, forks, and the trace
+// of a turn — are the same on every regeneration and are never renumbered.
 
-// fixtureSession pins a case's session ids and clock: the session is
-// "s_<name>", its entries "e_<name>_<n>"; a Fork through the same
-// option gets "s_<name>_fork".
-func fixtureSession(name string) []thread.SessionOption {
-	var n atomic.Int64
-	ids := thread.IDs(func() string {
-		switch k := n.Add(1); k {
-		case 1:
-			return "s_" + name
-		default:
-			return fmt.Sprintf("e_%s_%04d", name, k)
-		}
-	})
-	return []thread.SessionOption{ids, thread.Clock(func() time.Time { return fixtureEpoch })}
+// sessions is a case's harness: Threads on a clock the case may move.
+type sessions struct {
+	*obsdbtest.Threads
+	clock *threadtest.Clock
+	ctx   context.Context
 }
 
-func idleOrFail(t *testing.T, s *thread.Session) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	if err := s.WaitIdle(ctx); err != nil {
-		t.Fatal(err)
-	}
+func newSessions(t *testing.T, ctx context.Context, start time.Time, defs []*thread.Definition, opts ...thread.StorageOption) sessions {
+	clock := threadtest.NewClock(start)
+	return sessions{obsdbtest.NewThreads(t, defs, append(opts, thread.WithClock(clock))...), clock, ctx}
 }
 
-func sendTurn(t *testing.T, s *thread.Session, text string, opts ...thread.SendOption) *thread.Turn {
-	t.Helper()
-	turn, err := s.Send(context.Background(), core.User(text), opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return turn
+// farOff is the clock of a session whose approval must still be open
+// when the fixture is read: weft caps an approval's life at 90 days, so
+// the session lives in 2100.
+var farOff = time.Date(2100, 1, 1, 9, 0, 0, 0, time.UTC)
+
+// asks is a tool of one order whose every call a person approves.
+func asks(name string, policy core.CallPolicy) *core.ToolDef {
+	return core.Tool(name, "Asks a person first.", func(_ context.Context, in lookupIn) (string, error) {
+		return name + " done for " + in.OrderID, nil
+	}, policy)
 }
 
-func waitTurn(t *testing.T, turn *thread.Turn) *core.RunResult {
-	t.Helper()
-	res, err := turn.Wait()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
+func callOrder(name, id string) wefttest.Call {
+	return wefttest.Call{Name: name, ID: id, Args: `{"order_id":"A-1002"}`}
 }
 
-// sessionRunIDs is every run id the session's turn entries name, the
-// way the store reads them back.
-func sessionRunIDs(s *thread.Session) []string {
-	var ids []string
-	for _, e := range s.Entries() {
-		if te, ok := e.(thread.TurnEntry); ok {
-			ids = append(ids, te.RunID)
-		}
-	}
-	return ids
-}
-
-func approvalsCase(name string) func(*testing.T, context.Context, *otel.Pipeline, *otlpCapture) []string {
+// approvalsCase closes one wait each way a wait closes: denied, approved
+// by signature, edited then approved, answered by hand, answered by hand
+// with an error, expired, and always approved (mints a grant).
+func approvalsCase(id string) func(*testing.T, context.Context, *otel.Pipeline, *otlpCapture) []string {
 	return func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-		refund := core.Tool("issue_refund", "Refund an order.", func(_ context.Context, in lookupIn) (string, error) {
-			return "refunded " + in.OrderID, nil
-		}, core.RequireApproval())
-		email := core.Tool("send_email", "Email the customer.", func(_ context.Context, in lookupIn) (string, error) {
-			return "emailed about " + in.OrderID, nil
-		}, core.RequireApproval())
-		track := core.Tool("track_parcel", "Ask the carrier where a parcel is.", func(_ context.Context, in lookupIn) (string, error) {
-			return "the carrier did not answer", nil
-		}, core.RequireApproval())
-		agt := pipelineAgent(p, "support", wefttest.Script(
-			wefttest.ToolCalls(wefttest.Call{Name: "issue_refund", ID: "r1", Args: `{"order_id":"A-1002"}`}),
-			wefttest.Say("I need a photo of the damage first."),
-			wefttest.ToolCalls(wefttest.Call{Name: "issue_refund", ID: "r2", Args: `{"order_id":"A-1002"}`}),
-			wefttest.Say("Refund issued."),
-			wefttest.ToolCalls(wefttest.Call{Name: "send_email", ID: "e1", Args: `{"order_id":"A-1002"}`}),
-			wefttest.Say("Email sent."),
-			wefttest.ToolCalls(wefttest.Call{Name: "track_parcel", ID: "p1", Args: `{"order_id":"A-1002"}`}),
-			wefttest.Say("The replacement is in transit."),
-		), core.Instructions("You are a support agent."), refund, email, track)
-		alice := thread.Key{ID: "k_alice", Secret: []byte("alice-secret"), Active: true}
+		var script []wefttest.Step
+		for i, say := range []string{"I need a photo first.", "Refunded.", "Refunded in part.", "It arrives on Friday.",
+			"The carrier is down.", "Nobody answered in time.", "Refunded, and I will not ask again."} {
+			script = append(script, wefttest.ToolCalls(callOrder("issue_refund", fmt.Sprintf("r%d", i+1))), wefttest.Say(say))
+		}
+		alice := thread.ApproverKey{ID: "k_alice", Secret: []byte("alice-secret-alice-secret-alice!")}
 		ring, err := thread.NewKeyring(alice)
 		if err != nil {
 			t.Fatal(err)
 		}
-		opts := append(fixtureSession(name), thread.PublicID("pub_"+name), thread.WithKeyring(ring),
-			thread.WithRunMetadata(map[string]string{"arena.batch": "b_contract"}))
-		s, err := thread.Create(ctx, thread.Memory(), agt, opts...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		decide := func(d thread.Decision, who string) {
-			d.Who = who
-			if _, err := s.Decide(ctx, d); err != nil {
-				t.Fatal(err)
-			}
-			idleOrFail(t, s)
-		}
-		waitTurn(t, sendTurn(t, s, "Refund A-1002 in full, please."))
-		decide(thread.Deny("r1", "need a photo of the damage"), "agent-7")
-		waitTurn(t, sendTurn(t, s, "Here is the photo."))
-		// A signature under a key the ring does not hold is refused and
-		// audited; alice's own is recorded, via signed.
-		req, err := s.Request("r2")
-		if err != nil {
-			t.Fatal(err)
-		}
-		forged, err := thread.Key{ID: "k_mallory", Secret: []byte("guess")}.Sign(req, thread.Approve("r2"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.DecideSigned(ctx, forged); !errors.Is(err, thread.ErrBadSignature) {
-			t.Fatalf("the forged signature: %v, want ErrBadSignature", err)
-		}
-		d := thread.Approve("r2")
-		d.Who = "alice"
-		signed, err := alice.Sign(req, d)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := s.DecideSigned(ctx, signed); err != nil {
-			t.Fatal(err)
-		}
-		idleOrFail(t, s)
-		if err := s.SetInfo(ctx, "Refund desk", nil); err != nil {
-			t.Fatal(err)
-		}
-		waitTurn(t, sendTurn(t, s, "Email me a confirmation."))
-		decide(thread.ApproveAlways("e1"), "agent-7")
-		// The fourth path: the carrier's answer, looked up by a person
-		// and pasted in — the handler never runs.
-		waitTurn(t, sendTurn(t, s, "Where is the replacement?"))
-		decide(thread.Resolve("p1", "in transit, arriving Friday"), "agent-7")
-		if err := s.Label(ctx, s.Leaf(), "case-closed"); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.Close(ctx); err != nil {
-			t.Fatal(err)
-		}
-		return sessionRunIDs(s)
+		def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(script...),
+			core.Instructions("You are a support agent."), asks("issue_refund", core.RequireApproval())))
+		h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def}, thread.ApproverKeys(ring))
+		s := h.Start("", id, def, thread.PublicID("pub_"+id), thread.Metadata(map[string]string{"arena.batch": "b_contract"}))
+		who := thread.Actor("agent-7")
+		h.Ask(s, "Refund A-1002, please.")
+		h.Must(h.Decide(s, "r1").Deny(ctx, "need a photo of the damage", who))
+		h.Idle()
+		h.Ask(s, "Here is the photo.")
+		signed, err := alice.Sign(h.Approval(s, "r2"), core.ApproveToolCall("r2"))
+		h.Must(err)
+		h.Must(h.Decide(s, "r2").Submit(ctx, signed))
+		h.Idle()
+		h.Must(s.SetInfo(ctx, thread.Title("Refund desk")))
+		h.Ask(s, "Refund half of it.")
+		h.Must(h.Decide(s, "r3").Edit(ctx, json.RawMessage(`{"order_id":"A-1002-half"}`), who))
+		h.Idle()
+		h.Ask(s, "Where is the replacement?")
+		h.Must(h.Decide(s, "r4").Resolve(ctx, "in transit, arriving Friday", who))
+		h.Idle()
+		h.Ask(s, "And the second one?")
+		h.Must(h.Decide(s, "r5").ResolveError(ctx, "the carrier did not answer", who))
+		h.Idle()
+		h.Ask(s, "Then refund that too.")
+		h.clock.Advance(25 * time.Hour) // past the 24 h an approval lives by default
+		h.Idle()
+		h.Ask(s, "I was away. Refund it now.")
+		h.Must(h.Decide(s, "r7").ApproveAlways(ctx, who))
+		h.Idle()
+		return nil
 	}
 }
 
-func runThreadGrants(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	run := core.Tool("run_command", "Run a shell command.", func(_ context.Context, in struct {
-		Command string `json:"command" jsonschema:"the command"`
-	}) (string, error) {
-		return "ran " + in.Command, nil
-	}, core.RequireApproval())
-	agt := pipelineAgent(p, "sre", wefttest.Script(
-		wefttest.ToolCalls(wefttest.Call{Name: "run_command", ID: "c1", Args: `{"command":"kubectl get pods"}`}),
-		wefttest.ToolCalls(wefttest.Call{Name: "run_command", ID: "c2", Args: `{"command":"ls"}`}),
-		wefttest.ToolCalls(wefttest.Call{Name: "run_command", ID: "c3", Args: `{"command":"rm -rf /srv/old"}`}),
-		wefttest.Say("Pods and the directory listed; the rm was refused by policy."),
-		wefttest.ToolCalls(wefttest.Call{Name: "run_command", ID: "x1", Args: `{"command":"systemctl restart checkout"}`}),
-		wefttest.ToolCalls(wefttest.Call{Name: "run_command", ID: "x2", Args: `{"command":"systemctl restart checkout"}`}),
-		wefttest.Say("Restarted twice."),
-	), core.Instructions("You are an SRE shell."), run)
-	approver := func(_ context.Context, r thread.Request) (thread.Decision, bool) {
-		if strings.Contains(string(r.Args), `"ls"`) {
-			d := thread.Approve(r.CallID)
-			d.Who = "policy-bot"
-			return d, true
-		}
-		return thread.Decision{}, false
-	}
-	opts := append(fixtureSession("thread_grants"), thread.WithApprover(approver, 5*time.Second))
-	s, err := thread.Create(ctx, thread.Memory(), agt, opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var kubectl string
-	for _, g := range []thread.Grant{
-		{Tool: "run_command", Args: []thread.Arg{thread.ArgGlob("/command", "kubectl get *")}},
-		{Tool: "run_command", Args: []thread.Arg{thread.ArgGlob("/command", "rm -rf *")}, Deny: true, Reason: "destructive commands are never run from chat"},
-		{Tool: "run_command", Args: []thread.Arg{thread.ArgGlob("/command", "systemctl restart *")}, MaxUses: 2},
-		{Tool: "run_command", Args: []thread.Arg{thread.ArgGlob("/command", "journalctl *")}, Expiry: fixtureEpoch.Add(-time.Minute)},
-	} {
-		if err := s.Grant(ctx, g); err != nil {
-			t.Fatal(err)
-		}
-		if kubectl == "" {
-			kubectl = s.Leaf()
-		}
-	}
-	waitTurn(t, sendTurn(t, s, "List the pods, list the dir, free some space."))
-	idleOrFail(t, s)
-	waitTurn(t, sendTurn(t, s, "Restart checkout twice."))
-	idleOrFail(t, s)
-	if err := s.Revoke(ctx, kubectl); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return sessionRunIDs(s)
+// runSessionTurns: a turn of one run, then a turn of two (a tool call,
+// then the answer over its result).
+func runSessionTurns(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.Say("Hello! How can I help?"),
+		wefttest.ToolCalls(callOrder("lookup_order", "l1")), wefttest.Say("Order A-1002 has shipped.")),
+		core.Instructions("You are a support agent."), lookupTool()))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_turns", def, thread.PublicID("pub_contract"))
+	h.Ask(s, "hi")
+	h.Ask(s, "Where is order A-1002?")
+	return nil
 }
 
-func runThreadBusy(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	entered := make(chan struct{}, 8)
-	release := make(chan struct{}, 8)
-	metric := core.Tool("check_metric", "Read a metric.", func(ctx context.Context, in struct {
-		Name string `json:"name" jsonschema:"the metric"`
-	}) (string, error) {
-		entered <- struct{}{}
-		select {
-		case <-release:
-		case <-ctx.Done():
-			return "", ctx.Err()
-		}
-		return in.Name + " ok", nil
-	})
-	analysis := core.Tool("run_analysis", "A slow analysis.", func(ctx context.Context, _ struct {
-		Dataset string `json:"dataset" jsonschema:"the dataset"`
-	}) (string, error) {
-		entered <- struct{}{}
-		<-ctx.Done()
-		return "", ctx.Err()
-	})
-	agt := pipelineAgent(p, "warroom", wefttest.Script(
-		wefttest.ToolCalls(wefttest.Call{Name: "check_metric", Args: `{"name":"rps"}`}),
-		wefttest.Say("EU only: rps 4120."),
-		wefttest.ToolCalls(wefttest.Call{Name: "check_metric", Args: `{"name":"error_rate"}`}),
-		wefttest.Say("error rate 2.3%."),
-		wefttest.Say("queued follow-up answered."),
-		wefttest.ToolCalls(wefttest.Call{Name: "run_analysis", Args: `{"dataset":"checkout-latency"}`}),
-		wefttest.Say("p99 is 1880 ms."),
-		wefttest.ToolCalls(wefttest.Call{Name: "run_analysis", Args: `{"dataset":"checkout-latency"}`}),
-		wefttest.Say("error rate 2.3%."),
-	), core.Instructions("You are the incident analyst."), metric, analysis)
-	s, err := thread.Create(ctx, thread.Memory(), agt, fixtureSession("thread_busy")...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wait := func() {
-		select {
-		case <-entered:
-		case <-time.After(10 * time.Second):
-			t.Fatal("the tool never started")
-		}
-	}
-	sendTurn(t, s, "Check the current rps.")
-	wait()
-	sendTurn(t, s, "Focus only on the EU region.", thread.As(thread.Steer))
-	release <- struct{}{}
-	idleOrFail(t, s)
-	sendTurn(t, s, "Check the error rate.")
-	wait()
-	sendTurn(t, s, "this steer will be dropped", thread.As(thread.Steer))
-	if n, err := s.ClearQueue(ctx); err != nil || n != 1 {
-		t.Fatalf("ClearQueue = %d, %v", n, err)
-	}
-	sendTurn(t, s, "After that, summarise in one line.", thread.As(thread.Queue))
-	release <- struct{}{}
-	idleOrFail(t, s)
-	sendTurn(t, s, "Run a deep analysis.")
-	wait()
-	sendTurn(t, s, "Stop — just tell me the p99.", thread.As(thread.Interrupt))
-	idleOrFail(t, s)
-	sendTurn(t, s, "Run another deep analysis.")
-	wait()
-	sendTurn(t, s, "Forget that. What's the error rate?", thread.As(thread.Rollback))
-	idleOrFail(t, s)
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return sessionRunIDs(s)
+func runSessionTitle(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.Say("Hello! How can I help?"), wefttest.Say("Order 1234 has shipped.")),
+		core.Instructions("You are a support agent.")))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_title", def, thread.PublicID("pub_title"))
+	h.Ask(s, "hi")
+	h.Must(s.SetInfo(ctx, thread.Title("Order desk")))
+	h.Ask(s, "Where is order 1234?")
+	return nil
 }
 
-func runThreadCompaction(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	fetch := core.Tool("fetch_doc", "Fetch a document.", func(_ context.Context, in struct {
-		Topic string `json:"topic" jsonschema:"the topic"`
-	}) (string, error) {
-		return strings.Repeat(in.Topic+" notes. ", 400), nil
-	})
-	agt := pipelineAgent(p, "research", wefttest.Script(
-		wefttest.ToolCalls(wefttest.Call{Name: "fetch_doc", Args: `{"topic":"raft"}`}),
-		wefttest.Say("Read raft; elections 150–300 ms."),
-		wefttest.ToolCalls(wefttest.Call{Name: "fetch_doc", Args: `{"topic":"crdt"}`}),
-		wefttest.Say("Read crdt; they converge."),
-		wefttest.Say("SUMMARY: raft elections 150–300 ms; CRDTs converge.").WithUsage(core.Usage{InputTokens: 1800, OutputTokens: 60}),
-		wefttest.Say("SUMMARY of the abandoned branch: crdt notes.").WithUsage(core.Usage{InputTokens: 900, OutputTokens: 30}),
-	), core.Instructions("You are a research assistant."), fetch)
-	opts := append(fixtureSession("thread_compaction"), thread.ContextWindow(64_000), thread.KeepRecent(200), thread.NoAutoCompact())
-	s, err := thread.Create(ctx, thread.Memory(), agt, opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitTurn(t, sendTurn(t, s, "Fetch the raft document."))
-	afterRaft := s.Leaf()
-	waitTurn(t, sendTurn(t, s, "Fetch the crdt document."))
-	var firstUser string
-	for _, e := range s.Entries() {
-		if m, ok := e.(thread.MessageEntry); ok && m.Message.Role == core.RoleUser {
-			firstUser = m.ID
-			break
-		}
-	}
-	if err := s.Pin(ctx, firstUser); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Compact(ctx, thread.SummaryInstructions("keep every number")); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Uncompact(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Branch(ctx, afterRaft, thread.SummarizeLeft()); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Label(ctx, afterRaft, "after-raft"); err != nil {
-		t.Fatal(err)
-	}
-	f, err := s.Fork(ctx, afterRaft, thread.IDs(func() string { return "s_thread_compaction_fork" }))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return sessionRunIDs(s)
-}
-
-// summaryNamed is a summarizer model that reports its own identity —
-// a provider and a model name other than the session agent's (and
-// sorting after them, so a max() fold over the run's spans would pick
-// them: the leak 0024's guard closes).
-type summaryNamed struct {
-	core.Model
-	info core.ModelInfo
-}
-
-func (m summaryNamed) Info() core.ModelInfo { return m.info }
-
-func runThreadSummarizer(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	fetch := core.Tool("fetch_doc", "Fetch a document.", func(_ context.Context, in struct {
-		Topic string `json:"topic" jsonschema:"the topic"`
-	}) (string, error) {
-		return strings.Repeat(in.Topic+" notes. ", 400), nil
-	})
-	agt := pipelineAgent(p, "research", wefttest.Script(
-		wefttest.ToolCalls(wefttest.Call{Name: "fetch_doc", Args: `{"topic":"raft"}`}),
-		wefttest.Say("Read raft."),
-		wefttest.Say("Paxos next, then."),
-	), core.Instructions("You are a research assistant."), fetch)
-	summarizer := summaryNamed{
-		Model: wefttest.Script(wefttest.Say("SUMMARY: raft read; elections 150–300 ms.").WithUsage(core.Usage{InputTokens: 1200, OutputTokens: 40})),
-		info:  core.ModelInfo{Provider: "xai", Name: "summary-mini"},
-	}
-	// The pre-run trigger fires once, on the second turn's prompt (the
-	// estimated delta since the last measured step): the compaction runs
-	// before that turn's run reports, so its summarizer span waits for
-	// the run and opens under its invoke_agent span.
-	var fired atomic.Bool
-	opts := append(fixtureSession("thread_summarizer"), thread.ContextWindow(64_000), thread.KeepRecent(10),
-		thread.SummaryModel(summarizer),
-		thread.TriggerFunc(func(in thread.TriggerInput) bool { return in.Estimated > 0 && fired.CompareAndSwap(false, true) }))
-	s, err := thread.Create(ctx, thread.Memory(), agt, opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitTurn(t, sendTurn(t, s, "Fetch the raft document."))
-	waitTurn(t, sendTurn(t, s, "What should I read next?"))
-	if !fired.Load() {
-		t.Fatal("the pre-run trigger never fired")
-	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return sessionRunIDs(s)
-}
-
-// runThreadHeld: a grant minted on a session no run ever reports
-// under, then Close — the held grant.mint goes out filed under no run
-// (weft.run.id absent), marked held, keyed by the session. Then the
-// session reopened over messages appended to the store by hand (a
-// context no run produced) is compacted and closed with no run: its
-// compaction marker goes out the same way (U31.1) — no weft.run.id,
-// body held true, keyed by the session.
-func runThreadHeld(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	agt := pipelineAgent(p, "sre", wefttest.Script(wefttest.Say("The operator listed pods three times.")),
-		core.Instructions("You are an SRE shell."))
-	st := thread.Memory()
-	opts := append(fixtureSession("thread_held"), thread.PublicID("pub_thread_held"))
-	s, err := thread.Create(ctx, st, agt, opts...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Grant(ctx, thread.Grant{Tool: "run_command", Args: []thread.Arg{thread.ArgGlob("/command", "kubectl get *")}}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	parent := s.Leaf()
-	var entries []thread.Entry
-	for i, text := range []string{"kubectl get pods", "kubectl get pods -A", "kubectl get pods -n prod"} {
-		id := fmt.Sprintf("e_thread_held_m%d", i+1)
-		entries = append(entries, thread.MessageEntry{ID: id, ParentID: parent, Created: fixtureEpoch, Message: core.User(text)})
-		parent = id
-	}
-	if err := st.Append(ctx, s.ID(), entries...); err != nil {
-		t.Fatal(err)
-	}
-	base := opts[: len(opts)-1 : len(opts)-1] // the ids and clock; PublicID is Create's alone
-	re, err := thread.Open(ctx, st, s.ID(), agt, append(base, thread.KeepRecent(1), thread.NoAutoCompact())...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := re.Compact(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := re.Close(ctx); err != nil {
-		t.Fatal(err)
+// runWaitOpen: a turn that waits on two calls, one of them approved
+// already, in a session whose approvals are still open; and a session
+// whose approval ran out with nothing recorded (its Worker is gone).
+func runWaitOpen(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	for _, c := range []struct {
+		id    string
+		start time.Time
+	}{{"s_open", farOff}, {"s_lapsed", fixtureEpoch}} {
+		def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+			wefttest.ToolCalls(callOrder("issue_refund", "r1"), callOrder("send_email", "e1"))),
+			core.Instructions("You are a support agent."), asks("issue_refund", core.RequireApproval()), asks("send_email", core.RequireApproval())))
+		h := newSessions(t, ctx, c.start, []*thread.Definition{def})
+		s := h.Start("", c.id, def)
+		h.Ask(s, "Refund A-1002 and email me.")
+		h.Must(h.Decide(s, "r1").Approve(ctx, thread.Actor("agent-7")))
+		h.Idle()
 	}
 	return nil
 }
 
-// runThreadBranches: a SummarizeLeft-free Branch back to the first
-// turn's line, a label on the entry branched to, and a turn on it —
-// weft.turn.parent and weft.session.branch on that turn's run (§2,
-// UX-E-20), the turns before it linear.
-func runThreadBranches(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	agt := pipelineAgent(p, "trip", wefttest.Script(
-		wefttest.Say("Lisbon: three days."),
-		wefttest.Say("Porto: two days."),
-		wefttest.Say("Seville instead: three days."),
-		wefttest.Say("And a day in Cádiz."),
-	), core.Instructions("You plan trips."))
-	s, err := thread.Create(ctx, thread.Memory(), agt, fixtureSession("thread_branches")...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	waitTurn(t, sendTurn(t, s, "Plan Lisbon."))
-	afterLisbon := s.Leaf()
-	waitTurn(t, sendTurn(t, s, "Add Porto."))
-	if err := s.Branch(ctx, afterLisbon); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Label(ctx, afterLisbon, "via-spain"); err != nil {
-		t.Fatal(err)
-	}
-	waitTurn(t, sendTurn(t, s, "Go to Seville instead."))
-	waitTurn(t, sendTurn(t, s, "Add Cádiz."))
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return sessionRunIDs(s)
+// runWaitCanceled: a waiting turn that is canceled, and one a later
+// message interrupts. weft writes no closing record for either wait.
+func runWaitCanceled(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.ToolCalls(callOrder("issue_refund", "r1")), wefttest.ToolCalls(callOrder("issue_refund", "r2")),
+		wefttest.Say("Nothing was refunded.")),
+		core.Instructions("You are a support agent."), asks("issue_refund", core.RequireApproval())))
+	h := newSessions(t, ctx, farOff, []*thread.Definition{def})
+	s := h.Start("", "s_canceled", def)
+	turn := h.Send(s, "Refund A-1002.")
+	h.Idle()
+	h.Must(turn.Cancel(ctx, thread.Actor("agent-7")))
+	h.Idle()
+	h.Ask(s, "Refund it after all.")
+	h.Ask(s, "Stop. What was refunded?", thread.BusyInterrupt)
+	return nil
 }
 
-func runThreadPool(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
-	child := pipelineAgent(p, "researcher", wefttest.Script(wefttest.Say("The answer is 42.")),
-		core.Instructions("You research."))
-	pl := pool.New(1)
-	parent := pipelineAgent(p, "lead", wefttest.Script(
-		wefttest.ToolCalls(wefttest.Call{Name: "research", Args: `{"prompt":"find the answer"}`}),
-		wefttest.Say("It is 42."),
-	), core.Instructions("You lead."), pl.MustWrap("research", "Delegate research to a child session.", child))
-	s, err := thread.Create(ctx, thread.Memory(), parent, fixtureSession("thread_pool")...)
+// runWaitQuorum: a call two of three people must approve: the first
+// one's two approvals run it, the second one has one of two.
+func runWaitQuorum(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	alice := thread.ApproverKey{ID: "k_alice", Secret: []byte("alice-secret-alice-secret-alice!")}
+	bob := thread.ApproverKey{ID: "k_bob", Secret: []byte("bob-secret-bob-secret-bob-secret")}
+	ring, err := thread.NewKeyring(alice, bob)
 	if err != nil {
 		t.Fatal(err)
 	}
-	waitTurn(t, sendTurn(t, s, "What is the answer?"))
-	if err := pl.Close(ctx); err != nil {
+	def := obsdbtest.Define(t, "ops", pipelineAgent(p, "ops", wefttest.Script(
+		wefttest.ToolCalls(callOrder("delete_order", "d1")), wefttest.Say("Deleted."),
+		wefttest.ToolCalls(callOrder("delete_order", "d2"))),
+		core.Instructions("You run operations."), asks("delete_order", core.RequireApprovers(2))))
+	h := newSessions(t, ctx, farOff, []*thread.Definition{def}, thread.ApproverKeys(ring))
+	s := h.Start("", "s_quorum", def)
+	approve := func(k thread.ApproverKey, call string) {
+		signed, err := k.Sign(h.Approval(s, call), core.ApproveToolCall(call))
+		h.Must(err)
+		h.Must(h.Decide(s, call).Submit(ctx, signed))
+		h.Idle()
+	}
+	h.Ask(s, "Delete A-1002.")
+	approve(alice, "d1")
+	approve(bob, "d1")
+	h.Ask(s, "Delete the next one.")
+	approve(alice, "d2")
+	return nil
+}
+
+// runHelperChild: a turn that delegates to a child session.
+func runHelperChild(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	analyst := obsdbtest.Define(t, "market-analyst", pipelineAgent(p, "market-analyst",
+		wefttest.Script(wefttest.Say("ACME: P/E 18.2, momentum +12%.").WithUsage(core.Usage{InputTokens: 300, OutputTokens: 30})),
+		core.Instructions("You analyse markets.")))
+	lead := obsdbtest.Define(t, "investment-lead", pipelineAgent(p, "investment-lead", wefttest.Script(
+		wefttest.ToolCalls(wefttest.Call{Name: "market_analyst", ID: "d1", Args: `{"prompt":"Analyse ACME"}`}),
+		wefttest.Say("Recommend ACME.")), core.Instructions("You lead investments.")),
+		thread.Helper("market_analyst", "Delegate a market analysis.", analyst))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{lead})
+	s := h.Start("", "s_lead", lead, thread.PublicID("pub_lead"))
+	h.Ask(s, "Analyse ACME and recommend.")
+	return nil
+}
+
+// runSessionNested: a session step whose model calls a Subagent and a
+// tool that calls Generate itself.
+func runSessionNested(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	child := pipelineAgent(p, "researcher", wefttest.Script(
+		wefttest.Say("It left on Monday.").WithUsage(core.Usage{InputTokens: 100, OutputTokens: 7})), core.Instructions("You research orders."))
+	translator := pipelineAgent(p, "translator", wefttest.Script(
+		wefttest.Say("Il est parti lundi.").WithUsage(core.Usage{InputTokens: 1000, OutputTokens: 70})), core.Instructions("You translate."))
+	translate := core.Tool("translate", "Translate a text.", func(ctx context.Context, in struct {
+		Text string `json:"text" jsonschema:"the text"`
+	}) (string, error) {
+		res, err := translator.Generate(ctx, core.Prompt(in.Text))
+		if err != nil {
+			return "", err
+		}
+		return res.Text(), nil
+	})
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.ToolCalls(wefttest.Call{Name: "research", ID: "q1", Args: `{"prompt":"When did A-1002 ship?"}`}),
+		wefttest.ToolCalls(wefttest.Call{Name: "translate", ID: "f1", Args: `{"text":"It left on Monday."}`}),
+		wefttest.Say("Il est parti lundi.")),
+		core.Instructions("You are a support agent."), translate, core.Subagent("research", "Research an order.", child)))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	h.Ask(h.Start("", "s_nested", def), "When did A-1002 ship? In French.")
+	return nil
+}
+
+// runStepRetried: the first wake is cut off inside the model call, the
+// second makes the call again.
+func runStepRetried(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	started := make(chan struct{})
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.Hang(), wefttest.Say("Hello again.")), core.Instructions("You are a support agent."),
+		core.Tap(func(_ context.Context, ev core.Event) {
+			if _, ok := ev.(core.StepStart); ok && started != nil {
+				close(started)
+				started = nil
+			}
+		})))
+	h := sessions{Threads: obsdbtest.NewIdleThreads(t, []*thread.Definition{def}, thread.WithClock(threadtest.NewClock(fixtureEpoch)))}
+	s := h.Start("", "s_retried", def)
+	turn := h.Send(s, "hi")
+	cut, cancel := context.WithCancel(ctx)
+	first := started
+	go func() { <-first; cancel() }()
+	if _, err := h.Worker.Wake(cut, s.Key()); err == nil {
+		t.Fatal("the cut wake ended without an error")
+	}
+	h.Run()
+	if _, err := turn.Wait(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Close(ctx); err != nil {
+	h.Idle()
+	return nil
+}
+
+// runSessionForked: a fork at the first turn's end, one turn in each.
+func runSessionForked(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "trip", pipelineAgent(p, "trip", wefttest.Script(
+		wefttest.Say("Lisbon: three days."), wefttest.Say("Porto: two days."), wefttest.Say("Seville: two days.")),
+		core.Instructions("You plan trips.")))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_trip", def, thread.PublicID("pub_trip"))
+	h.Ask(s, "Plan Lisbon.")
+	f, err := s.Fork(ctx, h.leaf(t, s), thread.IdempotencyKey("fork"))
+	h.Must(err)
+	h.Ask(s, "Add Porto.")
+	h.Ask(f, "Add Seville.")
+	return nil
+}
+
+func (h sessions) leaf(t *testing.T, s *thread.Session) string {
+	st, err := s.Status(h.ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
-	ids := sessionRunIDs(s)
-	for _, r := range pool.Receipts(s) {
-		ids = append(ids, r.Child+"-t1")
+	return st.Leaf
+}
+
+// runSessionNamespaces: one session id in two namespaces.
+func runSessionNamespaces(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.Say("Hello, Acme."), wefttest.Say("Hello, Globex."), wefttest.Say("Bye, Globex.")),
+		core.Instructions("You are a support agent.")))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	a, g := h.Start("acme", "s_same", def), h.Start("globex", "s_same", def)
+	h.Ask(a, "hi from acme")
+	h.Ask(g, "hi from globex")
+	h.Ask(g, "bye")
+	return nil
+}
+
+// runSessionRestarted: a session deleted and started again under its id:
+// turn 1 happens twice.
+func runSessionRestarted(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.Say("Hello, first."), wefttest.Say("Hello, second.")), core.Instructions("You are a support agent.")))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	h.Ask(h.Start("", "s_again", def), "hi, first")
+	h.Must(h.Session(thread.SessionKey{ID: "s_again"}).Delete(ctx))
+	h.Ask(h.Start("", "s_again", def), "hi, second")
+	return nil
+}
+
+// runStockSession: a weft agent under the app's own OpenTelemetry SDK
+// (no weft pipeline, so no weft.record.v on the resource and no log
+// record), the app naming the session itself and no turn.
+func runStockSession(t *testing.T, ctx context.Context, _ *otel.Pipeline, c *otlpCapture) []string {
+	exp, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(c.url+"/v1/traces"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tp := sdktrace.NewTracerProvider(sdktrace.WithBatcher(exp),
+		sdktrace.WithResource(resource.NewSchemaless(attribute.String("service.name", "contract-app"))))
+	agt := core.New(wefttest.Script(wefttest.Say("Hello!"),
+		wefttest.ToolCalls(callOrder("lookup_order", "l1")), wefttest.Say("It has shipped.")),
+		core.Name("support"), core.TracerProvider(tp), core.Instructions("You are a support agent."), lookupTool())
+	session := core.Metadata(map[string]string{"weft.session.id": "chat-7"})
+	ids := []string{mustRun(t, ctx, agt, core.Prompt("hi"), session).ID,
+		mustRun(t, ctx, agt, core.Prompt("Where is A-1002?"), session).ID}
+	if err := tp.Shutdown(ctx); err != nil {
+		t.Fatal(err)
 	}
 	return ids
 }
 
-// threadGenCases are the thread record family's generated cases,
-// appended after genCases' own (their fixture minutes follow).
-func threadGenCases() []genCase {
-	content := []otel.DestOption{otel.WithContent()}
+// runLedgerTurn: a session kept by Weftbase's own ledger: core runs that
+// carry weft.session.id and weft.turn. The first turn waits and is
+// resumed by a second run under the same turn number.
+func runLedgerTurn(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	agt := pipelineAgent(p, "support", wefttest.Script(
+		wefttest.ToolCalls(callOrder("issue_refund", "r1")), wefttest.Say("Refunded."), wefttest.Say("Anything else?")),
+		core.Instructions("You are a support agent."), asks("issue_refund", core.RequireApproval()))
+	meta := func(turn string) core.RunOption {
+		return core.Metadata(map[string]string{"weft.session.id": "ses_ledger", "weft.turn": turn})
+	}
+	first := mustRun(t, ctx, agt, core.Prompt("Refund A-1002."), meta("1"))
+	second := mustRun(t, ctx, agt, first.Resume(core.ApproveToolCall("r1")), meta("1"))
+	third := mustRun(t, ctx, agt, core.Prompt("Thanks."), meta("2"))
+	return []string{first.ID, second.ID, third.ID}
+}
+
+// runThreadGrants: standing answers of a session: an allow grant used, a
+// tool's own rule (approve and refuse), a deny grant, a grant spent
+// after two uses, a revocation.
+func runThreadGrants(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	command := func(id, c string) wefttest.Step {
+		return wefttest.ToolCalls(wefttest.Call{Name: "run_command", ID: id, Args: `{"command":"` + c + `"}`})
+	}
+	run := core.Tool("run_command", "Run a shell command.", func(_ context.Context, in struct {
+		Command string `json:"command" jsonschema:"the command"`
+	}) (string, error) {
+		return "ran " + in.Command, nil
+	}, core.ApprovalRule(func(_ context.Context, c core.ToolCallPart) core.Verdict {
+		switch {
+		case strings.Contains(string(c.Args), `"ls"`):
+			return core.AutoApprove()
+		case strings.Contains(string(c.Args), "mkfs"):
+			return core.AutoDeny("never from chat")
+		}
+		return core.AskApprover()
+	}))
+	def := obsdbtest.Define(t, "sre", pipelineAgent(p, "sre", wefttest.Script(
+		command("c1", "kubectl get pods"), command("c2", "ls"), command("c3", "rm -rf /srv/old"), command("c4", "mkfs /dev/sda"),
+		wefttest.Say("Pods and the directory listed; the rest was refused."),
+		command("x1", "systemctl restart checkout"), command("x2", "systemctl restart checkout"),
+		wefttest.Say("Restarted twice."),
+	), core.Instructions("You are an SRE shell."), run))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_grants", def)
+	var ids []string
+	for i, g := range []thread.Grant{
+		{Args: []thread.Arg{thread.ArgGlob("/command", "kubectl get *")}},
+		{Args: []thread.Arg{thread.ArgGlob("/command", "rm -rf *")}, Deny: true, Reason: "destructive commands are never run from chat"},
+		{Args: []thread.Arg{thread.ArgGlob("/command", "systemctl restart *")}, MaxUses: 2},
+	} {
+		g.Tool = "run_command"
+		id, err := s.Grant(ctx, g, thread.Actor("agent-7"), thread.IdempotencyKey(fmt.Sprintf("g%d", i+1)))
+		h.Must(err)
+		ids = append(ids, id)
+		h.Idle()
+	}
+	h.Ask(s, "List the pods, list the dir, free some space.")
+	h.Ask(s, "Restart checkout twice.")
+	h.Must(s.Revoke(ctx, ids[0], thread.Actor("agent-7")))
+	h.Idle()
+	return nil
+}
+
+// runThreadBusy: messages sent into a busy session: steered in, queued,
+// dropped from the queue, interrupting, rolling back.
+func runThreadBusy(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	entered, release := make(chan struct{}, 8), make(chan struct{}, 8)
+	metric := core.Tool("check_metric", "Read a metric.", func(context.Context, lookupIn) (string, error) {
+		entered <- struct{}{}
+		<-release
+		return "4120", nil
+	}, core.Idempotent())
+	check := wefttest.ToolCalls(callOrder("check_metric", "m1"))
+	def := obsdbtest.Define(t, "warroom", pipelineAgent(p, "warroom", wefttest.Script(
+		check, wefttest.Say("EU only: rps 4120."), // turn 1, steered
+		wefttest.Say("In one line: all is well."), // turn 2, queued
+		check, wefttest.Say("p99 is 1880 ms."), // turn 4 interrupted, turn 5
+		check, wefttest.Say("error rate 2.3%."), // turn 6 rolled back, turn 7
+	), core.Instructions("You are the incident analyst."), metric))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_busy", def)
+	h.Send(s, "Check the current rps.")
+	<-entered
+	h.Send(s, "Focus only on the EU region.", thread.BusySteer)
+	h.Send(s, "After that, summarise in one line.")
+	dropped := h.Send(s, "Never mind this one.")
+	h.Must(dropped.Cancel(ctx))
+	release <- struct{}{}
+	h.Idle()
+	for _, c := range []struct {
+		first, then string
+		busy        thread.BusyPolicy
+	}{{"Run a deep analysis.", "Stop, just tell me the p99.", thread.BusyInterrupt},
+		{"Run another deep analysis.", "Forget that. What is the error rate?", thread.BusyRollback}} {
+		h.Send(s, c.first)
+		<-entered
+		h.Send(s, c.then, c.busy)
+		release <- struct{}{}
+		h.Idle()
+	}
+	return nil
+}
+
+// summaryNamed is a summarizer model with a name and prices of its own.
+type summaryNamed struct{ core.Model }
+
+func (summaryNamed) Info() core.ModelInfo {
+	return core.ModelInfo{Provider: "xai", Name: "summary-mini"}
+}
+
+// runThreadCompaction: a pin, a compaction with a summary model of its
+// own, an uncompact, a branch that leaves turns behind, a label.
+func runThreadCompaction(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	fetch := core.Tool("fetch_doc", "Fetch a document.", func(_ context.Context, in lookupIn) (string, error) {
+		return strings.Repeat(in.OrderID+" notes. ", 400), nil
+	})
+	def := obsdbtest.Define(t, "research", pipelineAgent(p, "research", wefttest.Script(
+		wefttest.ToolCalls(callOrder("fetch_doc", "f1")), wefttest.Say("Read raft."),
+		wefttest.ToolCalls(callOrder("fetch_doc", "f2")), wefttest.Say("Read crdt."), wefttest.Say("Back at raft.")),
+		core.Instructions("You are a research assistant."), fetch),
+		thread.Compaction(thread.CompactionConfig{KeepRecent: 200, SummaryModel: summaryNamed{wefttest.Script(
+			wefttest.Say("SUMMARY: raft and CRDTs read.").WithUsage(core.Usage{InputTokens: 1800, OutputTokens: 60}))}}))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_compact", def, thread.PublicID("pub_compact"))
+	h.Ask(s, "Fetch the raft document.")
+	raft := h.leaf(t, s)
+	for e, err := range s.Entries(ctx) {
+		h.Must(err)
+		if e.Kind == thread.KindTurn { // the first message
+			h.Must(s.Pin(ctx, e.ID))
+			break
+		}
+	}
+	h.Idle()
+	h.Ask(s, "Fetch the crdt document.")
+	if _, err := h.Worker.Compact(ctx, s.Key()); err != nil {
+		t.Fatal(err)
+	}
+	h.Idle()
+	h.Must(s.Uncompact(ctx))
+	h.Idle()
+	h.Must(s.Branch(ctx, raft))
+	h.Must(s.Label(ctx, raft, "after-raft"))
+	h.Idle()
+	h.Ask(s, "What about raft again?")
+	return nil
+}
+
+// runThreadHeld: a session with a grant and no turn: its record names no
+// turn.
+func runThreadHeld(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	def := obsdbtest.Define(t, "sre", pipelineAgent(p, "sre", wefttest.Script(), core.Instructions("You are an SRE shell.")))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_held", def, thread.PublicID("pub_held"))
+	_, err := s.Grant(ctx, thread.Grant{Tool: "run_command", Args: []thread.Arg{thread.ArgGlob("/command", "kubectl get *")}}, thread.IdempotencyKey("g1"))
+	h.Must(err)
+	h.Idle()
+	return nil
+}
+
+// sessionGenCases are the session cases; their fixture minutes follow
+// genCases' own.
+func sessionGenCases() []genCase {
+	content := []otel.DestOption{otel.Content(otel.ContentConfig{})}
 	return []genCase{
-		{
-			name: "thread_approvals",
-			desc: "a thread session (thread.WithRunMetadata arena.batch, a public id) through all four decision outcomes, content on: a deny with a reason, a signature under a key the ring does not hold (approval.refused, reason bad_signature), alice's signed approval (via signed, key_id; its resumed call's execute_tool span approved_by user), an approve-always minting a grant (grant.mint via always under the parking run), a resolve (outcome resolve, its content under content), a label; each approval.request and approval.decision filed under the run that parked its call, who and the reason under content; the session's run metadata in every run row's meta",
-			dest: content,
-			run:  approvalsCase("thread_approvals"),
-		},
-		{
-			name: "thread_grants",
-			desc: "the decision chain at the boundary: four grants minted before any run (held, then filed under the first run), a glob grant's use, the approver's decision (via approver, who policy-bot), a deny-grant's refusal, a MaxUses grant's two uses and its lapse (grant.expire max_uses), a past-expiry grant's lapse noticed by the chain (grant.expire expiry), a revocation (grant.revoke with the grant's use count); every resumed call's execute_tool span names its approval (approved_by grant with its grant_id, or approver)",
-			dest: content,
-			run:  runThreadGrants,
-		},
-		{
-			name: "thread_busy",
-			desc: "the busy policies: a steer accepted (receipt queued, minted_run and turn the number it took — t2 and t4, the turn numbers no run carries) and drained (delivered, under the run that drained it), a steer dropped by ClearQueue (dropped, under the busy turn), a queued send (accepted, its minted turn), an interrupt (interrupt under the felled run, by_turn the follow-up) and a rollback (interrupt, then rewind reason rollback under the run taken off the path; the turn after it carries weft.turn.parent and weft.session.branch); the steer texts under content",
-			dest: content,
-			run:  runThreadBusy,
-		},
-		{
-			name: "thread_compaction",
-			desc: "a pin, a manual compaction whose summary is a model call — a chat span with weft.chat.role summarizer and its usage (1800 in, 60 out) under the run the compaction concerns, the marker body's summarizer_usage and summarizer_model — an uncompact, a SummarizeLeft branch (branch summarized, its summarizer usage, a second summarizer span), a label and a fork (fork, new_session) of the origin",
-			dest: content,
-			run:  runThreadCompaction,
-		},
-		{
-			name: "thread_summarizer",
-			desc: "a summarizer of its own (thread.SummaryModel reporting provider xai, model summary-mini) compacting before the second turn runs (the pre-run trigger): its chat span (role summarizer, 1200 in, 40 out) waits for that turn's run and opens under its invoke_agent span, in its trace; the run rows keep the session agent's provider and model (wefttest/script) and no summarizer metadata on both backends (0024's guard); the session row's summarizer_usage",
-			dest: content,
-			run:  runThreadSummarizer,
-		},
-		{
-			name: "thread_held",
-			desc: "a grant minted on a session no run reports under, then Close: the held grant.mint is emitted filed under no run (weft.run.id absent), held true, keyed by weft.session.id and the public id; indexed by its session alone (session_events; SQLite stores it nowhere else, ClickHouse in otel_logs), read back through SessionEvents; then the session reopened over hand-appended messages, compacted and closed with no run: its compaction marker emitted the same way (no weft.run.id, held true in its body, keyed by the session); no run row",
-			dest: content,
-			run:  runThreadHeld,
-		},
-		{
-			name: "thread_branches",
-			desc: "two turns, a Branch back to the first turn's line, a label on the entry branched to, two turns on it: the first of those carries weft.turn.parent 1 (the turn whose line it continues) and both weft.session.branch via-spain (the label) in meta; the turns before the branch carry neither",
-			dest: content,
-			run:  runThreadBranches,
-		},
-		{
-			name: "thread_pool",
-			desc: "a sync thread/pool delegation from a session's turn: pool.delegate (child session, under the delegating turn's run) and pool.retire (state done, the child's usage); the child session's own run",
-			dest: content,
-			run:  runThreadPool,
-		},
-		{
-			name: "thread_content_off",
-			desc: "the thread_approvals session through a content-off destination: no thread record carries a content object (weft.content none: no destination asked for content, so thread captured none) — no who, reason or resolved content — while the ids, enums, the label's name (an app-chosen name is metadata) and the session title (weft.session.title on the label record and the later turns) stay",
-			dest: nil,
-			run:  approvalsCase("thread_content_off"),
-		},
+		{name: "session_turns", session: true, dest: content, run: runSessionTurns},
+		{name: "session_title", session: true, run: runSessionTitle},
+		{name: "wait_closed", session: true, dest: content, run: approvalsCase("s_closed")},
+		{name: "wait_closed_content_off", session: true, run: approvalsCase("s_closed_off")},
+		{name: "wait_open", session: true, dest: content, run: runWaitOpen},
+		{name: "wait_canceled", session: true, dest: content, run: runWaitCanceled},
+		{name: "wait_quorum", session: true, dest: content, run: runWaitQuorum},
+		{name: "helper_child", session: true, dest: content, run: runHelperChild},
+		{name: "session_nested", session: true, dest: content, run: runSessionNested},
+		{name: "step_retried", session: true, dest: content, run: runStepRetried},
+		{name: "session_forked", session: true, dest: content, run: runSessionForked},
+		{name: "session_namespaces", session: true, dest: content, run: runSessionNamespaces},
+		{name: "session_restarted", session: true, dest: content, run: runSessionRestarted},
+		{name: "stock_session", run: runStockSession},
+		{name: "ledger_turn", dest: content, run: runLedgerTurn},
+		{name: "thread_grants", session: true, dest: content, run: runThreadGrants},
+		{name: "thread_busy", session: true, dest: content, run: runThreadBusy},
+		{name: "thread_compaction", session: true, dest: content, run: runThreadCompaction},
+		{name: "thread_held", session: true, dest: content, run: runThreadHeld},
 	}
 }
 
-// threadLine is one thread record as a case's thread_records state it:
+// threadLine is one session record as checkSessionEvents compares it:
 // "<run id> <kind> <weft.content> <body without at and kind>", the run
 // id empty (the line starts with a space) for a record filed under none.
 type threadLine struct {
@@ -579,7 +540,7 @@ type threadLine struct {
 }
 
 // newThreadLine builds a threadLine from a stored or exported record.
-func newThreadLine(t *testing.T, where string, ns uint64, runID, content, body string) (threadLine, string) {
+func newThreadLine(t testing.TB, where string, ns uint64, runID, content, body string) (threadLine, string) {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
@@ -610,7 +571,7 @@ func sortThreadLines(lines []threadLine) []string {
 
 // threadRecordsOf reads a case's thread records from its logs.json:
 // "<run id> <kind> <weft.content> <body without at>", in arrival order.
-func threadRecordsOf(t *testing.T, dir string) []string {
+func threadRecordsOf(t testing.TB, dir string) []string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, "logs.json"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -642,17 +603,10 @@ func threadRecordsOf(t *testing.T, dir string) []string {
 	return sortThreadLines(lines)
 }
 
-// TestThreadRecordKindsHaveFixtures: every kind of the family appears in
-// some case's thread_records, and every kind there is one the record
-// contract's §4 table names.
+// TestThreadRecordKindsHaveFixtures: every session record kind weft
+// writes appears in some case, and no case holds another.
 func TestThreadRecordKindsHaveFixtures(t *testing.T) {
-	doc, err := os.ReadFile(weftsrc.Path(t, "docs/record-contract.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	kinds := []string{"approval.request", "approval.decision", "approval.refused", "grant.mint", "grant.use",
-		"grant.revoke", "grant.expire", "receipt", "interrupt", "rewind", "branch", "label", "fork",
-		"pool.delegate", "pool.retire", "uncompact", "pin"}
+	kinds := threadKinds(t)
 	seen := map[string]bool{}
 	dirs, err := os.ReadDir(contractDir)
 	if err != nil {
@@ -665,19 +619,14 @@ func TestThreadRecordKindsHaveFixtures(t *testing.T) {
 		for _, l := range threadRecordsOf(t, filepath.Join(contractDir, d.Name())) {
 			f := strings.SplitN(l, " ", 3) // run id ("" for a record filed under none), kind, …
 			seen[f[1]] = true
+			if !slices.Contains(kinds, f[1]) {
+				t.Errorf("%s holds session record kind %q, which weft does not write", d.Name(), f[1])
+			}
 		}
 	}
 	for _, k := range kinds {
 		if !seen[k] {
-			t.Errorf("no contract fixture holds a thread record of kind %s", k)
-		}
-		if !strings.Contains(string(doc), "`weft.thread."+k+"`") {
-			t.Errorf("docs/record-contract.md does not name `weft.thread.%s`", k)
-		}
-	}
-	for k := range seen {
-		if !strings.Contains(strings.Join(kinds, " "), k) {
-			t.Errorf("a fixture holds thread record kind %q this test does not know", k)
+			t.Errorf("no contract fixture holds a session record of kind %s", k)
 		}
 	}
 }

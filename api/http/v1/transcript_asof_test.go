@@ -148,7 +148,7 @@ func recordAnsweredRun(t *testing.T, url, runID, shape string) {
 	refund := core.Tool("refund", "Refund.", func(context.Context, in) (string, error) {
 		return "", &core.ToolError{Code: "RATE_LIMITED", Message: "429"}
 	})
-	turns := []wefttest.Turn{
+	turns := []wefttest.Step{
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"42"}`, ID: "c1"}),
 		wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order_id":"42"}`, ID: "c2"}),
 	}

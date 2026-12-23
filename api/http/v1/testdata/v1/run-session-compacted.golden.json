@@ -1,6 +1,6 @@
 {
   "display_status": "succeeded",
-  "id": "s_compact_001-t2",
+  "id": "(run)",
   "parent_run_id": "",
   "parent_call_id": "",
   "trace_id": "(norm)",
@@ -9,7 +9,7 @@
     "provider": "wefttest",
     "name": "script"
   },
-  "manifest_hash": "33a8f1f552861709caf85582dcf411044b89989f12e2f6cb74d3e3b5fc511859",
+  "manifest_hash": "(manifest)",
   "weft_version": "(test)",
   "service": "v1.test",
   "session_id": "s_compact_001",
@@ -59,17 +59,6 @@
       "tokens_after": 1045,
       "reason": "manual"
     }
-  ],
-  "summarizer": {
-    "usage": {
-      "input_tokens": 10,
-      "output_tokens": 5
-    },
-    "cost_usd": 0,
-    "cost_known": true,
-    "cost_badge": "scripted",
-    "cost_reason": "a scripted model: nothing bills it, an exact $0",
-    "cache": "exact"
-  }
+  ]
 }
 

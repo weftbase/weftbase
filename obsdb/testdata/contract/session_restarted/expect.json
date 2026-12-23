@@ -1,0 +1,160 @@
+{
+  "case": "session_restarted",
+  "description": "a session deleted and started again under its id: turn 1 twice, two turns",
+  "comment": "Nothing in the telemetry says the session was deleted; the two turns have their own trace ids.",
+  "pending": {
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "96327041f605c8086c7b62a59b98708e",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_again",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:37:00Z",
+      "finished": "2026-10-01T09:37:00.008Z",
+      "last_seen": "2026-10-01T09:37:00.008Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "6cd932f6cd809443cd16c3280a50fdf7",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_again",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:37:00.004Z",
+      "finished": "2026-10-01T09:37:00.017Z",
+      "last_seen": "2026-10-01T09:37:00.017Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_again",
+      "agent": "support",
+      "turns": 2,
+      "runs": 2,
+      "status": "succeeded",
+      "first_prompt": "hi, first",
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      },
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_again",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    },
+    {
+      "session": "s_again",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
+  ]
+}

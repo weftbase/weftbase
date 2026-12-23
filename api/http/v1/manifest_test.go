@@ -13,7 +13,7 @@ import (
 // says which hash a connected runtime holds now.
 
 // b4Do sends one request with an optional bearer.
-func b4Do(t *testing.T, method, url, bearer, body string) (int, string) {
+func b4Do(t testing.TB, method, url, bearer, body string) (int, string) {
 	t.Helper()
 	req, _ := http.NewRequest(method, url, strings.NewReader(body))
 	if bearer != "" {

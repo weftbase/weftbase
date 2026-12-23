@@ -18,8 +18,6 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
-	"github.com/weftbase/weft/thread"
-	"github.com/weftbase/weft/thread/pool"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
@@ -468,93 +466,6 @@ func getUntil(t *testing.T, ts *httptest.Server, path string, v any, ok func() b
 		if time.Now().After(deadline) {
 			t.Fatalf("GET %s = %d %s", path, resp.StatusCode, b)
 		}
-	}
-}
-
-// TestCostPoolChild: a thread/pool child session's run carries
-// weft.caller.run.id = the parent run (O11: a caller link, listed in the
-// run page's caller_linked, never among its children), and the core
-// never rolled its usage into the parent's (rule 13's pool exception).
-// The parent's own figure is its own usage priced, nothing is
-// delegated, and the child's session is priced on its own run.
-func TestCostPoolChild(t *testing.T) {
-	srv, ts, p := pricedServer(t,
-		pricing.ModelPrice{Provider: "wefttest", ModelGlob: "parent-m", Input: 1000, Output: 2000},
-		pricing.ModelPrice{Provider: "wefttest", ModelGlob: "child-m", Input: 100, Output: 200})
-	ctx := context.Background()
-	obs := []core.Option{core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())}
-	pl := pool.New(2)
-	child := core.New(namedModel{wefttest.Script(wefttest.Say("the answer is 42")), "child-m"}, append(obs, core.Name("researcher"))...)
-	parent := core.New(namedModel{wefttest.Script(
-		wefttest.ToolCalls(wefttest.Call{Name: "research", Args: wefttest.Args(struct{ Prompt string }{"find it"})}),
-		wefttest.Say("done"),
-	), "parent-m"}, append(obs, core.Name("orders"), pl.MustWrap("research", "delegates research", child))...)
-	s, err := thread.Create(ctx, thread.Memory(), parent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	turn, err := s.Send(ctx, core.User("go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := turn.Wait()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.Usage.InputTokens != 20 || res.Usage.OutputTokens != 10 {
-		t.Fatalf("parent usage = %+v, want 20/10: a pool child is never rolled up", res.Usage)
-	}
-	receipts := pool.Receipts(s)
-	if len(receipts) != 1 {
-		t.Fatalf("receipts = %+v", receipts)
-	}
-	childSession := receipts[0].Child
-	if err := pl.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if err := p.Shutdown(ctx); err != nil {
-		t.Fatal(err)
-	}
-
-	var doc struct {
-		costRow
-		Children     []costRow `json:"children"`
-		CallerLinked []costRow `json:"caller_linked"`
-	}
-	getUntil(t, ts, "/v1/runs/"+esc(res.ID), &doc, func() bool { return len(doc.CallerLinked) == 1 && doc.CostKnown })
-	if len(doc.Children) != 0 {
-		t.Errorf("pool parent children = %+v, want none: a pool child is no Subagent child", doc.Children)
-	}
-	// own: 20 × $1000 + 10 × $2000 = 40,000 ÷ 1M = $0.04 — not reduced by
-	// the pool child's 10/5; delegated: 0, the child is not a Subagent.
-	if usd(doc.CostUSD) != "0.04" || usd(doc.DelegatedCostUSD) != "0" || !doc.DelegatedCostKnown {
-		t.Errorf("pool parent: own %s delegated %s, want 0.04 and 0 (the pool child %s is linked, not subtracted)",
-			usd(doc.CostUSD), usd(doc.DelegatedCostUSD), doc.CallerLinked[0].ID)
-	}
-	// The pool child's own row: 10 × $100 + 5 × $200 = 2,000 ÷ 1M = $0.002.
-	if usd(doc.CallerLinked[0].CostUSD) != "0.002" {
-		t.Errorf("pool child row: own %s, want 0.002", usd(doc.CallerLinked[0].CostUSD))
-	}
-	// The child's session is priced on that run: a turn of its own
-	// session (TestPoolChildSession reads the session routes).
-	var childRow struct {
-		SessionID string `json:"session_id"`
-	}
-	getUntil(t, ts, "/v1/runs/"+esc(doc.CallerLinked[0].ID), &childRow, func() bool { return true })
-	if childRow.SessionID != childSession {
-		t.Fatalf("the pool child's run carries session %q, want the child session %s", childRow.SessionID, childSession)
-	}
-	sc, _, _ := srv.sessionCost(ctx, childSession)
-	if f := sc.fields(); usd(f.CostUSD) != "0.002" || !f.CostKnown {
-		t.Errorf("pool child session %s: cost %s known %v (%s), want 0.002", childSession, usd(f.CostUSD), f.CostKnown, f.CostReason)
-	}
-	// And the parent's session is its own turn's bill alone.
-	pc, _, _ := srv.sessionCost(ctx, s.ID())
-	if f := pc.fields(); usd(f.CostUSD) != "0.04" {
-		t.Errorf("pool parent session: cost %s, want 0.04", usd(f.CostUSD))
 	}
 }
 

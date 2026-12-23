@@ -3,19 +3,20 @@ package clickhouse_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
 	"github.com/weftbase/weft/thread"
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 	"github.com/weftbase/weftbase/observe/local"
 )
@@ -33,12 +34,12 @@ import (
 func TestCompactionBackendsAgree(t *testing.T) {
 	ctx := context.Background()
 	on := &capture{}
-	p, err := local.Start(ctx, otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0), otel.Exporters(on, on, otel.WithContent()))
+	p, err := local.Start(ctx, otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(time.Hour), otel.Exporters(on, on, otel.Content(otel.ContentConfig{})))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The run-scope view.
-	turns := make([]wefttest.Turn, 0, 6)
+	turns := make([]wefttest.Step, 0, 6)
 	for i := 0; i < 5; i++ {
 		turns = append(turns, wefttest.ToolCalls(wefttest.Call{Name: "lookup", Args: `{"msg":"x"}`}))
 	}
@@ -67,44 +68,39 @@ func TestCompactionBackendsAgree(t *testing.T) {
 	// The session marker: a manual compaction, then a turn.
 	summarizer := wefttest.Script(wefttest.Say("a1"), wefttest.Say("a2"), wefttest.Say("a3"),
 		wefttest.Say("the summary"), wefttest.Say("after"))
-	sess, err := thread.Create(ctx, thread.Memory(), core.New(summarizer, core.LoggerProvider(p.LoggerProvider())), thread.KeepRecent(1))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var last *thread.Turn // the run that produced the compacted context: the marker's run
+	def := obsdbtest.Define(t, "writer", core.New(summarizer, core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())),
+		thread.Compaction(thread.CompactionConfig{KeepRecent: 1}))
+	th := obsdbtest.NewThreads(t, []*thread.Definition{def})
+	sess := th.Start("", "s_compact", def)
 	for _, q := range []string{strings.Repeat("a", 4000), strings.Repeat("b", 4000), strings.Repeat("c", 4000)} {
-		turn, err := sess.Send(ctx, core.User(q))
-		last = turn
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := turn.Wait(); err != nil {
-			t.Fatal(err)
-		}
+		th.Ask(sess, q)
 	}
-	if err := sess.Compact(ctx); err != nil {
+	if _, err := th.Worker.Compact(ctx, sess.Key()); err != nil {
 		t.Fatal(err)
 	}
-	var entry thread.CompactionEntry
-	for _, e := range sess.Entries() {
-		if c, ok := e.(thread.CompactionEntry); ok {
-			entry = c
-		}
-	}
-	after, err := sess.Send(ctx, core.User("next"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := after.Wait(); err != nil {
-		t.Fatal(err)
-	}
-	_ = sess.Close(ctx)
+	th.Idle()
+	th.Ask(sess, "next")
 	if err := p.Shutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
-	eb, _ := json.Marshal(entry)
-	sum := sha256.Sum256(eb)
-	entryHash := hex.EncodeToString(sum[:])
+	// The run of the turn that was compacted, and the marker weft sent.
+	var last string
+	for _, s := range on.batch().Spans {
+		if s.Attrs["gen_ai.operation.name"] == "invoke_agent" && fmt.Sprint(s.Attrs["weft.turn"]) == "3" {
+			last, _ = s.Attrs["weft.run.id"].(string)
+		}
+	}
+	var sent struct {
+		Hash         string `json:"hash"`
+		TokensBefore int64  `json:"tokens_before"`
+	}
+	for _, r := range on.batch().Records {
+		if r.Attrs["weft.record"] == "compaction" {
+			if err := json.Unmarshal([]byte(r.Body), &sent); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 
 	type view struct {
 		Run, Session []obsdb.Compaction
@@ -168,14 +164,18 @@ func TestCompactionBackendsAgree(t *testing.T) {
 			cs[i].Messages = mustCompactRaw(t, cs[i].Messages)
 		}
 
-		ss, err := db.Compactions(ctx, last.RunID())
-		if err != nil || len(ss) != 1 {
-			t.Fatalf("session Compactions = %+v, %v; want the marker", ss, err)
-		}
-		if m := ss[0]; m.Scope != obsdb.CompactionSession || m.Hash != entryHash || m.Reason != "manual" || m.Messages != nil ||
-			m.Replaced == 0 || m.Entries != 1 || m.TokensBefore != entry.TokensBefore || m.TokensAfter == 0 {
-			t.Errorf("marker = %+v (entry hash %s)", m, entryHash)
-		}
+		// The marker is filed under the turn; a reader finds it on the
+		// turn's newest run.
+		var ss []obsdb.Compaction
+		obsdbtest.Pending(t, "S2a", func(t testing.TB) {
+			if ss, err = db.Compactions(ctx, last); err != nil || len(ss) != 1 {
+				t.Fatalf("session Compactions = %+v, %v; want the marker", ss, err)
+			}
+			if m := ss[0]; m.Scope != obsdb.CompactionSession || m.Hash != sent.Hash || len(m.Hash) != 64 || m.Reason != "manual" || m.Messages != nil ||
+				m.Replaced == 0 || m.Entries != 1 || m.TokensBefore != sent.TokensBefore || m.TokensAfter == 0 {
+				t.Errorf("marker = %+v, sent %+v", m, sent)
+			}
+		})
 		return view{Run: cs, Session: ss}
 	}
 

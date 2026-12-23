@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -35,7 +41,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t1"
+                    "stringValue": "a1100000000000000000000000000001"
                   }
                 },
                 {
@@ -54,6 +60,24 @@
                   "key": "gen_ai.request.model",
                   "value": {
                     "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
                   }
                 },
                 {
@@ -77,7 +101,7 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -89,68 +113,68 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "gen_ai.usage.input_tokens",
                   "value": {
-                    "intValue": "20"
+                    "intValue": "10"
                   }
                 },
                 {
                   "key": "gen_ai.usage.output_tokens",
                   "value": {
-                    "intValue": "10"
+                    "intValue": "5"
                   }
                 },
                 {
                   "key": "weft.run.steps",
                   "value": {
-                    "intValue": "2"
+                    "intValue": "1"
                   }
                 },
                 {
                   "key": "weft.run.events",
                   "value": {
-                    "intValue": "9"
+                    "intValue": "4"
                   }
                 },
                 {
                   "key": "weft.run.messages",
                   "value": {
-                    "intValue": "5"
+                    "intValue": "2"
                   }
                 },
                 {
                   "key": "weft.run.stop_reason",
                   "value": {
-                    "stringValue": "stop"
+                    "stringValue": "tool_calls"
                   }
                 },
                 {
                   "key": "weft.run.stopped_by",
                   "value": {
-                    "stringValue": "final_answer"
+                    "stringValue": "calls_returned"
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060007000000",
+              "endTimeUnixNano": "1790847660003000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent warroom",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790847060000000000",
+              "startTimeUnixNano": "1790847660000000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000001"
+              "traceId": "cdc83b810f83525950933f20b356cea5"
             },
             {
               "attributes": [
@@ -163,7 +187,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t1"
+                    "stringValue": "a1100000000000000000000000000001"
                   }
                 },
                 {
@@ -193,7 +217,7 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -205,13 +229,13 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -251,17 +275,17 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060002000000",
+              "endTimeUnixNano": "1790847660002000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790847060001000000",
+              "startTimeUnixNano": "1790847660001000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000001"
+              "traceId": "cdc83b810f83525950933f20b356cea5"
             },
             {
               "attributes": [
@@ -280,13 +304,13 @@
                 {
                   "key": "gen_ai.tool.call.id",
                   "value": {
-                    "stringValue": "call_1"
+                    "stringValue": "m1"
                   }
                 },
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t1"
+                    "stringValue": "m00000000000000000000000001.m1"
                   }
                 },
                 {
@@ -304,7 +328,7 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -316,33 +340,179 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.tool.result_bytes",
                   "value": {
-                    "intValue": "6"
+                    "intValue": "4"
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060004000000",
+              "endTimeUnixNano": "1790847660005000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool check_metric",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790847060003000000",
+              "startTimeUnixNano": "1790847660004000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000001"
+              "traceId": "cdc83b810f83525950933f20b356cea5"
+            },
+            {
+              "attributes": [
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "invoke_agent"
+                  }
+                },
+                {
+                  "key": "weft.run.id",
+                  "value": {
+                    "stringValue": "a1100000000000000000000000000002"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "warroom"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "wefttest"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
+                  }
+                },
+                {
+                  "key": "weft.instructions.hash",
+                  "value": {
+                    "stringValue": "8441f7eec39294efb4fb60f770984ac20a9b08a9ecdd6c252be3f27400c6698f"
+                  }
+                },
+                {
+                  "key": "weft.manifest.hash",
+                  "value": {
+                    "stringValue": "3a21f00000000000000000000000000000000000000000000000000000000001"
+                  }
+                },
+                {
+                  "key": "weft.version",
+                  "value": {
+                    "stringValue": "v0.0.0-contract"
+                  }
+                },
+                {
+                  "key": "weft.session.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "weft.turn",
+                  "value": {
+                    "stringValue": "1"
+                  }
+                },
+                {
+                  "key": "gen_ai.conversation.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "10"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "5"
+                  }
+                },
+                {
+                  "key": "weft.run.steps",
+                  "value": {
+                    "intValue": "1"
+                  }
+                },
+                {
+                  "key": "weft.run.events",
+                  "value": {
+                    "intValue": "4"
+                  }
+                },
+                {
+                  "key": "weft.run.messages",
+                  "value": {
+                    "intValue": "2"
+                  }
+                },
+                {
+                  "key": "weft.run.stop_reason",
+                  "value": {
+                    "stringValue": "stop"
+                  }
+                },
+                {
+                  "key": "weft.run.stopped_by",
+                  "value": {
+                    "stringValue": "final_answer"
+                  }
+                }
+              ],
+              "endTimeUnixNano": "1790847660009000000",
+              "flags": 257,
+              "kind": "SPAN_KIND_INTERNAL",
+              "name": "invoke_agent warroom",
+              "spanId": "5ba0000000000004",
+              "startTimeUnixNano": "1790847660006000000",
+              "status": {
+                "code": "STATUS_CODE_OK"
+              },
+              "traceId": "cdc83b810f83525950933f20b356cea5"
             },
             {
               "attributes": [
@@ -355,7 +525,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t1"
+                    "stringValue": "a1100000000000000000000000000002"
                   }
                 },
                 {
@@ -385,7 +555,7 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -397,13 +567,13 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -449,17 +619,17 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060006000000",
+              "endTimeUnixNano": "1790847660008000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
-              "parentSpanId": "5ba0000000000001",
-              "spanId": "5ba0000000000004",
-              "startTimeUnixNano": "1790847060005000000",
+              "parentSpanId": "5ba0000000000004",
+              "spanId": "5ba0000000000005",
+              "startTimeUnixNano": "1790847660007000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000001"
+              "traceId": "cdc83b810f83525950933f20b356cea5"
             },
             {
               "attributes": [
@@ -472,7 +642,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t3"
+                    "stringValue": "a1100000000000000000000000000003"
                   }
                 },
                 {
@@ -491,6 +661,24 @@
                   "key": "gen_ai.request.model",
                   "value": {
                     "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
                   }
                 },
                 {
@@ -514,55 +702,55 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
                   "value": {
-                    "stringValue": "3"
+                    "stringValue": "2"
                   }
                 },
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "gen_ai.usage.input_tokens",
                   "value": {
-                    "intValue": "20"
+                    "intValue": "10"
                   }
                 },
                 {
                   "key": "gen_ai.usage.output_tokens",
                   "value": {
-                    "intValue": "10"
+                    "intValue": "5"
                   }
                 },
                 {
                   "key": "weft.run.steps",
                   "value": {
-                    "intValue": "2"
+                    "intValue": "1"
                   }
                 },
                 {
                   "key": "weft.run.events",
                   "value": {
-                    "intValue": "8"
+                    "intValue": "4"
                   }
                 },
                 {
                   "key": "weft.run.messages",
                   "value": {
-                    "intValue": "4"
+                    "intValue": "2"
                   }
                 },
                 {
@@ -578,16 +766,16 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060015000000",
+              "endTimeUnixNano": "1790847660013000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent warroom",
-              "spanId": "5ba0000000000005",
-              "startTimeUnixNano": "1790847060008000000",
+              "spanId": "5ba0000000000006",
+              "startTimeUnixNano": "1790847660010000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000002"
+              "traceId": "e949890d6f2bdb3d602a894d71407fc3"
             },
             {
               "attributes": [
@@ -600,7 +788,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t3"
+                    "stringValue": "a1100000000000000000000000000003"
                   }
                 },
                 {
@@ -630,25 +818,288 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
                   "value": {
-                    "stringValue": "3"
+                    "stringValue": "2"
                   }
                 },
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "10"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "5"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.finish_reasons",
+                  "value": {
+                    "arrayValue": {
+                      "values": [
+                        {
+                          "stringValue": "stop"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "key": "weft.model.tool_calls",
+                  "value": {
+                    "intValue": "0"
+                  }
+                },
+                {
+                  "key": "gen_ai.response.model",
+                  "value": {
+                    "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.ttft_ms",
+                  "value": {
+                    "intValue": "1"
+                  }
+                }
+              ],
+              "endTimeUnixNano": "1790847660012000000",
+              "flags": 257,
+              "kind": "SPAN_KIND_CLIENT",
+              "name": "chat script",
+              "parentSpanId": "5ba0000000000006",
+              "spanId": "5ba0000000000007",
+              "startTimeUnixNano": "1790847660011000000",
+              "status": {
+                "code": "STATUS_CODE_OK"
+              },
+              "traceId": "e949890d6f2bdb3d602a894d71407fc3"
+            },
+            {
+              "attributes": [
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "invoke_agent"
+                  }
+                },
+                {
+                  "key": "weft.run.id",
+                  "value": {
+                    "stringValue": "a1100000000000000000000000000004"
+                  }
+                },
+                {
+                  "key": "gen_ai.agent.name",
+                  "value": {
+                    "stringValue": "warroom"
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "wefttest"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
+                  }
+                },
+                {
+                  "key": "weft.instructions.hash",
+                  "value": {
+                    "stringValue": "8441f7eec39294efb4fb60f770984ac20a9b08a9ecdd6c252be3f27400c6698f"
+                  }
+                },
+                {
+                  "key": "weft.manifest.hash",
+                  "value": {
+                    "stringValue": "3a21f00000000000000000000000000000000000000000000000000000000001"
+                  }
+                },
+                {
+                  "key": "weft.version",
+                  "value": {
+                    "stringValue": "v0.0.0-contract"
+                  }
+                },
+                {
+                  "key": "weft.session.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "weft.turn",
+                  "value": {
+                    "stringValue": "4"
+                  }
+                },
+                {
+                  "key": "gen_ai.conversation.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.input_tokens",
+                  "value": {
+                    "intValue": "10"
+                  }
+                },
+                {
+                  "key": "gen_ai.usage.output_tokens",
+                  "value": {
+                    "intValue": "5"
+                  }
+                },
+                {
+                  "key": "weft.run.steps",
+                  "value": {
+                    "intValue": "1"
+                  }
+                },
+                {
+                  "key": "weft.run.events",
+                  "value": {
+                    "intValue": "4"
+                  }
+                },
+                {
+                  "key": "weft.run.messages",
+                  "value": {
+                    "intValue": "2"
+                  }
+                },
+                {
+                  "key": "weft.run.stop_reason",
+                  "value": {
+                    "stringValue": "tool_calls"
+                  }
+                },
+                {
+                  "key": "weft.run.stopped_by",
+                  "value": {
+                    "stringValue": "calls_returned"
+                  }
+                }
+              ],
+              "endTimeUnixNano": "1790847660017000000",
+              "flags": 257,
+              "kind": "SPAN_KIND_INTERNAL",
+              "name": "invoke_agent warroom",
+              "spanId": "5ba0000000000008",
+              "startTimeUnixNano": "1790847660014000000",
+              "status": {
+                "code": "STATUS_CODE_OK"
+              },
+              "traceId": "4b80293c5910ec2f21d09c85eea144f6"
+            },
+            {
+              "attributes": [
+                {
+                  "key": "gen_ai.operation.name",
+                  "value": {
+                    "stringValue": "chat"
+                  }
+                },
+                {
+                  "key": "weft.run.id",
+                  "value": {
+                    "stringValue": "a1100000000000000000000000000004"
+                  }
+                },
+                {
+                  "key": "weft.step.index",
+                  "value": {
+                    "intValue": "0"
+                  }
+                },
+                {
+                  "key": "weft.stream",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "gen_ai.provider.name",
+                  "value": {
+                    "stringValue": "wefttest"
+                  }
+                },
+                {
+                  "key": "gen_ai.request.model",
+                  "value": {
+                    "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.session.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "weft.turn",
+                  "value": {
+                    "stringValue": "4"
+                  }
+                },
+                {
+                  "key": "gen_ai.conversation.id",
+                  "value": {
+                    "stringValue": "s_busy"
+                  }
+                },
+                {
+                  "key": "session.id",
+                  "value": {
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -688,17 +1139,17 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060010000000",
+              "endTimeUnixNano": "1790847660016000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
-              "parentSpanId": "5ba0000000000005",
-              "spanId": "5ba0000000000006",
-              "startTimeUnixNano": "1790847060009000000",
+              "parentSpanId": "5ba0000000000008",
+              "spanId": "5ba0000000000009",
+              "startTimeUnixNano": "1790847660015000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000002"
+              "traceId": "4b80293c5910ec2f21d09c85eea144f6"
             },
             {
               "attributes": [
@@ -717,13 +1168,13 @@
                 {
                   "key": "gen_ai.tool.call.id",
                   "value": {
-                    "stringValue": "call_1"
+                    "stringValue": "m1"
                   }
                 },
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t3"
+                    "stringValue": "m00000000000000000000000002.m1"
                   }
                 },
                 {
@@ -741,162 +1192,45 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
                   "value": {
-                    "stringValue": "3"
+                    "stringValue": "4"
                   }
                 },
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.tool.result_bytes",
                   "value": {
-                    "intValue": "13"
+                    "intValue": "4"
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060012000000",
+              "endTimeUnixNano": "1790847660019000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool check_metric",
-              "parentSpanId": "5ba0000000000005",
-              "spanId": "5ba0000000000007",
-              "startTimeUnixNano": "1790847060011000000",
+              "parentSpanId": "5ba0000000000008",
+              "spanId": "5ba000000000000a",
+              "startTimeUnixNano": "1790847660018000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000002"
-            },
-            {
-              "attributes": [
-                {
-                  "key": "gen_ai.operation.name",
-                  "value": {
-                    "stringValue": "chat"
-                  }
-                },
-                {
-                  "key": "weft.run.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001-t3"
-                  }
-                },
-                {
-                  "key": "weft.step.index",
-                  "value": {
-                    "intValue": "1"
-                  }
-                },
-                {
-                  "key": "weft.stream",
-                  "value": {
-                    "boolValue": true
-                  }
-                },
-                {
-                  "key": "gen_ai.provider.name",
-                  "value": {
-                    "stringValue": "wefttest"
-                  }
-                },
-                {
-                  "key": "gen_ai.request.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.turn",
-                  "value": {
-                    "stringValue": "3"
-                  }
-                },
-                {
-                  "key": "gen_ai.conversation.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.input_tokens",
-                  "value": {
-                    "intValue": "10"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.output_tokens",
-                  "value": {
-                    "intValue": "5"
-                  }
-                },
-                {
-                  "key": "gen_ai.response.finish_reasons",
-                  "value": {
-                    "arrayValue": {
-                      "values": [
-                        {
-                          "stringValue": "stop"
-                        }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "key": "weft.model.tool_calls",
-                  "value": {
-                    "intValue": "0"
-                  }
-                },
-                {
-                  "key": "gen_ai.response.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.ttft_ms",
-                  "value": {
-                    "intValue": "1"
-                  }
-                }
-              ],
-              "endTimeUnixNano": "1790847060014000000",
-              "flags": 257,
-              "kind": "SPAN_KIND_CLIENT",
-              "name": "chat script",
-              "parentSpanId": "5ba0000000000005",
-              "spanId": "5ba0000000000008",
-              "startTimeUnixNano": "1790847060013000000",
-              "status": {
-                "code": "STATUS_CODE_OK"
-              },
-              "traceId": "7ace0000000000000000000000000002"
+              "traceId": "4b80293c5910ec2f21d09c85eea144f6"
             },
             {
               "attributes": [
@@ -909,7 +1243,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t5"
+                    "stringValue": "a1100000000000000000000000000005"
                   }
                 },
                 {
@@ -928,6 +1262,24 @@
                   "key": "gen_ai.request.model",
                   "value": {
                     "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
                   }
                 },
                 {
@@ -951,7 +1303,7 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -963,13 +1315,13 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -1015,16 +1367,16 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060019000000",
+              "endTimeUnixNano": "1790847660023000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent warroom",
-              "spanId": "5ba0000000000009",
-              "startTimeUnixNano": "1790847060016000000",
+              "spanId": "5ba000000000000b",
+              "startTimeUnixNano": "1790847660020000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000003"
+              "traceId": "6397ae75ed5a3825cf6025e46a1437f6"
             },
             {
               "attributes": [
@@ -1037,7 +1389,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t5"
+                    "stringValue": "a1100000000000000000000000000005"
                   }
                 },
                 {
@@ -1067,7 +1419,7 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -1079,13 +1431,13 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -1131,370 +1483,17 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060018000000",
-              "flags": 257,
-              "kind": "SPAN_KIND_CLIENT",
-              "name": "chat script",
-              "parentSpanId": "5ba0000000000009",
-              "spanId": "5ba000000000000a",
-              "startTimeUnixNano": "1790847060017000000",
-              "status": {
-                "code": "STATUS_CODE_OK"
-              },
-              "traceId": "7ace0000000000000000000000000003"
-            },
-            {
-              "attributes": [
-                {
-                  "key": "gen_ai.operation.name",
-                  "value": {
-                    "stringValue": "invoke_agent"
-                  }
-                },
-                {
-                  "key": "weft.run.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001-t6"
-                  }
-                },
-                {
-                  "key": "gen_ai.agent.name",
-                  "value": {
-                    "stringValue": "warroom"
-                  }
-                },
-                {
-                  "key": "gen_ai.provider.name",
-                  "value": {
-                    "stringValue": "wefttest"
-                  }
-                },
-                {
-                  "key": "gen_ai.request.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.instructions.hash",
-                  "value": {
-                    "stringValue": "8441f7eec39294efb4fb60f770984ac20a9b08a9ecdd6c252be3f27400c6698f"
-                  }
-                },
-                {
-                  "key": "weft.manifest.hash",
-                  "value": {
-                    "stringValue": "3a21f00000000000000000000000000000000000000000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.version",
-                  "value": {
-                    "stringValue": "v0.0.0-contract"
-                  }
-                },
-                {
-                  "key": "weft.session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.turn",
-                  "value": {
-                    "stringValue": "6"
-                  }
-                },
-                {
-                  "key": "gen_ai.conversation.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.input_tokens",
-                  "value": {
-                    "intValue": "10"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.output_tokens",
-                  "value": {
-                    "intValue": "5"
-                  }
-                },
-                {
-                  "key": "weft.run.steps",
-                  "value": {
-                    "intValue": "1"
-                  }
-                },
-                {
-                  "key": "weft.run.events",
-                  "value": {
-                    "intValue": "3"
-                  }
-                },
-                {
-                  "key": "weft.run.messages",
-                  "value": {
-                    "intValue": "2"
-                  }
-                },
-                {
-                  "key": "weft.run.stop_reason",
-                  "value": {
-                    "stringValue": "tool_calls"
-                  }
-                },
-                {
-                  "key": "weft.run.stopped_by",
-                  "value": {
-                    "stringValue": "canceled"
-                  }
-                },
-                {
-                  "key": "weft.cancel.cause",
-                  "value": {
-                    "stringValue": "thread.interrupted"
-                  }
-                },
-                {
-                  "key": "error.type",
-                  "value": {
-                    "stringValue": "context.Canceled"
-                  }
-                }
-              ],
-              "endTimeUnixNano": "1790847060026000000",
-              "events": [
-                {
-                  "attributes": [
-                    {
-                      "key": "exception.type",
-                      "value": {
-                        "stringValue": "*core.RunError"
-                      }
-                    },
-                    {
-                      "key": "exception.message",
-                      "value": {
-                        "stringValue": "weft: run failed at step 1: context canceled"
-                      }
-                    }
-                  ],
-                  "name": "exception",
-                  "timeUnixNano": "1790847060021000000"
-                }
-              ],
-              "flags": 257,
-              "kind": "SPAN_KIND_INTERNAL",
-              "name": "invoke_agent warroom",
-              "spanId": "5ba000000000000b",
-              "startTimeUnixNano": "1790847060020000000",
-              "status": {
-                "code": "STATUS_CODE_ERROR",
-                "message": "weft: run failed at step 1: context canceled"
-              },
-              "traceId": "7ace0000000000000000000000000004"
-            },
-            {
-              "attributes": [
-                {
-                  "key": "gen_ai.operation.name",
-                  "value": {
-                    "stringValue": "chat"
-                  }
-                },
-                {
-                  "key": "weft.run.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001-t6"
-                  }
-                },
-                {
-                  "key": "weft.step.index",
-                  "value": {
-                    "intValue": "0"
-                  }
-                },
-                {
-                  "key": "weft.stream",
-                  "value": {
-                    "boolValue": true
-                  }
-                },
-                {
-                  "key": "gen_ai.provider.name",
-                  "value": {
-                    "stringValue": "wefttest"
-                  }
-                },
-                {
-                  "key": "gen_ai.request.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.turn",
-                  "value": {
-                    "stringValue": "6"
-                  }
-                },
-                {
-                  "key": "gen_ai.conversation.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.input_tokens",
-                  "value": {
-                    "intValue": "10"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.output_tokens",
-                  "value": {
-                    "intValue": "5"
-                  }
-                },
-                {
-                  "key": "gen_ai.response.finish_reasons",
-                  "value": {
-                    "arrayValue": {
-                      "values": [
-                        {
-                          "stringValue": "tool_calls"
-                        }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "key": "weft.model.tool_calls",
-                  "value": {
-                    "intValue": "1"
-                  }
-                },
-                {
-                  "key": "gen_ai.response.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                }
-              ],
-              "endTimeUnixNano": "1790847060023000000",
+              "endTimeUnixNano": "1790847660022000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba000000000000b",
               "spanId": "5ba000000000000c",
-              "startTimeUnixNano": "1790847060022000000",
+              "startTimeUnixNano": "1790847660021000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000004"
-            },
-            {
-              "attributes": [
-                {
-                  "key": "gen_ai.operation.name",
-                  "value": {
-                    "stringValue": "execute_tool"
-                  }
-                },
-                {
-                  "key": "gen_ai.tool.name",
-                  "value": {
-                    "stringValue": "run_analysis"
-                  }
-                },
-                {
-                  "key": "gen_ai.tool.call.id",
-                  "value": {
-                    "stringValue": "call_1"
-                  }
-                },
-                {
-                  "key": "weft.run.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001-t6"
-                  }
-                },
-                {
-                  "key": "weft.step.index",
-                  "value": {
-                    "intValue": "0"
-                  }
-                },
-                {
-                  "key": "weft.tool.seq",
-                  "value": {
-                    "intValue": "1"
-                  }
-                },
-                {
-                  "key": "weft.session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.turn",
-                  "value": {
-                    "stringValue": "6"
-                  }
-                },
-                {
-                  "key": "gen_ai.conversation.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "error.type",
-                  "value": {
-                    "stringValue": "context.Canceled"
-                  }
-                }
-              ],
-              "endTimeUnixNano": "1790847060025000000",
-              "flags": 257,
-              "kind": "SPAN_KIND_INTERNAL",
-              "name": "execute_tool run_analysis",
-              "parentSpanId": "5ba000000000000b",
-              "spanId": "5ba000000000000d",
-              "startTimeUnixNano": "1790847060024000000",
-              "status": {
-                "code": "STATUS_CODE_ERROR"
-              },
-              "traceId": "7ace0000000000000000000000000004"
+              "traceId": "6397ae75ed5a3825cf6025e46a1437f6"
             },
             {
               "attributes": [
@@ -1507,7 +1506,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t7"
+                    "stringValue": "a1100000000000000000000000000006"
                   }
                 },
                 {
@@ -1526,6 +1525,24 @@
                   "key": "gen_ai.request.model",
                   "value": {
                     "stringValue": "script"
+                  }
+                },
+                {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
                   }
                 },
                 {
@@ -1549,25 +1566,25 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
                   "value": {
-                    "stringValue": "7"
+                    "stringValue": "6"
                   }
                 },
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -1603,304 +1620,26 @@
                 {
                   "key": "weft.run.stop_reason",
                   "value": {
-                    "stringValue": "stop"
-                  }
-                },
-                {
-                  "key": "weft.run.stopped_by",
-                  "value": {
-                    "stringValue": "final_answer"
-                  }
-                }
-              ],
-              "endTimeUnixNano": "1790847060030000000",
-              "flags": 257,
-              "kind": "SPAN_KIND_INTERNAL",
-              "name": "invoke_agent warroom",
-              "spanId": "5ba000000000000e",
-              "startTimeUnixNano": "1790847060027000000",
-              "status": {
-                "code": "STATUS_CODE_OK"
-              },
-              "traceId": "7ace0000000000000000000000000005"
-            },
-            {
-              "attributes": [
-                {
-                  "key": "gen_ai.operation.name",
-                  "value": {
-                    "stringValue": "chat"
-                  }
-                },
-                {
-                  "key": "weft.run.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001-t7"
-                  }
-                },
-                {
-                  "key": "weft.step.index",
-                  "value": {
-                    "intValue": "0"
-                  }
-                },
-                {
-                  "key": "weft.stream",
-                  "value": {
-                    "boolValue": true
-                  }
-                },
-                {
-                  "key": "gen_ai.provider.name",
-                  "value": {
-                    "stringValue": "wefttest"
-                  }
-                },
-                {
-                  "key": "gen_ai.request.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.turn",
-                  "value": {
-                    "stringValue": "7"
-                  }
-                },
-                {
-                  "key": "gen_ai.conversation.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.input_tokens",
-                  "value": {
-                    "intValue": "10"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.output_tokens",
-                  "value": {
-                    "intValue": "5"
-                  }
-                },
-                {
-                  "key": "gen_ai.response.finish_reasons",
-                  "value": {
-                    "arrayValue": {
-                      "values": [
-                        {
-                          "stringValue": "stop"
-                        }
-                      ]
-                    }
-                  }
-                },
-                {
-                  "key": "weft.model.tool_calls",
-                  "value": {
-                    "intValue": "0"
-                  }
-                },
-                {
-                  "key": "gen_ai.response.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.ttft_ms",
-                  "value": {
-                    "intValue": "1"
-                  }
-                }
-              ],
-              "endTimeUnixNano": "1790847060029000000",
-              "flags": 257,
-              "kind": "SPAN_KIND_CLIENT",
-              "name": "chat script",
-              "parentSpanId": "5ba000000000000e",
-              "spanId": "5ba000000000000f",
-              "startTimeUnixNano": "1790847060028000000",
-              "status": {
-                "code": "STATUS_CODE_OK"
-              },
-              "traceId": "7ace0000000000000000000000000005"
-            },
-            {
-              "attributes": [
-                {
-                  "key": "gen_ai.operation.name",
-                  "value": {
-                    "stringValue": "invoke_agent"
-                  }
-                },
-                {
-                  "key": "weft.run.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001-t8"
-                  }
-                },
-                {
-                  "key": "gen_ai.agent.name",
-                  "value": {
-                    "stringValue": "warroom"
-                  }
-                },
-                {
-                  "key": "gen_ai.provider.name",
-                  "value": {
-                    "stringValue": "wefttest"
-                  }
-                },
-                {
-                  "key": "gen_ai.request.model",
-                  "value": {
-                    "stringValue": "script"
-                  }
-                },
-                {
-                  "key": "weft.instructions.hash",
-                  "value": {
-                    "stringValue": "8441f7eec39294efb4fb60f770984ac20a9b08a9ecdd6c252be3f27400c6698f"
-                  }
-                },
-                {
-                  "key": "weft.manifest.hash",
-                  "value": {
-                    "stringValue": "3a21f00000000000000000000000000000000000000000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.version",
-                  "value": {
-                    "stringValue": "v0.0.0-contract"
-                  }
-                },
-                {
-                  "key": "weft.session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "weft.turn",
-                  "value": {
-                    "stringValue": "8"
-                  }
-                },
-                {
-                  "key": "gen_ai.conversation.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "session.id",
-                  "value": {
-                    "stringValue": "01K00000000000000000000001"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.input_tokens",
-                  "value": {
-                    "intValue": "10"
-                  }
-                },
-                {
-                  "key": "gen_ai.usage.output_tokens",
-                  "value": {
-                    "intValue": "5"
-                  }
-                },
-                {
-                  "key": "weft.run.steps",
-                  "value": {
-                    "intValue": "1"
-                  }
-                },
-                {
-                  "key": "weft.run.events",
-                  "value": {
-                    "intValue": "3"
-                  }
-                },
-                {
-                  "key": "weft.run.messages",
-                  "value": {
-                    "intValue": "2"
-                  }
-                },
-                {
-                  "key": "weft.run.stop_reason",
-                  "value": {
                     "stringValue": "tool_calls"
                   }
                 },
                 {
                   "key": "weft.run.stopped_by",
                   "value": {
-                    "stringValue": "canceled"
-                  }
-                },
-                {
-                  "key": "weft.cancel.cause",
-                  "value": {
-                    "stringValue": "thread.interrupted"
-                  }
-                },
-                {
-                  "key": "error.type",
-                  "value": {
-                    "stringValue": "context.Canceled"
+                    "stringValue": "calls_returned"
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060037000000",
-              "events": [
-                {
-                  "attributes": [
-                    {
-                      "key": "exception.type",
-                      "value": {
-                        "stringValue": "*core.RunError"
-                      }
-                    },
-                    {
-                      "key": "exception.message",
-                      "value": {
-                        "stringValue": "weft: run failed at step 1: context canceled"
-                      }
-                    }
-                  ],
-                  "name": "exception",
-                  "timeUnixNano": "1790847060032000000"
-                }
-              ],
+              "endTimeUnixNano": "1790847660027000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent warroom",
-              "spanId": "5ba0000000000010",
-              "startTimeUnixNano": "1790847060031000000",
+              "spanId": "5ba000000000000d",
+              "startTimeUnixNano": "1790847660024000000",
               "status": {
-                "code": "STATUS_CODE_ERROR",
-                "message": "weft: run failed at step 1: context canceled"
+                "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000006"
+              "traceId": "667e1352d90b0abaac7ea8f8161e97e1"
             },
             {
               "attributes": [
@@ -1913,7 +1652,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t8"
+                    "stringValue": "a1100000000000000000000000000006"
                   }
                 },
                 {
@@ -1943,25 +1682,25 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
                   "value": {
-                    "stringValue": "8"
+                    "stringValue": "6"
                   }
                 },
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -2001,17 +1740,17 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060034000000",
+              "endTimeUnixNano": "1790847660026000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
-              "parentSpanId": "5ba0000000000010",
-              "spanId": "5ba0000000000011",
-              "startTimeUnixNano": "1790847060033000000",
+              "parentSpanId": "5ba000000000000d",
+              "spanId": "5ba000000000000e",
+              "startTimeUnixNano": "1790847660025000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000006"
+              "traceId": "667e1352d90b0abaac7ea8f8161e97e1"
             },
             {
               "attributes": [
@@ -2024,19 +1763,19 @@
                 {
                   "key": "gen_ai.tool.name",
                   "value": {
-                    "stringValue": "run_analysis"
+                    "stringValue": "check_metric"
                   }
                 },
                 {
                   "key": "gen_ai.tool.call.id",
                   "value": {
-                    "stringValue": "call_1"
+                    "stringValue": "m1"
                   }
                 },
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t8"
+                    "stringValue": "m00000000000000000000000003.m1"
                   }
                 },
                 {
@@ -2054,45 +1793,45 @@
                 {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
                   "value": {
-                    "stringValue": "8"
+                    "stringValue": "6"
                   }
                 },
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
-                  "key": "error.type",
+                  "key": "weft.tool.result_bytes",
                   "value": {
-                    "stringValue": "context.Canceled"
+                    "intValue": "4"
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060036000000",
+              "endTimeUnixNano": "1790847660029000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
-              "name": "execute_tool run_analysis",
-              "parentSpanId": "5ba0000000000010",
-              "spanId": "5ba0000000000012",
-              "startTimeUnixNano": "1790847060035000000",
+              "name": "execute_tool check_metric",
+              "parentSpanId": "5ba000000000000d",
+              "spanId": "5ba000000000000f",
+              "startTimeUnixNano": "1790847660028000000",
               "status": {
-                "code": "STATUS_CODE_ERROR"
+                "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000006"
+              "traceId": "667e1352d90b0abaac7ea8f8161e97e1"
             },
             {
               "attributes": [
@@ -2105,7 +1844,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t9"
+                    "stringValue": "a1100000000000000000000000000007"
                   }
                 },
                 {
@@ -2127,6 +1866,24 @@
                   }
                 },
                 {
+                  "key": "weft.override.hash",
+                  "value": {
+                    "stringValue": "5f185a828a915998dfe11f15c4a0267b9b26016d6993fd633ab1a0884ff46aa8"
+                  }
+                },
+                {
+                  "key": "weft.override.instructions",
+                  "value": {
+                    "boolValue": true
+                  }
+                },
+                {
+                  "key": "weft.override.tools",
+                  "value": {
+                    "stringValue": "check_metric"
+                  }
+                },
+                {
                   "key": "weft.instructions.hash",
                   "value": {
                     "stringValue": "8441f7eec39294efb4fb60f770984ac20a9b08a9ecdd6c252be3f27400c6698f"
@@ -2145,25 +1902,13 @@
                   }
                 },
                 {
-                  "key": "weft.session.branch",
-                  "value": {
-                    "stringValue": "e_thread_busy_0037"
-                  }
-                },
-                {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
-                  "value": {
-                    "stringValue": "9"
-                  }
-                },
-                {
-                  "key": "weft.turn.parent",
                   "value": {
                     "stringValue": "7"
                   }
@@ -2171,13 +1916,13 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -2223,16 +1968,16 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060041000000",
+              "endTimeUnixNano": "1790847660033000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent warroom",
-              "spanId": "5ba0000000000013",
-              "startTimeUnixNano": "1790847060038000000",
+              "spanId": "5ba0000000000010",
+              "startTimeUnixNano": "1790847660030000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000007"
+              "traceId": "94dce41076f1964caa71d480040d6acc"
             },
             {
               "attributes": [
@@ -2245,7 +1990,7 @@
                 {
                   "key": "weft.run.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001-t9"
+                    "stringValue": "a1100000000000000000000000000007"
                   }
                 },
                 {
@@ -2273,25 +2018,13 @@
                   }
                 },
                 {
-                  "key": "weft.session.branch",
-                  "value": {
-                    "stringValue": "e_thread_busy_0037"
-                  }
-                },
-                {
                   "key": "weft.session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "weft.turn",
-                  "value": {
-                    "stringValue": "9"
-                  }
-                },
-                {
-                  "key": "weft.turn.parent",
                   "value": {
                     "stringValue": "7"
                   }
@@ -2299,13 +2032,13 @@
                 {
                   "key": "gen_ai.conversation.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
                   "key": "session.id",
                   "value": {
-                    "stringValue": "01K00000000000000000000001"
+                    "stringValue": "s_busy"
                   }
                 },
                 {
@@ -2351,17 +2084,17 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847060040000000",
+              "endTimeUnixNano": "1790847660032000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
-              "parentSpanId": "5ba0000000000013",
-              "spanId": "5ba0000000000014",
-              "startTimeUnixNano": "1790847060039000000",
+              "parentSpanId": "5ba0000000000010",
+              "spanId": "5ba0000000000011",
+              "startTimeUnixNano": "1790847660031000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
-              "traceId": "7ace0000000000000000000000000007"
+              "traceId": "94dce41076f1964caa71d480040d6acc"
             }
           ]
         }

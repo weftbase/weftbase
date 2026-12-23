@@ -1,0 +1,256 @@
+{
+  "case": "session_namespaces",
+  "description": "one session id in two namespaces: two sessions",
+  "pending": {
+    "runs": "S1",
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "962f7366893eddf6731bd05d8d6d44b4",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "namespace": "acme",
+      "session_id": "s_same",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.namespace": "acme"
+      },
+      "started": "2026-10-01T09:36:00Z",
+      "finished": "2026-10-01T09:36:00.008Z",
+      "last_seen": "2026-10-01T09:36:00.008Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "fa064a8e4fbe50fe142a411ac63b5c54",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "namespace": "globex",
+      "session_id": "s_same",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.namespace": "globex"
+      },
+      "started": "2026-10-01T09:36:00.004Z",
+      "finished": "2026-10-01T09:36:00.017Z",
+      "last_seen": "2026-10-01T09:36:00.017Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "5cc0edfcc8200ce268185a1c226bf12b",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "namespace": "globex",
+      "session_id": "s_same",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "meta": {
+        "weft.session.namespace": "globex"
+      },
+      "started": "2026-10-01T09:36:00.008Z",
+      "finished": "2026-10-01T09:36:00.026Z",
+      "last_seen": "2026-10-01T09:36:00.026Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "namespace": "acme",
+      "id": "s_same",
+      "agent": "support",
+      "turns": 1,
+      "runs": 1,
+      "status": "succeeded",
+      "first_prompt": "hi from acme",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "outcomes": [
+        "succeeded"
+      ]
+    },
+    {
+      "namespace": "globex",
+      "id": "s_same",
+      "agent": "support",
+      "turns": 2,
+      "runs": 2,
+      "status": "succeeded",
+      "first_prompt": "hi from globex",
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      },
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "namespace": "acme",
+      "session": "s_same",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    },
+    {
+      "namespace": "globex",
+      "session": "s_same",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    },
+    {
+      "namespace": "globex",
+      "session": "s_same",
+      "turn": 2,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000003",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
+  ]
+}

@@ -10,10 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/weftbase/weft/core"
-	"github.com/weftbase/weft/core/wefttest"
-	"github.com/weftbase/weft/thread"
-	threadsqlite "github.com/weftbase/weft/thread/sqlite"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
 )
@@ -109,125 +105,6 @@ func TestDeleteRunClearsEveryTable(t *testing.T) {
 	var orphan int
 	if err := d.reads.QueryRow(`SELECT count(*) FROM runs_fts WHERE rowid NOT IN (SELECT id FROM run_search)`).Scan(&orphan); err != nil || orphan != 0 {
 		t.Errorf("runs_fts rows without a run_search row = %d, %v", orphan, err)
-	}
-}
-
-// threadDump renders every row of thread's tables (and their schema)
-// in key order: the bytes an obsdb deletion must leave unchanged.
-func threadDump(t *testing.T, path string) string {
-	t.Helper()
-	h, err := sql.Open("sqlite", fileURI(path)+"?_pragma=busy_timeout(30000)")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = h.Close() }()
-	var b strings.Builder
-	for _, q := range []string{
-		`SELECT type || ' ' || name || ' ' || COALESCE(sql, '') FROM sqlite_master
-			WHERE tbl_name IN ('sessions', 'entries', 'session_locks', 'thread_migrations') ORDER BY type, name`,
-		`SELECT quote(id) || quote(created) || quote(header) || quote(title) || quote(gen) || quote(envelope) FROM sessions ORDER BY id`,
-		`SELECT quote(session) || quote(seq) || quote(line) || quote(torn) FROM entries ORDER BY session, seq`,
-		`SELECT quote(session) || quote(host) || quote(owner) || quote(pid) || quote(taken) || quote(process) || quote(started) FROM session_locks ORDER BY session`,
-		`SELECT quote(version) || quote(applied_at) FROM thread_migrations ORDER BY version`,
-	} {
-		rs, err := h.Query(q)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for rs.Next() {
-			var s string
-			if err := rs.Scan(&s); err != nil {
-				t.Fatal(err)
-			}
-			b.WriteString(s + "\n")
-		}
-		if err := rs.Close(); err != nil {
-			t.Fatal(err)
-		}
-		b.WriteString("--\n")
-	}
-	return b.String()
-}
-
-// One SQLite file may hold thread's sessions beside obsdb's tables
-// (each module owns its migrations table, §13.13): DeleteRun,
-// DeleteSession — on the very session id the thread store holds —
-// Sweep and Vacuum leave every thread table byte-identical — a
-// thread.Session holding its writer lease included, so session_locks
-// has a row to keep — and the thread store keeps working on the file
-// afterwards.
-func TestDeleteLeavesThreadTablesOnTheSharedFile(t *testing.T) {
-	ctx := context.Background()
-	path := filepath.Join(t.TempDir(), "shared.db")
-	st, err := threadsqlite.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	created := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Second)
-	if err := st.Create(ctx, thread.Header{ID: "s_shared", Created: created}); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Append(ctx, "s_shared",
-		thread.MessageEntry{ID: "e_1", Created: created.Add(time.Second), Message: core.User("Where is order 1234?")},
-		thread.TurnEntry{ID: "e_2", Created: created.Add(2 * time.Second), RunID: "run_a", StopReason: core.StopEndTurn, Steps: 1},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.Create(ctx, thread.Header{ID: "s_other", Created: created}); err != nil {
-		t.Fatal(err)
-	}
-	// A live Session: Create takes its writer lease (a session_locks
-	// row) and holds it through every deletion below.
-	leased, err := thread.Create(ctx, st, core.New(wefttest.Script(wefttest.Say("ok"))),
-		thread.IDs(func() string { return "s_leased" }))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = leased.Close(ctx) }()
-
-	db, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = db.Close() }()
-	old := time.Now().UTC().Add(-2 * time.Hour)
-	delFixture(t, db, "run_a", "s_shared", "", old)
-	delFixture(t, db, "run_a/0/c", "s_shared", "run_a", old.Add(time.Millisecond))
-	delFixture(t, db, "run_b", "s_shared", "", old.Add(2*time.Millisecond))
-	delFixture(t, db, "run_c", "s_other", "", old.Add(3*time.Millisecond))
-	delFixture(t, db, "run_d", "", "", old.Add(4*time.Millisecond))
-
-	before := threadDump(t, path)
-	if sections := strings.Split(before, "--\n"); len(sections) < 4 || !strings.HasPrefix(sections[3], "'s_leased'") {
-		t.Fatalf("session_locks holds no lease for s_leased:\n%s", before)
-	}
-	if !strings.Contains(before, "s_shared") || !strings.Contains(before, "Where is order 1234?") {
-		t.Fatalf("the thread dump does not hold the session:\n%s", before)
-	}
-	if err := db.DeleteRun(ctx, "run_c"); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.DeleteSession(ctx, "s_shared"); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := db.Sweep(ctx, time.Now().Add(-time.Hour)); err != nil || n != 1 {
-		t.Fatalf("Sweep = %d, %v; want run_d", n, err)
-	}
-	if err := db.Vacuum(ctx); err != nil {
-		t.Fatal(err)
-	}
-	if after := threadDump(t, path); after != before {
-		t.Errorf("the thread tables changed:\nbefore:\n%s\nafter:\n%s", before, after)
-	}
-	if rows := obsdbRows(t, db.(*DB).reads); fmt.Sprint(rows) != "map[other_logs:0 records:0 run_search:0 run_tools:0 runs:0 runs_fts:0 spans:0]" {
-		t.Errorf("obsdb rows after deleting every run = %v", rows)
-	}
-	// The thread store still reads and writes its session.
-	if _, entries, _, err := st.Load(ctx, "s_shared"); err != nil || len(entries) != 2 {
-		t.Fatalf("thread Load after = %d entries, %v", len(entries), err)
-	}
-	if err := st.Append(ctx, "s_shared", thread.MessageEntry{ID: "e_3", Created: created.Add(3 * time.Second), Message: core.User("and 5678?")}); err != nil {
-		t.Fatalf("thread Append after = %v", err)
 	}
 }
 

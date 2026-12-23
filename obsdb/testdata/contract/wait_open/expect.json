@@ -1,0 +1,238 @@
+{
+  "case": "wait_open",
+  "description": "a step that asked for two approvals and got one, still open (its session runs in 2100, so it stays open); and one whose approval ran out with nothing recorded",
+  "comment": "s_lapsed waits for nobody: its approval is past its expiry, no expiry was recorded, and its last step asked for calls that nothing followed.",
+  "pending": {
+    "runs": "S2a",
+    "sessions": "S3",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "cf5ce65f91c22f98eedb5c38d0a023b1",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_open",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:29:00Z",
+      "finished": "2026-10-01T09:29:00.008Z",
+      "last_seen": "2026-10-01T09:29:00.008Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "c666483ae632eb40b3db8a0ef9054d39cf7e733c07555068f53ca6e434b57e7e",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "issue_refund",
+          "call_id": "r1",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "approved": true
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "4e4c4e25211c5e2d843b10df01c299da",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_lapsed",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:29:00.006Z",
+      "finished": "2026-10-01T09:29:00.02Z",
+      "last_seen": "2026-10-01T09:29:00.02Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "c666483ae632eb40b3db8a0ef9054d39cf7e733c07555068f53ca6e434b57e7e",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "issue_refund",
+          "call_id": "r1",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "approved": true
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_lapsed",
+      "agent": "support",
+      "turns": 1,
+      "runs": 1,
+      "status": "unknown",
+      "first_prompt": "Refund A-1002 and email me.",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "outcomes": [
+        "unknown"
+      ]
+    },
+    {
+      "id": "s_open",
+      "agent": "support",
+      "turns": 1,
+      "runs": 1,
+      "status": "waiting",
+      "first_prompt": "Refund A-1002 and email me.",
+      "waiting": {
+        "count": 1,
+        "oldest": "2100-01-01T09:00:00Z",
+        "expires": "2100-01-02T09:00:00Z"
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "outcomes": [
+        "waiting"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_open",
+      "turn": 1,
+      "status": "waiting",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    },
+    {
+      "session": "s_lapsed",
+      "turn": 1,
+      "status": "unknown",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
+  ],
+  "waits": [
+    {
+      "session": "s_open",
+      "turn": 1,
+      "step": 0,
+      "wait_id": "w00000000000000000000000001",
+      "call_id": "r1",
+      "tool": "issue_refund",
+      "state": "approved"
+    },
+    {
+      "session": "s_open",
+      "turn": 1,
+      "step": 0,
+      "wait_id": "w00000000000000000000000002",
+      "call_id": "e1",
+      "tool": "send_email",
+      "state": "open"
+    },
+    {
+      "session": "s_lapsed",
+      "turn": 1,
+      "step": 0,
+      "wait_id": "w00000000000000000000000003",
+      "call_id": "r1",
+      "tool": "issue_refund",
+      "state": "approved"
+    },
+    {
+      "session": "s_lapsed",
+      "turn": 1,
+      "step": 0,
+      "wait_id": "w00000000000000000000000004",
+      "call_id": "e1",
+      "tool": "send_email",
+      "state": "no_decision"
+    }
+  ]
+}

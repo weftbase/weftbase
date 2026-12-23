@@ -1,0 +1,319 @@
+{
+  "case": "session_nested",
+  "description": "a turn whose first step calls a Subagent and whose second calls a tool that runs Generate itself",
+  "comment": "The Subagent's 100/7 is the turn's spend, as weft's own Result counts it; the Generate's 1000/70 is not, and shows on its own run only.",
+  "pending": {
+    "runs": "S2a",
+    "sessions": "S2a",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "70032a2268908ae12f47f47d9fe00752",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_nested",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:33:00Z",
+      "finished": "2026-10-01T09:33:00.008Z",
+      "last_seen": "2026-10-01T09:33:00.009Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "3910407f2eaa8c8fd4a9a983afd535c9becb72ef1d5a0983ba19f99338ccdf28",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "research",
+          "call_id": "q1",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "origin": "subagent"
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": [],
+      "tree": [
+        "m00000000000000000000000001.q1/0/q1 child of a1100000000000000000000000000001: 2 spans"
+      ]
+    },
+    {
+      "id": "m00000000000000000000000001.q1/0/q1",
+      "parent_run_id": "a1100000000000000000000000000001",
+      "parent_call_id": "q1",
+      "trace_id": "70032a2268908ae12f47f47d9fe00752",
+      "service": "contract-app",
+      "agent": "researcher",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_nested",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000002",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:33:00.005Z",
+      "finished": "2026-10-01T09:33:00.017Z",
+      "last_seen": "2026-10-01T09:33:00.017Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 7
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "85f7fc2d7601d943c660c7969a4cc4a4c5838d7cdff1f2f56350587c70f58d13",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 100,
+          "output_tokens": 7,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "70032a2268908ae12f47f47d9fe00752",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_nested",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:33:00.01Z",
+      "finished": "2026-10-01T09:33:00.026Z",
+      "last_seen": "2026-10-01T09:33:00.026Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "3910407f2eaa8c8fd4a9a983afd535c9becb72ef1d5a0983ba19f99338ccdf28",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "translate",
+          "call_id": "f1",
+          "step": 1,
+          "seq": 1,
+          "status": "ok"
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "70032a2268908ae12f47f47d9fe00752",
+      "service": "contract-app",
+      "agent": "translator",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_nested",
+      "turn": 1,
+      "caller_run_id": "a1100000000000000000000000000002",
+      "caller_call_id": "f1",
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000003",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:33:00.015Z",
+      "finished": "2026-10-01T09:33:00.035Z",
+      "last_seen": "2026-10-01T09:33:00.035Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 1000,
+        "output_tokens": 70
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "f507efe4fc637333f8a7ad7c69a8b2c338825200fe7cdfe2c2d4881868cc4db2",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 1000,
+          "output_tokens": 70,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000004",
+      "trace_id": "70032a2268908ae12f47f47d9fe00752",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_nested",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:33:00.02Z",
+      "finished": "2026-10-01T09:33:00.045Z",
+      "last_seen": "2026-10-01T09:33:00.045Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "3910407f2eaa8c8fd4a9a983afd535c9becb72ef1d5a0983ba19f99338ccdf28",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 2,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_nested",
+      "agent": "support",
+      "turns": 1,
+      "runs": 3,
+      "status": "succeeded",
+      "first_prompt": "When did A-1002 ship? In French.",
+      "usage": {
+        "input_tokens": 130,
+        "output_tokens": 22
+      },
+      "outcomes": [
+        "succeeded"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_nested",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 3,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000004",
+          "first_step": 2,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 130,
+        "output_tokens": 22
+      }
+    }
+  ]
+}

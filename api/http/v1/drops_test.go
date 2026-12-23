@@ -69,10 +69,10 @@ func TestEventStormGapNamesTheQueue(t *testing.T) {
 
 	const queue = 64
 	p, err := exporter.Start(context.Background(), otel.NoGlobal(), otel.NoEnv(), otel.Service("storm-app"),
-		otel.Heartbeat(0), // the count rides the run's own run_finish
+		otel.Heartbeat(time.Hour), // the count rides the run's own run_finish
 		// Nothing drains before the flush: the storm meets a full queue
 		// deterministically.
-		exporter.Remote(ts.URL, "", otel.QueueSize(queue), otel.BatchDelay(time.Hour)))
+		exporter.Remote(ts.URL, "", otel.QueueSize(queue), otel.BatchDelays(time.Hour, time.Hour)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestEventStormGapNamesTheQueue(t *testing.T) {
 
 	// The storm: 20 steps of 100 deltas and 3 tool calls each.
 	echo := core.Tool("echo", "Echoes.", func(context.Context, struct{}) (string, error) { return "ok", nil })
-	var turns []wefttest.Turn
+	var turns []wefttest.Step
 	for s := range 20 {
 		var evs []core.ModelEvent
 		for range 100 {

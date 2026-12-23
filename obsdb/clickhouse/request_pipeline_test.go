@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
@@ -64,12 +65,12 @@ func TestRequestRecordsBackendsAgree(t *testing.T) {
 	}
 	ctx := context.Background()
 	on, off := &capture{}, &capture{}
-	p, err := local.Start(ctx, otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(0),
-		otel.Exporters(on, on, otel.WithContent()), otel.Exporters(off, off))
+	p, err := local.Start(ctx, otel.NoGlobal(), otel.NoEnv(), otel.Heartbeat(time.Hour),
+		otel.Exporters(on, on, otel.Content(otel.ContentConfig{})), otel.Exporters(off, off))
 	if err != nil {
 		t.Fatal(err)
 	}
-	turns := make([]wefttest.Turn, 0, 50)
+	turns := make([]wefttest.Step, 0, 50)
 	for i := 0; i < 49; i++ {
 		turns = append(turns, wefttest.ToolCalls(wefttest.Call{Name: "lookup", Args: `{"msg":"x"}`}))
 	}

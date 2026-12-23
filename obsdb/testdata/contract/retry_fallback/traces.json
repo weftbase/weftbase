@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -117,12 +123,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280009000000",
+              "endTimeUnixNano": "1790846100009000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790846280000000000",
+              "startTimeUnixNano": "1790846100000000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -209,13 +215,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280008000000",
+              "endTimeUnixNano": "1790846100008000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790846280001000000",
+              "startTimeUnixNano": "1790846100001000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -260,13 +266,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280003000000",
+              "endTimeUnixNano": "1790846100003000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000002",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790846280002000000",
+              "startTimeUnixNano": "1790846100002000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -324,13 +330,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280005000000",
+              "endTimeUnixNano": "1790846100005000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000002",
               "spanId": "5ba0000000000004",
-              "startTimeUnixNano": "1790846280004000000",
+              "startTimeUnixNano": "1790846100004000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -388,13 +394,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280007000000",
+              "endTimeUnixNano": "1790846100007000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000002",
               "spanId": "5ba0000000000005",
-              "startTimeUnixNano": "1790846280006000000",
+              "startTimeUnixNano": "1790846100006000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -493,12 +499,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280017000000",
+              "endTimeUnixNano": "1790846100017000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000006",
-              "startTimeUnixNano": "1790846280010000000",
+              "startTimeUnixNano": "1790846100010000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -585,13 +591,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280016000000",
+              "endTimeUnixNano": "1790846100016000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000006",
               "spanId": "5ba0000000000007",
-              "startTimeUnixNano": "1790846280011000000",
+              "startTimeUnixNano": "1790846100011000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -636,13 +642,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280013000000",
+              "endTimeUnixNano": "1790846100013000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000007",
               "spanId": "5ba0000000000008",
-              "startTimeUnixNano": "1790846280012000000",
+              "startTimeUnixNano": "1790846100012000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -694,13 +700,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280015000000",
+              "endTimeUnixNano": "1790846100015000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000007",
               "spanId": "5ba0000000000009",
-              "startTimeUnixNano": "1790846280014000000",
+              "startTimeUnixNano": "1790846100014000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -793,7 +799,7 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280029000000",
+              "endTimeUnixNano": "1790846100029000000",
               "events": [
                 {
                   "attributes": [
@@ -811,14 +817,14 @@
                     }
                   ],
                   "name": "exception",
-                  "timeUnixNano": "1790846280019000000"
+                  "timeUnixNano": "1790846100019000000"
                 }
               ],
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba000000000000a",
-              "startTimeUnixNano": "1790846280018000000",
+              "startTimeUnixNano": "1790846100018000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: run failed at step 0: model stream: mw: giving up after 2 retries: weft: model stream idle timeout"
@@ -870,7 +876,7 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280028000000",
+              "endTimeUnixNano": "1790846100028000000",
               "events": [
                 {
                   "attributes": [
@@ -888,7 +894,7 @@
                     }
                   ],
                   "name": "exception",
-                  "timeUnixNano": "1790846280021000000"
+                  "timeUnixNano": "1790846100021000000"
                 }
               ],
               "flags": 257,
@@ -896,7 +902,7 @@
               "name": "chat script",
               "parentSpanId": "5ba000000000000a",
               "spanId": "5ba000000000000b",
-              "startTimeUnixNano": "1790846280020000000",
+              "startTimeUnixNano": "1790846100020000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "model stream: mw: giving up after 2 retries: weft: model stream idle timeout"
@@ -942,13 +948,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280023000000",
+              "endTimeUnixNano": "1790846100023000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba000000000000b",
               "spanId": "5ba000000000000c",
-              "startTimeUnixNano": "1790846280022000000",
+              "startTimeUnixNano": "1790846100022000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -1006,13 +1012,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280025000000",
+              "endTimeUnixNano": "1790846100025000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba000000000000b",
               "spanId": "5ba000000000000d",
-              "startTimeUnixNano": "1790846280024000000",
+              "startTimeUnixNano": "1790846100024000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -1076,13 +1082,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280027000000",
+              "endTimeUnixNano": "1790846100027000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba000000000000b",
               "spanId": "5ba000000000000e",
-              "startTimeUnixNano": "1790846280026000000",
+              "startTimeUnixNano": "1790846100026000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -1182,12 +1188,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280037000000",
+              "endTimeUnixNano": "1790846100037000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba000000000000f",
-              "startTimeUnixNano": "1790846280030000000",
+              "startTimeUnixNano": "1790846100030000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -1274,13 +1280,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280036000000",
+              "endTimeUnixNano": "1790846100036000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba000000000000f",
               "spanId": "5ba0000000000010",
-              "startTimeUnixNano": "1790846280031000000",
+              "startTimeUnixNano": "1790846100031000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -1325,13 +1331,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280033000000",
+              "endTimeUnixNano": "1790846100033000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000010",
               "spanId": "5ba0000000000011",
-              "startTimeUnixNano": "1790846280032000000",
+              "startTimeUnixNano": "1790846100032000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -1383,13 +1389,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280035000000",
+              "endTimeUnixNano": "1790846100035000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000010",
               "spanId": "5ba0000000000012",
-              "startTimeUnixNano": "1790846280034000000",
+              "startTimeUnixNano": "1790846100034000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -1488,12 +1494,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280047000000",
+              "endTimeUnixNano": "1790846100047000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000013",
-              "startTimeUnixNano": "1790846280038000000",
+              "startTimeUnixNano": "1790846100038000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -1580,13 +1586,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280046000000",
+              "endTimeUnixNano": "1790846100046000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000013",
               "spanId": "5ba0000000000014",
-              "startTimeUnixNano": "1790846280039000000",
+              "startTimeUnixNano": "1790846100039000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -1631,13 +1637,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280041000000",
+              "endTimeUnixNano": "1790846100041000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000014",
               "spanId": "5ba0000000000015",
-              "startTimeUnixNano": "1790846280040000000",
+              "startTimeUnixNano": "1790846100040000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -1689,13 +1695,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280043000000",
+              "endTimeUnixNano": "1790846100043000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000014",
               "spanId": "5ba0000000000016",
-              "startTimeUnixNano": "1790846280042000000",
+              "startTimeUnixNano": "1790846100042000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: model stream idle timeout"
@@ -1753,13 +1759,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846280045000000",
+              "endTimeUnixNano": "1790846100045000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "attempt",
               "parentSpanId": "5ba0000000000014",
               "spanId": "5ba0000000000017",
-              "startTimeUnixNano": "1790846280044000000",
+              "startTimeUnixNano": "1790846100044000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },

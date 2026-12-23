@@ -1,6 +1,9 @@
 {
   "case": "parked",
-  "description": "a run parked at the approval boundary: a RequireApproval tool's call is pending, the run succeeds with run_finish.pending and weft.run.pending = 1, the execute_tool span marked weft.tool.pending",
+  "description": "a run parked at the approval boundary: a RequireApproval tool's call is pending, the run succeeds with run_finish.tool_approvals and weft.run.pending = 1, the execute_tool span marked weft.tool.pending",
+  "pending": {
+    "runs": "S1 in sqlite"
+  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",
@@ -11,9 +14,9 @@
       "model": "script",
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
-      "started": "2026-10-01T09:10:00Z",
-      "finished": "2026-10-01T09:10:00.009Z",
-      "last_seen": "2026-10-01T09:10:00.009Z",
+      "started": "2026-10-01T09:08:00Z",
+      "finished": "2026-10-01T09:08:00.009Z",
+      "last_seen": "2026-10-01T09:08:00.009Z",
       "status": "succeeded",
       "steps": 1,
       "pending": 1,

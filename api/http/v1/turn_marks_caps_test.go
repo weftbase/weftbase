@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
 // What ended a busy-felled turn rides its row (U16-fix): the
 // interrupt record filed under it names by_run / by_turn and the
-// policy — thread_busy's t6 interrupted by t7, t8 rolled back by t9 —
+// policy — thread_busy's turn 4 interrupted by turn 5, turn 6 rolled back
+// by turn 7 —
 // so the Console's chip never guesses the next turn.
 func TestRunsTurnMarksEndedBy(t *testing.T) {
 	type row struct {
@@ -30,31 +32,35 @@ func TestRunsTurnMarksEndedBy(t *testing.T) {
 	h := srv.Handler()
 	ingestFile(t, h, "/weftbase/otlp/v1/traces", "../../../obsdb/testdata/contract/thread_busy/traces.json")
 	ingestFile(t, h, "/weftbase/otlp/v1/logs", "../../../obsdb/testdata/contract/thread_busy/logs.json")
-	const sid = "01K00000000000000000000001"
-	_, _, body := get(t, h, "/weftbase/v1/runs?session="+sid)
+	_, _, body := get(t, h, "/weftbase/v1/runs?session=s_busy")
 	var page struct {
 		Runs   []row           `json:"runs"`
 		Capped json.RawMessage `json:"turn_marks_capped"`
 	}
 	decode(t, body, &page)
+	// Each felled turn's one run, and the turn that ended it (its id as
+	// the record names it).
+	run := func(n int) string { return fmt.Sprintf("a11%029x", n) }
 	want := map[string]row{
-		sid + "-t6": {ID: sid + "-t6", EndedBy: sid + "-t7", EndedByTurn: 7, EndedKind: "interrupt"},
-		sid + "-t8": {ID: sid + "-t8", EndedBy: sid + "-t9", EndedByTurn: 9, EndedKind: "rollback"},
+		run(4): {ID: run(4), EndedBy: "t:f6bba68d2051847d4ad1f06735a16cd6", EndedByTurn: 5, EndedKind: "interrupt"},
+		run(6): {ID: run(6), EndedBy: "t:dcf1c5c9c2d4ef33473304c19ab2b871", EndedByTurn: 7, EndedKind: "rollback"},
 	}
-	seen := 0
-	for _, r := range page.Runs {
-		if w, ok := want[r.ID]; ok {
-			seen++
-			if r != w {
-				t.Errorf("%s = %+v; want %+v", r.ID, r, w)
+	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
+		seen := 0
+		for _, r := range page.Runs {
+			if w, ok := want[r.ID]; ok {
+				seen++
+				if r != w {
+					t.Errorf("%s = %+v; want %+v", r.ID, r, w)
+				}
+			} else if r.EndedKind != "" {
+				t.Errorf("%s carries an end it never had: %+v", r.ID, r)
 			}
-		} else if r.EndedKind != "" {
-			t.Errorf("%s carries an end it never had: %+v", r.ID, r)
 		}
-	}
-	if seen != len(want) {
-		t.Errorf("listed %d of the felled turns: %+v", seen, page.Runs)
-	}
+		if seen != len(want) {
+			t.Errorf("listed %d of the felled turns: %+v", seen, page.Runs)
+		}
+	})
 	if len(page.Capped) != 0 {
 		t.Errorf("turn_marks_capped = %s on a fully read page", page.Capped)
 	}

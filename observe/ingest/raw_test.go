@@ -15,10 +15,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/otel/platform"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
 )
@@ -76,7 +78,7 @@ func TestRawRecordThroughIngest(t *testing.T) {
 	defer srv.Close()
 
 	ctx := context.Background()
-	p, err := exporter.Start(ctx, otel.NoGlobal(), otel.Heartbeat(0), exporter.Remote(srv.URL, ""), otel.RawBodies(true))
+	p, err := exporter.Start(ctx, otel.NoGlobal(), otel.Heartbeat(time.Hour), exporter.Remote(srv.URL, ""), platform.RawBodies(true))
 	if err != nil {
 		t.Fatal(err)
 	}

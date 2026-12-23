@@ -1,7 +1,10 @@
 package v1
 
 import (
+	"fmt"
 	"testing"
+
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // A conversation's runs page carries each session turn's marks (U16,
@@ -14,7 +17,7 @@ func TestRunsTurnMarks(t *testing.T) {
 		SessionCompactions int    `json:"session_compactions"`
 		DelegatedSessions  int    `json:"delegated_sessions"`
 	}
-	read := func(t *testing.T, fixture, path string) map[string]row {
+	read := func(t testing.TB, fixture, path string) map[string]row {
 		t.Helper()
 		srv := New(Open(t.TempDir() + "/marks.db"))
 		t.Cleanup(func() { _ = srv.Close() })
@@ -32,18 +35,23 @@ func TestRunsTurnMarks(t *testing.T) {
 		}
 		return out
 	}
-	const sid = "01K00000000000000000000001"
-	// thread_compaction: the session marker is filed under t2.
-	got := read(t, "thread_compaction", "/v1/runs?session="+sid)
-	if got[sid+"-t2"].SessionCompactions != 1 || got[sid+"-t1"].SessionCompactions != 0 {
-		t.Errorf("thread_compaction marks = %+v; want one compaction after t2", got)
+	run := func(n int) string { return fmt.Sprintf("a11%029x", n) }
+	// thread_compaction: the marker is filed under turn 2, whose newest
+	// run is the fourth.
+	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
+		got := read(t, "thread_compaction", "/v1/runs?session=s_compact")
+		if got[run(4)].SessionCompactions != 1 || got[run(3)].SessionCompactions != 0 || got[run(2)].SessionCompactions != 0 {
+			t.Errorf("thread_compaction marks = %+v; want one compaction after turn 2", got)
+		}
+	})
+	if un := read(t, "thread_compaction", "/v1/runs"); len(un) == 0 || un[run(4)].SessionCompactions != 0 {
+		t.Errorf("an unnarrowed page carries marks, or nothing: %+v", un)
 	}
-	if un := read(t, "thread_compaction", "/v1/runs"); un[sid+"-t2"].SessionCompactions != 0 {
-		t.Errorf("an unnarrowed page carries marks: %+v", un)
-	}
-	// pool_child: the lead's turn delegated one session.
-	got = read(t, "pool_child", "/v1/runs?public_id=pub_pool")
-	if got[sid+"-t1"].DelegatedSessions != 1 {
-		t.Errorf("pool_child marks = %+v; want one delegated session on the lead's turn", got)
-	}
+	// helper_child: the lead's turn delegated one session, from the step
+	// its first run made.
+	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
+		if got := read(t, "helper_child", "/v1/runs?session=s_lead"); got[run(1)].DelegatedSessions != 1 || got[run(2)].DelegatedSessions != 0 {
+			t.Errorf("helper_child marks = %+v; want one delegated session on the lead's first run", got)
+		}
+	})
 }

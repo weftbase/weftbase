@@ -1,0 +1,249 @@
+{
+  "case": "wait_quorum",
+  "description": "a call two people must approve: approved by two, then a second one with one of two",
+  "pending": {
+    "runs": "S2a",
+    "sessions": "S3",
+    "turns": "S2a",
+    "waits": "S3"
+  },
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "b0925cb0039a06121b4b99af72c97cb5",
+      "service": "contract-app",
+      "agent": "ops",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_quorum",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:31:00Z",
+      "finished": "2026-10-01T09:31:00.008Z",
+      "last_seen": "2026-10-01T09:31:00.008Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "e430e7428699eb935b05ac2c79e327cad361cd6a8dd5ecf114cab7930dd1e710",
+      "catalog_hash": "2fbbc7ef4c15fb0e1c5dc4c2c760ecf7d23e01d8e5cb4b973e2bdc63ad7f2fbd",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "delete_order",
+          "call_id": "d1",
+          "step": 0,
+          "seq": 1,
+          "status": "ok",
+          "approved": true
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "b0925cb0039a06121b4b99af72c97cb5",
+      "service": "contract-app",
+      "agent": "ops",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_quorum",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:31:00.006Z",
+      "finished": "2026-10-01T09:31:00.021Z",
+      "last_seen": "2026-10-01T09:31:00.021Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "e430e7428699eb935b05ac2c79e327cad361cd6a8dd5ecf114cab7930dd1e710",
+      "catalog_hash": "2fbbc7ef4c15fb0e1c5dc4c2c760ecf7d23e01d8e5cb4b973e2bdc63ad7f2fbd",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "7479600a646c8af4bb11cb397d1482fd",
+      "service": "contract-app",
+      "agent": "ops",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_quorum",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:31:00.01Z",
+      "finished": "2026-10-01T09:31:00.03Z",
+      "last_seen": "2026-10-01T09:31:00.03Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "e430e7428699eb935b05ac2c79e327cad361cd6a8dd5ecf114cab7930dd1e710",
+      "catalog_hash": "2fbbc7ef4c15fb0e1c5dc4c2c760ecf7d23e01d8e5cb4b973e2bdc63ad7f2fbd",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_quorum",
+      "agent": "ops",
+      "turns": 2,
+      "runs": 3,
+      "status": "waiting",
+      "first_prompt": "Delete A-1002.",
+      "waiting": {
+        "count": 1,
+        "oldest": "2100-01-01T09:00:00Z",
+        "expires": "2100-01-02T09:00:00Z"
+      },
+      "usage": {
+        "input_tokens": 30,
+        "output_tokens": 15
+      },
+      "outcomes": [
+        "succeeded",
+        "waiting"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_quorum",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_quorum",
+      "turn": 2,
+      "status": "waiting",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000003",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
+  ],
+  "waits": [
+    {
+      "session": "s_quorum",
+      "turn": 1,
+      "step": 0,
+      "wait_id": "w00000000000000000000000001",
+      "call_id": "d1",
+      "tool": "delete_order",
+      "state": "approved"
+    },
+    {
+      "session": "s_quorum",
+      "turn": 2,
+      "step": 0,
+      "wait_id": "w00000000000000000000000002",
+      "call_id": "d2",
+      "tool": "delete_order",
+      "state": "open"
+    }
+  ]
+}

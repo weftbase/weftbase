@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -123,12 +129,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340007000000",
+              "endTimeUnixNano": "1790846160007000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790846340000000000",
+              "startTimeUnixNano": "1790846160000000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -209,13 +215,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340002000000",
+              "endTimeUnixNano": "1790846160002000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790846340001000000",
+              "startTimeUnixNano": "1790846160001000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -272,13 +278,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340004000000",
+              "endTimeUnixNano": "1790846160004000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool refund_order",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790846340003000000",
+              "startTimeUnixNano": "1790846160003000000",
               "status": {},
               "traceId": "7ace0000000000000000000000000001"
             },
@@ -333,13 +339,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340006000000",
+              "endTimeUnixNano": "1790846160006000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool refund_order",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000004",
-              "startTimeUnixNano": "1790846340005000000",
+              "startTimeUnixNano": "1790846160005000000",
               "status": {},
               "traceId": "7ace0000000000000000000000000001"
             },
@@ -378,7 +384,7 @@
                 {
                   "key": "weft.resume.calls",
                   "value": {
-                    "stringValue": "call_1=denied,call_2=no_decision"
+                    "stringValue": "call_1=denied,call_2=denied"
                   }
                 },
                 {
@@ -426,7 +432,7 @@
                 {
                   "key": "weft.run.events",
                   "value": {
-                    "intValue": "4"
+                    "intValue": "6"
                   }
                 },
                 {
@@ -454,12 +460,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340015000000",
+              "endTimeUnixNano": "1790846160015000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000005",
-              "startTimeUnixNano": "1790846340008000000",
+              "startTimeUnixNano": "1790846160008000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -546,13 +552,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340010000000",
+              "endTimeUnixNano": "1790846160010000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000005",
               "spanId": "5ba0000000000006",
-              "startTimeUnixNano": "1790846340009000000",
+              "startTimeUnixNano": "1790846160009000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -615,13 +621,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340012000000",
+              "endTimeUnixNano": "1790846160012000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool refund_order",
               "parentSpanId": "5ba0000000000005",
               "spanId": "5ba0000000000007",
-              "startTimeUnixNano": "1790846340011000000",
+              "startTimeUnixNano": "1790846160011000000",
               "status": {
                 "code": "STATUS_CODE_ERROR"
               },
@@ -668,7 +674,7 @@
                 {
                   "key": "weft.tool.denied_kind",
                   "value": {
-                    "stringValue": "no_decision"
+                    "stringValue": "denied"
                   }
                 },
                 {
@@ -684,13 +690,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846340014000000",
+              "endTimeUnixNano": "1790846160014000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool refund_order",
               "parentSpanId": "5ba0000000000005",
               "spanId": "5ba0000000000008",
-              "startTimeUnixNano": "1790846340013000000",
+              "startTimeUnixNano": "1790846160013000000",
               "status": {
                 "code": "STATUS_CODE_ERROR"
               },

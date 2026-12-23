@@ -17,20 +17,16 @@ import (
 )
 
 // checkSessionEvents holds a contract case's session_events index (U12.2,
-// record contract §6) to its thread_records: read back per session
-// through obsdb.SessionEventReader — the thread records of each session
-// the lines name, in the order the case's logs carry them, each line
-// rebuilt from the stored event exactly as threadRecordsOf builds it from
-// the OTLP record (run id, kind, weft.content, the body without kind and
-// at). A compaction marker is in the index too (kind compaction) and not
-// in thread_records, so it is skipped here; the conformance table
-// (obsdbtest's SessionEvents) pins it. Every other session the backend
-// could have filed one under — each weft.session.id the case's input
-// carries, each session it lists, and the empty id — must hold no
-// thread record: a backend storing one where the expectation names none
-// fails too. Real records from real thread sessions, through both
-// backends.
-func checkSessionEvents(t *testing.T, backend, dir string, db obsdb.DB, want []string) {
+// record contract §6) to the session records its logs.json carries (want,
+// threadRecordsOf): read back per session through obsdb.SessionEventReader,
+// in the order the logs carry them, each line rebuilt from the stored event
+// exactly as threadRecordsOf builds it from the OTLP record (turn id, kind,
+// weft.content, the body without kind and at). A compaction marker is in the
+// index too (kind compaction) and not in want, so it is skipped here; the
+// conformance table (obsdbtest's SessionEvents) pins it. Every other session
+// the backend could have filed one under — each weft.session.id the case's
+// input carries, each session it lists, and the empty id — must hold none.
+func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []string) {
 	t.Helper()
 	er, ok := db.(obsdb.SessionEventReader)
 	if !ok {
@@ -103,14 +99,14 @@ func checkSessionEvents(t *testing.T, backend, dir string, db obsdb.DB, want []s
 		if !slices.Equal(got, bySession[sid]) {
 			g, _ := json.MarshalIndent(got, "", "  ")
 			w, _ := json.MarshalIndent(bySession[sid], "", "  ")
-			t.Errorf("%s: session %q's events differ from %s/expect.json's thread_records\n got: %s\nwant: %s", backend, sid, dir, g, w)
+			t.Errorf("%s: session %q's events differ from %s/logs.json's\n got: %s\nwant: %s", backend, sid, dir, g, w)
 		}
 	}
 }
 
 // inputSessionIDs is every weft.session.id value the case's OTLP input
 // (logs.json, traces.json) carries, as an attribute anywhere in it.
-func inputSessionIDs(t *testing.T, dir string) []string {
+func inputSessionIDs(t testing.TB, dir string) []string {
 	t.Helper()
 	seen := map[string]bool{}
 	var walk func(v any)

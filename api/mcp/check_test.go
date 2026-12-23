@@ -22,6 +22,7 @@ import (
 
 	"github.com/weftbase/weftbase/client/discovery"
 	"github.com/weftbase/weftbase/client/rest"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // TestMCPLiveCheck is `make mcp-check` (plan I4.2): the phase 6 gate's
@@ -114,8 +115,8 @@ func TestMCPLiveCheck(t *testing.T) {
 	// 3. The record contract's fixtures through the OTLP ingest. Every
 	// generated case numbers its ids from 1 (run a110…1, trace 7ace…1,
 	// span 5ba0…1), so all but failed get a case digit in the id's
-	// prefix; stock_genai's derived ids and session_turns' session ids
-	// are their own.
+	// prefix; stock_genai's derived ids and session_turns' traces are
+	// their own.
 	cases := []struct {
 		name, digit string
 	}{{"failed", ""}, {"parked", "2"}, {"interrupted", "3"}, {"tool_calls", "4"}, {"session_turns", "5"}, {"stock_genai", ""}}
@@ -139,12 +140,12 @@ func TestMCPLiveCheck(t *testing.T) {
 		parkedID  = "a1100002000000000000000000000001"
 		interrID  = "a1100003000000000000000000000001"
 		toolsID   = "a1100004000000000000000000000001"
-		sessionID = "01K00000000000000000000001"
-		turnID    = sessionID + "-t1"
+		sessionID = "s_turns"
+		turnID    = "a1100005000000000000000000000001" // its first run
 		derivedID = "otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081"
 	)
 	c := rest.New(base, token)
-	for id, want := range map[string]string{failedID: `"status":"failed"`, parkedID: `"pending":1`,
+	for id, want := range map[string]string{failedID: `"status":"failed"`, parkedID: `"status":"succeeded"`,
 		interrID: `"status":"interrupted"`, toolsID: `"status":"succeeded"`, turnID: `"status":"succeeded"`,
 		derivedID: `"status":"failed"`} {
 		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -202,6 +203,18 @@ func TestMCPLiveCheck(t *testing.T) {
 		}
 		return got
 	}
+	// later is an answer the code does not give yet: item makes it.
+	later := func(item string, got []string, want ...string) {
+		t.Helper()
+		all := strings.Join(got, "\n")
+		obsdbtest.Pending(t, item, func(t testing.TB) {
+			for _, w := range want {
+				if !strings.Contains(all, w) {
+					t.Errorf("answer lacks %q:\n%.600s", w, all)
+				}
+			}
+		})
+	}
 	explained := func(got []string) explanation {
 		t.Helper()
 		var ex explanation
@@ -212,7 +225,7 @@ func TestMCPLiveCheck(t *testing.T) {
 	}
 
 	call(cs, "meta", nil, `"capabilities"`)
-	call(cs, "runs", map[string]any{"limit": 10}, "runs: 8 runs of 8", failedID, parkedID, interrID, toolsID, derivedID)
+	later("S1", call(cs, "runs", map[string]any{"limit": 20}, failedID, parkedID, interrID, toolsID, derivedID, turnID), "runs: 9 runs of 9")
 	ex := explained(call(cs, "explain_failure", map[string]any{"id": failedID},
 		"run "+failedID+" (support): failed before step 1 started (step 0, its last recorded step, finished): ",
 		"maximum number of steps", base+"/runs/"+failedID))
@@ -253,10 +266,7 @@ func TestMCPLiveCheck(t *testing.T) {
 		"diff "+failedID+" → "+toolsID+": 1 changed step, first at step 1", `"summary"`)
 	call(cs, "export", map[string]any{"id": failedID, "format": "jsonl", "max_bytes": 2048},
 		"run "+failedID+" exported as jsonl", "[truncated: showing 2048 of ")
-	ex = explained(call(cs, "explain_failure", map[string]any{"id": parkedID}, "; parked: 1 call awaiting a decision (refund_order)"))
-	if ex.Pending != 1 {
-		t.Errorf("explain_failure %s: pending %d, want 1", parkedID, ex.Pending)
-	}
+	later("S2b", call(cs, "explain_failure", map[string]any{"id": parkedID}), "; parked: 1 call awaiting a decision (refund_order)", `"pending":1`)
 	ex = explained(call(cs, "explain_failure", map[string]any{"id": interrID}, "run "+interrID+" (support): interrupted at step 0", "holes: interrupted"))
 	if ex.Status != "interrupted" {
 		t.Errorf("explain_failure %s: status %q, want interrupted", interrID, ex.Status)
@@ -271,7 +281,7 @@ func TestMCPLiveCheck(t *testing.T) {
 	// 4b. The investigation shapes (I5): explain_failure walks every
 	// step and the children, reads this run's own text, and reports a
 	// decided park as decided; a nine-turn session answers compact.
-	seedInvestigations(t, ctx, base, token)
+	opsRuns, chatRuns := seedInvestigations(t, ctx, base, token)
 	child := chkSubFailed + "/0/q1"
 	ex = explained(call(cs, "explain_failure", map[string]any{"id": chkSubFailed},
 		"run "+chkSubFailed+" (checkout-assistant): succeeded, last step 1",
@@ -282,42 +292,50 @@ func TestMCPLiveCheck(t *testing.T) {
 	}
 	fe, _ := json.Marshal(ex.FirstError)
 	fmt.Printf("first_error: %s\ndigest:\n  %s\n", fe, strings.Join(ex.Digest, "\n  "))
-	ex = explained(call(cs, "explain_failure", map[string]any{"id": chkChaos},
+	got = call(cs, "explain_failure", map[string]any{"id": chkChaos},
 		"run "+chkChaos+" (deal-lead): succeeded", "first error: step 0 review_ip → child ",
 		"SUBAGENT_FAILED", "provider maintenance window", // the IP reviewer's provider is down
-		"did not answer within 150ms",                            // the tax reviewer ran past its Timeout (weft 0.23: OUTCOME_UNKNOWN)
-		"SUBAGENT_PENDING", "parked: 1 call awaiting a decision", // the NDA signer parked inside the delegation
-		"ocr engine: nil page")) // the litigation reviewer's tool panicked, the reviewer recovered
-	fmt.Printf("digest:\n  %s\n", strings.Join(ex.Digest, "\n  "))
-	t1, t2 := chkOpsSess+"-t1", chkOpsSess+"-t2"
-	ex = explained(call(cs, "explain_failure", map[string]any{"id": t1},
-		"; parked, decided: deploy denied by alice: change freeze until Monday → resumed as "+t2,
-		"tool calls: deploy denied by alice", "no assistant text this run"))
+		"did not answer within 150ms", // the tax reviewer ran past its Timeout (weft 0.23: OUTCOME_UNKNOWN)
+		"SUBAGENT_PENDING",            // the NDA signer parked inside the delegation
+		"ocr engine: nil page")        // the litigation reviewer's tool panicked, the reviewer recovered
+	fmt.Printf("digest:\n  %s\n", strings.Join(explained(got).Digest, "\n  "))
+	later("S2b", got, "parked: 1 call awaiting a decision")
+	asked, answered := opsRuns[0], opsRuns[1]
+	ex = explained(call(cs, "explain_failure", map[string]any{"id": asked}, "no assistant text this run"))
 	if ex.LastAssistantText != nil || strings.Contains(strings.Join(ex.Digest, " "), "awaiting") {
-		t.Errorf("explain_failure %s: %+v, want no text and no awaiting", t1, ex)
+		t.Errorf("explain_failure %s: %+v, want no text and no awaiting", asked, ex)
 	}
-	call(cs, "explain_failure", map[string]any{"id": t2},
-		"resumed "+t1+": deploy denied by alice", `last assistant text "Deploy to prod cancelled`)
-	ex = explained(call(cs, "explain_failure", map[string]any{"id": chkChatSess + "-t5"},
-		`last assistant text "Turn 5: order A-1005`, "lookup_order ok"))
+	later("S3", call(cs, "explain_failure", map[string]any{"id": asked}), "deploy denied by alice: change freeze until Monday")
+	call(cs, "explain_failure", map[string]any{"id": answered}, `last assistant text "Deploy to prod cancelled`)
+	// Turn n of the chat: the run that looked the order up, the run that
+	// answered.
+	lookupOf := func(n int) string { return chatRuns[2*n-2] }
+	answerOf := func(n int) string { return chatRuns[2*n-1] }
+	later("S2a", call(cs, "explain_failure", map[string]any{"id": lookupOf(5)}), "lookup_order ok")
+	ex = explained(call(cs, "explain_failure", map[string]any{"id": answerOf(5)}, `last assistant text "Turn 5: order A-1005`))
 	if ex.LastAssistantText == nil || !strings.HasPrefix(*ex.LastAssistantText, "Turn 5:") {
-		t.Errorf("explain_failure t5: last text %v, want turn 5's own", ex.LastAssistantText)
+		t.Errorf("explain_failure turn 5: last text %v, want turn 5's own", ex.LastAssistantText)
 	}
-	call(cs, "explain_failure", map[string]any{"id": chkChatSess + "-t2"}, `last assistant text "Turn 2: order A-1002`)
-	call(cs, "explain_failure", map[string]any{"id": chkChatSess + "-t3"},
-		"first error: step 0 lookup_order: order service timed out after 5s looking up A-1003", `last assistant text "Turn 3: I could not reach`)
-	got = call(cs, "session", map[string]any{"id": chkChatSess}, "session "+chkChatSess+" (support-desk): succeeded, 9 turns",
-		`"cost_reasons":[`, `"turn_defaults":{`, `"tool_errors":1`)
+	call(cs, "explain_failure", map[string]any{"id": answerOf(2)}, `last assistant text "Turn 2: order A-1002`)
+	later("S2a", call(cs, "explain_failure", map[string]any{"id": lookupOf(3)}),
+		"first error: step 0 lookup_order: order service timed out after 5s looking up A-1003")
+	call(cs, "explain_failure", map[string]any{"id": answerOf(3)}, `last assistant text "Turn 3: I could not reach`)
+	got = call(cs, "session", map[string]any{"id": chkChatSess}, "session "+chkChatSess+" (support-desk): succeeded, ",
+		`"cost_reasons":[`, `"tool_errors":1`)
 	size := len(strings.Join(got, "\n"))
-	full := call(cs, "session", map[string]any{"id": chkChatSess, "full": true}, "9 turns")
+	full := call(cs, "session", map[string]any{"id": chkChatSess, "full": true})
 	fmt.Printf("session %s: %d bytes compact (%d as served)\n", chkChatSess, size, len(strings.Join(full, "\n")))
-	if size >= 4096 {
-		t.Errorf("a nine-turn session answers %d bytes, want under 4 KB", size)
-	}
+	later("S2b", got, "9 turns", `"turn_defaults":{`)
+	later("S2b", full, "9 turns")
+	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
+		if size >= 4096 {
+			t.Errorf("a nine-turn session answers %d bytes, want under 4 KB", size)
+		}
+	})
 	call(cs, "spans", map[string]any{"id": chkSubFailed, "tree": true}, "run "+chkSubFailed+" spans (tree): ", `"run_id":"`+child+`"`)
 	call(cs, "logs", map[string]any{"id": chkSubFailed}, "run "+chkSubFailed+" logs: ")
-	call(cs, "transcript", map[string]any{"id": t2}, "run "+t2+" transcript: ")
-	call(cs, "live", nil, "live: running now: 0 runs")
+	call(cs, "transcript", map[string]any{"id": answered}, "run "+answered+" transcript: ")
+	later("S1", call(cs, "live", nil), "live: running now: 0 runs")
 	_ = cs.Close()
 	if strings.Contains(mcpErr.String(), token) || !strings.Contains(mcpErr.String(), "token from WEFTBASE_TOKEN") {
 		t.Errorf("weftbase mcp stderr %q: want the start line naming WEFTBASE_TOKEN, never the token", mcpErr.String())

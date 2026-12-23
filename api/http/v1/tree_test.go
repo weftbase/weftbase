@@ -104,8 +104,8 @@ func deepDelegation(t *testing.T, url string, n int) []string {
 		t.Fatal(err)
 	}
 	prov := []core.Option{core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())}
-	repeat := func(turns ...wefttest.Turn) []wefttest.Turn {
-		var out []wefttest.Turn
+	repeat := func(turns ...wefttest.Step) []wefttest.Step {
+		var out []wefttest.Step
 		for range n {
 			out = append(out, turns...)
 		}

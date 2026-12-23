@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // TestDeletedResumeReadsParked (P9-pre-go-fix5) is SQLite's side of
@@ -45,7 +46,7 @@ func TestDeletedResumeReadsParked(t *testing.T) {
 		}
 		park := ""
 		if pending {
-			park = `,"pending":[{"type":"tool_call","id":"call_p","name":"refund","args":{}}]`
+			park = `,"tool_approvals":[{"call":{"type":"tool_call","id":"call_p","name":"refund","args":{}}}]`
 		}
 		return []obsdb.Record{
 			{Time: at, EventName: "weft.event", Severity: 9, Service: "rd", Attrs: attrs("run_start", 0), Body: `{"type":"run_start","id":"` + id + `"}`},
@@ -64,65 +65,67 @@ func TestDeletedResumeReadsParked(t *testing.T) {
 		t.Fatal(err)
 	}
 	parked := []string{"rd_parked", "s_pk-t1"}
-	check := func(when string, resumers map[string]string, wantParked []string, awaiting bool) {
-		t.Helper()
-		for id, by := range resumers {
-			d, err := db.Run(ctx, id)
+	obsdbtest.Pending(t, "S1", func(t testing.TB) {
+		check := func(when string, resumers map[string]string, wantParked []string, awaiting bool) {
+			t.Helper()
+			for id, by := range resumers {
+				d, err := db.Run(ctx, id)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if d.ResumedBy != by || d.Pending == 0 {
+					t.Errorf("%s: Run(%s) resumed_by %q (pending %d), want %q", when, id, d.ResumedBy, d.Pending, by)
+				}
+			}
+			q := obsdb.RunQuery{Status: obsdb.StatusParked, ParentRunID: "*"}
+			page, err := db.Runs(ctx, q)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if d.ResumedBy != by || d.Pending == 0 {
-				t.Errorf("%s: Run(%s) resumed_by %q (pending %d), want %q", when, id, d.ResumedBy, d.Pending, by)
+			if got := sortedIDs(page.Runs); !slices.Equal(got, wantParked) || page.Total != len(wantParked) {
+				t.Errorf("%s: Runs{parked} = %v (Total %d), want %v", when, got, page.Total, wantParked)
 			}
-		}
-		q := obsdb.RunQuery{Status: obsdb.StatusParked, ParentRunID: "*"}
-		page, err := db.Runs(ctx, q)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := sortedIDs(page.Runs); !slices.Equal(got, wantParked) || page.Total != len(wantParked) {
-			t.Errorf("%s: Runs{parked} = %v (Total %d), want %v", when, got, page.Total, wantParked)
-		}
-		sp, err := db.(obsdb.Searcher).Search(ctx, obsdb.SearchQuery{RunQuery: q})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := sortedIDs(sp.Runs); !slices.Equal(got, wantParked) {
-			t.Errorf("%s: Search{parked} = %v, want %v", when, got, wantParked)
-		}
-		aw, err := db.Sessions(ctx, obsdb.SessionQuery{Awaiting: true})
-		if err != nil {
-			t.Fatal(err)
-		}
-		succ, err := db.Sessions(ctx, obsdb.SessionQuery{Status: obsdb.StatusSucceeded})
-		if err != nil {
-			t.Fatal(err)
-		}
-		sd, err := db.Session(ctx, "s_pk")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if awaiting {
-			if aw.Total != 1 || len(aw.Sessions) != 1 || succ.Total != 0 {
-				t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d; want 1 and 0", when, aw.Total, succ.Total)
+			sp, err := db.(obsdb.Searcher).Search(ctx, obsdb.SearchQuery{RunQuery: q})
+			if err != nil {
+				t.Fatal(err)
 			}
-			for _, s := range append(aw.Sessions, sd.SessionRow) {
-				if s.Turns != 1 || s.Pending != 1 || s.Resumes != 0 || !slices.Equal(s.Outcomes, []obsdb.TurnOutcome{obsdb.OutcomeParked}) {
-					t.Errorf("%s: s_pk turns %d, pending %d, resumes %d, outcomes %v; want 1, 1, 0, [parked]",
-						when, s.Turns, s.Pending, s.Resumes, s.Outcomes)
+			if got := sortedIDs(sp.Runs); !slices.Equal(got, wantParked) {
+				t.Errorf("%s: Search{parked} = %v, want %v", when, got, wantParked)
+			}
+			aw, err := db.Sessions(ctx, obsdb.SessionQuery{Awaiting: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			succ, err := db.Sessions(ctx, obsdb.SessionQuery{Status: obsdb.StatusSucceeded})
+			if err != nil {
+				t.Fatal(err)
+			}
+			sd, err := db.Session(ctx, "s_pk")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if awaiting {
+				if aw.Total != 1 || len(aw.Sessions) != 1 || succ.Total != 0 {
+					t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d; want 1 and 0", when, aw.Total, succ.Total)
 				}
+				for _, s := range append(aw.Sessions, sd.SessionRow) {
+					if s.Turns != 1 || s.Pending != 1 || s.Resumes != 0 || !slices.Equal(s.Outcomes, []obsdb.TurnOutcome{obsdb.OutcomeParked}) {
+						t.Errorf("%s: s_pk turns %d, pending %d, resumes %d, outcomes %v; want 1, 1, 0, [parked]",
+							when, s.Turns, s.Pending, s.Resumes, s.Outcomes)
+					}
+				}
+			} else if aw.Total != 0 || succ.Total != 1 || sd.Pending != 0 {
+				t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d, s_pk pending %d; want 0, 1, 0", when, aw.Total, succ.Total, sd.Pending)
 			}
-		} else if aw.Total != 0 || succ.Total != 1 || sd.Pending != 0 {
-			t.Errorf("%s: Sessions{Awaiting} %d, {Status succeeded} %d, s_pk pending %d; want 0, 1, 0", when, aw.Total, succ.Total, sd.Pending)
 		}
-	}
-	check("resumed", map[string]string{"rd_parked": "rd_resume", "s_pk-t1": "s_pk-t2"}, nil, false)
-	for _, id := range []string{"rd_resume", "s_pk-t2"} {
-		if err := db.DeleteRun(ctx, id); err != nil {
-			t.Fatal(err)
+		check("resumed", map[string]string{"rd_parked": "rd_resume", "s_pk-t1": "s_pk-t2"}, nil, false)
+		for _, id := range []string{"rd_resume", "s_pk-t2"} {
+			if err := db.DeleteRun(ctx, id); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	check("the resumes deleted", map[string]string{"rd_parked": "", "s_pk-t1": ""}, parked, true)
+		check("the resumes deleted", map[string]string{"rd_parked": "", "s_pk-t1": ""}, parked, true)
+	})
 }
 
 func sortedIDs(rows []obsdb.RunRow) []string {

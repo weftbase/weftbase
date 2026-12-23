@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -117,12 +123,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845860007000000",
+              "endTimeUnixNano": "1790845740007000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790845860000000000",
+              "startTimeUnixNano": "1790845740000000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -203,13 +209,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845860002000000",
+              "endTimeUnixNano": "1790845740002000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790845860001000000",
+              "startTimeUnixNano": "1790845740001000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -260,13 +266,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845860004000000",
+              "endTimeUnixNano": "1790845740004000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool lookup_order",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790845860003000000",
+              "startTimeUnixNano": "1790845740003000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -353,13 +359,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845860006000000",
+              "endTimeUnixNano": "1790845740006000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000004",
-              "startTimeUnixNano": "1790845860005000000",
+              "startTimeUnixNano": "1790845740005000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },

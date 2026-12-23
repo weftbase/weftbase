@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -519,7 +525,7 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846400010000000",
+              "endTimeUnixNano": "1790846220010000000",
               "events": [
                 {
                   "attributes": [
@@ -537,14 +543,14 @@
                     }
                   ],
                   "name": "exception",
-                  "timeUnixNano": "1790846400001000000"
+                  "timeUnixNano": "1790846220001000000"
                 }
               ],
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790846400000000000",
+              "startTimeUnixNano": "1790846220000000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: run failed at step 1: weft: a tool asked the model to retry too many times: tool \"flaky\" retried 2 times, past MaxModelRetries(1)"
@@ -1010,13 +1016,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846400003000000",
+              "endTimeUnixNano": "1790846220003000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790846400002000000",
+              "startTimeUnixNano": "1790846220002000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -1463,13 +1469,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846400005000000",
+              "endTimeUnixNano": "1790846220005000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool flaky",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790846400004000000",
+              "startTimeUnixNano": "1790846220004000000",
               "status": {
                 "code": "STATUS_CODE_ERROR"
               },
@@ -1934,13 +1940,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846400007000000",
+              "endTimeUnixNano": "1790846220007000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000004",
-              "startTimeUnixNano": "1790846400006000000",
+              "startTimeUnixNano": "1790846220006000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -2387,13 +2393,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790846400009000000",
+              "endTimeUnixNano": "1790846220009000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool flaky",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000005",
-              "startTimeUnixNano": "1790846400008000000",
+              "startTimeUnixNano": "1790846220008000000",
               "status": {
                 "code": "STATUS_CODE_ERROR"
               },

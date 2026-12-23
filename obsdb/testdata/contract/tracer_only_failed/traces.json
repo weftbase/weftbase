@@ -10,6 +10,12 @@
             }
           },
           {
+            "key": "weft.record.v",
+            "value": {
+              "intValue": "2"
+            }
+          },
+          {
             "key": "weft.version",
             "value": {
               "stringValue": "v0.0.0-contract"
@@ -123,7 +129,7 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845920006000000",
+              "endTimeUnixNano": "1790845800006000000",
               "events": [
                 {
                   "attributes": [
@@ -141,14 +147,14 @@
                     }
                   ],
                   "name": "exception",
-                  "timeUnixNano": "1790845920001000000"
+                  "timeUnixNano": "1790845800001000000"
                 }
               ],
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent support",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790845920000000000",
+              "startTimeUnixNano": "1790845800000000000",
               "status": {
                 "code": "STATUS_CODE_ERROR",
                 "message": "weft: run failed at step 1: weft: run exceeded the maximum number of steps"
@@ -230,13 +236,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845920003000000",
+              "endTimeUnixNano": "1790845800003000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790845920002000000",
+              "startTimeUnixNano": "1790845800002000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -287,13 +293,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790845920005000000",
+              "endTimeUnixNano": "1790845800005000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool lookup_order",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790845920004000000",
+              "startTimeUnixNano": "1790845800004000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },

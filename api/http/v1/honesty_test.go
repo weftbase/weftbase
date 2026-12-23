@@ -84,7 +84,7 @@ var msRe = regexp.MustCompile(`"(latency_ms|ttft_ms)":\s*[0-9]+`)
 // stripped. Only weft.content.* keys ride along.
 func TestEventAttrs(t *testing.T) {
 	ts, _ := requestsServer(t)
-	recordAttrsRun(t, ts.URL, "r_cap", otel.WithContent(otel.ContentConfig{MaxBytes: 16}))
+	recordAttrsRun(t, ts.URL, "r_cap", otel.Content(otel.ContentConfig{MaxBytes: 16}))
 	recordAttrsRun(t, ts.URL, "r_strip", otel.NoContent())
 	done := func(b string) bool { return strings.Contains(b, `"type":"run_finish"`) }
 
@@ -290,7 +290,7 @@ func TestContentOffAgent(t *testing.T) {
 // run written before the request record is stripped and not_recorded.
 func TestStepHolesFromAttrs(t *testing.T) {
 	ts, _ := requestsServer(t)
-	recordAttrsRun(t, ts.URL, "r_cap", otel.WithContent(otel.ContentConfig{MaxBytes: 16}))
+	recordAttrsRun(t, ts.URL, "r_cap", otel.Content(otel.ContentConfig{MaxBytes: 16}))
 	fetchJSON(t, ts, "/v1/runs/r_cap", func(b string) bool { return strings.Contains(b, `"status":"succeeded"`) })
 	var sd struct {
 		Holes []struct{ Hole, Reason, Fix string } `json:"holes"`
@@ -382,7 +382,7 @@ func TestLiveBackfillAttrs(t *testing.T) {
 func TestStepHolesBothCuts(t *testing.T) {
 	ts, _ := requestsServer(t)
 	ctx := context.Background()
-	p, err := exporter.Start(ctx, exporter.Remote(ts.URL, "", otel.WithContent(otel.ContentConfig{MaxBytes: 48})), otel.NoGlobal())
+	p, err := exporter.Start(ctx, exporter.Remote(ts.URL, "", otel.Content(otel.ContentConfig{MaxBytes: 48})), otel.NoGlobal())
 	if err != nil {
 		t.Fatal(err)
 	}

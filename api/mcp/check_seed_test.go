@@ -5,9 +5,12 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"iter"
+	"net/url"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/weftbase/weft/thread"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/client/rest"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // The investigation shapes `make mcp-check` asks explain_failure and
@@ -43,8 +47,10 @@ func (hangModel) Stream(ctx context.Context, _ core.ModelRequest) iter.Seq2[core
 }
 
 // seedInvestigations runs the four shapes into the server at base and
-// waits until each run reads settled there.
-func seedInvestigations(t *testing.T, ctx context.Context, base, token string) {
+// waits until each run reads settled there. It answers the runs of the two
+// sessions, oldest first: the step that asked for the deploy, the step
+// that answered; a lookup and an answer for each of the nine turns.
+func seedInvestigations(t *testing.T, ctx context.Context, base, token string) (opsRuns, chatRuns []string) {
 	t.Helper()
 	p, err := exporter.Start(ctx, exporter.Remote(base, token), otel.NoGlobal(), otel.NoEnv())
 	if err != nil {
@@ -111,8 +117,8 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) {
 		t.Fatalf("agentic.chaos: %v", err)
 	}
 
-	// A thread turn parked on deploy; alice denies it; the session
-	// resumes as turn 2, which answers.
+	// A thread turn parked on deploy; alice denies it; the turn goes on
+	// and answers.
 	type env struct {
 		Env string `json:"env"`
 	}
@@ -122,30 +128,16 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) {
 	), prov(core.Name("ops-bot"), core.Tool("deploy", "Deploy a build.", func(_ context.Context, in env) (string, error) {
 		return "deployed to " + in.Env, nil
 	}, core.RequireApproval()))...)
-	s, err := thread.Create(ctx, thread.Memory(), ops, pinnedIDs(chkOpsSess), thread.PublicID("pub_chk_ops"))
-	if err != nil {
-		t.Fatal(err)
+	opsDef := obsdbtest.Define(t, "ops-bot", ops)
+	opsTh := obsdbtest.NewThreads(t, []*thread.Definition{opsDef})
+	s := opsTh.Start("", chkOpsSess, opsDef, thread.PublicID("pub_chk_ops"))
+	if res := opsTh.Ask(s, "Deploy build 1.4.2 to prod."); len(res.ToolApprovals) != 1 {
+		t.Fatalf("ops: %+v, want one parked call", res)
 	}
-	t1, err := s.Send(ctx, core.User("Deploy build 1.4.2 to prod."))
-	if err != nil {
-		t.Fatal(err)
+	if err := opsTh.Decide(s, "d1").Deny(ctx, "change freeze until Monday", thread.Actor("alice")); err != nil {
+		t.Fatalf("ops decide: %v", err)
 	}
-	if res, err := t1.Wait(); err != nil || len(res.Pending) != 1 {
-		t.Fatalf("ops t1: %v %v, want one parked call", res, err)
-	}
-	// A decision names the request it answers (weft 0.23: Decision.Bind).
-	d := thread.Deny("d1", "change freeze until Monday").Bind(s.Pending()[0])
-	d.Who = "alice"
-	t2, err := s.Decide(ctx, d)
-	if err != nil || t2 == nil {
-		t.Fatalf("ops decide: %v %v, want the resumed turn", t2, err)
-	}
-	if _, err := t2.Wait(); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
+	opsTh.Idle()
 
 	// A nine-turn session as a support desk runs one: every turn looks
 	// the order up (a tool call, then the answer), every third lookup
@@ -162,7 +154,7 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) {
 		}
 		return fmt.Sprintf(`{"order":%q,"status":"packed","carrier":"DHL Express","eta":"tomorrow 10:00"}`, in.OrderID), nil
 	})
-	var turns []wefttest.Turn
+	var turns []wefttest.Step
 	for i := 1; i <= 9; i++ {
 		id := fmt.Sprintf("A-%d", 1000+i)
 		answer := fmt.Sprintf("Turn %d: order %s is packed and leaves the Lisbon warehouse tomorrow morning by DHL Express; you will get the tracking link by email tonight.", i, id)
@@ -172,33 +164,22 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) {
 		turns = append(turns, wefttest.ToolCalls(wefttest.Call{ID: "call_1", Name: "lookup_order", Args: fmt.Sprintf(`{"order_id":%q}`, id)}), wefttest.Say(answer))
 	}
 	chat := core.New(wefttest.Script(turns...), prov(core.Name("support-desk"), lookup)...)
-	cs, err := thread.Create(ctx, thread.Memory(), chat, pinnedIDs(chkChatSess), thread.PublicID("pub_chk_chat"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	chatDef := obsdbtest.Define(t, "support-desk", chat)
+	chatTh := obsdbtest.NewThreads(t, []*thread.Definition{chatDef})
+	cs := chatTh.Start("", chkChatSess, chatDef, thread.PublicID("pub_chk_chat"))
 	for i := 1; i <= 9; i++ {
-		prompt := fmt.Sprintf("Hi, this is Maria again. Where is my order A-%d? It was due yesterday and the tracking page still says "+
-			"'label created'. I need it before Friday for my daughter's birthday, so please tell me if it will arrive in time.", 1000+i)
-		tr, err := cs.Send(ctx, core.User(prompt))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tr.Wait(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := cs.Close(ctx); err != nil {
-		t.Fatal(err)
+		chatTh.Ask(cs, fmt.Sprintf("Hi, this is Maria again. Where is my order A-%d? It was due yesterday and the tracking page still says "+
+			"'label created'. I need it before Friday for my daughter's birthday, so please tell me if it will arrive in time.", 1000+i))
 	}
 	if err := p.Shutdown(ctx); err != nil {
 		t.Fatal(err)
 	}
 
 	c := rest.New(base, token)
-	settled := map[string]string{
-		chkSubFailed: `"status":"succeeded"`, chkChaos: `"status":"succeeded"`,
-		chkOpsSess + "-t1": `"resumed_by":"` + chkOpsSess + `-t2"`, chkOpsSess + "-t2": `"status":"succeeded"`,
-		chkChatSess + "-t9": `"status":"succeeded"`,
+	settled := map[string]string{chkSubFailed: `"status":"succeeded"`, chkChaos: `"status":"succeeded"`}
+	opsRuns, chatRuns = sessionRuns(t, ctx, c, chkOpsSess, 2), sessionRuns(t, ctx, c, chkChatSess, 18)
+	for _, id := range append(slices.Clone(opsRuns), chatRuns...) {
+		settled[id] = `"status":"succeeded"`
 	}
 	for id, want := range settled {
 		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -212,16 +193,36 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) {
 		}
 	}
 	say("seeded sub.failed, agentic.chaos, a denied thread turn and a nine-turn session (wefttest scripts through the otel pipeline)")
+	return opsRuns, chatRuns
 }
 
-// pinnedIDs names the session id and numbers its entries after it.
-func pinnedIDs(session string) thread.SessionOption {
-	n := 0
-	return thread.IDs(func() string {
-		n++
-		if n == 1 {
-			return session
+// sessionRuns is the ids of a session's runs that called a model, oldest
+// first, once there are n: one run per step.
+func sessionRuns(t *testing.T, ctx context.Context, c *rest.Client, session string, n int) []string {
+	t.Helper()
+	for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var page struct {
+			Runs []struct {
+				ID    string `json:"id"`
+				Steps int    `json:"steps"`
+			} `json:"runs"`
 		}
-		return fmt.Sprintf("%s_e%04d", session, n)
-	})
+		b, err := c.Get(ctx, "/v1/runs", url.Values{"session": {session}, "limit": {"100"}, "chains": {"0"}})
+		if err == nil {
+			err = json.Unmarshal(b, &page)
+		}
+		var ids []string
+		for _, r := range page.Runs {
+			if r.Steps > 0 {
+				ids = append(ids, r.ID)
+			}
+		}
+		if len(ids) == n {
+			slices.Reverse(ids)
+			return ids
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("session %s lists %d runs, want %d: %.400s %v", session, len(ids), n, b, err)
+		}
+	}
 }

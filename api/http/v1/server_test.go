@@ -400,7 +400,7 @@ var weftVersionRe = regexp.MustCompile(`"weft_version": ?"[^"]*"`)
 
 // get issues a GET against a handler mounted as the docs show and
 // returns status, headers, and the body.
-func get(t *testing.T, h http.Handler, path string) (int, http.Header, string) {
+func get(t testing.TB, h http.Handler, path string) (int, http.Header, string) {
 	t.Helper()
 	srv := httptest.NewServer(mounted(h))
 	t.Cleanup(srv.Close)
@@ -425,7 +425,7 @@ func mounted(h http.Handler) http.Handler {
 }
 
 // post issues a POST with a body against a mounted handler.
-func post(t *testing.T, h http.Handler, path, ctype, body string) (int, http.Header, string) {
+func post(t testing.TB, h http.Handler, path, ctype, body string) (int, http.Header, string) {
 	t.Helper()
 	srv := httptest.NewServer(mounted(h))
 	t.Cleanup(srv.Close)
@@ -442,7 +442,7 @@ func post(t *testing.T, h http.Handler, path, ctype, body string) (int, http.Hea
 }
 
 // pretty re-indents a compact JSON body so goldens read like the API.
-func pretty(t *testing.T, body string) string {
+func pretty(t testing.TB, body string) string {
 	t.Helper()
 	out := weftVersionRe.ReplaceAllString(indent(t, body), `"weft_version": "(test)"`)
 	// A chain's figures are measured on the wall clock (a wait lasts
@@ -457,7 +457,7 @@ var (
 )
 
 // indent re-indents a compact JSON body, normalizing nothing.
-func indent(t *testing.T, body string) string {
+func indent(t testing.TB, body string) string {
 	t.Helper()
 	var buf bytes.Buffer
 	if err := json.Indent(&buf, []byte(body), "", "  "); err != nil {
@@ -466,7 +466,7 @@ func indent(t *testing.T, body string) string {
 	return buf.String() + "\n"
 }
 
-func golden(t *testing.T, name, body string) {
+func golden(t testing.TB, name, body string) {
 	t.Helper()
 	wefttest.Golden(t, "testdata/v1/"+name, []byte(pretty(t, body)))
 }

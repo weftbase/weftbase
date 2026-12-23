@@ -77,9 +77,9 @@
         "k62": "v",
         "k63": "v"
       },
-      "started": "2026-10-01T09:20:00Z",
-      "finished": "2026-10-01T09:20:00.01Z",
-      "last_seen": "2026-10-01T09:20:00.017Z",
+      "started": "2026-10-01T09:17:00Z",
+      "finished": "2026-10-01T09:17:00.01Z",
+      "last_seen": "2026-10-01T09:17:00.017Z",
       "status": "failed",
       "error": "weft: run failed at step 1: weft: a tool asked the model to retry too many times: tool \"flaky\" retried 2 times, past MaxModelRetries(1)",
       "steps": 2,

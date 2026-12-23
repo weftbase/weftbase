@@ -49,7 +49,7 @@ func TestSearchRefundFailedAcrossRealRuns(t *testing.T) {
 	lookup := core.Tool("lookup_order", "Look up an order.", func(context.Context, in) (string, error) {
 		return "the refund failed upstream", nil // a tool result: never searched
 	})
-	run := func(name, prompt string, turns ...wefttest.Turn) string {
+	run := func(name, prompt string, turns ...wefttest.Step) string {
 		t.Helper()
 		agent := core.New(wefttest.Script(turns...), core.Name(name),
 			core.Instructions("When a refund failed, apologise."), // the system prompt: never searched
@@ -103,11 +103,11 @@ func TestSearchRefundFailedAcrossRealRuns(t *testing.T) {
 		wefttest.Say("Done."),
 	), core.Name("bookings"), core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider()), cancel)
 	parked, err := booker.Generate(ctx, core.Prompt("Cancel booking eleven"))
-	if err != nil || len(parked.Pending) != 1 {
-		t.Fatalf("parked run: %v, pending %v", err, parked.Pending)
+	if err != nil || len(parked.ToolApprovals) != 1 {
+		t.Fatalf("parked run: %v, pending %v", err, parked.ToolApprovals)
 	}
 	time.Sleep(5 * time.Millisecond)
-	resumed, err := booker.Generate(ctx, core.Messages(parked.Messages...), core.Approve(parked.Pending[0].ID),
+	resumed, err := booker.Generate(ctx, parked.Resume(core.ApproveToolCall(parked.ToolApprovals[0].Call.ID)),
 		core.Prompt("Make it booking twenty-two"))
 	if err != nil {
 		t.Fatal(err)
@@ -117,13 +117,13 @@ func TestSearchRefundFailedAcrossRealRuns(t *testing.T) {
 	}
 
 	// The first search waits for ingest to land (the shutdown flushed
-	// it); the rest read what is stored.
+	// it); the rest read what is stored. chains=0: each run on its own.
 	waited := false
 	search := func(query string) []string {
 		t.Helper()
 		var ids []string
 		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-			resp, err := http.Get(ts.URL + "/v1/runs?" + query)
+			resp, err := http.Get(ts.URL + "/v1/runs?chains=0&" + query)
 			if err != nil {
 				t.Fatal(err)
 			}
