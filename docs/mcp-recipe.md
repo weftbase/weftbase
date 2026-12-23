@@ -2,26 +2,24 @@
 
 `weftbase mcp` is a stdio MCP server over a running server's read API. A
 coding agent (Claude Code, Cursor, VS Code) calls it to answer "why did
-run X fail" while you debug, reading the same JSON routes the server UI
+run X fail" while you debug, reading the same `/v1` routes the Console
 and `weftbase runs`/`open`/`export` read. It adds no route, computes
-nothing server does not serve, and never writes: every tool is a GET.
+nothing the server does not serve, and never writes: every tool is a GET.
 
 ## 1. Set it up: three commands
 
 ```sh
-go install github.com/weftbase/weftbase/cmd/weftbase@latest   # the one binary: dev, runs, mcp, …
+go install ./cmd/weftbase                                     # in a clone of this repository: the server has no release yet
 weftbase dev                                                  # or: weftbase dev -- go run ./cmd/app
 claude mcp add weft -- weftbase mcp                           # Claude Code: the tools appear as mcp__weft__*
 ```
 
-`weftbase mcp` ships in every weftbase release (it was `weft mcp` in weft
-v0.15.0–v0.20), so `@latest` has it, as does `go install ./cmd/weftbase`
-from a checkout; `weftbase version` says which one you run. The tools below are the current release's: `weftbase mcp --help`
-lists the ones your binary has.
+`weftbase version` says which build you run, and `weftbase mcp --help`
+lists the tools it has.
 
-`weftbase dev` (or `weftbase dev -- go run ./cmd/app`, which runs server and your app together)
+`weftbase dev` (or `weftbase dev -- go run ./cmd/app`, which runs the server and your app together)
 listens on `127.0.0.1:7331` and writes the discovery file `dev.json`
-with its URL and dev token. `weftbase mcp`, started by Claude Code with no
+with its URL and its API key (the bootstrap key). `weftbase mcp`, started by Claude Code with no
 flags, reads that file and talks to that server with that token. Your
 app finds the same server the same way (`exporter.Install()`), so its runs
 are already there.
@@ -48,7 +46,7 @@ token anywhere) there is nothing to store at all.
 is the same shape):
 
 ```json
-{"mcpServers": {"weft": {"command": "weft", "args": ["mcp"]}}}
+{"mcpServers": {"weft": {"command": "weftbase", "args": ["mcp"]}}}
 ```
 
 with `"args": ["mcp", "--url", "http://127.0.0.1:7331"]` to name a
@@ -59,7 +57,7 @@ token.
 key is `servers`:
 
 ```json
-{"servers": {"weft": {"type": "stdio", "command": "weft", "args": ["mcp"]}}}
+{"servers": {"weft": {"type": "stdio", "command": "weftbase", "args": ["mcp"]}}}
 ```
 
 Every convenience is escapable:
@@ -79,8 +77,7 @@ The tools, as `weftbase mcp --help` lists them: `explain_failure` (the run,
 every step, its child runs and the transcript composed), `runs`,
 `search`, `stats`, `run`, `step`, `request`, `events`, `tools`, `diff`,
 `export` (json, jsonl, otlp), `sessions`, `session`, `logs`, `spans`,
-`trace`, `transcript`, `live`, `agents`, `experiments`, `runtimes`,
-`meta`. Every
+`trace`, `transcript`, `live`, `agents`, `meta`. Every
 answer is three parts: a one-line summary, the route's JSON — compact
 rows on the list tools and compact spans on `spans`/`trace` (below;
 `full: true` answers the JSON as served) — and a note when the output
@@ -130,37 +127,36 @@ tool call failing, the prompts ~220 characters — answers 3.2 KB compact,
 | Compare run A and B | `diff {"a": A, "b": B}` | `step` on the first changed step |
 | What can this server do? | `meta {}` | a 404 or 403 elsewhere: is the capability off, and why |
 | Which runs just happened? | `runs {"agent": "…", "status": "failed", "limit": 10}` | `explain_failure` |
-| Is this run parked? | `explain_failure {"id": X}` | "awaiting a decision": approve or deny in server (§3); "decided: … denied by alice → resumed as Y": read Y |
+| Is this run parked? | `explain_failure {"id": X}` | "awaiting a decision": approve or deny in the Console (§3); "decided: … denied by … → resumed as Y": read Y |
 | What did this turn answer? | `explain_failure {"id": X}` (`last_assistant_text`: this run's own text, never an earlier turn's) | `transcript {"id": X}` (each batch marked input or the run's own) |
 | Where did the time go? | `spans {"id": X}` (`tree: true` with the child runs) | `trace {"trace_id": T}` for a stock OTel app's trace |
 | What did the app log? | `logs {"id": X, "severity": "warn"}` | — a `not_recorded` hole names `otel.Slog()` |
 | What is running now? | `live {}` (a snapshot; call again) | `explain_failure` on one |
-| Which agents, experiments, runtimes? | `agents {}`, `experiments {}`, `runtimes {}` | a 404: the feature or the manifest is off (`meta`) |
+| Which agents, with which instructions and tools? | `agents {}` | a 404: the server was started without a `weft.json` (`--manifest`) |
 
 ### Worked examples
 
-These are the output of `make mcp-check` (§7): a real `weftbase dev`, the
-record contract's fixtures (`obsdb/testdata/contract/`, real recorded
-pipeline output, renumbered per case so they share one database), and
-the real `weftbase mcp` binary driven over stdio by the MCP Go SDK's client,
-the way Claude Code drives it. The server sat on a free port
-(`127.0.0.1:33933`); yours is `127.0.0.1:7331`. Each example is the call,
-the summary line, and the start of the JSON (cut here with `…`).
+These are real answers of `weftbase mcp` over a real `weftbase dev` that
+holds the runs `make mcp-check` (§7) sends it: the record contract's
+fixtures (`obsdb/testdata/contract/`) and runs on scripted models. The
+decided park is from the demo (`go run ./examples/demo`). The port is
+written as yours is, `127.0.0.1:7331`. Each example is the call, the
+summary line and, for some, the start of the JSON (cut here with `…`).
 
 **Why did run X fail?** The `failed` fixture: `MaxSteps(1)` against a
 model that keeps calling a tool.
 
 ```text
 > explain_failure {"id":"a1100000000000000000000000000001"}
-run a1100000000000000000000000000001 (support): failed before step 1 started (step 0, its last recorded step, finished): weft: run failed at step 1: weft: run exceeded the maximum number of steps; stop_reason tool_calls; tool calls: lookup_order ok; no assistant text this run — http://127.0.0.1:33933/runs/a1100000000000000000000000000001
-{"run_id":"a1100000000000000000000000000001","url":"http://127.0.0.1:33933/runs/a1100000000000000000000000000001","agent":"support","status":"failed","error":"weft: run failed at step 1: weft: run exceeded the maximum number of steps","stop…
+run a1100000000000000000000000000001 (support): failed before step 1 started (step 0, its last recorded step, finished): weft: run failed at step 1: weft: run exceeded the maximum number of steps; stop_reason tool_calls; tool calls: lookup_order ok; no assistant text this run — http://127.0.0.1:7331/runs/a1100000000000000000000000000001
+{"run_id":"a1100000000000000000000000000001","url":"http://127.0.0.1:7331/runs/a1100000000000000000000000000001","agent":"support","status":"failed","error":"weft: run failed at step 1: weft: run exceeded the maximum number of steps","stop…
 next: step {id:"a1100000000000000000000000000001", n:0} for the step whole | request {id:"a1100000000000000000000000000001", step:0, transcript:true} for the exact model input | events {id:"a1100000000000000000000000000001"} for the event stream
 ```
 
 (`next:` is the explanation's `next` array, joined.) The answer names
 the error, the step it is about and why that step (here: the budget
 stopped the run *between* steps, so the step shown is the last one that
-ran), that step's tool calls with their outcome, and the server page.
+ran), that step's tool calls with their outcome, and the run's Console page.
 Then the step whole:
 
 ```text
@@ -177,7 +173,7 @@ the child run and its step:
 
 ```text
 > explain_failure {"id":"c5b0000000000000000000000000f001"}
-run c5b0000000000000000000000000f001 (checkout-assistant): succeeded, last step 1; stop_reason stop; first error: step 0 shipping_quote → child c5b0000000000000000000000000f001/0/q1 (shipping-quoter) step 0: model attempt 1: model stream: carrier API outage: DHL rates unavailable; digest: 2 of 3 lines report an error, a park or a failed child; last assistant text "Express quotes are down; standard shipping is €7.90, 4–6 days." — http://127.0.0.1:33933/runs/c5b0000000000000000000000000f001
+run c5b0000000000000000000000000f001 (checkout-assistant): succeeded, last step 1; stop_reason stop; first error: step 0 shipping_quote → child c5b0000000000000000000000000f001/0/q1 (shipping-quoter) step 0: model attempt 1: model stream: carrier API outage: DHL rates unavailable; digest: 2 of 3 lines report an error, a park or a failed child; last assistant text "Express quotes are down; standard shipping is €7.90, 4–6 days." — http://127.0.0.1:7331/runs/c5b0000000000000000000000000f001
 digest:
   step 0: ok (tool_calls): shipping_quote error "SUBAGENT_FAILED: agent \"shipping_quote\" failed at step 0: model stream: carrier API outage: DHL rates unavailable"
   step 1: ok (stop)
@@ -191,15 +187,18 @@ failure shape at once — reads each child's outcome in the digest:
 > explain_failure {"id":"c5b0000000000000000000000000c405"}
 run c5b0000000000000000000000000c405 (deal-lead): succeeded, last step 1; stop_reason stop; first error: step 0 review_ip → child c5b0000000000000000000000000c405/0/i1 (ip-reviewer) step 0: model attempt 1: model stream: provider maintenance window; digest: 4 of 8 lines report an error, a park or a failed child; last assistant text "Data room: …" — …
 digest:
-  step 0: ok (tool_calls): review_financials ok; review_hr ok; review_ip error "SUBAGENT_FAILED: …provider maintenance window"; review_tax error "tool \"review_tax\" timed out after 150ms"; sign_nda error "SUBAGENT_PENDING: agent \"sign_nda\" ended awaiting approval of 1 call(s)"; review_litigation ok
+  step 0: ok (tool_calls): review_financials ok; review_hr ok; review_ip error "SUBAGENT_FAILED: …provider maintenance window"; review_tax error "OUTCOME_UNKNOWN: tool \"review_tax\" did not answer within 150ms; outcome unknown: …"; sign_nda error "SUBAGENT_PENDING: agent \"sign_nda\" ended awaiting approval of 1 call(s)"; review_litigation ok
   step 1: ok (stop)
   child …/0/f1 (financials-reviewer) ← review_financials: succeeded
   child …/0/h1 (hr-reviewer) ← review_hr: succeeded
   child …/0/i1 (ip-reviewer) ← review_ip: failed (model_error) "weft: run failed at step 0: model stream: provider maintenance window"
   child …/0/t1 (tax-reviewer) ← review_tax: failed (cancelled) "weft: run failed at step 0: model stream: context deadline exceeded"
   child …/0/s1 (nda-signer) ← sign_nda: succeeded; parked: 1 call awaiting a decision
-  child …/0/l1 (litigation-reviewer) ← review_litigation: succeeded; its first error: step 0 ocr_exhibit: tool "ocr_exhibit" panicked: ocr engine: nil page
+  child …/0/l1 (litigation-reviewer) ← review_litigation: succeeded; its first error: step 0 ocr_exhibit: OUTCOME_UNKNOWN: tool "ocr_exhibit" panicked before it answered (ocr engine: nil page); outcome unknown: …
 ```
+
+`OUTCOME_UNKNOWN` is weft's word for a call that may have run: the tool
+panicked or did not answer in time.
 
 `first_error` is the first error nothing recovered from — a failed
 call, a model attempt no retry fixed, the run's own failure — and only
@@ -221,20 +220,26 @@ A parked run is not a failure, and says so:
 
 ```text
 > explain_failure {"id":"a1100002000000000000000000000001"}
-run a1100002000000000000000000000001 (support): succeeded, last step 0; stop_reason tool_calls; parked: 1 call awaiting a decision (refund_order); tool calls: refund_order pending; digest: 1 of 1 lines report an error, a park or a failed child; no assistant text this run — http://127.0.0.1:33933/runs/a1100002000000000000000000000001
+run a1100002000000000000000000000001 (support): succeeded, last step 0; stop_reason tool_calls; parked: 1 call awaiting a decision (refund_order); tool calls: refund_order pending; digest: 1 of 1 lines report an error, a park or a failed child; no assistant text this run — http://127.0.0.1:7331/runs/a1100002000000000000000000000001
 ```
 
-Once a resume decided it, it reads decided — the outcome, who and why,
-and the turn that resumed it (the run document's `decided` block) —
-never "awaiting". A thread turn parked on `deploy`, denied by alice:
+Once its approvals are decided (`POST /v1/approvals/{id}/decision`, or
+the Console), the parked run reads decided: the outcome, who and why, and
+the run that continued it. That is a new run with its own id. Here the
+demo's `refunds` agent asked for a refund, and the holder of an API key
+denied it:
 
 ```text
-> explain_failure {"id":"s_chk_ops-t1"}
-run s_chk_ops-t1 (ops-bot): succeeded, last step 0; stop_reason tool_calls; parked, decided: deploy denied by alice: change freeze until Monday → resumed as s_chk_ops-t2; tool calls: deploy denied by alice; digest: 1 of 1 lines report an error, a park or a failed child; no assistant text this run — http://127.0.0.1:33933/runs/s_chk_ops-t1
+> explain_failure {"id":"run_01MAHAKC0NS80DWZ14MQ20QQ2A"}
+run run_01MAHAKC0NS80DWZ14MQ20QQ2A (refunds): succeeded, last step 1; stop_reason tool_calls; parked, decided: issue_refund denied by key_01MAHAKBXFQS3WZX4521559F7K: outside the 30-day refund window → resumed as run_01MAHAKC2APASWDCDH2REV1QDK; no assistant text this run — http://127.0.0.1:7331/runs/run_01MAHAKC0NS80DWZ14MQ20QQ2A
 
-> explain_failure {"id":"s_chk_ops-t2"}
-run s_chk_ops-t2 (ops-bot): succeeded, last step 0; stop_reason stop; resumed s_chk_ops-t1: deploy denied by alice: change freeze until Monday; last assistant text "Deploy to prod cancelled: alice denied it (change freeze)." — http://127.0.0.1:33933/runs/s_chk_ops-t2
+> explain_failure {"id":"run_01MAHAKC2APASWDCDH2REV1QDK"}
+run run_01MAHAKC2APASWDCDH2REV1QDK (refunds): succeeded, last step 0; stop_reason stop; resumed run_01MAHAKC0NS80DWZ14MQ20QQ2A: issue_refund denied by key_01MAHAKBXFQS3WZX4521559F7K: outside the 30-day refund window; last assistant text "I could not refund order #1090: a reviewer declined the request." — http://127.0.0.1:7331/runs/run_01MAHAKC2APASWDCDH2REV1QDK
 ```
+
+This is a run that Weftbase placed. A turn of a weft session
+(`weft/thread`) has no resume run: after the decision the same turn goes
+on.
 
 `last_assistant_text` is the run's own: a thread turn's input carries
 the earlier turns' answers, and a turn that wrote none answers "no
@@ -246,7 +251,7 @@ interrupted, the call it was in listed without a result:
 
 ```text
 > explain_failure {"id":"a1100003000000000000000000000001"}
-run a1100003000000000000000000000001 (support): interrupted at step 0; tool calls: lookup_order no result; holes: interrupted; no assistant text this run — http://127.0.0.1:33933/runs/a1100003000000000000000000000001
+run a1100003000000000000000000000001 (support): interrupted at step 0; tool calls: lookup_order no result; holes: interrupted; no assistant text this run — http://127.0.0.1:7331/runs/a1100003000000000000000000000001
 ```
 
 A run derived from a stock OpenTelemetry GenAI app (no weft
@@ -255,7 +260,7 @@ absent:
 
 ```text
 > explain_failure {"id":"otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081"}
-run otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081 (support): failed at step 0: agent cancelled by the user; holes: derived; no assistant text this run — http://127.0.0.1:33933/runs/otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081
+run otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081 (support): failed at step 0: agent cancelled by the user; holes: derived; no assistant text this run — http://127.0.0.1:7331/runs/otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081
 ```
 
 **What did the model see at step N?** The request records (prompt hash,
@@ -264,7 +269,7 @@ model call carried, as a second JSON value after the first:
 
 ```text
 > request {"id":"a1100000000000000000000000000001","step":0,"transcript":true}
-run a1100000000000000000000000000001 requests: 1 requests; then the transcript of step 0
+run a1100000000000000000000000000001 requests: 1 request; then the transcript of step 0
 {"requests":[{"index":0,"step":0,"attempt":1,"time":"2026-10-01T09:09:00.005Z","system_hash":"57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7","catalog_hash":"d90d08d79c38775c5a61ba7037f26bb5e9f84ef466c82dae2a056cdd8614a1e8…
 ```
 
@@ -280,11 +285,11 @@ step (`step`: each call's `result` with `is_error`) or the event stream
 
 ```text
 > search {"q":"exceeded"}
-search: 1 runs of 1
-{"cost_reasons":[{"reason":"a scripted model: nothing bills it, an exact $0","rows":["a1100000000000000000000000000001"]}],"runs":[{"agent":"support","cost_badge":"scripted","duration_ms":6,"err":"weft: run failed at step 1: weft: run excee…
+search: 1 run of 1; error classes: "weft: run failed at step N: weft: run exceeded the maximum n…" ×1
+{"cost_reasons":[{"reason":"a scripted model: nothing bills it, an exact $0","rows":["a1100000000000000000000000000001"]}],"facets":{"error_class":[{"class":"weft: run failed at step N: weft: run exceeded the maximum number of steps","count":1}]},"runs":[{"agent":"support", …
 
 > search {"status":"failed","tool":"lookup_order"}
-search: 1 runs of 1
+search: 1 run of 1; error classes: "weft: run failed at step N: weft: run exceeded the maximum n…" ×1
 {"cost_reasons":[…],"runs":[{"agent":"support", …
 ```
 
@@ -293,7 +298,7 @@ side did not record is "not comparable", never a change:
 
 ```text
 > diff {"a":"a1100000000000000000000000000001","b":"a1100004000000000000000000000001"}
-diff a1100000000000000000000000000001 → a1100004000000000000000000000001: 1 changed steps, first at step 1
+diff a1100000000000000000000000000001 → a1100004000000000000000000000001: 1 changed step, first at step 1
 {"a":{"run_id":"a1100000000000000000000000000001","steps":1,"status":"failed"},"b":{"run_id":"a1100004000000000000000000000001","steps":2,"status":"succeeded"},"steps":[{"step":0,"changed":false,"a":{"status":"ok","system_hash":"57e8f485cbb…
 ```
 
@@ -301,12 +306,13 @@ diff a1100000000000000000000000000001 → a1100004000000000000000000000001: 1 ch
 
 ```text
 > meta {}
-server at http://127.0.0.1:33933: capabilities requests, steps, export, logs, diff, traces, search, manifests, spans_tree, timeline, pricing, delete, proposals, live, ingest, auth, handoff
-{"weft_version":"v0.20.3","server_version":"v0.20.3","db":{"kind":"sqlite","path":"/tmp/TestMCPLiveCheck3582215505/001/weft.db","size":922888},"title":"weftbase dev","has_manifest":false,"ingest_open":true,"interrup…
+Server at http://127.0.0.1:7331: capabilities ingest
+{"weft_version":"v0.28.0","server_version":"…","capabilities":["ingest"],"capabilities_off":[],"principal":{"kind":"key","id":"key_01MAHAK978HJ5JDZ32C543KCKB","key_kind":"sk","scope":{"project":"prj_default","env":"test","tenant":"ten_project"},"all_tenants":true},…
 ```
 
-`capabilities_off` in the JSON names each capability that is off and
-the option or flag that turned it off.
+`capabilities_off` names each thing this server cannot do, with the
+reason (for example `ingest` on a node started without that role).
+`principal` is the key you hold.
 
 ## 3. Read only, by construction
 
@@ -318,27 +324,23 @@ replays, edits or starts anything. Two walls hold it:
   GET and HEAD before the request leaves the process
   (`weftbase mcp is read-only: POST refused`), whatever a handler does.
 
-`--read-only=false` is a usage error. Write verbs stay out until weft
-has an approval story for agents. Until then the agent hands off to
-you: every `explain_failure` answer ends with the run's server page
-(`— http://127.0.0.1:7331/runs/<id>`, the `url` field), where you
-approve or deny a parked call, steer or cancel a running one, replay
-from a step, edit a result or delete the run.
+`--read-only=false` is a usage error. Deciding, steering and deleting are
+for a person: every `explain_failure` answer names the run's page in the
+Console (`— http://127.0.0.1:7331/runs/<id>`, the `url` field), where you
+approve or deny a waiting call, steer or cancel a running run, or delete
+one.
 
-## 4. Tokens: what each sees
+## 4. Keys: what each sees
 
-| Token | Where it comes from | What `weftbase mcp` reads with it |
+| Key | Where it comes from | What `weftbase mcp` reads with it |
 |---|---|---|
-| the dev token | `weftbase dev`/`weftbase dev`: `<db>.token` beside the SQLite file (0600, never printed), in the discovery file; `--token`/`WEFTBASE_TOKEN` override it | everything every tool offers |
-| a read-only scoped token | minted for one public id (setup C) | that public id's runs only; system prompts, request records and app logs `hidden`; session reverse lookups refused |
+| a secret key (`wb_sk_…`) | `weftbase dev` keeps one in `<data>/bootstrap.key` (0600, never printed) and in the discovery file; `weftbase serve` imports the one in `WEFTBASE_BOOTSTRAP_KEY` | everything every tool offers |
+| a worker key (`wb_wk_…`) or a publishable key (`wb_pk_…`) | | `meta` only |
+| a restricted key (`wb_rk_…`) | | nothing: it has no permissions yet |
 
-A route a token may not read answers 403, and the tool returns it as an
-error (`isError`): server's own line, then its body — the error, the
-badge, the reason and the `fix` when the route gives one — never an
-empty result. `explain_failure` under a read token still answers: the
-step it cannot read is named in `step_note` (`hidden (403)`), and its
-`next` leaves out the `request` it could not follow. `meta` says which
-token you hold (`auth_required`, `debug_scope`).
+A route a key may not read answers 403, and the tool returns it as an
+error (`isError`): the server's line, then its body, never an empty
+result.
 
 ## 5. Limits
 
@@ -348,9 +350,9 @@ note, and the cut JSON does not parse:
 
 ```text
 > export {"format":"jsonl","id":"a1100000000000000000000000000001","max_bytes":2048}
-run a1100000000000000000000000000001 exported as jsonl (6678 bytes)
+run a1100000000000000000000000000001 exported as jsonl (6701 bytes)
 {"record":"run","format":"weft.run.export/1","run":{"id":"a1100000000000000000000000000001", …
-[truncated: showing 2048 of 6678 bytes — the JSON above is cut and does not parse; raise max_bytes (at most 4194304) or narrow the query (limit, step, refs)]
+[truncated: showing 2048 of 6701 bytes — the JSON above is cut and does not parse; raise max_bytes (at most 4194304) or narrow the query (limit, step, refs)]
 ```
 
 Prefer the narrow tools (`run`, `step`, `request`) to `export`; page
@@ -381,23 +383,25 @@ call after a failure looks again — with no `--url`, it re-reads
 `WEFTBASE_URL` and the discovery file, so a server started after the
 coding session (or `weftbase dev` on 7332–7340) is found without
 restarting the client; an explicit `--url` is retried as given. Start
-one (`weftbase dev` or `weftbase dev`), or point at yours: `--url`,
+one (`weftbase dev`), or point at yours: `--url`,
 `WEFTBASE_URL`. If a server *is* running elsewhere, the discovery
 file was not used: check that `WEFTBASE_DISCOVERY` is not `off` and
-`WEFTBASE_URL` is unset in the environment the client starts `weft
-mcp` in (Claude Code passes its own environment, plus `-e` pairs).
+`WEFTBASE_URL` is unset in the environment the client starts
+`weftbase mcp` in (Claude Code passes its own environment, plus `-e` pairs).
 
-**`weft: mcp: no server answers /v1/meta: GET /v1/meta: 401 the API
-requires a token: Authorization: Bearer <token> (--token or
-WEFTBASE_TOKEN)`** — that server walls its API
-and no token reached it. Give `-e WEFTBASE_TOKEN=…` or `--token`; with
-`--url`, the discovery file's token is used only when the file names
-the same URL (a token goes only to the server it belongs to). A 401
-mid-session, with no `--url`, `--token` or `WEFTBASE_TOKEN`, ends
-"…; the next call looks again (WEFTBASE_URL, the discovery file): no
-restart needed": a server restarted with a new token (a fileless
-database's per-process one, `--rotate-token`) is read with the
-discovery file's new token on the next call.
+**`weftbase: mcp: no server answers /v1/meta: GET /v1/meta: 401 this
+route needs a credential: Authorization: Bearer <key>, or a Console
+session (--token or WEFTBASE_TOKEN)`** — the server is there and no key
+reached it. Give `-e WEFTBASE_TOKEN=…` or `--token`. With `--url`, the
+discovery file's key is used only when the file names the same URL: a key
+goes only to the server it belongs to. A wrong key reads `401 the
+credential is invalid, revoked or expired`. In both cases `weftbase mcp`
+exits: correct the configuration and start the client again.
+
+A 401 later, with no `--url`, `--token` or `WEFTBASE_TOKEN`, ends "…; the
+next call looks again (WEFTBASE_URL, the discovery file): no restart
+needed": a server started again on another data directory has another key,
+and the next call reads it from the discovery file.
 
 **The discovery file is ignored.** `dev.json` lives in `./.weftbase`
 (only from the directory the server was started in), then
@@ -407,51 +411,37 @@ younger than 24 h) and, on unix, it is mode 0600 and yours; anything
 else is skipped. `weftbase dev` removes it on a clean exit. `WEFTBASE_URL`
 or `--url` always wins over it, and `WEFTBASE_DISCOVERY=off` turns the read off.
 
-**A tool answers 404.** The run id is wrong (ids are 32 hex characters,
-`otel-…` for runs derived from stock spans, `<run>/0/call_1` for a
-subagent child), or the route's capability is off — ask `meta`.
+**A tool answers 404.** The id is wrong. A run id is `run_…` for a run
+Weftbase placed, 32 hex characters for a weft run of your own process,
+`otel-…` for one derived from stock spans, and `<run>/0/call_1` for a
+subagent child. `runs` and `search` list the ids.
 
 ## 7. `make mcp-check`: the live check
 
-`make mcp-check` (`cmd/weftbase/mcp_check_test.go`, build tag `livecheck`)
-proves "`weftbase mcp` answers 'why did run X fail'" end to end without a
-model: it builds `weft`, starts `weftbase dev --db sqlite://<tmp>
---addr 127.0.0.1:<free port>` in a scratch directory
-with `HOME`, `XDG_RUNTIME_DIR` and `XDG_CACHE_HOME` inside it (so its
-`dev.json` lands there; your own discovery files are compared before
-and after and must not change), POSTs the `failed`, `parked`,
-`interrupted`, `tool_calls`, `session_turns` and `stock_genai` fixtures
-to `/otlp/v1/traces` and `/otlp/v1/logs` with the dev token read from
-`<db>.token`, then — later, through the otel pipeline on wefttest
-scripted models — four shapes built in the check from the arena's
-scenarios: `sub.failed`, `agentic.chaos`, a thread turn denied by alice
-and resumed, and a nine-turn session; then:
+`make mcp-check` runs `TestMCPLiveCheck` (`api/mcp/check_test.go`, build
+tag `livecheck`). It proves that `weftbase mcp` answers "why did run X
+fail" from end to end, without a model provider:
 
-- spawns `weftbase mcp --url …` with the token in `WEFTBASE_TOKEN` and
-  `WEFTBASE_DISCOVERY=off`, over the MCP SDK's `CommandTransport`, and calls
-  every tool — `meta`, `runs`, `explain_failure`, `run`, `step`,
-  `request`, `events`, `tools`, `search`, `diff`, `export`,
-  `explain_failure` on the parked, interrupted and derived runs,
-  `sessions`, `session` — asserting each summary line — and then
-  `explain_failure` on the four shapes: `sub.failed` answers the
-  child's error (its `first_error` the child run), `agentic.chaos` its
-  four failure shapes (SUBAGENT_FAILED, a timeout, SUBAGENT_PENDING, a
-  panicking tool inside a child that recovered), the denied turn
-  "denied by alice … → resumed as …-t2" with no text of its own, a
-  session turn its own text; the nine-turn `session` under 4 KB; and
-  `spans` (a tree), `logs`, `transcript`, `live`;
-- spawns `weftbase mcp` with no flag and no token (the `claude mcp add weft
-  -- weftbase mcp` path), which finds the scratch server through its
-  discovery file, and asserts `meta` and the stderr line `token from the
-  discovery file`.
+1. It builds `weftbase` and starts `weftbase dev --data <scratch> --addr
+   127.0.0.1:<free port>`, with `HOME`, `XDG_RUNTIME_DIR` and
+   `XDG_CACHE_HOME` inside the scratch directory. Your own discovery files
+   are compared before and after and must not change.
+2. It sends runs to `/otlp/v1/traces` and `/otlp/v1/logs`, with the key
+   from `<scratch>/bootstrap.key`: recorded fixtures of
+   `obsdb/testdata/contract`, then runs on scripted models that go through
+   the real exporter (`check_seed_test.go`).
+3. It starts `weftbase mcp --url …` with the key in `WEFTBASE_TOKEN`,
+   connects the MCP Go SDK's client to it over stdio, calls the tools and
+   checks each summary line.
+4. It starts `weftbase mcp` with no flag, the way `claude mcp add weft --
+   weftbase mcp` does. That one must find the server through the discovery
+   file.
 
-It prints each summary line and ends `MCP CHECK PASS`. It is not part
-of `make test`: it listens on a port.
+It prints each summary line and ends with `MCP CHECK PASS`. It listens on
+a port, so it is not part of `make test`.
 
-What it does not prove is Claude Code itself: the check speaks the same
-MCP protocol over stdio that Claude Code speaks, through the official
-Go SDK's client; the registration is the documented `claude mcp add`
-command above.
+It does not start Claude Code itself: it speaks the same protocol over
+stdio through the official Go SDK.
 
 ## 8. Your own agents over MCP: the caller link
 

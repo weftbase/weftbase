@@ -1,10 +1,10 @@
 # Rebuild progress
 
-Resumable state of the rebuild. It started on branch `rebuild` (from
-`main` `feef5feb`) and is now merged: `main` is the rebuild. The old
-code is on the `legacy` branch and the `archive/studio-v0` tag; it was
-never released, and the first weftbase release will be v0.1.0 from
-`main`. The plan is in the design docs (private);
+What the rebuild did, step by step, and what it left open. It started on
+branch `rebuild` (from `main` `feef5feb`). The old code is on the
+`legacy` branch and the `archive/studio-v0` tag; it was never released.
+The server has no release yet: the only release tag is `client/v0.1.0`. The done
+rows are history and name things as they were then. The plan is in the design docs (private);
 `docs/architecture.md` is the in-repo summary. Step numbers are the
 plan's migration steps.
 
@@ -119,29 +119,32 @@ diff, holes), `observe/export`, `sessions` (timeline, export, delete),
 | timers fired (expiry, pin age), queue TTL → `worker_lost`, `worker.disconnected` events | done | `sessions/timers.go`, queue `RunTimers` under scheduler; migration `0003_timers.sql`; kernel options `QueueTTL`, `ApprovalExpiry`, `MaxPinAge`; hub silence bound (10 min / 3 beats) |
 | `storetest` repository conformance suite | done | `store/storetest`, run by `store/sqlite` (L3; may build scopes) |
 
-### weft integration points (TODO markers in code)
+### weft integration points
 
-| Marker | Where | Now | Switch to |
-|---|---|---|---|
-| `TODO(weft#13)` | `client/worker/runner.go` (`MetaAgentVersion`) | every run gets `weftbase.agent_version` run metadata (spans, records) | weft's `agent_version` option on session entries (prompt entry, `TurnEntry`, `ApprovalRequestEntry`, `PoolReceiptEntry`, pool child header) once on weft `weftbase-gaps` |
-| `TODO(weft#14)` | same file (`MetaBuildDigest`) | `weftbase.build_digest` run metadata | `weft.build.digest` on the OTel resource (weft `f057032b`, `version.Current()`); drop the metadata key |
-| weft #3, #1, #2/#5 | not wired | the ledger resumes from the opaque checkpoint a parked run's ack carried; a lost run is never re-sent | scheduler seam (`thread.WithScheduler`) when sessions move onto weft `thread`; recovery-stable idempotency keys and interrupted-turn resume let a lost durable run get a `resume` command instead of `worker_lost` |
+The rebuild waited for weft features here. As of weft v0.28.0 none is
+waited for:
+
+| Waited for | In weft v0.28.0 | Weftbase |
+|---|---|---|
+| an agent-version option on session entries (#13) | not there | every run carries `weftbase.agent_version` as run metadata |
+| `weft.build.digest` on the OTel resource (#14) | not there; the resource has the source revision (`weft.build.vcs.revision`) | every run carries `weftbase.build_digest` as run metadata |
+| the scheduler seam `thread.WithScheduler` (#3) | not there; a `thread.Worker` wakes sessions | not used: the queue and the ledger place the runs |
+| continuing an interrupted turn (#1, #2, #5) | in sessions (`weft/thread`) only | the node runs plain runs, so a lost run ends `worker_lost` and is never sent again |
 
 ### Known limits (Phase 1)
 
 - Sessions over weft `thread` are not built: a "turn" is a run; every run carries its AgentVersion in the ledger.
 - A stored build restored at boot runs with the node's environment (per-build env waits for the deployment object, Phase 3). Explained in `docs/architecture.md`, Known limits.
-- Sockets are fresh per executor: an orphaned child of a crashed node is not re-adopted; it exits after 2 min unreachable. Explained in `docs/architecture.md`, Known limits; the fix is resume-on-lost after weft #1, #2, #5.
+- Sockets are fresh per executor: an orphaned child of a crashed node is not re-adopted; it exits after 2 min unreachable. Explained in `docs/architecture.md`, Known limits.
 - The record-contract doc test now scans `api/http/v1` (weft `cc7b4032` dropped the retired-package excuse for `weft.replay.view`, whose reader lives there).
 
 ### Before step 7
 
 - Step 5b (peel the read logic out of `api/http/v1`) and code generation from `v1.yaml` are still open.
 - Drain verbs (`wait`, `migrate`, `cancel`) as API, queue depth per version (`GET /v1/agents/{name}/versions/{agv}/queue`), session `pin` and sessions over weft `thread`.
-- The weft integration points above, when weft's `weftbase-gaps` lands.
 - weft-arena is still unpinned (step 1).
 
-## v0.1.0 server surface: done (ahead of Phase 2, first slices)
+## The server surface for the Console: done (ahead of Phase 2, first slices)
 
 What the Console and a first user need from the server, built on the
 Phase 1 ledger (`docs/architecture.md`, "What the reads join").
@@ -149,7 +152,7 @@ Commits `d8ff2e34`, `68cef3ee`, `76b4a861` and the one after them.
 
 | Item | Status | Notes |
 |---|---|---|
-| weft v0.24.2 | done | both `go.mod` files require the published tags; `go.work` no longer names `../weft` (CI and a fresh clone use v0.24.2 from the module proxy) |
+| published weft tags | done | both `go.mod` files require them (v0.24.2 then, v0.28.0 now); `go.work` no longer names `../weft` (CI and a fresh clone use the module proxy) |
 | the demo | done | `examples/demo` (`make demo`): five agents, both placements, scripted models only; a thread-backed session, retries, a fallback model, typed output, an MCP tool, a run that parks twice, an expiring approval, a queued run, manifest drift, stock OTLP traces; `TestDemo` asserts each over `/v1` |
 | local builds report to their node | done | the supervisor hands the child `WEFTBASE_URL` + `WEFTBASE_TOKEN` (a worker key it mints); the link secret is `WEFTBASE_WORKER_TOKEN`; `App.Serving(url)` |
 | approvals as a resource | done (first slice of P§10) | `approvals` table (migration `0004`), one record per parked call; list, get, decide (bound by `args_sha256`, actor recorded, `resolve` too), resume when all are decided, expiry per agent (`AgentApprovalExpiry`); events `approval.requested`, `approval.decided` with `chain_run_id` |
@@ -162,25 +165,20 @@ Commits `d8ff2e34`, `68cef3ee`, `76b4a861` and the one after them.
 | sign-in | done | `POST /v1/auth/links`, `weftbase signin`; the session cookie slides (12 h from last use, 30 days at most) |
 | streams | done | `/v1/events?after=now`; every stream opens at once; `weftbase_http_requests_in_flight` in `/metrics` |
 
-## v0.1.0: released 2026-11-10
+## The first release: not done
 
-Done, in order: CI green on the pull request (#1; it found and fixed a
-local-executor race, the welcome written after the link was published,
-and two test races); `make stress` by hand (exit 0); `console/dist`
-fresh (CI's console job checks it); the CHANGELOG dated; `client/v0.1.0`
-tagged; the root requires it, with no `replace` in `go.work` and plain
-`make tidy` / `make gowork-off`; `v0.1.0` tagged; `go install
-github.com/weftbase/weftbase/cmd/weftbase@v0.1.0` checked from a clean
-directory.
+Only the client module is tagged (`client/v0.1.0`, on weft v0.24.2). The
+server was prepared for a release on 2026-11-10 (pull request #1, still
+open) and never tagged. Since then both modules moved to weft v0.28.0
+(`CHANGELOG.md`, "Unreleased").
 
-weft: no v0.24.3 is needed. The `thread/pool` CI failures were three
-tests that assumed a scheduling order; the fix is tests and comments
-only, on weft `main` (7059609a) with CI green. weftbase stays on
-v0.24.2, and the workspace no longer builds against a weft checkout:
-CI and a fresh clone get v0.24.2 from the module proxy.
+Left to do, in this order: a new client tag, because the server needs
+client changes that `client/v0.1.0` does not have; the root requires it
+(`make tidy`, `make gowork-off`); the server's tag; `go install` checked
+from a clean directory. The version numbers are the owner's choice.
 
-Known and accepted for v0.1.0 (each is in `CHANGELOG.md`, "Not in
-v0.1.0", or below):
+Known and accepted (each is in `CHANGELOG.md`, "Not in this version", or
+below):
 
 - Step 5b (peel the read logic out of `api/http/v1`) and code
   generation from `api/openapi/v1.yaml` are not done. The handlers and

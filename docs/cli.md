@@ -8,18 +8,18 @@ command's flags.
 
 | Command | What it does |
 |---|---|
-| `weftbase serve [node flags] [--roles api,ingest,scheduler,supervisor] [--console=true]` | One node with the roles named (default all): `api` serves `/v1`, the Console, `/healthz`, `/readyz`, `/metrics`; `ingest` serves `/otlp/v1/{traces,logs}`; `scheduler` runs the background work: the queue's claims and dispatch to workers, the timers (queue time-to-live, approval expiry, pin age) and the retention sweeper; `supervisor` runs local builds (`--build`, and the builds stored under `<data>/builds`). Credentials are API keys; `WEFTBASE_BOOTSTRAP_KEY` (a `wb_sk_test_…` key) is imported when set. With the api role and the Console on, it prints a one-time Console sign-in link. Writes no discovery file. |
+| `weftbase serve [node flags] [--roles api,ingest,scheduler,supervisor] [--console=true]` | One node with the roles named (default all): `api` serves `/v1`, the Console, `/healthz`, `/readyz`, `/metrics`; `ingest` serves `/otlp/v1/{traces,logs}`; `scheduler` runs the background work: the queue's claims and dispatch to workers, the timers (queue time-to-live, approval expiry, pin age) and the retention sweeper; `supervisor` runs local builds (`--build`, and the builds stored under `<data>/builds`). Credentials are API keys; `WEFTBASE_BOOTSTRAP_KEY` (a `wb_sk_test_…` key) is imported when set. With the api role and the Console on, it prints a one-time Console sign-in link. It takes a port as `dev` does. Writes no discovery file. |
 | `weftbase serve --build path [--build path…]` | The local placement: each path is an agent build (a Go binary that serves its agents with `client/worker`). The node copies it into `<data>/builds`, runs it as a supervised child, records an AgentVersion per agent, and hands it `WEFTBASE_URL` and `WEFTBASE_TOKEN` (an ingest key of its own, which writes only the records of the runs dispatched to that build) so its `exporter.Install()` reports to the node; the node's own `WEFTBASE_URL`/`WEFTBASE_TOKEN` are never passed on. `dev` takes `--build` too. |
-| `weftbase dev [node flags] [--open]` | `serve` with every role on SQLite under `./.weftbase`, a bootstrap secret key kept in `<data>/bootstrap.key` (0600, created once, never printed), the discovery file, and a one-time Console sign-in link (`http://127.0.0.1:7331/#signin=<token>`, 15 minutes; `--open` opens it instead). Takes 7331, else the next free port in 7331–7340; `--addr` pins. A second `dev` on a data dir a running server holds is refused, naming its URL and pid. |
+| `weftbase dev [node flags] [--open]` | `serve` with every role on SQLite under `./.weftbase`, a bootstrap secret key kept in `<data>/bootstrap.key` (0600, created once, never printed), the discovery file, and a one-time Console sign-in link (`http://127.0.0.1:7331/#signin=<token>`, 15 minutes). In a terminal it opens the link in the browser; with `--open=false`, or when the output is not a terminal, it prints it. Takes 7331, else the next free port in 7331–7340; `--addr` pins. A second `dev` on a data dir a running server holds is refused, naming its URL and pid. |
 | `weftbase dev [node flags] [--watch dir] [--no-watch] -- cmd args…` | The server (or the one already running on the data dir) plus your app, restarted on `.go` changes (below). `weftbase dev -h` lists `--watch` and `--no-watch` with the server's flags. |
-| `weftbase runs [--agent] [--since 2h\|RFC3339] [--failed] [--status] [--limit] [--json]` | One row per run from `GET /v1/runs`; `--limit` defaults to 50 (0 lists all); `--json` for scripts. |
-| `weftbase signin [--origin url] [--open]` | Prints a fresh one-time Console sign-in link from the running server (valid once, 15 minutes). The links `weftbase dev` prints at start are spent once; this is how to sign in later without a restart. Needs a secret key: `--token`, `WEFTBASE_TOKEN`, or the discovery file of a `weftbase dev` on this machine. `--origin http://localhost:3000` makes the link for a Console dev server. |
+| `weftbase runs [--agent] [--since 2h\|RFC3339] [--failed] [--status] [--limit] [--json]` | One row per run from `GET /v1/runs`; `--status` is running, succeeded, failed, interrupted, parked or cancelled; `--limit` defaults to 50 (0 lists all); `--json` for scripts. |
+| `weftbase signin [--origin url] [--open]` | Prints a fresh one-time Console sign-in link from the running server (valid once, 15 minutes). The link `weftbase dev` prints at start works once; this is how to sign in later without a restart. Needs a secret key: `--token`, `WEFTBASE_TOKEN`, or the discovery file of a `weftbase dev` on this machine. `--origin http://localhost:3000` makes the link for a Console dev server. |
 | `weftbase signout --all` | Ends every Console session of the server's project and env, and every unused sign-in link (`DELETE /v1/auth/sessions`): for a leaked cookie or link. Needs a secret key, as `signin`. One session signs out from the Console. |
 | `weftbase open [id] [--open]` | The id is a run id, a public id, a session id or a trace id (tried in that order); prints its Console page, or the server root with no id. Links carry no credential: the Console signs in with a one-time link. |
 | `weftbase export <run id> [--format json\|jsonl\|otlp]` | `GET /v1/runs/<id>/export` to stdout. |
 | `weftbase doctor` | One line per check, from `GET /v1/meta` and `GET /readyz`: reachable, key (who the key is and its scope; a 401 names `<data>/bootstrap.key`), ready, the discovery file, the trace db, content, the newest run, the OTLP door, ingest health, the manifest. Exits 1 on a failed check. |
-| `weftbase mcp [--url] [--token]` | A read-only MCP server over stdio for a coding agent; every tool is a GET on `/v1`. The recipe is [mcp-recipe.md](mcp-recipe.md); `make mcp-check` runs it end to end. |
-| `weftbase vacuum [--db] [--retain]` | One retention sweep and a VACUUM of the trace database (default `./.weftbase/traces.db`). |
+| `weftbase mcp [--url] [--token]` | A read-only MCP server over stdio for a coding agent; every tool is a GET on `/v1`. The recipe is [mcp-recipe.md](mcp-recipe.md). |
+| `weftbase vacuum [--db] [--retain]` | Compacts the trace database: `VACUUM` on SQLite, `OPTIMIZE TABLE … FINAL` on ClickHouse. With `--retain` or `WEFT_RETAIN` it first deletes the runs last seen longer ago. `--db` defaults to `$WEFTBASE_DB`, else `./.weftbase/traces.db`. |
 | `weftbase version` | weftbase's and weft's versions. |
 
 ## Flags and environment
@@ -27,7 +27,7 @@ command's flags.
 | Flag | Environment | Meaning |
 |---|---|---|
 | `--addr` | `WEFTBASE_ADDR` | listen address (`serve`, `dev`) |
-| `--data` | `WEFTBASE_DATA` | the data dir, default `./.weftbase`: `control.db`, `traces.db`, `bootstrap.key` |
+| `--data` | `WEFTBASE_DATA` | the data dir, default `./.weftbase`: `control.db`, `traces.db`, `builds/` and, for `dev`, `bootstrap.key` |
 | `--control-db` | | `sqlite://path` (default `<data>/control.db`); `postgres://` is not supported yet |
 | `--trace-db` | | `sqlite://path` (default `<data>/traces.db`) or `clickhouse://user:pass@host:9000/db` |
 | `--manifest` | `WEFT_MANIFEST` | the weft.json; default the nearest one upward |
@@ -36,7 +36,10 @@ command's flags.
 | `--allow-origin` | | a CORS origin (repeatable; none by default, so no CORS headers are sent; a request without a credential never gets them) |
 | `--log-level`, `--log-format` | `WEFT_LOG_LEVEL`, `WEFT_LOG_FORMAT` | the server log on stderr |
 | `--url` | `WEFTBASE_URL` | the server the API commands talk to; unset, the discovery file's, else `http://127.0.0.1:7331` |
-| `--token` | `WEFTBASE_TOKEN` | the API key the API commands send; unset, the discovery file's |
+| `--token` | `WEFTBASE_TOKEN` | the API key the API commands send; unset, the discovery file's, when that file names the same server |
+| | `WEFTBASE_BOOTSTRAP_KEY` | a `wb_sk_test_…` key `serve` imports |
+| | `WEFTBASE_DISCOVERY` | `off`: the discovery file is neither written nor read |
+| `--db` (`vacuum`) | `WEFTBASE_DB` | the database `vacuum` works on, and the file `local.Local("")` writes; the server does not read it |
 
 ## The bootstrap key and the discovery file
 
@@ -82,9 +85,12 @@ The one rule: **explicit > environment > file.**
 
 A plain `otel.Install` (weft alone) reads none of this: only the
 `OTEL_*` variables, and with nothing configured it records nothing.
-`local.Install` (`exporter.Install` with `exporter.WithFallback(local.Local(""))`) is the platform's zero-config entry point; with
-nothing configured anywhere it writes `local.Local("")`
-(`$WEFTBASE_DB`, else `./.weftbase/weftbase.db`).
+`local.Install` (`exporter.Install` with `exporter.WithFallback(local.Local(""))`,
+package `observe/local` of the server module) needs no configuration:
+with nothing configured anywhere it writes to a SQLite file,
+`$WEFTBASE_DB`, else `./.weftbase/weftbase.db`. That is not the server's
+`traces.db`; a server reads it when started with
+`--trace-db sqlite://.weftbase/weftbase.db`.
 
 ## `weftbase dev -- cmd`
 

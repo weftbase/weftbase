@@ -10,9 +10,9 @@ ingest and the Console.
 **weft runs agents; weftbase stores, places and governs them.** weftbase
 imports weft; weft never imports weftbase.
 
-> **Status: v0.1.0, released 2026-11-10** (`go install
-> github.com/weftbase/weftbase/cmd/weftbase@v0.1.0`). What is in it and
-> what is not: [`CHANGELOG.md`](CHANGELOG.md). Design:
+> **Status: the server has no release yet.** Build it from a clone. It is
+> built on weft v0.28.0. What is in it and what is not:
+> [`CHANGELOG.md`](CHANGELOG.md). Design:
 > [`docs/architecture.md`](docs/architecture.md).
 
 ## Quick start: the demo
@@ -46,12 +46,17 @@ Press Enter in its terminal for a fresh sign-in link.
 ## Your own agent
 
 ```sh
-go install github.com/weftbase/weftbase/cmd/weftbase@latest   # once v0.1.0 is tagged; until then: go build ./cmd/weftbase
+go install ./cmd/weftbase             # from the clone
 weftbase dev                          # a node on http://127.0.0.1:7331, SQLite under ./.weftbase
 ```
 
-`weftbase dev` prints a Console sign-in link and keeps a secret API key
-in `.weftbase/bootstrap.key`.
+`weftbase dev` opens the Console in your browser (or prints a sign-in
+link) and keeps a secret API key in `.weftbase/bootstrap.key`.
+
+The client module your app imports has one tag, `client/v0.1.0`, which is
+built on weft v0.24.2. For an app on weft v0.28.0, use the client in this
+clone until the next client tag: in your app's directory, `go work init .
+/path/to/weftbase/client`.
 
 **Send it traces.** Any weft app reports to the node with one line, and
 any other OpenTelemetry app with one variable:
@@ -91,13 +96,16 @@ takes over; runs parked on the older one still resume there. Agents
 that live in your own process use the embedded placement instead
 (`weftbase.New(…)`, `app.Agent(support)`; see `examples/demo`).
 
-Then, with the API key as a bearer:
+Then, with the API key as a bearer (`weftbase dev` keeps it in the file
+below; `weftbase serve` imports the one in `WEFTBASE_BOOTSTRAP_KEY`):
 
 ```sh
-curl -X POST :7331/v1/runs -d '{"agent":"support","input":{"prompt":"Where is order 1042?"}}'
-curl -X POST :7331/v1/agents/support/labels/prod -d '{"version":"agv_…","expected":"agv_…"}'   # promote (expected: what prod holds now, "" for a new label)
-curl :7331/v1/approvals?status=pending                                       # calls waiting for a person
-curl -X POST :7331/v1/approvals/appr_…/decision -d '{"decision":"approve","args_sha256":"…"}'
+AUTH="Authorization: Bearer $(cat .weftbase/bootstrap.key)"
+API=http://127.0.0.1:7331/v1
+curl -H "$AUTH" $API/runs -d '{"agent":"support","input":{"prompt":"Where is order 1042?"}}'
+curl -H "$AUTH" $API/agents/support/labels/prod -d '{"version":"agv_…","expected":"agv_…"}'   # promote (expected: what prod holds now, "" for a new label)
+curl -H "$AUTH" "$API/approvals?status=pending"                                 # calls waiting for a person
+curl -H "$AUTH" $API/approvals/appr_…/decision -d '{"decision":"approve","args_sha256":"…"}'
 ```
 
 `api/openapi/v1.yaml` is the whole contract.
@@ -144,29 +152,32 @@ registry, queue, sessions   agents and versions, the durable queue and timers, t
 worker/       the worker hub, the router, the executors (embedded, local)
 cmd/weftbase  the CLI (docs/cli.md)
 client/       the client module
-examples/     demo (the tour), approvals (weft's thread approvals, standalone)
+examples/     demo (the tour), approvals (signed decisions in a weft session, without Weftbase)
 ```
 
 ## Development
 
-Both modules require weft at its published version (v0.24.2), which the
+Both modules require weft at its published version (v0.28.0), which the
 module proxy serves. The committed `go.work` joins `.` and `./client`
 only; to build against a weft checkout beside this repository, add it
-locally and do not commit it (`go work use ../weft ../weft/core`). The
-client module builds without the workspace (`GOWORK=off`), and the server
-requires it at its tag (`client/v0.1.0`); in the workspace `./client` is
-used instead. `make gowork-off` builds as a release does.
+locally and do not commit it (`go work use ../weft ../weft/core`). In
+the workspace the server uses `./client`; without it (`GOWORK=off`) the
+server uses the client tag its `go.mod` requires. `make gowork-off` builds
+that way, as a release does. It fails until the next client tag, because
+`client/v0.1.0` does not compile with weft v0.28.0.
 
 ```sh
 make build vet test    # both modules, race tests
 make check             # those plus the layering, client-deps and vocabulary checks
+make tenancy           # the cross-tenant tests of the control store
 make api-check         # the OpenAPI contract against the route table
-make mcp-check         # `weftbase mcp` end to end against a real node
+make mcp-check         # `weftbase mcp` end to end against a real server
 make demo              # go run ./examples/demo
 make tidy              # both modules; never commit a replace
 ```
 
-Tests never call a model: `make offline` runs them under
+Every gate is described in [`docs/testing.md`](docs/testing.md). Tests never
+call a model: `make offline` runs them under
 `WEFT_MODEL_REQUESTS=deny`. ClickHouse tests are gated on
 `WEFT_CLICKHOUSE_DSN` (`make clickhouse` runs every gated package and
 fails on a gated skip; see `obsdb/clickhouse/README.md`). The Console

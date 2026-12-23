@@ -7,18 +7,79 @@ directory, and says so here. weftbase has its own version line,
 independent of weft's, and reports the weft version it was built with
 (`weftbase version`, `GET /v1/meta`).
 
-## v0.1.0 — 2026-11-10
+## Unreleased
 
-The first release. weftbase is the backend for agents built with
+The server has no release yet; the only release tag is `client/v0.1.0`
+(2026-11-10). This section describes what the first release holds.
+
+### Changed since client/v0.1.0
+
+Weftbase is now built on weft v0.28.0; `client/v0.1.0` is built on weft
+v0.24.2. weft's own changes in between are in its `CHANGELOG.md`
+(0.25.0, 0.27.0 and 0.28.0) and its `MIGRATION-0.27.md`.
+
+Before you upgrade a node:
+
+- **Rebuild every agent build made with `client/v0.1.0`**, with weft
+  v0.28.0 and the client of this version.
+- **Finish the embedded agents' parked runs first.** Decide or cancel
+  every run of an embedded agent (`App.Agent`) that waits for a person,
+  and let it end. The new executable registers a new AgentVersion, and
+  no worker serves the old one, so a run pinned to it would find none. A
+  fixed `BuildDigest` does not prevent this when the manifest hash
+  changes (below).
+
+Changed:
+
+- **Checkpoints.** The checkpoint of a parked run is weft's `RunResult`
+  as JSON. A run parked by a build on weft v0.24.2 still resumes on a
+  build of this version.
+- **Agent names.** weft now panics in `weft.New` on a name that is not 1
+  to 64 bytes of `A-Z a-z 0-9 . _ : -` starting with a letter or a digit.
+  Rename such an agent (`my bot` to `my-bot`); Weftbase registers it as a
+  new agent, without the old one's versions and labels.
+- **Manifest hashes.** weft writes more settings into the manifest (for
+  example `always_asks` on a tool with `RequireApproval`) and describes
+  some input types differently. The manifest hash of an agent that uses
+  them changes, so it registers a new AgentVersion even when its code did
+  not change. Labels stay on the version they point to: promote the new
+  one.
+- **Tools that need more than one approver are refused.** `App.Agent` and
+  `worker.Serve` return an error for an agent, or a subagent of it, with a
+  tool under `weft.RequireApprovers(n)`, n above 1: a run on Weftbase
+  takes one decision per call. A tool that only the run sees (from a
+  `ToolSource` or `PrepareStep`) cannot be checked in advance; its run
+  fails with weft's `ErrQuorumNeedsSession`.
+- **A run whose end cannot be sent fails; it no longer hangs.** A finished
+  ack that is not valid JSON or is over the 8 MiB frame limit ends its run
+  as failed, with the reason. A finished ack the node cannot read ends its
+  run at once as `worker_lost`. A command over the limit is rejected, and
+  a build whose registration is over it stops with an error.
+- **Runs nobody can decide fail.** A run that parks on a call with no id,
+  or on two calls with one id, fails at once. A parked run with no
+  approval record fails at its approval expiry. A waiting call whose
+  arguments are not JSON parks with them as a JSON string.
+- **`client/wire` (breaking):** `AckFrame` returns `(Frame, error)`; it
+  returned a `Frame` and hid the error. `NewFrame` returns
+  `ErrFrameTooLarge` for a frame over `MaxFrameBytes`.
+- **`exporter.Install`** panics on a negative number or duration in an
+  option, as weft's `otel.Install` does. `exporter.Start` returns the
+  error.
+- **For contributors:** `make live` is removed (no test used it).
+  `make tenancy`, `make api-check` and `make mcp-check` fail when their
+  pattern matches no test, and CI runs `make tenancy`.
+
+### What Weftbase is
+
+Weftbase is the backend for agents built with
 [weft](https://github.com/weftbase/weft): it registers agents as
 versioned units, places their runs on workers through a durable queue,
 keeps the record of every run, asks a person when a call needs one, and
 shows all of it in the Console. One binary, `weftbase`. **weft runs
 agents; weftbase stores, places and governs them.**
 
-Built against weft v0.24.2. Nothing reads the data of the server this
-repository held before (branch `legacy`, never released): a v0.1.0 node
-starts on a fresh data directory.
+Nothing reads the data of the server this repository held before (branch
+`legacy`, never released): a node starts on a fresh data directory.
 
 ### The node
 
@@ -185,7 +246,7 @@ configure: a node, five agents across both placements, and a steady
 trickle of runs. Every model in it is scripted (weft's `wefttest`): no
 model provider is called and no key is needed.
 
-### Not in v0.1.0
+### Not in this version
 
 - **Tenancy** beyond one project and its project tenant: no end-user
   tokens, no per-tenant keys or isolation tests, no roles (a secret key

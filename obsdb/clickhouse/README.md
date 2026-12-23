@@ -140,84 +140,29 @@ settings.
 
 ## Running the tests
 
-Unit tests run offline. The conformance table
-(`obsdbtest.Run`), the collector-shape insert test and the option
-tests are gated on `WEFT_CLICKHOUSE_DSN` and need a server; each test
-creates and drops its own database.
+The tests that need no server run in `make test`. The others
+(the conformance table, the collector-shape insert test, the option
+tests) read `WEFT_CLICKHOUSE_DSN` and skip without it; most create and
+drop a database of their own.
 
-### Container recipe (one line)
+From the repository root, with a throwaway server:
 
 ```sh
-docker run -d --name weft-clickhouse -p 127.0.0.1:9000:9000 \
+docker run -d --rm --name wb-clickhouse -p 127.0.0.1:19400:9000 \
   -e CLICKHOUSE_PASSWORD=weft --ulimit nofile=262144:262144 \
   clickhouse/clickhouse-server:25.8-alpine
-
-WEFT_CLICKHOUSE_DSN='clickhouse://default:weft@127.0.0.1:9000/default' \
-  go test -race ./...
+WEFT_CLICKHOUSE_DSN=clickhouse://default:weft@127.0.0.1:19400/default make clickhouse
+docker stop wb-clickhouse
 ```
 
-### docker-compose
+`make clickhouse` runs every package with ClickHouse tests, not only this
+one, and fails when a test skips for want of the variable. CI runs the
+same command against a service container (the `clickhouse` job of
+`.github/workflows/ci.yml`). For this package alone:
 
-```yaml
-services:
-  clickhouse:
-    image: clickhouse/clickhouse-server:25.8-alpine
-    environment:
-      CLICKHOUSE_PASSWORD: weft
-    ports:
-      - "127.0.0.1:9000:9000"
-    ulimits:
-      nofile: 262144:262144
+```sh
+WEFT_CLICKHOUSE_DSN=clickhouse://default:weft@127.0.0.1:19400/default \
+  go test -race -count=1 ./obsdb/clickhouse/
 ```
 
-### CI job (service container)
-
-The job below is what `.github/workflows/ci.yml` runs for this module —
-`clickhouse/clickhouse-server` as a service container, the DSN pointing
-at the port the service maps onto the runner. A service container takes
-`docker create` flags through `options:` (GitHub Actions has no
-`ulimits:` key — one makes the whole workflow file invalid), and the
-health check holds the steps until the server answers a query on the
-native port. A gated test that skips fails the job, so a DSN the tests
-cannot read never reads green; the same DSN un-gates `cmd/weftbase`'s
-`--db clickhouse://` test.
-
-```yaml
-clickhouse:
-  runs-on: ubuntu-latest
-  services:
-    clickhouse:
-      image: clickhouse/clickhouse-server:25.8-alpine
-      env:
-        CLICKHOUSE_PASSWORD: weft
-      ports:
-        - 9000:9000
-      options: >-
-        --ulimit nofile=262144:262144
-        --health-cmd "clickhouse-client --password weft --query 'SELECT 1'"
-        --health-interval 5s
-        --health-timeout 5s
-        --health-retries 20
-  env:
-    WEFT_CLICKHOUSE_DSN: clickhouse://default:weft@127.0.0.1:9000/default
-  steps:
-    - uses: actions/checkout@v7
-    - uses: actions/setup-go@v7
-      with:
-        go-version: stable
-    - name: test (obsdb/clickhouse, gated suite)
-      working-directory: obsdb/clickhouse
-      run: |
-        set -o pipefail
-        go test -race -count=1 -v ./... | tee "$RUNNER_TEMP/clickhouse.log"
-        if grep -E '^\s*--- SKIP' "$RUNNER_TEMP/clickhouse.log"; then
-          echo "gated tests skipped: WEFT_CLICKHOUSE_DSN did not reach them" >&2
-          exit 1
-        fi
-    - name: test (cmd/weftbase, gated --db clickhouse:// test)
-      working-directory: cmd/weftbase
-      run: |
-        set -o pipefail
-        go test -race -count=1 -v -run '^TestNewServerClickhouse$' ./... | tee "$RUNNER_TEMP/weft-cmd.log"
-        grep -q -- '--- PASS: TestNewServerClickhouse' "$RUNNER_TEMP/weft-cmd.log"
-```
+More on this and the other gates: [`docs/testing.md`](../../docs/testing.md).

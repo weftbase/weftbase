@@ -7,10 +7,9 @@ queue. Tenancy and approvals are built for embedding in a customer's own
 product. It is not a database-as-a-service: the store exists to serve
 agents, their runs, sessions and approvals.
 
-The full design, the file-by-file disposition of the old code and the
-migration plan are in the design docs (private). This page is the
-short version the code follows. Rebuild progress is tracked in
-`REBUILD-TODO.md` at the repository root. `main` is the rebuild; the
+The full design is in the design docs (private). This page is the short
+version the code follows. What the rebuild did and left open is in
+[`REBUILD-TODO.md`](../REBUILD-TODO.md). `main` is the rebuild; the
 old code is on the `legacy` branch (and its archive tag), never
 released.
 
@@ -72,9 +71,10 @@ interface and the kernel wires it.
 | Control (`store/`) | keys, Console sessions, registry, run ledger, queue, timers, approvals, the `events` outbox | SQLite; Postgres later |
 | Trace (`obsdb`) | spans, records, derived runs, search, stats | SQLite, ClickHouse |
 
-A third, weft's `thread` store (session entries, the journal), is in
-the design for sessions the node runs itself; v0.1.0 does not open one.
-An app that keeps sessions with weft `thread` reports them over OTLP.
+Weftbase opens no weft session store. An app that keeps sessions with
+weft's `thread` package keeps them in its own store and reports them over
+OTLP. The node runs plain agent runs, and its ledger holds the waits and
+the turns itself.
 
 ## The kernel and the HTTP front
 
@@ -133,7 +133,10 @@ generation from it lands later.
   capacity, cancel, steer, heartbeats, drain); `Serve(FromEnv(),
   Agent(a))` runs a build under a supervisor: dial `WEFTBASE_SOCKET`,
   register on every connect, the idle watchdog, backoff, drain on a
-  drain frame or SIGTERM.
+  drain frame or SIGTERM. A finished ack that no frame can carry (a
+  value that is not JSON, more than 8 MiB) ends its run as failed, with
+  the reason. An agent with a tool that needs more than one approver
+  (`weft.RequireApprovers`) is refused: an approval here is one decision.
 - `worker`: the `Executor` interface every placement implements, the
   `RunSink` the ledger implements for the hub, and the router
   (by AgentVersion, then lease holder). The router knows each worker's
@@ -158,8 +161,8 @@ generation from it lands later.
   heartbeats) is lost.
 - Timers (the scheduler role): the queue time-to-live (default 24 h)
   fails a run no worker served; approval expiry (off by default)
-  resumes a parked run with its calls denied; maximum pin age (default
-  30 days) migrates a parked run to the agent's prod version
+  resumes a parked run with its undecided calls denied; maximum pin age
+  (default 30 days) migrates a parked run to the agent's prod version
   (`resolved_via migrate`) or cancels it `version_retired`.
 - `store/storetest`: the control store's conformance suite (the
   transaction contract, the outbox, registry, queue, timers, ledger, and
@@ -171,7 +174,7 @@ generation from it lands later.
 `POST /v1/runs/{id}/steer`. A parked run resumes through its approvals
 (`POST /v1/approvals/{id}/decision`), never by a resume call.
 
-## What the reads join (v0.1.0)
+## What the reads join
 
 A run is in two stores: the trace store has what it did, the ledger
 what the platform decided about it. The reads join them, so no client
@@ -195,8 +198,10 @@ derives a run's state itself (`api/http/v1/runview.go`):
   `POST /v1/approvals/{id}/decision` decides one, bound to its
   arguments by `args_sha256` (409 `args_changed`), and records who
   decided. The run resumes when its last approval is decided: weft
-  denies a pending call a resume carries no decision for, so a resume
-  is never sent early. Decisions are made only there (`approvals.decide`,
+  refuses a resume that leaves a waiting call undecided
+  (`ErrUndecided`), so a resume is never sent early. A run that parks on
+  calls no decision could name (a call with no id, two with one id)
+  fails at once. Decisions are made only there (`approvals.decide`,
   bound to the arguments); there is no resume call. Quorum, signed
   forwarding, policies and expiry-by-policy are Phase 2.
 - The inventory reads the registered manifests
@@ -325,8 +330,7 @@ ends `worker_lost` instead of continuing, and old children linger for up
 to 2 minutes. A clean stop (SIGTERM) drains children first, so deploys
 are not affected.
 
-Fixed by: a lost durable run getting a `resume` command instead of
-failing, once weft's recovery-stable idempotency keys and
-interrupted-turn resume land (weft work items #1, #2, #5). With those,
-re-adopting a child is no longer needed for correctness, only to save a
-restart.
+weft v0.28.0 does not change this. It continues an interrupted turn after a crash only
+in its sessions (`weft/thread`), which write each step to a store. The
+node runs plain runs, which keep nothing until they end or park, so a
+lost one cannot be continued.

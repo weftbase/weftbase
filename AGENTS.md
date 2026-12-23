@@ -1,7 +1,8 @@
 # weftbase: guide for coding agents and contributors
 
-The short map. The design is `docs/architecture.md` (and the plan it
-points to); rebuild progress and next steps are in `REBUILD-TODO.md`.
+The short map. The design is `docs/architecture.md`; what the rebuild
+did and left open is in `REBUILD-TODO.md`. Weftbase is built on weft
+v0.28.0.
 weft's own `AGENTS.md` maps the framework.
 
 ## Modules
@@ -19,7 +20,7 @@ weft's own `AGENTS.md` maps the framework.
 
 | Package | Layer | Role |
 |---|---|---|
-| `client/ulid`, `client/discovery`, `client/exporter`, `client/rest`, `client/wire` | L0 | ids, the dev discovery file, the OTLP destination (`Remote`, `Install`), the `/v1` client, the worker protocol's types |
+| `client/ulid`, `client/discovery`, `client/exporter`, `client/rest`, `client/wire`, `client/worker` | L0 | ids, the dev discovery file, the OTLP destination (`Remote`, `Install`), the `/v1` client, the worker protocol's types, the build's side of that protocol (`Serve`, `Runner`) |
 | `store` | L1 | `Tx`, `Runner`, error kinds, the migration runner |
 | `store/sqlite` | L3 | the control store on one SQLite file (`BEGIN IMMEDIATE`, `AfterCommit`, migrations) |
 | `tenant`, `tenant/keys` | L1 | the `Scope` (project, env, tenant); `NewScope` only from `authz` and `tenant/...`; API keys (`wb_<sk\|rk\|pk\|wk>_<env>_…`, hashed, audited) |
@@ -30,10 +31,10 @@ weft's own `AGENTS.md` maps the framework.
 | `authz` | L2 | credential → `Principal` + `Scope` (bearer key, then the `wb_session` cookie, then `Open`), `Can(principal, action)`, Console sign-in links and sessions |
 | `registry` | L2 | agents, builds, AgentVersions, labels (`Promote`, `Resolve`), registered manifests |
 | `queue` | L2 | durable items with leases and fencing, timers; the only package besides authz and tenant that rebuilds a `Scope` (from its rows) |
-| `sessions` | L2 | the run ledger: `Admit`, `Cancel`, `Resume`, and the hub's `RunSink` side |
-| `worker`, `worker/hub`, `worker/executor` | L2 | the `Executor` interface and the router; the hub (claim, dispatch, acks); the embedded executor |
-| `approvals`, `audit`, `budgets`, `webhooks` | L2 | domains (landing per `REBUILD-TODO.md`) |
-| `store/postgres` | L3 | the Stage 1 control-store backend (later) |
+| `sessions` | L2 | the run ledger: `Admit`, `Cancel`, `Steer`, approvals (`Decide`, which resumes a parked run), timers, and the hub's `RunSink` side |
+| `worker`, `worker/hub`, `worker/executor`, `worker/executor/local` | L2 | the `Executor` interface and the router; the hub (claim, dispatch, acks); the embedded executor; the local one (child processes) |
+| `store/storetest` | L3 | the control store's conformance suite |
+| `approvals`, `audit`, `budgets`, `webhooks`, `store/postgres` | L2, L3 | not written yet; `layers.txt` reserves their place |
 | `api/http` (package `httpapi`) | L4 | the router: request ids, CORS, guards, authentication, `authz.Can` per route from one table, `/healthz` `/readyz` `/metrics`, Console sign-in, the Console at `/` |
 | `api/http/v1` | L4 | the `/v1` read handlers, streams and `/otlp/v1/*` ingest, each route with its action (`Routes`, `IngestRoutes`) |
 | `api/openapi/v1.yaml` | — | the `/v1` contract; `make api-check` tests it against the route table |
@@ -60,9 +61,11 @@ weft's own `AGENTS.md` maps the framework.
 ```sh
 make check        # build, vet, race tests in both modules, layering, client-deps, vocabulary
 make test         # race tests, both modules
+make tenancy      # the cross-tenant tests
 make layering     # the import checks
 make api-check    # the OpenAPI spec against the route table
 ```
 
-ClickHouse: `WEFT_CLICKHOUSE_DSN=clickhouse://default:weft@127.0.0.1:9000/default go test -race ./obsdb/clickhouse/...`.
-A gated test that skips is a failure in CI.
+ClickHouse: `make clickhouse` with `WEFT_CLICKHOUSE_DSN` set; it fails
+when a test skips for want of the variable. `docs/testing.md` has the
+`docker run` line and every other gate.
