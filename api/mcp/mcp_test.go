@@ -242,7 +242,7 @@ func TestMCPReresolvesAfterTokenRotation(t *testing.T) {
 }
 
 // derivedFailID is the stock_genai fixture's failed derived run
-// (docs/record-contract.md §9).
+// (weft's record contract, §9).
 const derivedFailID = "otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081"
 
 // derivedTraceID is that fixture's trace.
@@ -268,11 +268,11 @@ func rowsOf(list string, same map[string]string) func([]byte) []byte {
 func mcpCalls() []mcpCall {
 	return []mcpCall{
 		{tool: "meta", route: "/v1/meta"},
-		// I3: a read-time status word is the API's filter, as the tool documents.
+		// A read-time status word is the API's filter, as the tool documents.
 		{tool: "runs", args: map[string]any{"agent": "orders", "status": "waiting"}, route: "/v1/runs?agent=orders&status=waiting&chains=0", shape: rowsOf("runs", nil)},
 		{tool: "runs", args: map[string]any{"agent": "orders", "full": true}, route: "/v1/runs?agent=orders&chains=0"},
 		{tool: "search", args: map[string]any{"q": "order", "status": "succeeded"}, route: "/v1/runs?q=order&sort=started&status=succeeded&chains=0", shape: rowsOf("runs", nil)},
-		// U33.1: error_class on search and runs, the route's filter.
+		// error_class on search and runs, the route's filter.
 		{tool: "search", args: map[string]any{"error_class": "upstream down", "all": true}, route: "/v1/runs?all=1&error_class=upstream+down&sort=started&chains=0", shape: rowsOf("runs", nil)},
 		{tool: "runs", args: map[string]any{"error_class": "upstream down"}, route: "/v1/runs?error_class=upstream+down&chains=0", shape: rowsOf("runs", nil)},
 		{tool: "stats", args: map[string]any{"by": "agent", "since": "2000-01-01T00:00:00Z", "until": "2100-01-01T00:00:00Z"},
@@ -421,7 +421,7 @@ func TestMCPStdio(t *testing.T) {
 		}
 		if c.tool == "diff" {
 			// The summary line counts server's changed_steps list and
-			// names its first_changed (a list, never an int: I4.2's fix).
+			// names its first_changed (a list, never an int).
 			var d struct {
 				Summary struct {
 					ChangedSteps []int `json:"changed_steps"`
@@ -923,7 +923,7 @@ func TestMCPSourceOneClient(t *testing.T) {
 	}
 }
 
-// TestMCPErrorClassAndStats (U33.1, carried from P10a-pre-go 9): search
+// TestMCPErrorClassAndStats: search
 // answers the error_class facet and names its classes in the summary;
 // a class from it narrows search and runs to its failures (the route's
 // filter); stats answers compact groups — no series, a summary naming
@@ -985,7 +985,7 @@ func TestMCPErrorClassAndStats(t *testing.T) {
 	}
 }
 
-// TestMCPWordingAndEvents (UX-H-29, UX-H-36): an unnamed agent reads
+// TestMCPWordingAndEvents: an unnamed agent reads
 // "unnamed agent", counts agree with their nouns, a 404 on an id says
 // where ids come from, and an events page says its positions, the next
 // cursor and whether the run is terminal — the route's done renamed
@@ -1020,7 +1020,7 @@ func TestMCPWordingAndEvents(t *testing.T) {
 	}
 }
 
-// TestMCPTurnDefaultsMostCommon (R-I5b): turn_defaults takes, per key,
+// TestMCPTurnDefaultsMostCommon: turn_defaults takes, per key,
 // the value most turns share — not the first turn's — and leaves out a
 // key no two turns agree on, so an odd first turn is said on itself.
 func TestMCPTurnDefaultsMostCommon(t *testing.T) {

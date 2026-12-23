@@ -3745,7 +3745,7 @@ components:
             approval.cancelled (resource approval, one per approval; data
             carries approval_id, run_id, chain_run_id, call_id,
             agent_version, tool, args_sha256, status); session.deleted;
-            key.minted, label.moved, … (plan §6.5).
+            key.minted, label.moved, …
         resource_kind: { type: string }
         resource_id: { type: string }
         actor:

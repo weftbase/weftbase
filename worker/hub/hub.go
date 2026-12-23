@@ -58,7 +58,7 @@ type Config struct {
 	Poll time.Duration
 	// Silence is how long a run in a worker's hands may go without an
 	// ack (run_started, heartbeat) before it is lost: the longer of it
-	// and three of the worker's heartbeats (default 10 min, P§6.3).
+	// and three of the worker's heartbeats (default 10 min).
 	Silence time.Duration
 	Logger  *slog.Logger
 }

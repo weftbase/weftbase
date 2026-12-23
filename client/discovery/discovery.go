@@ -1,5 +1,5 @@
 // Package discovery is how an app finds the running `weftbase dev`
-// server with no configuration (plan B3): `weftbase dev` writes a small
+// server with no configuration: `weftbase dev` writes a small
 // file, dev.json, naming the server it runs, and client/exporter reads
 // it when nothing else names one.
 //

@@ -1,5 +1,5 @@
-// Package sqlite is the control store on one SQLite file: the Stage 0
-// backend (one node, one writer, WAL). It owns the connections, the
+// Package sqlite is the control store on one SQLite file
+// (one node, one writer, WAL). It owns the connections, the
 // dialect and the migrations; the domain repositories write portable
 // SQL over store.Tx and run on it unchanged.
 package sqlite
@@ -92,8 +92,8 @@ func Open(ctx context.Context, path string) (*DB, error) {
 	return &d, nil
 }
 
-// refuseOld refuses a file written by the old server (its tables, no
-// schema_migrations): the rebuild starts on a fresh data dir.
+// refuseOld refuses a file written before this control store existed
+// (tables, no schema_migrations): it cannot be migrated.
 func refuseOld(ctx context.Context, db *sql.DB) error {
 	var n int
 	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'`).Scan(&n); err != nil {

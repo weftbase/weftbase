@@ -1,5 +1,5 @@
 {
-  "about": "Read by observe/cost/table_test.go (TestPricingCasesShared): one table, the cases a client pricing alike must match (U24.2-fix 5). usd is the expected figure; known false names no price.",
+  "about": "Read by observe/cost/table_test.go (TestPricingCasesShared): one table, the cases a client pricing alike must match. usd is the expected figure; known false names no price.",
   "table": {
     "dated": "2026-10-01",
     "models": [

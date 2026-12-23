@@ -1,8 +1,6 @@
 package local
 
-// RawBodies' records through the Local sink into the store (moved from
-// weft/otel's raw_test.go, which pins the same rule against an
-// in-memory Sink): obsdb reads each weft.raw as the attempt's Wire.
+// RawBodies' records through the Local sink into the store: obsdb reads each weft.raw as the attempt's Wire.
 
 import (
 	"context"

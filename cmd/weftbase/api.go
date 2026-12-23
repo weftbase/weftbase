@@ -70,7 +70,7 @@ type runRow struct {
 // runes, "…" marking the cut.
 const errorCells = 60
 
-// errorCell is the ERROR cell (UX-S5a-05): a failed run's kind
+// errorCell is the ERROR cell: a failed run's kind
 // (error_type) and its error's last clause — what a terminal triages
 // on — cut to errorCells runes; "-" when the run carries none. The
 // error is untrusted text (an OTLP sender's), never printed raw.
@@ -352,7 +352,7 @@ func parseSince(v string, now time.Time) (time.Time, error) {
 
 // runOpen is `weftbase open [id]`: the page of a run, a session (by its
 // public id too) or a trace — the id is tried as each kind in
-// turn against the API (UX-S5a-06) — or, with no id, the server root
+// turn against the API — or, with no id, the server root
 // (checked to answer with the key). The link is printed and with --open
 // opened.
 func runOpen(args []string, stdout, stderr io.Writer) error {

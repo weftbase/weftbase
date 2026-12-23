@@ -1,7 +1,7 @@
 package httpapi
 
-// Server's server log (UX-E-37, audit row D10): a refused ingest batch
-// is one WARN line on slog.Default naming its reason and the request
+// The server's log: a refused ingest batch is
+// one WARN line on slog.Default naming its reason and the request
 // id; a 5xx is one ERROR line with the request id, which the response
 // carries too (X-Request-Id, and request_id in the 5xx body).
 import (
@@ -131,8 +131,8 @@ func TestServerLogNamesA5xxWithItsRequestID(t *testing.T) {
 	}
 }
 
-// P8-fix-a 13: /v1/meta's ingest section counts the batches this
-// Server accepted and refused, with the last refusal and its time.
+// /v1/meta's ingest section counts the batches this
+// server accepted and refused, with the last refusal and its time.
 func TestMetaIngestCounts(t *testing.T) {
 	captureLog(t)
 	s := newStack(t, stackOpts{})

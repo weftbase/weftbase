@@ -100,7 +100,7 @@ const ViaMigrate = "migrate"
 // Policy is the ledger's time limits.
 type Policy struct {
 	// QueueTTL: a run still queued, never dispatched, this long after
-	// admission fails worker_lost (P§6.3 rule 3). 0: DefaultQueueTTL;
+	// admission fails worker_lost. 0: DefaultQueueTTL;
 	// negative: never.
 	QueueTTL time.Duration
 	// ApprovalExpiry: a parked run not resumed this long after it
@@ -109,7 +109,7 @@ type Policy struct {
 	ApprovalExpiry time.Duration
 	// MaxPinAge: a parked run not resumed this long after it parked is
 	// migrated to the agent's prod version (prod, else the newest), or
-	// canceled version_retired when it has none (P§5.6). 0:
+	// canceled version_retired when it has none. 0:
 	// DefaultMaxPinAge; negative: never.
 	MaxPinAge time.Duration
 	// AgentApprovalExpiry overrides ApprovalExpiry for the runs of the
@@ -654,7 +654,7 @@ func (l *Ledger) Cancel(ctx context.Context, s tenant.Scope, actor events.Actor,
 	return run, err
 }
 
-// Steer delivers user messages into a running run (P§7.5): they are
+// Steer delivers user messages into a running run: they are
 // drained at its next drain point. Messages that are not user messages
 // are ErrInvalidSteer; a run that is not running (queued, parked,
 // finished, or no longer in its worker's hands) is ErrNotRunning. A

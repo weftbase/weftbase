@@ -24,9 +24,9 @@ import (
 	"github.com/weftbase/weftbase/client/rest"
 )
 
-// TestMCPLiveCheck is `make mcp-check` (plan I4.2): the phase 6 gate's
-// third clause — "`weftbase mcp` answers 'why did run X fail'" — proven end
-// to end with no model and no fake: the real `weft` binary built, a real
+// TestMCPLiveCheck is `make mcp-check`: `weftbase mcp` answers "why did
+// run X fail", proven end to end with no model and no fake: the real
+// `weftbase` binary built, a real
 // `weftbase dev` on a free loopback port over a scratch SQLite file, the
 // record contract's fixtures (real recorded pipeline output) POSTed to
 // its OTLP ingest, then `weftbase mcp` spawned and driven over stdio by the
@@ -229,7 +229,7 @@ func TestMCPLiveCheck(t *testing.T) {
 	call(cs, "tools", map[string]any{"id": failedID}, "run "+failedID+": tool catalogs", "lookup_order")
 	call(cs, "search", map[string]any{"q": "exceeded"}, "search: 1 run of 1", failedID)
 	call(cs, "search", map[string]any{"tool": "lookup_order", "status": "failed"}, "search: 1 run of 1", failedID)
-	// U33.1: the error_class facet names the failures' classes; a class
+	// The error_class facet names the failures' classes; a class
 	// narrows search and runs; stats answers the groups, compact.
 	got := call(cs, "search", map[string]any{"status": "failed", "all": true}, "; error classes: ", `"error_class":[{"class":"`)
 	var facets struct {
@@ -265,7 +265,7 @@ func TestMCPLiveCheck(t *testing.T) {
 	call(cs, "sessions", nil, "sessions: 2 sessions of 2", sessionID)
 	call(cs, "session", map[string]any{"id": sessionID}, "session "+sessionID, turnID)
 
-	// 4b. The investigation shapes (I5): explain_failure walks every
+	// 4b. The investigation shapes: explain_failure walks every
 	// step and the children, reads this run's own text, and reports a
 	// decided park as decided; a nine-turn session answers compact.
 	opsRuns, chatRuns := seedInvestigations(t, ctx, base, token)

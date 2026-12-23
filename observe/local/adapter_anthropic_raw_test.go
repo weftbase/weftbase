@@ -1,7 +1,7 @@
 package local_test
 
-// Moved from weft/anthropic: plan A6's Done line for the anthropic
-// adapter, store side: under
+// The store side of the anthropic adapter's wire capture (weft's
+// ADR 0028 §12): under
 // platform.RawBodies(true) and WEFT_ENV=dev, a step's wire pair round-trips
 // through the local sink byte for byte, and no credential the SDK (or
 // a gateway in front of it) sent reaches any stored byte.
@@ -117,7 +117,7 @@ func anthropicRawRound(t *testing.T, c antsdk.Client) (obsdb.RequestRecord, []by
 	return reqs[0], stored
 }
 
-// anthropicStripList is ADR 0028 §12's header floor plus anthropic-sdk-go's own
+// anthropicStripList is the header floor of weft's ADR 0028 §12 plus anthropic-sdk-go's own
 // sensitive list.
 var anthropicStripList = []string{
 	"authorization", "proxy-authorization", "x-api-key", "api-key",

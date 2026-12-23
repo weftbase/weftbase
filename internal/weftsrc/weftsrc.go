@@ -1,7 +1,7 @@
 // Package weftsrc finds the source of the weft framework module this
 // build resolves — the go.work checkout in development, the module
 // cache for a tagged weft. The platform's tests read files weft owns:
-// the record contract (docs/record-contract.md) the store is pinned
+// weft's record contract (docs/record-contract.md) the store is pinned
 // to, the adapters' recorded fixtures and the workspace a generated
 // test is compiled in.
 package weftsrc

@@ -26,7 +26,7 @@ var (
 	// ErrConflict: a uniqueness or compare-and-swap check failed.
 	ErrConflict = errors.New("store: conflict")
 	// ErrNewerSchema: the database was written by a newer build, or
-	// predates the rebuild; the server refuses to start on it.
+	// before schemas were versioned; the server refuses to start on it.
 	ErrNewerSchema = errors.New("store: unsupported schema")
 )
 

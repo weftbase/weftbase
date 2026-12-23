@@ -21,7 +21,7 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 )
 
-// The v1 event types (plan §6.5). Audited marks the ones chained into
+// The v1 event types. Audited marks the ones chained into
 // the audit log.
 const (
 	RunQueued          = "run.queued"
@@ -255,7 +255,7 @@ func (l *Log) Advance(tx store.Tx, consumer string, seq int64) error {
 }
 
 // PollInterval is how often a relay and the hub re-read the table when
-// no commit on this node woke them (a commit on another node, Stage 1).
+// no commit on this node woke them (a commit on another node).
 var PollInterval = 250 * time.Millisecond
 
 // Relay runs handle over every batch of events after consumer's cursor

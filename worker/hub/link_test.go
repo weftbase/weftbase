@@ -17,11 +17,9 @@ import (
 	"github.com/weftbase/weftbase/worker/hub"
 )
 
-// The hub's side of the legacy link hardening tests
-// (the legacy branch's server-side hardening_test.go), re-targeted
-// at the worker protocol: a link that ends loses the runs that ended
+// The hub's side of the worker protocol's link: a link that ends loses the runs that ended
 // with it and records worker.disconnected; a held command whose worker
-// stalls is lost after the silence bound (the old finish watch), and a
+// stalls is lost after the silence bound, and a
 // duplicate or unknown ack does not disarm that; run-scoped commands
 // (cancel, steer) go to the holder.
 

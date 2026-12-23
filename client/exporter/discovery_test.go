@@ -203,7 +203,7 @@ func TestDiscoveryEscapes(t *testing.T) {
 	}
 }
 
-// TestDiscoveryExplicitRemoteWins (review finding 1): explicit > env >
+// TestDiscoveryExplicitRemoteWins: explicit > env >
 // file — a server named in code switches the discovery read off: the
 // pipeline has the explicit destination alone, the remote endpoint
 // is the explicit one, and no join is claimed.
@@ -367,7 +367,7 @@ func (s *namedSink) hasRun(id string) bool {
 	return false
 }
 
-// TestDiscoveryNamedOnlyWritesOnlyNamed (issue 001, I1): a Named
+// TestDiscoveryNamedOnlyWritesOnlyNamed: a Named
 // destination (observe/local is one) switches the
 // discovery read off, as an explicit Remote does —
 // exporter.Install(exporter.Named(sink)) with a fresh discovery file
@@ -398,7 +398,7 @@ func TestDiscoveryNamedOnlyWritesOnlyNamed(t *testing.T) {
 	}
 }
 
-// TestDiscoveryNoDiscoveryKeepsEnv (I1, option B): NoDiscovery skips
+// TestDiscoveryNoDiscoveryKeepsEnv: NoDiscovery skips
 // the discovery file and nothing else — the OTEL_* destination stays,
 // the discovered server gets nothing. Without it the same environment
 // joins the file's server (the file is live).
@@ -444,7 +444,7 @@ func TestDiscoveryNoDiscoveryKeepsEnv(t *testing.T) {
 	}
 }
 
-// TestDiscoveryNamedPlusRemote (I1): a caller who wants a sink of its
+// TestDiscoveryNamedPlusRemote: a caller who wants a sink of its
 // own and a Remote names both — the run reaches both, the discovered
 // one (a different server) nothing.
 func TestDiscoveryNamedPlusRemote(t *testing.T) {
@@ -475,7 +475,7 @@ func TestDiscoveryNamedPlusRemote(t *testing.T) {
 	}
 }
 
-// TestDiscoveryWeftDevShape (I1-fix): the `weftbase dev` app — an
+// TestDiscoveryWeftDevShape: the `weftbase dev` app — an
 // explicit Named sink, WEFTBASE_URL naming the command's server, and a
 // discovery file naming a different one — has two destinations: the
 // sink and the env Remote; the file's server gets nothing.
@@ -512,7 +512,7 @@ func TestDiscoveryWeftDevShape(t *testing.T) {
 	}
 }
 
-// TestDiscoveryNoDiscoveryExporters (I1-fix): an Exporters destination
+// TestDiscoveryNoDiscoveryExporters: an Exporters destination
 // does not switch the discovery read off — without NoDiscovery the
 // pipeline joins the file's server as well (and sends it the run);
 // with it the run reaches the exporter alone.

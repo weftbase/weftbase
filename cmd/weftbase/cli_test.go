@@ -225,10 +225,10 @@ func TestRunsCommand(t *testing.T) {
 		!strings.HasPrefix(lines[2], "r_ok") || !strings.Contains(lines[2], "orders") || !strings.Contains(lines[2], "succeeded") {
 		t.Errorf("weftbase runs = exit %d\n%s%s", code, out, errb)
 	}
-	// STOPPED BY is the last column: what ended the run (U3.2) — r_ok's
+	// STOPPED BY is the last column: what ended the run — r_ok's
 	// model answered; r_fail's model failed, which no control decided.
-	// PROMPT sits before it (U6): the prompt preview's first 40 runes.
-	// UX-S5a-05: DUR, COST and ERROR — a failed run is triaged from
+	// PROMPT sits before it: the prompt preview's first 40 runes.
+	// DUR, COST and ERROR — a failed run is triaged from
 	// the table — and STARTED carries its zone.
 	if !regexp.MustCompile(`STARTED +STEPS +DUR +COST +PROMPT +STOPPED BY +ERROR$`).MatchString(strings.TrimSpace(lines[0])) {
 		t.Errorf("header = %q, want STEPS, DUR, COST, PROMPT, STOPPED BY, ERROR", lines[0])
@@ -314,7 +314,7 @@ func TestRunsCommand(t *testing.T) {
 	}{
 		{nil, "r_fail,r_ok"},
 		{[]string{"--failed"}, "r_fail"},
-		// --status takes the API's words (I3): sent as status=, the
+		// --status takes the API's words: sent as status=, the
 		// read-time ones filtered by server.
 		{[]string{"--status", "failed"}, "r_fail"},
 		{[]string{"--status", "failed", "--failed"}, "r_fail"},
@@ -346,7 +346,7 @@ func TestRunsCommand(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &both); err != nil || len(both) != 2 || !both[0].Started.After(both[1].Started) {
 		t.Fatalf("rows %s: %v, want two runs started apart", out, err)
 	}
-	// --json carries server's stopped_by (U3.2), omitted when none was
+	// --json carries server's stopped_by, omitted when none was
 	// recorded: r_ok's final_answer, nothing on r_fail.
 	if both[1].ID != "r_ok" || both[1].StoppedBy != "final_answer" || both[0].StoppedBy != "" ||
 		!strings.Contains(out, `"stopped_by": "final_answer"`) || strings.Count(out, `"stopped_by"`) != 1 || strings.Contains(out, `"cancel_cause"`) {
@@ -384,7 +384,7 @@ func TestRunsCommand(t *testing.T) {
 	if _, errb, code := cli("runs", "--since", "yesterday"); code != 2 || !strings.Contains(errb, "--since") {
 		t.Errorf("bad --since = exit %d %q, want 2", code, errb)
 	}
-	// A canceled run carries its cause on both outputs (U3-fix): the
+	// A canceled run carries its cause on both outputs: the
 	// table's STOPPED BY cell names it, --json carries stopped_by and
 	// cancel_cause.
 	runsPageSize = 50
@@ -497,7 +497,7 @@ func TestOpenCommand(t *testing.T) {
 	if want := url + "/runs/p%2F0%2Fc\n"; code != 0 || out != want {
 		t.Errorf("child id = exit %d %q %q, want %q", code, out, errb, want)
 	}
-	// An id no kind knows names what was tried (UX-S5a-06).
+	// An id no kind knows names what was tried.
 	if _, errb, code := cli("open", "p/9/nope", "--token", tok); code != 1 || !strings.Contains(errb, "p/9/nope is no run, public id, session or trace this server knows") {
 		t.Errorf("unknown child = exit %d %q, want the kinds tried", code, errb)
 	}
@@ -603,7 +603,7 @@ func TestExportCommand(t *testing.T) {
 	}
 }
 
-// TestRunsJSONCarriesProblems pins `weftbase runs --json` (U4-fix): the rows
+// TestRunsJSONCarriesProblems pins `weftbase runs --json`: the rows
 // are server's, so a failed run's error_type and a run's problem
 // counters ride them — a Fallback answering both steps after the
 // primary's failed try (attempts_retried 2, fallbacks 2, keyed on the
@@ -678,7 +678,7 @@ func TestRunsJSONCarriesProblems(t *testing.T) {
 	}
 }
 
-// TestUsageWords (UX-S5a-11): a usage error names what it was given in
+// TestUsageWords: a usage error names what it was given in
 // words — "none", or the arguments quoted — never a Go slice, and -h
 // spells every flag --name, as the usage lines and the docs do.
 func TestUsageWords(t *testing.T) {

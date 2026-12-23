@@ -20,7 +20,7 @@ import (
 
 // The remote destination's transport, end to end against a recording
 // server: OTLP/HTTP protobuf on /otlp/v1/traces and /otlp/v1/logs with
-// the bearer key — S2.2's row, pinned by what actually leaves the process. (An
+// the bearer key, pinned by what actually leaves the process. (An
 // http:// test server is loopback, which the transport allows without
 // Insecure().)
 func TestRemoteTransportEndToEnd(t *testing.T) {

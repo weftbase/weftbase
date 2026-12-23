@@ -57,7 +57,7 @@ import { pan, ticks, zoomAt } from "./scale"
 import { useTraceView } from "./use-trace-view"
 import type { TraceView } from "./use-trace-view"
 
-// The trace waterfall (CONSOLE-UX, "Trace waterfall"). One bordered
+// The trace waterfall. One bordered
 // container: a toolbar (search, fold), the "Steps" header over the name
 // column and the ruler over the chart, the rows, and a footer with the
 // transport and the legend. See CONVENTIONS.md, "Waterfall", for the

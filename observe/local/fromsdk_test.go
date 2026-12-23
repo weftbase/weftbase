@@ -23,7 +23,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// The golden test (S3.3): the SDK path and the OTLP path produce the
+// The golden test: the SDK path and the OTLP path produce the
 // same rows for the same data, against obsdb's checked-in fixtures.
 // server's ingest reads the same fixtures, so both paths pin the same
 // bytes.

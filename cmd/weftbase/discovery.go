@@ -13,15 +13,15 @@ import (
 	"github.com/weftbase/weftbase/client/discovery"
 )
 
-// The discovery file (plan B3, internal/discovery): `weftbase dev` and
-// `weftbase dev` write dev.json once the listener is bound — the real
-// port in it — and remove it on a clean exit; exporter.Install and
-// runtime.Install read it when WEFTBASE_URL is unset and the
-// pipeline names no exporter.Remote or exporter.Local (docs/cli.md "When
+// The discovery file (client/discovery): `weftbase dev`
+// writes dev.json once the listener is bound — the real
+// port in it — and removes it on a clean exit; exporter.Install
+// reads it when WEFTBASE_URL is unset and the
+// pipeline names no exporter.Remote or local.Local (docs/cli.md "When
 // exporter reads the file"), so an app joins the running server with
 // no configuration. A reuse writes
 // nothing: the running server owns the file. Under WEFTBASE_DISCOVERY=off
-// (discovery.Off) neither command writes one, and the start says so in
+// (discovery.Off) dev writes none, and the start says so in
 // one line.
 
 // discoveryOffLine is the start line under WEFTBASE_DISCOVERY=off.
@@ -62,7 +62,7 @@ func announce(out io.Writer, url, token, dbPath string) *discovery.Written {
 // discovery file names when it serves a database file, "" otherwise
 // (no file trusted, WEFTBASE_DISCOVERY=off, a start with no database
 // file): the port policy probes it first (listen.Request.Known), so a
-// Server on the same file is found whatever its port (UX-S5a-13).
+// server on the same file is found whatever its port.
 func knownServer(dbPath string) string {
 	if dbPath == "" || discovery.Off(os.Getenv) {
 		return ""

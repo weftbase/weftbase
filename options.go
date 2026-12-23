@@ -54,7 +54,7 @@ func DataDir(dir string) Option { return func(c *config) { c.dataDir = dir } }
 
 // ControlDB names the control store: sqlite://path (default
 // <data>/control.db; sqlite://:memory: for a private in-memory store).
-// postgres:// is Stage 1 and not supported yet.
+// postgres:// is not supported yet.
 func ControlDB(dsn string) Option { return func(c *config) { c.controlDSN = dsn } }
 
 // TraceDB names the trace store: sqlite://path (default

@@ -25,7 +25,7 @@ export default [
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/**/*.test.{ts,tsx}", "src/test/**"],
     rules: {
-      // Requests go through the API client layer only (§7.6).
+      // Requests go through the API client layer only.
       "no-restricted-globals": [
         "error",
         {

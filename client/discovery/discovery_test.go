@@ -282,7 +282,7 @@ func TestLookupEscapes(t *testing.T) {
 	}
 }
 
-// TestUntrustedFiles (review finding 2): a url that is not loopback is
+// TestUntrustedFiles: a url that is not loopback is
 // never trusted — a committed .weftbase/dev.json naming
 // https://evil.example with pid 1 (EPERM: "alive") exports nothing —
 // and, on unix, neither is a file that is not 0600 or not this user's.
@@ -357,7 +357,7 @@ func TestUntrustedFiles(t *testing.T) {
 	}
 }
 
-// TestMalformedFiles (review finding 8): null, [], truncated, a huge
+// TestMalformedFiles: null, [], truncated, a huge
 // or negative pid, a future start, an oversized file — never a panic,
 // never trusted, Debug only.
 func TestMalformedFiles(t *testing.T) {
@@ -437,7 +437,7 @@ func mustEval(t *testing.T, p string) string {
 	return r
 }
 
-// TestRefreshKeepsFresh (round 2, finding 2): a server running past
+// TestRefreshKeepsFresh: a server running past
 // MaxAge stays discoverable once it refreshes; without a refresh its
 // file goes stale; a file another server wrote since is not touched.
 func TestRefreshKeepsFresh(t *testing.T) {
@@ -501,7 +501,7 @@ func TestRefreshRewritesMissing(t *testing.T) {
 	}
 }
 
-// TestCleanupErrorClasses (round 2, finding 4): the writer's cleanup
+// TestCleanupErrorClasses: the writer's cleanup
 // removes a file it decoded as stale or rejected for good, and leaves
 // it on a transient failure (another server's rename mid-read, an open
 // error) — two servers starting together never erase each other.
@@ -560,7 +560,7 @@ func TestOff(t *testing.T) {
 	}
 }
 
-// TestPathAndRead (B7): Path is where Write writes — the first
+// TestPathAndRead: Path is where Write writes — the first
 // location's dev.json, "" with none — and Read reads a file under
 // the reader's rules without judging it fresh.
 func TestPathAndRead(t *testing.T) {

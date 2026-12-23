@@ -40,8 +40,8 @@ func (w *Worker) room(agv string, now time.Time) bool {
 	return c <= 0 || w.held[agv] < c
 }
 
-// Router routes a run to a worker by (AgentVersion, lease holder)
-// (P§6.3): only workers that registered the run's version are
+// Router routes a run to a worker by (AgentVersion, lease holder):
+// only workers that registered the run's version are
 // eligible; a run- or session-scoped command goes to the worker that
 // holds it; a new start goes to the eligible worker with the fewest
 // runs in hand. Agent name alone never routes.

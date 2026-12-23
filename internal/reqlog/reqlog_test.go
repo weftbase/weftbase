@@ -44,7 +44,7 @@ func TestAllowWindow(t *testing.T) {
 	}
 }
 
-// P8-fix-a 3: the key's route is its class, so distinct /otlp/v1/<x> 404s
+// The key's route is its class, so distinct /otlp/v1/<x> 404s
 // share one limit instead of each being a key of its own.
 func TestRouteClass(t *testing.T) {
 	for path, want := range map[string]string{
@@ -78,7 +78,7 @@ func TestRouteClass(t *testing.T) {
 	}
 }
 
-// P8-fix-a 3: a full limiter drops the expired windows first, and with
+// A full limiter drops the expired windows first, and with
 // none expired it stops logging new keys — never resets every limit —
 // and the next line carries the count.
 func TestAllowOverflow(t *testing.T) {
@@ -102,7 +102,7 @@ func TestAllowOverflow(t *testing.T) {
 		t.Fatalf("after the windows turned: ok=%v overflow=%d, want true 1", ok, over)
 	}
 	// k0's refusal inside its window was suppressed; the sweep that
-	// dropped k0 carries it onto this line (P8-fix-b #16).
+	// dropped k0 carries it onto this line.
 	if exp != 1 {
 		t.Errorf("after the sweep: suppressed_expired=%d, want 1 (k0's suppressed refusal)", exp)
 	}
@@ -116,7 +116,7 @@ func TestAllowOverflow(t *testing.T) {
 	}
 }
 
-// P8-fix-a 8: a handler panic is one ERROR line with the request id,
+// A handler panic is one ERROR line with the request id,
 // and the panic goes on to net/http; ErrAbortHandler is not logged.
 func TestWrapLogsAPanic(t *testing.T) {
 	logged := capture(t)
@@ -155,7 +155,7 @@ func (w *plainWriter) Header() http.Header         { return w.h }
 func (w *plainWriter) Write(b []byte) (int, error) { return len(b), nil }
 func (w *plainWriter) WriteHeader(int)             {}
 
-// P8-fix-a 10: the wrapped writer is an http.Flusher exactly when the
+// The wrapped writer is an http.Flusher exactly when the
 // connection's writer is, so the live stream's check answers truly.
 func TestWrapFlusherFollowsTheWriter(t *testing.T) {
 	var got bool
@@ -181,7 +181,7 @@ func TestWrapFlusherFollowsTheWriter(t *testing.T) {
 	}
 }
 
-// P8-fix-a 2 and 13: Cause is what the line names while the body keeps
+// Cause is what the line names while the body keeps
 // Refuse's text, and the ingest counters count POSTs under /otlp/.
 func TestCauseAndIngestCounts(t *testing.T) {
 	logged := capture(t)

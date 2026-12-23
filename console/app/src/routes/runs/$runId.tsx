@@ -54,7 +54,7 @@ import { sessionLink, useSetSearch, validateRun } from "@/lib/search"
 import type { RunSearch } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
-// The run page (CONSOLE-UX, "Run (detail)" and "Debugging a run"). Four
+// The run page. Four
 // groups and nothing outside them:
 //   what happened   the header line, the one stat strip, at most one
 //                   banner and at most one muted notice;

@@ -20,7 +20,7 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 )
 
-// Local builds end to end (plan §9 step 6): a real child process built
+// Local builds end to end: a real child process built
 // from a fixture agent (worker/local/testdata/refunds, wefttest scripted
 // models) runs what the node dispatches; a run
 // parked on build A survives a new build B and a restart, and resumes

@@ -15,7 +15,7 @@ import (
 	"github.com/weftbase/weftbase/internal/reqlog"
 )
 
-// Console sign-in (plan §7.4). POST /v1/auth/sessions exchanges a
+// Console sign-in. POST /v1/auth/sessions exchanges a
 // one-time link token (printed by `weftbase dev`) for the wb_session
 // cookie: HttpOnly, SameSite=Strict, Path=/, Secure except on a
 // loopback Host. The session lasts 12 h from its last use (it slides:

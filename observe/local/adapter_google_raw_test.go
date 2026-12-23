@@ -1,7 +1,7 @@
 package local_test
 
-// Moved from weft/google: the store-side round trip of the google adapter's
-// wire capture (ADR 0028 §12, plan A6): under
+// The store-side round trip of the google adapter's
+// wire capture (weft's ADR 0028 §12): under
 // platform.RawBodies(true) and WEFT_ENV=dev a step's exchange round-trips
 // through the local sink byte for byte, with no credential stored.
 // (The anthropic adapter's raw_test.go holds the case-variant table.)

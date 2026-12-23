@@ -18,7 +18,7 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 )
 
-// Approvals (P§10, first slice): every call a run parks on is one
+// Approvals: every call a run parks on is one
 // approval record, written in the transaction that parks the run. A
 // person decides a record (Decide); the run resumes once every record
 // of it is decided, with those decisions. weft refuses a resume that

@@ -1,4 +1,4 @@
-// Package wire holds the worker protocol's types (P§6): what a worker
+// Package wire holds the worker protocol's types: what a worker
 // registers, the commands it is sent, the acks it answers with, and the
 // frames both travel in. The server (worker/hub, worker/local) and
 // agent builds (client/worker) import it; it imports the standard
@@ -21,20 +21,20 @@ import (
 	"github.com/weftbase/weftbase/client/ulid"
 )
 
-// Placements: where a build's workers run (P§5.7).
+// Placements: where a build's workers run.
 const (
 	PlacementLocal  = "local"
 	PlacementRemote = "remote"
 )
 
-// Build kinds (P§5.2).
+// Build kinds.
 const (
 	BuildBinary   = "binary"
 	BuildExternal = "external"
 )
 
 // Registration is what a worker announces on connect and after every
-// reconnect (P§6.2): who it is, the build it runs and the agents that
+// reconnect: who it is, the build it runs and the agents that
 // build serves.
 type Registration struct {
 	// WorkerID is the id the server gave on a previous connect; empty
@@ -138,7 +138,7 @@ const (
 	KindResume = "resume"
 )
 
-// Command is one run command (P§6.3): start a run, or resume a parked
+// Command is one run command: start a run, or resume a parked
 // one. It always names the AgentVersion; a worker refuses a version it
 // does not serve.
 type Command struct {
@@ -254,7 +254,7 @@ func (c Command) Validate() error {
 }
 
 // Steer delivers user messages into a running run at its next drain
-// point (P§7.5): after a step's tool batch, or at a final step, which
+// point: after a step's tool batch, or at a final step, which
 // then takes one more step. It is run-scoped (it goes to the worker
 // holding the run) and answered accepted or rejected.
 type Steer struct {
@@ -288,7 +288,7 @@ func (s Steer) Validate() error {
 	return nil
 }
 
-// Cancel causes (P§6.3).
+// Cancel causes.
 const (
 	CauseUser           = "user"
 	CauseBudget         = "budget"

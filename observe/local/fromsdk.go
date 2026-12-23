@@ -25,7 +25,7 @@ func otlpStatusCode(c otelcodes.Code) int {
 
 // FromSDKSpans converts SDK spans (what a SpanExporter receives) into
 // the obsdb model. It lives in this module because it needs the SDK; a
-// package under obsdb would put the SDK in obsdb's go.mod (S3.3). For
+// package under obsdb would put the SDK in obsdb's go.mod. For
 // the same data it produces exactly the values obsdb.FromOTLPTraces
 // does — the golden test pins that against obsdb's OTLP fixtures.
 func FromSDKSpans(spans []sdktrace.ReadOnlySpan) []obsdb.Span {

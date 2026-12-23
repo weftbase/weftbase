@@ -8,8 +8,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
-// The attribute-value mapping shared by FromSDKSpans and FromSDKRecords
-// (S3.3): string, bool, int64, double; arrays → []any; kvlists →
+// The attribute-value mapping shared by FromSDKSpans and FromSDKRecords:
+// string, bool, int64, double; arrays → []any; kvlists →
 // map[string]any; bytes → base64 string — the same shapes
 // obsdb.FromOTLP* produces, so both paths make identical rows.
 
@@ -88,7 +88,7 @@ func anySlice[S any](s []S) []any {
 // other value type (a stock bridge may emit structured bodies) renders
 // through the attribute mapping above, as JSON — exactly what
 // obsdb.FromOTLPLogs makes of the same body, so both paths store
-// identical rows (S3.3).
+// identical rows.
 func bodyString(v attribute.Value) string {
 	switch x := attrValue(v).(type) {
 	case nil:

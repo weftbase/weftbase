@@ -27,7 +27,7 @@ import { actionError } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { q } from "@/lib/api/queries"
 
-// "New run" (CONSOLE-UX, New run): pick an agent and a version or label,
+// "New run": pick an agent and a version or label,
 // type the input, Start. It calls POST /v1/runs and opens the run's
 // page, which shows it queued and then live. No saved prompts, no model
 // overrides. There is one, in the top bar: on an agent's page the shell

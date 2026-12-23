@@ -1,5 +1,5 @@
-// Package reqlog is the server log of failed requests (UX-E-37,
-// audit row D10): every request carries a request id — the client's
+// Package reqlog is the server log of failed requests:
+// every request carries a request id — the client's
 // X-Request-Id when it sent a well-formed one, else a generated one —
 // echoed on the response; a refused ingest batch (a 4xx on /otlp/v1/) is one
 // WARN line and every 5xx one ERROR line on slog.Default, each naming

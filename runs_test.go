@@ -26,7 +26,7 @@ import (
 	"github.com/weftbase/weftbase/tenant/keys"
 )
 
-// The Phase 1 gate (plan §9 step 6): every run carries an
+// Runs through a whole node: every run carries an
 // AgentVersion; an agent runs end to end through the hub; a parked run survives a new build and resumes on its pin;
 // a restart claims queued items again and lets leases expire.
 
@@ -803,7 +803,7 @@ func tenantKey(t *testing.T, app *App, tenantID string) string {
 	return secret
 }
 
-// B1: a project-level key reads every tenant's ledger runs (as it reads
+// A project-level key reads every tenant's ledger runs (as it reads
 // their events); a tenant's key reads its own and no other's.
 func TestProjectKeyReadsTenantRuns(t *testing.T) {
 	app, ts := apiNode(t)
@@ -838,7 +838,7 @@ func TestProjectKeyReadsTenantRuns(t *testing.T) {
 	}
 }
 
-// B2: queued runs page honestly — limit honoured, a cursor, the count.
+// Queued runs page honestly — limit honoured, a cursor, the count.
 func TestQueuedListIsPaged(t *testing.T) {
 	_, ts := apiNode(t)
 	for i := range 150 {
@@ -869,7 +869,7 @@ func TestQueuedListIsPaged(t *testing.T) {
 	}
 }
 
-// B4: a deleted turn's number is never reused.
+// A deleted turn's number is never reused.
 func TestTurnNumberNotReusedAfterDelete(t *testing.T) {
 	_, ts := apiNode(t)
 	var ids []string
@@ -927,7 +927,7 @@ func eventsOf(t *testing.T, app *App, tenantID string) []events.Event {
 	return evs
 }
 
-// B1: a project-level key acts on a tenant's run it can see — cancels a
+// A project-level key acts on a tenant's run it can see — cancels a
 // queued one, decides a parked one's approval — and every change is
 // the tenant's (its events under the run's tenant, the actor the
 // project's key); a tenant's key gets 404 on another tenant's run and

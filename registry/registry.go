@@ -1,5 +1,5 @@
 // Package registry holds agents, builds, AgentVersions, labels and the
-// manifests builds registered (P§5).
+// manifests builds registered.
 //
 // An AgentVersion is immutable: (agent, build digest, manifest hash) is
 // unique, its number increments per agent and its content hash is

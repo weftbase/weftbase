@@ -10,7 +10,7 @@ import (
 	"github.com/weftbase/weftbase/internal/httpx"
 )
 
-// Stopping a node (R12: bounded). The order is the point: a local build
+// Stopping a node, in bounded time. The order is the point: a local build
 // sends its last traces to this node over HTTP as it exits, so the
 // builds end first, while the handler still takes them, and the stores
 // close last. Shutdown is that whole order; the app closes its

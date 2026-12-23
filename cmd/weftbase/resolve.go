@@ -13,9 +13,9 @@ import (
 )
 
 // The one resolver every API client of the command line shares — runs,
-// open, export, doctor and mcp (UX-S5a-01, A10): the server is --url,
+// open, export, doctor and mcp: the server is --url,
 // else WEFTBASE_URL, else the discovery file a running `weftbase dev`
-// or `weftbase dev` wrote (internal/discovery's reader and trust rules —
+// wrote (client/discovery's reader and trust rules —
 // loopback, fresh, 0600 and this user's — and WEFTBASE_DISCOVERY=off), else
 // the one default address. The token is --token, else
 // WEFTBASE_TOKEN, else the discovery file's when that file names the

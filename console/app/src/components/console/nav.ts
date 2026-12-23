@@ -8,7 +8,7 @@ import {
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
-// The sidebar (CONSOLE-UX, Navigation): Overview, Runs, Sessions,
+// The sidebar: Overview, Runs, Sessions,
 // Approvals, Agents; Settings pinned to the bottom. Traces are a tab on
 // Runs. The command menu lists the same pages.
 export interface NavItem {

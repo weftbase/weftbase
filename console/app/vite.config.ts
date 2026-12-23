@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite"
 
 import { licenses } from "./scripts/licenses.ts"
 
-// The Console is a static SPA (WEFTBASE-ARCHITECTURE §7.1, §7.3): no SSR
+// The Console is a static SPA: no SSR
 // at runtime and no server functions. The build runs the server bundle
 // once to prerender the shell; scripts/clean-dist.ts then copies the
 // static client into ../dist, the tree console.go embeds.

@@ -80,7 +80,7 @@ func unsafe(method string) bool {
 	return true
 }
 
-// ── CORS (S4.6) ────────────────────────────────────────────────────
+// ── CORS ───────────────────────────────────────────────────────────
 
 // cors answers the API and ingest trees for a client served from
 // another origin, and only for the origins AllowOrigins names: with

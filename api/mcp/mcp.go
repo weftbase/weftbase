@@ -1,4 +1,4 @@
-// Package mcp is weftbase's MCP tool set (plan I4.1): a read-only MCP
+// Package mcp is weftbase's MCP tool set: a read-only MCP
 // server over the server's read API, so a coding agent (Claude Code,
 // Cursor) reads runs while you debug. `weftbase mcp` hosts it over
 // stdio (Serve); the tools read through client/rest.
@@ -456,7 +456,7 @@ type mcpBound struct {
 
 type mcpMetaIn struct{ mcpBound }
 
-// mcpFull is a list tool's opt-out of compact rows (mcp_compact.go).
+// mcpFull is a list tool's opt-out of compact rows (compact.go).
 type mcpFull struct {
 	Full bool `json:"full,omitempty" jsonschema:"the route's JSON as served: every field, hash and cost reason (default: compact rows)"`
 }
@@ -591,8 +591,8 @@ func (m *mcpReader) fetch(ctx context.Context, path string, q url.Values) (int, 
 	return status, body, nil
 }
 
-// notFoundHint is what a 404 on an id adds: where ids come from
-// (UX-H-29). A route that is not there at all says so through meta.
+// notFoundHint is what a 404 on an id adds: where ids come from.
+// A route that is not there at all says so through meta.
 func notFoundHint(path string) string {
 	switch {
 	case strings.HasPrefix(path, "/v1/runs/"):
@@ -787,7 +787,7 @@ type runHead struct {
 	// counts on from the one before it).
 	OwnFirstStep int `json:"own_first_step"`
 	// ResumedBy is, on a run that waited, the run that resumed it: its calls
-	// are decided, never "awaiting a decision" (UX-H-24).
+	// are decided, never "awaiting a decision".
 	ResumedBy   string `json:"resumed_by"`
 	ResumedFrom string `json:"resumed_from"`
 }
@@ -820,7 +820,7 @@ func orDash(s string) string {
 }
 
 // agentLabel is a summary's agent: its name, or "unnamed agent" for a
-// run whose agent has none (UX-H-29).
+// run whose agent has none.
 func agentLabel(s string) string {
 	if s == "" {
 		return "unnamed agent"
@@ -881,7 +881,7 @@ func (h stepHead) line(id string, n int) string { return h.lineDecided(id, n, ni
 
 // lineDecided is line with each decided call read as
 // its decision (decided, by call id: "denied by alice: …"), never
-// "pending" (UX-H-24).
+// "pending".
 func (h stepHead) lineDecided(id string, n int, decided map[string]string) string {
 	s := fmt.Sprintf("run %s step %d: %s", id, n, h.Status)
 	if h.Reason != "" {
@@ -978,7 +978,7 @@ func (m *mcpReader) events(ctx context.Context, _ *sdk.CallToolRequest, in mcpEv
 	return out(in.MaxBytes, eventsSummary(in.ID, b), eventsProjection(b))
 }
 
-// eventsSummary is an events page's line (UX-H-36): the positions it
+// eventsSummary is an events page's line: the positions it
 // holds, the cursor to the next page, and whether the run is terminal
 // — said apart, because a terminal run's first page is not its last.
 func eventsSummary(id string, b []byte) string {
@@ -1010,7 +1010,7 @@ func eventsSummary(id string, b []byte) string {
 }
 
 // eventsProjection is the events page as the tool answers it: the
-// route's body with done renamed run_terminal (UX-H-36) — the route's
+// route's body with done renamed run_terminal — the route's
 // done says the run ended, not that the stream is exhausted (next_after
 // says that). Everything else as served; a body that does not decode
 // as it came.
@@ -1125,7 +1125,7 @@ func (m *mcpReader) session(ctx context.Context, _ *sdk.CallToolRequest, in mcpS
 }
 
 // rows is a list answer as the tool gives it: compact rows
-// (mcp_compact.go), or the route's JSON under full=true.
+// (compact.go), or the route's JSON under full=true.
 func (f mcpFull) rows(b []byte, list string, sameAs map[string]string) []byte {
 	if f.Full {
 		return b

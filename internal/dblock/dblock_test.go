@@ -42,7 +42,7 @@ func TestExclusive(t *testing.T) {
 	nilLock.SetHolder(dblock.Holder{})
 }
 
-// TestHolderTrust (B7-fix2): the lock file names a holder only when it
+// TestHolderTrust: the lock file names a holder only when it
 // is 0600 and this user's, its url a loopback IP and its pid alive —
 // it is handed the database's token — and Acquire empties a crashed
 // holder's words the moment it takes the lock.

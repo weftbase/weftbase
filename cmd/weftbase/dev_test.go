@@ -19,7 +19,7 @@ import (
 	"github.com/weftbase/weftbase/client/discovery"
 )
 
-// `weftbase dev` (plan B1.2). The app is the helper process
+// `weftbase dev`. The app is the helper process
 // (dev_helper_test.go); server listens on a free port; every test ends
 // with no process and nothing listening.
 

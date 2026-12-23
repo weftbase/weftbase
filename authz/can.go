@@ -51,7 +51,7 @@ type Decision struct {
 }
 
 // Can decides whether p may perform a. Until roles and restricted-key
-// scopes land (Phase 2): secret keys, operators and the Local principal
+// scopes land: secret keys, operators and the Local principal
 // may do everything, but a tenant's secret key nothing that is the whole
 // project's (Console sign-in, labels); a worker key may connect a worker
 // and ingest; a publishable key may read meta only; a restricted key

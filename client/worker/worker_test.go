@@ -21,8 +21,7 @@ import (
 	"github.com/weftbase/weftbase/client/wire"
 )
 
-// The link tests are the legacy runtime link's (runtime/link_test.go
-// on the legacy branch), re-targeted at the worker protocol over a
+// The link tests drive the worker protocol over a
 // socket: register on connect and after a reconnect, ack before run,
 // at-most-once, ping and cancel, stop cancels runs, the bounded seen
 // set, a panic contained, the backoff, heartbeats, and nothing run on

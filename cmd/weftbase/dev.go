@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-// `weftbase dev` (plan B1.2, FEATURES D7): the server and the app in
+// `weftbase dev`: the server and the app in
 // one command, the app restarted on a .go save.
 //
 // Everything it does is something the app or the shell can do itself:

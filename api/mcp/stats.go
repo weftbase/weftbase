@@ -12,9 +12,9 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The stats tool (U33.1, carried from P10a-pre-go 9): numbers across
+// The stats tool: numbers across
 // runs — GET /v1/stats, one GET, nothing computed here. Its answer is
-// compact rows, the list tools' rule (mcp_compact.go): the series over
+// compact rows, the list tools' rule (compact.go): the series over
 // the window is left out (full=true keeps it), empty and zero
 // figures are omitted, cost reasons lifted to one cost_reasons list
 // naming the group keys.

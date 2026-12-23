@@ -12,7 +12,7 @@ import (
 	"github.com/weftbase/weftbase/client/discovery"
 )
 
-// TestServerStopsOnSIGHUP (review finding 5): `weftbase dev` stops
+// TestServerStopsOnSIGHUP: `weftbase dev` stops
 // gracefully on SIGHUP (the terminal closing) like SIGINT and SIGTERM,
 // so its discovery file is removed.
 func TestServerStopsOnSIGHUP(t *testing.T) {

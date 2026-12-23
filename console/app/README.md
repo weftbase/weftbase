@@ -3,7 +3,7 @@
 The operator UI for Weftbase: a TanStack Start SPA (no SSR, the shell is
 prerendered), TanStack Router file routes, TanStack Query, shadcn on the
 radix base, Bun, TypeScript strict. The build goes to `../dist`, which
-`console/console.go` embeds. Plan: WEFTBASE-ARCHITECTURE §7.
+`console/console.go` embeds.
 
 Created with:
 

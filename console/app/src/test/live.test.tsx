@@ -1,5 +1,5 @@
 // The live streams wired into the cache must not refetch on every frame
-// (C7: the Runs page made 92 /v1/stats requests in 30 s). A step of a
+// (the Runs page once made 92 /v1/stats requests in 30 s). A step of a
 // listed run is a patch; a list refetches when a run appears or changes
 // status, at most once every LIST_MS; the stats at most once every
 // STATS_MS; filter options never; the outbox's run events (what the

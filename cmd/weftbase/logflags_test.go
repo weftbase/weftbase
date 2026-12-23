@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// P8-fix-a 13 (UX-E-37): --log-level / --log-format pick the server
+// --log-level / --log-format pick the server
 // log's handler; the environment mirrors them; a bad value is a usage
 // error naming its source; nothing set leaves slog.Default alone.
 func TestLogFlags(t *testing.T) {

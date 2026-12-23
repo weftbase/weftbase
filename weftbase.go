@@ -1,6 +1,6 @@
 // Package weftbase is the kernel: it opens the stores, wires the
-// domains, the API and the Console, and runs the roles a node was given
-// (plan §4.3, §5.1). cmd/weftbase is this package behind flags; an app can
+// domains, the API and the Console, and runs the roles a node was given.
+// cmd/weftbase is this package behind flags; an app can
 // serve a node itself and mount Handler under a prefix.
 //
 //	app, err := weftbase.New(weftbase.DataDir(".weftbase"), weftbase.BootstrapKey(key))

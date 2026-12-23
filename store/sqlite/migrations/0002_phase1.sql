@@ -1,4 +1,4 @@
--- Phase 1: the registry (agents, builds, manifests, AgentVersions,
+-- The registry (agents, builds, manifests, AgentVersions,
 -- labels), the queue (items with leases and fencing, timers) and the
 -- run ledger. The registry is project-level: its rows carry
 -- tenant_id ten_project. Every table leads its keys with

@@ -86,8 +86,7 @@ func (w *wire) firstAt(path string) (time.Time, bool) {
 	return at, ok
 }
 
-// TestDefaultRemote (otel's TestDefaultRemote before the split, read
-// off the wire now that the destination is an otel.OTLP): exporter.Remote
+// TestDefaultRemote, read off the wire: exporter.Remote
 // sends traces and logs with the bearer token, content on (the
 // pure-content weft.messages record reaches it), records within the
 // 200 ms log delay and spans within the 1 s span delay (the SDK's

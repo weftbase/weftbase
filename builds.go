@@ -24,7 +24,7 @@ import (
 	"github.com/weftbase/weftbase/worker/local"
 )
 
-// The agents a node runs (P§5.7, M§4.3) are builds: executables that
+// The agents a node runs are builds: executables that
 // serve their agents with client/worker. Local copies one into the build
 // store (<data>/builds/<sha256>), so the bytes behind a digest never
 // change, and the supervisor role runs it as a child over a Unix socket

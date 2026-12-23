@@ -4,7 +4,7 @@
    font files in public/fonts (served from dist/fonts), so an offline
    install never calls a font CDN. Colour literals live in this file only.
 
-   Compact theme (CONSOLE-UX, Density): 13px base text, 28px controls,
+   Compact theme: 13px base text, 28px controls,
    32px table rows, radii one step under the brand canvas. Density comes
    from the tokens here and from src/components/ui, not from screens. */
 @import "tailwindcss";

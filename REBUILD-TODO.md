@@ -4,9 +4,8 @@ What the rebuild did, step by step, and what it left open. It started on
 branch `rebuild` (from `main` `feef5feb`). The old code is on the
 `legacy` branch and the `archive/studio-v0` tag; it was never released.
 The server has no release yet: the only release tag is `client/v0.1.0`. The done
-rows are history and name things as they were then. The plan is in the design docs (private);
-`docs/architecture.md` is the in-repo summary. Step numbers are the
-plan's migration steps.
+rows are history and name things as they were then. `docs/architecture.md` describes
+the design.
 
 Rule for every commit: `go build ./... && go vet ./... && go test -race ./...`
 green in both modules (`make build vet test`), plus the step's gate.
@@ -22,7 +21,7 @@ Status words: **done**, **in progress**, **todo**, **skipped**.
 
 Needs a push; weft-arena is left alone. Arena follows `../weftbase`
 through the parent `go.work` and will not build against `rebuild` until
-it is re-pinned (§9.1).
+it is re-pinned.
 
 ## Step 2. Skeleton and deletes: done
 
@@ -30,7 +29,7 @@ it is re-pinned (§9.1).
 |---|---|---|
 | delete `scope`, `runtime` (but `id.go`), `studio/runtime` (but `http.go`), `internal/linkreg` | done | `runtime/id.go` and `studio/runtime/http.go` are MOVE rows, moved in step 3 |
 | delete `studio/web`, `studio/dist`, `examples/devtools-vite`, `examples/studio-local`, `examples/approvals/serve*.go` | done | |
-| delete the devtools files of `studio` (DELETE rows) | done | helpers of §2.3 moved into `studio/steps.go` first |
+| delete the devtools files of `studio` (DELETE rows) | done | their shared helpers moved into `studio/steps.go` first |
 | `console/` skeleton (`console.go` with `//go:embed all:dist`, placeholder `dist/index.html`) | done | from `studio/assets.go` (git mv) |
 | remove panel tokens, live grants, tag scoping and `readScope` from studio | done | reads are unscoped until tenancy lands (step 7) |
 | obsdb deletes and trims (commands, experiments, args, bpset, playground fields, ScopeMeta, "Studio" words) | done | |
@@ -67,7 +66,7 @@ it is re-pinned (§9.1).
 | gate: fails on the seeded violation, passes on the tree | done | also checked by hand with an `observe → api/mcp` import |
 | README.md, AGENTS.md rewritten for the new layout | done | |
 
-DAG deviations from the plan's §1.4 (in `layers.txt`): `sessions → observe` (timeline and export need cost and holes); `webhooks → queue` (§4.3 says webhooks depends on queue, the DAG omitted it).
+Two edges of the domain DAG in `layers.txt` are easy to question: `sessions → observe` (timeline and export need cost and holes) and `webhooks → queue` (webhooks depends on queue).
 
 ## Step 5. Kernel and read baseline: done (codegen and logic extraction remain, see 5b)
 
@@ -83,7 +82,7 @@ DAG deviations from the plan's §1.4 (in `layers.txt`): `sessions → observe` (
 | code generation (oapi-codegen strict server, generated `client/rest`, Console types) | todo | `make api-check` runs the spec ↔ route-table test meanwhile; `client/rest` is hand-written |
 | `api/http` (package `httpapi`): route table, request ids, guards, CORS, CSRF, `/healthz`, `/readyz`, `/metrics`, `/v1/meta`, auth sessions, Console last | done | no `/api/*` route remains |
 | OTLP at `/otlp/v1/*`, tenant from the credential | done | no open-loopback ingest without `Open` |
-| `/v1` read surface + streams (`/v1/runs/{id}/stream`, `/v1/sessions/{id}/stream`, `/v1/runs/stream`, `/v1/events`) | done | extras kept beyond §4.4: `/v1/runs/stream`, `/v1/public/{id}`, `/v1/sessions/{id}/public_id`, `/v1/manifest` (until `/v1/agents`) |
+| `/v1` read surface + streams (`/v1/runs/{id}/stream`, `/v1/sessions/{id}/stream`, `/v1/runs/stream`, `/v1/events`) | done | also kept: `/v1/runs/stream`, `/v1/public/{id}`, `/v1/sessions/{id}/public_id`, `/v1/manifest` (until `/v1/agents`) |
 | route-completeness test (every route has an action; spec ↔ routes) | done | `api/http/routes_test.go` |
 | `/v1` goldens re-cut from the legacy `/api` goldens | done | `api/http/v1/testdata/v1`; only the two meta goldens changed (meta redesigned) |
 | CLI: `serve --roles`, `dev` (bootstrap key, discovery, sign-in link `/#signin=`), `runs`, `open`, `export`, `doctor`, `mcp` on `client/rest` | done | `token.go` removed |
@@ -93,14 +92,14 @@ DAG deviations from the plan's §1.4 (in `layers.txt`): `sessions → observe` (
 ### Step 5b. Peel the read logic out of `api/http/v1`: todo
 
 The step 3 deviation: the old read server moved whole into `api/http/v1`.
-Move its logic into the plan's packages, leaving thin handlers:
+Move its logic into domain packages, leaving thin handlers:
 `observe/query` (runs, steps, requests, traces, search, stats, logs,
 diff, holes), `observe/export`, `sessions` (timeline, export, delete),
 `approvals/readmodel.go` (decisions), `registry/manifests.go`,
 `observe/retention.go` (the sweeper now in the kernel). Push
 `tenant.Scope` into the obsdb queries (step 7).
 
-## Step 6. Phase 1 domains: done
+## Step 6. The domains (agents, queue, runs, workers): done
 
 | Item | Status | Notes |
 |---|---|---|
@@ -113,7 +112,7 @@ diff, holes), `observe/export`, `sessions` (timeline, export, delete),
 | `client/worker` (Serve, FromEnv, dial loop, ack-before-run, seen set, heartbeat, idle watchdog, backoff) | done | `Runner` is the engine; `--manifest`; orphaned builds exit after 2 min |
 | `worker/local` (child process over a Unix socket) | done | crash restart with backoff, `Retire` on a newer build (lazy restart), `Known` registrations; kernel `App.Local`, build store `<data>/builds/<sha256>`, boot reattach of stored builds; CLI `serve`/`dev --build` |
 | kernel wiring (`App.Local`, scheduler runs the hub; Shutdown drains) and `/v1` routes: agents, versions, labels, `POST /v1/runs`, status, cancel, resume | done | migration `0002_phase1.sql` |
-| gate: every run carries an AgentVersion; runs end to end through the Executor; a parked run survives a new build and resumes on its pin; restart reclaims after lease expiry | done | `phase1_test.go` |
+| gate: every run carries an AgentVersion; runs end to end through the Executor; a parked run survives a new build and resumes on its pin; restart reclaims after lease expiry | done | `runs_test.go` |
 | gate: the legacy SSE/link tests ported | done | `runtime/link_test.go` → `client/worker/worker_test.go` (register + ack before run, at most once, reconnect re-registers, idle watchdog, ping/cancel, stop drains, seen bounded, panic, undelivered accepted ack, busy, heartbeats, backoff); hardening → `worker/hub/link_test.go` (stalled worker lost, duplicate/unknown ack, late ack, disconnect, steer to the holder); restart → `TestRestartClaimsAgain`, `TestParkedLocalRunSurvivesANewBuild`. Not ported (no counterpart): breakpoints, HEAD on the SSE feed, playground budgets/scripted replay |
 | gate: local placement with a real child | done | `builds_test.go`: fixture `worker/local/testdata/refunds` (wefttest scripted), builds A and B; parked on A survives B + restart, resumes on A's child; api-only node's work reclaimed; cancel/steer/crash on the child |
 | timers fired (expiry, pin age), queue TTL → `worker_lost`, `worker.disconnected` events | done | `sessions/timers.go`, queue `RunTimers` under scheduler; migration `0003_timers.sql`; kernel options `QueueTTL`, `ApprovalExpiry`, `MaxPinAge`; hub silence bound (10 min / 3 beats) |
@@ -126,15 +125,15 @@ waited for:
 
 | Waited for | In weft v0.28.1 | Weftbase |
 |---|---|---|
-| an agent-version option on session entries (#13) | not there | every run carries `weftbase.agent_version` as run metadata |
-| `weft.build.digest` on the OTel resource (#14) | not there; the resource has the source revision (`weft.build.vcs.revision`) | every run carries `weftbase.build_digest` as run metadata |
-| the scheduler seam `thread.WithScheduler` (#3) | not there; a `thread.Worker` wakes sessions | not used: the queue and the ledger place the runs |
-| continuing an interrupted turn (#1, #2, #5) | in sessions (`weft/thread`) only | the node runs plain runs, so a lost run ends `worker_lost` and is never sent again |
+| an agent-version option on session entries | not there | every run carries `weftbase.agent_version` as run metadata |
+| `weft.build.digest` on the OTel resource | not there; the resource has the source revision (`weft.build.vcs.revision`) | every run carries `weftbase.build_digest` as run metadata |
+| the scheduler seam `thread.WithScheduler` | not there; a `thread.Worker` wakes sessions | not used: the queue and the ledger place the runs |
+| continuing an interrupted turn | in sessions (`weft/thread`) only | the node runs plain runs, so a lost run ends `worker_lost` and is never sent again |
 
-### Known limits (Phase 1)
+### Known limits
 
 - Sessions over weft `thread` are not built: a "turn" is a run; every run carries its AgentVersion in the ledger.
-- A stored build restored at boot runs with the node's environment (per-build env waits for the deployment object, Phase 3). Explained in `docs/architecture.md`, Known limits.
+- A stored build restored at boot runs with the node's environment (per-build env waits for a deployment object). Explained in `docs/architecture.md`, Known limits.
 - Sockets are fresh per executor: an orphaned child of a crashed node is not re-adopted; it exits after 2 min unreachable. Explained in `docs/architecture.md`, Known limits.
 - The record-contract doc test now scans `api/http/v1` (weft `cc7b4032` dropped the retired-package excuse for `weft.replay.view`, whose reader lives there).
 
@@ -144,10 +143,10 @@ waited for:
 - Drain verbs (`wait`, `migrate`, `cancel`) as API, queue depth per version (`GET /v1/agents/{name}/versions/{agv}/queue`), session `pin` and sessions over weft `thread`.
 - weft-arena is still unpinned (step 1).
 
-## The server surface for the Console: done (ahead of Phase 2, first slices)
+## The server surface for the Console: done
 
 What the Console and a first user need from the server, built on the
-Phase 1 ledger (`docs/architecture.md`, "What the reads join").
+run ledger (`docs/architecture.md`, "What the reads join").
 Commits `d8ff2e34`, `68cef3ee`, `76b4a861` and the one after them.
 
 | Item | Status | Notes |
@@ -155,7 +154,7 @@ Commits `d8ff2e34`, `68cef3ee`, `76b4a861` and the one after them.
 | published weft tags | done | both `go.mod` files require them (v0.24.2 then, v0.28.1 now); `go.work` no longer names `../weft` (CI and a fresh clone use the module proxy) |
 | the demo | done | `examples/demo` (`make demo`): five agents, both placements, scripted models only; a thread-backed session, retries, a fallback model, typed output, an MCP tool, a run that parks twice, an expiring approval, a queued run, manifest drift, stock OTLP traces; `TestDemo` asserts each over `/v1` |
 | local builds report to their node | done | the supervisor hands the child `WEFTBASE_URL` + `WEFTBASE_TOKEN` (a worker key it mints); the link secret is `WEFTBASE_WORKER_TOKEN`; `App.Serving(url)` |
-| approvals as a resource | done (first slice of P§10) | `approvals` table (migration `0004`), one record per parked call; list, get, decide (bound by `args_sha256`, actor recorded, `resolve` too), resume when all are decided, expiry per agent (`AgentApprovalExpiry`); events `approval.requested`, `approval.decided` with `chain_run_id` |
+| approvals as a resource | done | `approvals` table (migration `0004`), one record per parked call; list, get, decide (bound by `args_sha256`, actor recorded, `resolve` too), resume when all are decided, expiry per agent (`AgentApprovalExpiry`); events `approval.requested`, `approval.decided` with `chain_run_id` |
 | run rows say their state | done | `display_status`, `agent_version`, `resolved_via`, `placement`, `manifest_drift`, `approvals_outcome`, `usage_partial` (a running run's usage so far); queued runs listed from the ledger |
 | chains (a park and its resumes are one run) | done | one row per chain by default on the list and the search (`chains=0`: every run; pages are filled; `total_exact`), `chain` on run detail, `spans?tree=1&chain=1`, `logs?chain=1` |
 | delete | done | the whole logical run or session from both stores, audited; 409 `run_active` while in hand |
@@ -188,7 +187,7 @@ below):
   the spec are loose for most reads.
 - `store/storetest` has no conformance group for approvals or deletes
   (covered by `sessions/approvals_test.go` and the HTTP tests in
-  `phase1_test.go`). It matters when a second control-store backend
+  `runs_test.go`). It matters when a second control-store backend
   arrives.
 - The fold of chains and of `status` runs in the handler after the
   trace store pages: a filled page reads up to 40 store pages, and
@@ -214,5 +213,5 @@ below):
 | a7ec3c35 | 6 (part) | wire, registry, queue, run ledger, hub, first executor |
 | 842840ad | 6 | client/worker: the build side of the worker link |
 | d55e6acb | 6 | steer, the ledger's timers, lost workers, worker.disconnected |
-| 7de34779 | 6 | the local placement, App.Local, --build, the Phase 1 gate with a real child |
+| 7de34779 | 6 | the local placement, App.Local, --build, the domains' gate with a real child |
 | 4ad3ade1 | 6 | store/storetest conformance suite |

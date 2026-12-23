@@ -286,7 +286,7 @@ func TestFixedTokenBeatsTokenFor(t *testing.T) {
 	}
 }
 
-// TestKnownServer (B7, UX-S5a-13): a server the discovery file names
+// TestKnownServer: a server the discovery file names
 // (Request.Known) is asked first, whatever its port: the same database
 // there is the reuse verdict even with the wanted address free, pinned
 // or not; a server there on another database leaves the policy as it

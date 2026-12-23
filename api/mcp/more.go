@@ -12,7 +12,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// The investigation tools (I5, UX-H-27): what server shows that the
+// The investigation tools: what server shows that the
 // first thirteen tools could not read — a run's app logs, its spans
 // (and its run tree's), a trace by id, a run's transcript on its own,
 // the running runs and the agents' manifests. Each is one GET of an existing route,

@@ -1,5 +1,5 @@
 // Command pricinggen writes weftbase's default pricing table,
-// observe/cost/pricing.json, from observe/cost/pricingdata (plan A5). It
+// observe/cost/pricing.json, from observe/cost/pricingdata. It
 // runs from observe/cost/table.go's go:generate line; the output depends on
 // the table alone, so a second run changes nothing.
 //

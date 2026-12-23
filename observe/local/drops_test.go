@@ -33,7 +33,7 @@ func stormAgent(steps, deltas, calls int, opts ...core.Option) *core.Agent {
 	return core.New(wefttest.Script(turns...), append([]core.Option{core.Name("storm"), echo, core.MaxSteps(steps + 1)}, opts...)...)
 }
 
-// TestLocalFloodLosesNothing (moved from weft/otel): the Local
+// TestLocalFloodLosesNothing: the Local
 // destination writes each record
 // synchronously on the emitting goroutine — no queue — so a storm costs
 // it time, never records: every event the root reports emitted is

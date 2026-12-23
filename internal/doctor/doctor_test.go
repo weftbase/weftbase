@@ -174,7 +174,7 @@ func TestEveryLineMapsToMeta(t *testing.T) {
 		"ok   key       accepted: key sk key_", " in prj_default/test/ten_project", "ok   ready     the stores answer",
 		"warn discovery no discovery file",
 		"db        sqlite /", "manifest  weft.json: 1 agent, 1 checked against their latest runs: current",
-		// The ingest counters (UX-E-37): the app's batches accepted, the
+		// The ingest counters: the app's batches accepted, the
 		// one refused above, and the refusal with its fix.
 		"warn ingest    ", " OTLP batches accepted, 1 refused; no app reported lost records",
 		"- last refused at ", ": 401 ", "fix: server's log names each refused batch with its request id"} {
@@ -386,7 +386,7 @@ func TestControlCharactersStripped(t *testing.T) {
 	}
 }
 
-// TestDiscoveryLine (UX-S5a-01, UX-S5a-08): the discovery line says
+// TestDiscoveryLine: the discovery line says
 // which server the file this shell reads names — this one, another
 // (and two on one database), none, or none read under
 // WEFTBASE_DISCOVERY=off. The same server reached by another spelling of
@@ -428,7 +428,7 @@ func TestDiscoveryLine(t *testing.T) {
 	}
 }
 
-// TestTokenAdvice (B7-fix): a 401 with no key names where dev keeps
+// TestTokenAdvice: a 401 with no key names where dev keeps
 // it and the resolver's other way to reach it.
 func TestTokenAdvice(t *testing.T) {
 	out, _ := run(t, newServer(t).URL, "")
@@ -437,7 +437,7 @@ func TestTokenAdvice(t *testing.T) {
 	}
 }
 
-// TestDataAndOtlpLines (UX-S5a-08): the newest run from another weft
+// TestDataAndOtlpLines: the newest run from another weft
 // warns with both versions; a node with and without the ingest role
 // each read as such.
 func TestDataAndOtlpLines(t *testing.T) {

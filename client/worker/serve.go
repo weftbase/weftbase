@@ -1,5 +1,5 @@
 // Package worker is an agent build's side of the Weftbase worker
-// protocol (P§6): a build's main hands its weft agents to Serve, which
+// protocol: a build's main hands its weft agents to Serve, which
 // dials the Weftbase supervisor that started it (the local placement:
 // a Unix socket named by WEFTBASE_SOCKET), registers the build and its
 // agents, and runs the commands it is sent.
@@ -66,7 +66,7 @@ const (
 	EnvToken = "WEFTBASE_TOKEN"
 )
 
-// Link bounds (P§6.1).
+// Link bounds.
 const (
 	// DefaultPing is the server's ping cadence when its welcome names
 	// none.

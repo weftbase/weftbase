@@ -1,5 +1,5 @@
 // The size budget: the whole ../dist, each file gzipped, must stay at or
-// under 800 KiB (WEFTBASE-ARCHITECTURE §7.1). `bun run budget` after a build.
+// under 800 KiB. `bun run budget` after a build.
 
 import { readFileSync, readdirSync, statSync } from "node:fs"
 import { join, relative, resolve } from "node:path"

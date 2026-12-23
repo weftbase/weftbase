@@ -1,4 +1,4 @@
-// Package doctor is `weftbase doctor` (plan B5): it asks a running
+// Package doctor is `weftbase doctor`: it asks a running
 // server what it is and how it is wired, and prints one line per
 // check. Every line reads fields of GET /v1/meta (Lines is the table)
 // or GET /readyz — beside them, for the discovery check, the discovery
@@ -87,7 +87,7 @@ type meta struct {
 			Service     string    `json:"service"`
 		} `json:"latest"`
 	} `json:"content"`
-	// Ingest is the ingest health (U5): absent from a server older
+	// Ingest is the ingest health: absent from a server older
 	// than it.
 	Ingest *struct {
 		Dropped []struct {
@@ -97,7 +97,7 @@ type meta struct {
 		} `json:"dropped"`
 		// Accepted and Refused count the OTLP batches server answered
 		// 2xx and 4xx/5xx since it started, LastError / LastAt the last
-		// refusal (UX-E-37): nil from a server older than them.
+		// refusal: nil from a server older than them.
 		Accepted  *int64     `json:"accepted"`
 		Refused   *int64     `json:"refused"`
 		LastError string     `json:"last_error"`
@@ -128,7 +128,7 @@ type Target struct {
 }
 
 // Discovery is the discovery file the doctor's shell reads (the
-// resolver's view of it, read with internal/discovery's trust rules).
+// resolver's view of it, read with client/discovery's trust rules).
 type Discovery struct {
 	// Off is WEFTBASE_DISCOVERY=off in this shell: no file is read.
 	Off bool
@@ -373,7 +373,7 @@ func (p *printer) ingest(m meta) {
 }
 
 func (p *printer) manifest(m meta) {
-	// The label is the check, the source is the first words (UX-S5b-09):
+	// The label is the check, the source is the first words:
 	// "weft.json".
 	c := m.ManifestCheck
 	switch {

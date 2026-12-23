@@ -1,9 +1,8 @@
 package local
 
-// The S7 gates that read the store back: the Local sink (obsdb/sqlite
+// The Local pipeline, read back from its store: the sink (obsdb/sqlite
 // behind otel.Sink) holds the content, every durable record, the
-// heartbeats' last-seen and the live hub — moved here from weft/otel,
-// which pins the same pipeline behaviour against an in-memory Sink.
+// heartbeats' last-seen and the live hub.
 
 import (
 	"context"
@@ -26,7 +25,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// S7 gate 1: Local + Exporters(inMemory) + a stripped destination at
+// Local + Exporters(inMemory) + a stripped destination at
 // once — Local has content, the stripped one has none, both have every
 // durable record (the clone rule: no chain sees another's edits).
 func TestS7LocalPlusMemoryPlusStripped(t *testing.T) {
@@ -116,7 +115,7 @@ func TestS7LocalPlusMemoryPlusStripped(t *testing.T) {
 	}
 }
 
-// S7 gate 3: heartbeats keep a long quiet tool call reading running and
+// Heartbeats keep a long quiet tool call reading running and
 // store no rows. The real numbers are a 10 s interval under a 45 s tool
 // call; the test scales them (30 ms under a blocked call).
 func TestS7HeartbeatKeepsLongToolRunning(t *testing.T) {
@@ -208,7 +207,7 @@ func TestS7HeartbeatKeepsLongToolRunning(t *testing.T) {
 	}
 }
 
-// S7 gate 4: kill -9 mid-run. The child writes through a Local pipeline
+// kill -9 mid-run. The child writes through a Local pipeline
 // into a real file; SIGKILL leaves the run with no terminal record; the
 // parent reads it running while last-seen is fresh, and interrupted
 // once it is older than InterruptedAfter (simulated by ageing
@@ -315,7 +314,7 @@ func readRuns(path string) ([]obsdb.RunRow, error) {
 	return page.Runs, nil
 }
 
-// S7 gate 5: a hub subscriber sees a record before Write returns —
+// A hub subscriber sees a record before Write returns —
 // through the Local destination's shared handle.
 func TestS7HubSeesRecordBeforeWriteReturns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "hub.db")
@@ -359,7 +358,7 @@ func TestS7HubSeesRecordBeforeWriteReturns(t *testing.T) {
 	}
 }
 
-// The store's replay test, ported: a run recorded through Local
+// A run recorded through Local
 // rebuilds the transcript byte-for-byte from DB.Transcript.
 func TestS7ReplayRebuildsTranscriptByteForByte(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "replay.db")

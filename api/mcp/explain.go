@@ -16,9 +16,9 @@ import (
 
 // ── explain_failure ────────────────────────────────────────────────
 //
-// explain_failure is MCP-side composition over the read routes (no new
-// server logic, I4.1's rule). I5 (UX-H-23, UX-H-24, UX-H-25) made it
-// read the whole run, not one step:
+// explain_failure is MCP-side composition over the read routes (the
+// server computes nothing for it). It reads the whole run, not one
+// step:
 //
 //   - every step is walked (the step route, up to explainStepCap), and
 //     the run's subagent children with them: the digest says per step
@@ -171,7 +171,7 @@ type childBrief struct {
 	ChildrenFailed int    `json:"children_failed"`
 }
 
-// decidedDoc is server's decisions block (U13.2: decided / resumes).
+// decidedDoc is the server's decisions block (decided / resumes).
 type decidedDoc struct {
 	Run    string `json:"run"`
 	Actor  string `json:"actor"`
@@ -784,7 +784,7 @@ func problemLines(lines []string) int {
 // returns the last assistant message's text among the run's own output
 // batches (input false); nil when none has text. The input batches are
 // what the run was given — on a thread turn the earlier turns, their
-// answers included — and never this run's text (UX-H-23).
+// answers included — and never this run's text.
 func lastAssistantText(b []byte) *string {
 	var tr struct {
 		Batches []struct {

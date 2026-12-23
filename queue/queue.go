@@ -372,7 +372,7 @@ func (q *Queue) Get(ctx context.Context, s tenant.Scope, id string) (Item, error
 	return it, err
 }
 
-// Depth counts the ready and leased items of a route (P§6.3: queue
+// Depth counts the ready and leased items of a route (queue
 // depth per version).
 func (q *Queue) Depth(ctx context.Context, route string) (int, error) {
 	var n int

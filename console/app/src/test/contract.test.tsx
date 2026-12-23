@@ -1,4 +1,4 @@
-// The /v1 contract as of the review round (B's changes): logical runs
+// The /v1 contract as the Console reads it: logical runs
 // by default, partial pages, the 409 codes in words, 503 as a store that
 // is down, the server's session status, cancelled approvals with their
 // reason, the outbox's event names and the waiting page's fallback.

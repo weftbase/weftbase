@@ -24,8 +24,7 @@ import (
 )
 
 // The investigation shapes `make mcp-check` asks explain_failure and
-// session about (I5): built here, in-repo, from the weft-arena
-// scenarios they are named after, run on wefttest scripted models (no
+// session about: built here, run on wefttest scripted models (no
 // provider, WEFT_MODEL_REQUESTS=deny) through the real otel pipeline
 // into the scratch server's OTLP ingest.
 const (

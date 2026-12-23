@@ -16,7 +16,7 @@ import (
 	"strings"
 )
 
-// The defaults until projects and tenants exist as objects (Phase 2):
+// The defaults until projects and tenants exist as objects:
 // one project, the test environment of the bootstrap key, and the
 // reserved project-level tenant.
 const (

@@ -1,4 +1,4 @@
-// Package listen is the server command's port policy (plan B2): one
+// Package listen is the server command's port policy: one
 // default port, 7331, stable and reusable, never silently different.
 //
 // Given the address the command wants, Choose either binds it or
@@ -8,7 +8,7 @@
 //   - It is busy and pinned (--addr or WEFTBASE_ADDR set
 //     explicitly): an error naming the address. No probe, no fallback.
 //   - It is busy and a weftbase server answers GET /v1/meta there with the
-//     same database file (db.path, which B5 serves to loopback and the
+//     same database file (db.path, which /v1/meta serves to loopback and the
 //     dev token only): Choose binds nothing and returns a reuse verdict
 //     naming that server's URL and pid.
 //   - Before any of these, a server the user's discovery file names
@@ -89,7 +89,7 @@ type Request struct {
 	// 127.0.0.1); its non-empty answer is that probe's bearer. A fixed
 	// Token always wins and TokenFor is then never consulted. The
 	// command answers with the database's stable token only for an
-	// address its user's discovery file names (plan B3), so that
+	// address its user's discovery file names, so that
 	// long-lived token never goes to whatever else holds a port.
 	TokenFor func(addr string) string
 	// Known is the address (host:port) of a server the user's discovery
@@ -97,7 +97,7 @@ type Request struct {
 	// pinned or not, and a server there serving the same database is the
 	// reuse verdict whatever its port — a server started with --addr, or
 	// moved to 7332–7340, is found, and never gets a second server on its
-	// file (UX-S5a-13). Anything else found there is ignored: the policy
+	// file. Anything else found there is ignored: the policy
 	// goes on as without it.
 	Known string
 	// Timeout bounds each probe (0 = ProbeTimeout).

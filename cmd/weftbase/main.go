@@ -127,7 +127,7 @@ func usageError(format string, args ...any) error {
 }
 
 // gotArgs is a usage error's account of the arguments it was given, in
-// words, never a Go slice (UX-S5a-11): "none", or each one quoted.
+// words, never a Go slice: "none", or each one quoted.
 func gotArgs(args []string) string {
 	if len(args) == 0 {
 		return "none"
@@ -141,7 +141,7 @@ func gotArgs(args []string) string {
 
 // printDefaults is fs.PrintDefaults with each flag spelled the way the
 // usage lines and the docs spell it, --name (the flag package accepts
-// both; UX-S5a-11).
+// both).
 func printDefaults(fs *flag.FlagSet) {
 	var b strings.Builder
 	out := fs.Output()

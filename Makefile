@@ -115,7 +115,7 @@ stress:
 vacuum:
 	$(GO) run ./cmd/weftbase vacuum --db "sqlite://$${WEFTBASE_DB:-.weftbase/traces.db}"
 
-# The layering check (docs/architecture.md, plan §1.4): no import goes
+# The layering check (docs/architecture.md): no import goes
 # up a layer or across the domain DAG, tenant.NewScope is called only
 # from authz and tenant, and the client module imports nothing of the
 # server. scripts/layering has its own seeded-violation test.

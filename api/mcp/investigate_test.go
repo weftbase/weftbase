@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-// I5's promises, each on fixed server bodies (fakeServer): the
+// The investigation tools' promises, each on fixed server bodies
+// (fakeServer): the
 // explain_failure walk, its own-text rule, decided parks, compact rows
 // and compact spans. make mcp-check proves the same on real recorded
 // runs (sub.failed, agentic.chaos, a denied thread turn, a nine-turn
@@ -29,7 +30,7 @@ func explainOn(t *testing.T, f fakeServer, id string) (string, explanation) {
 	return got[0], ex
 }
 
-// TestMCPExplainOwnTextOnly (UX-H-23): a thread turn's input carries
+// TestMCPExplainOwnTextOnly: a thread turn's input carries
 // the previous turn's answer; a turn that produced no text of its own
 // answers no text — never the earlier turn's.
 func TestMCPExplainOwnTextOnly(t *testing.T) {
@@ -54,7 +55,7 @@ func TestMCPExplainOwnTextOnly(t *testing.T) {
 	}
 }
 
-// TestMCPExplainDecided (UX-H-24): a parked run a resume decided reads
+// TestMCPExplainDecided: a parked run a resume decided reads
 // decided — the call's outcome, who and why, and the resume — never
 // "awaiting a decision"; the resume names the calls it decided.
 func TestMCPExplainDecided(t *testing.T) {
@@ -103,7 +104,7 @@ func TestMCPExplainDecided(t *testing.T) {
 	}
 }
 
-// TestMCPExplainWalksStepsAndChildren (UX-H-25): a run that succeeded
+// TestMCPExplainWalksStepsAndChildren: a run that succeeded
 // after a failed delegation: the walk reads every step, the error in
 // step 0 — not the last step — and descends into the child: the first
 // error is the child's own, naming the child run and its step.
@@ -135,7 +136,7 @@ func TestMCPExplainWalksStepsAndChildren(t *testing.T) {
 	}
 }
 
-// TestMCPCompactRows (UX-H-26): a list answer omits empty fields and
+// TestMCPCompactRows: a list answer omits empty fields and
 // the bulky ones, cuts hashes, keeps what says a figure is unknown
 // (cost_known false, a cache that is not exact), and says each cost
 // reason once with the ids of the rows that gave it.
@@ -186,7 +187,7 @@ func TestMCPCompactRows(t *testing.T) {
 	}
 }
 
-// TestMCPCompactSession (UX-H-26): a session's turns omit what the
+// TestMCPCompactSession: a session's turns omit what the
 // session says and what turn_defaults says once; a turn that differs
 // keeps it ("none" when it has none); a turn's runs are their ids, the
 // status of one that did not succeed beside it; a cost reason of every turn
@@ -275,7 +276,7 @@ func TestMCPCompactSessionRow(t *testing.T) {
 	}
 }
 
-// TestMCPCompactSpans (UX-H-27): spans answer timing and the attributes
+// TestMCPCompactSpans: spans answer timing and the attributes
 // that say what a span was; content attributes and events stay out.
 func TestMCPCompactSpans(t *testing.T) {
 	b := []byte(`{"spans":[` +

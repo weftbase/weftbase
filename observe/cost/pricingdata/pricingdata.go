@@ -1,5 +1,5 @@
 // Package pricingdata is the hand-maintained source of weftbase's default
-// pricing table (plan A5): observe/cost/pricing.json is generated from
+// pricing table: observe/cost/pricing.json is generated from
 // it by observe/cost/internal/pricinggen (go generate ./observe/cost/...),
 // committed, and held equal to JSON's output by observe/cost's
 // TestPricingJSONIsGenerated.

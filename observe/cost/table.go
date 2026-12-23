@@ -1,4 +1,4 @@
-// Package cost is weftbase's pricing table (plan A5): the server
+// Package cost is weftbase's pricing table: the server
 // prices usage at read time from it — never stored, never sent
 // anywhere, nothing fetched. The table is a plain JSON file; the
 // default ships in the repo with the day its rates were read
@@ -299,9 +299,8 @@ func (t *Table) Lookup(provider, model string) (ModelPrice, bool) {
 var scriptedProviders = map[string]bool{"wefttest": true}
 
 // Scripted says provider/model is a scripted model nothing bills: the
-// scriptedProviders' models and the runtime's scripted engine
-// (runtime/scripted.go's ModelInfo{Provider: "weft/runtime", Name:
-// "scripted"}).
+// scriptedProviders' models and "weft/runtime" with the
+// model "scripted", a name older runs in a store may carry.
 func Scripted(provider, model string) bool {
 	return scriptedProviders[provider] || provider == "weft/runtime" && model == "scripted"
 }

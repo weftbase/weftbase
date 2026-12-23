@@ -1,4 +1,4 @@
-// Package worker is the server side of the worker protocol (P§6): the
+// Package worker is the server side of the worker protocol: the
 // Executor every placement implements, the RunSink the hub reports
 // runs to, and the Router that picks a worker for a run by its
 // AgentVersion and lease holder. The hub (worker/hub) claims queue
@@ -17,7 +17,7 @@ import (
 	"github.com/weftbase/weftbase/tenant"
 )
 
-// Executor is one connected worker, whatever its placement (P§6.1).
+// Executor is one connected worker, whatever its placement.
 // Register announces the build and its agents (again after a
 // reconnect). Dispatch hands a command over at most once: the answer
 // is accepted (it will run), rejected or busy (it will not); nothing

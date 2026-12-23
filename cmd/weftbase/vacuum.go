@@ -110,7 +110,7 @@ func runVacuum(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("vacuum: %w", err)
 	}
 	if path != "" {
-		// The main file and its WAL apart (UX-S5a-12): Vacuum checkpoints,
+		// The main file and its WAL apart: Vacuum checkpoints,
 		// so the WAL is usually 0 after; one a live reader or writer held says so.
 		afterMain, afterWAL := fileSizes(path)
 		_, _ = fmt.Fprintf(stdout, "vacuum: %s %d → %d bytes (WAL %d → %d bytes)\n", path, beforeMain, afterMain, beforeWAL, afterWAL)

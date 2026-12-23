@@ -10,13 +10,13 @@ import (
 	"unicode/utf8"
 )
 
-// Compact rows (I5, UX-H-26): the list tools — runs, search, sessions,
+// Compact rows: the list tools — runs, search, sessions,
 // session, live — answer a projection of the route's JSON, not the
 // JSON itself, because a coding agent pays for every byte: a run row
 // as served carries its trace id, three content hashes, empty parent
 // and experiment fields and a cost reason in prose, ~1.5 KB a row.
-// The projection is the MCP side's alone (no server logic, I4.1's
-// rule) and says what it did in the tool's description and the
+// The projection is the MCP side's alone (the server computes
+// nothing for it) and says what it did in the tool's description and the
 // instructions; full=true on the call answers the route's JSON as
 // served.
 //
@@ -143,7 +143,7 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 // of its turns share (by their compact form; a tie goes to the value
 // an earlier turn has), kept only when two turns or more share it — a
 // key no two turns agree on is said on each turn, never as a default
-// the others then contradict (R-I5b). A turn without the key counts for
+// the others then contradict. A turn without the key counts for
 // no value.
 func turnDefaults(turns []map[string]any) map[string]any {
 	defaults := map[string]any{}
@@ -437,7 +437,7 @@ func marshalCompact(v any) []byte {
 	return bytes.TrimRight(buf.Bytes(), "\n")
 }
 
-// Compact spans (I5, UX-H-27): spans and trace answer each span as its
+// Compact spans: spans and trace answer each span as its
 // name, run, ids, start offset and duration in ms from the answer's
 // first span, status and the attributes that say what it was (model,
 // tokens, tool, step, attempt, error, HTTP status, what stopped it),

@@ -115,7 +115,7 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// TestPricingAnyProvider (U7: UX-A-12's "base_url-aware" half): a row
+// TestPricingAnyProvider: a row
 // without a provider (or with provider "*") matches on its model glob
 // alone, whatever the transport — an OpenAI-compatible endpoint reached
 // through the openai adapter, a provider spelled with a "/".
@@ -156,7 +156,7 @@ func TestPricingAnyProvider(t *testing.T) {
 	}
 }
 
-// TestPricingCasesShared (U24.2-fix 5): testdata/pricing-cases.json is
+// TestPricingCasesShared: testdata/pricing-cases.json is
 // priced here to the figures a client restatement must match — globs, the alias, the
 // any-provider row, cache splits, reasoning, unknown and scripted.
 func TestPricingCasesShared(t *testing.T) {

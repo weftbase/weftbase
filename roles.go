@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// Role is one job a node runs (plan §5.1). One binary runs any set of
+// Role is one job a node runs. One binary runs any set of
 // them; the default is all four.
 type Role string
 

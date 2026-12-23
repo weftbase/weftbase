@@ -67,7 +67,7 @@ import { setTheme, useTheme } from "@/lib/theme"
 import type { ThemePref } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-// The Console shell (CONSOLE-UX, Density): a 200px sidebar that collapses
+// The Console shell: a 200px sidebar that collapses
 // to a 44px icon rail (remembered), then a column with the 40px top bar
 // and the page. Pages own their padding (components/console/page-header).
 // Under 1000px the sidebar is always the rail.

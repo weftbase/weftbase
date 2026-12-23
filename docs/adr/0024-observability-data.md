@@ -1,7 +1,6 @@
 # ADR 0024 — Observability data: OTel out, one identity chain
 
-- Status: decided (2026-09-30, the observability-data programme's step 1;
-  the owner decided D1–D13 the same evening)
+- Status: decided (2026-09-30; the owner decided D1–D13 the same evening)
 - Overtaken since: the embedded setup and `weft/runtime` are gone (an agent
   is always its own program), and some names changed; today's design is
   `docs/architecture.md`
@@ -11,10 +10,8 @@
   wire discriminators, `Nested`), ADR 0005 (module layout, two-phase
   release), ADR 0011 (thread's boundary), ADR 0012 (the manifest),
   ADR 0014 (subagents), ADR 0018 (the Studio API as the one contract)
-- Specification: `WEFT-OTEL-DATA-ARCHITECTURE.md`, in the research
-  checkout, not this repo. Part II (S1–S7) is the buildable spec and wins
-  over Part I wherever they disagree. This ADR records the decisions and
-  the contract; the signatures, SQL, JSON and SSE frames stay in the spec.
+- This ADR records the decisions and the contract, not the signatures,
+  SQL, JSON and SSE frames. The other ADRs it names, but 0018, are weft's
 - Numbered 0024 because 0009 was never used and two files share 0017
   (`0017-record-replay.md`, `0017-testing-conventions.md`), so a file
   count would understate the next free number.
@@ -32,8 +29,7 @@ running runs invisible to OTel because spans export when they end; and a
 store that is single-process (the loop's `Seq` is a per-run in-memory
 counter) and single-node (SQLite).
 
-A final pre-implementation review (2026-09-30,
-`WEFT-OTEL-DEVTOOLS-PLAYGROUND-REVIEW-2026-09-30.md`) verified every code
+A final pre-implementation review (2026-09-30) verified every code
 claim against `main` and found eight items that did not work as written
 (a provider type-assertion that always fails through the OTel global, a
 strip processor that would mutate the record every destination shares, an
@@ -61,7 +57,7 @@ database. New modules: `weft/obsdb` (the observability database: model,
 `obsdb/clickhouse` (its own module, so the driver is opt-in), `weft/otel`
 (destinations, heartbeats, the local sink), `weft/runtime` (the playground
 link), `studio/cmd` (the local binary; superseded path: `cmd/weft`,
-`weftbase dev`, plan B1). Arrows only point down: `thread`
+`weftbase dev`). Arrows only point down: `thread`
 never imports `obsdb`/`otel`/`runtime`; `obsdb` never imports
 `otel`/`runtime`/`studio`; `otel` never imports `thread`; root imports
 none of them. Studio ingests OTLP and serves one API; the devtools panel
@@ -165,7 +161,7 @@ is the approval boundary (ADR 0007) applied per run — a call to a named
 tool parks as if the tool had `RequireApproval()` — which reaches a
 runtime-started run without touching the agent.
 
-**D8 — hosted Studio is recorded in THE-END-GOAL's cut list as the one
+**D8 — hosted Studio is recorded in weft's goal document as the one
 hosted product: same binary, same API, self-hostable first.** The goal
 doc said "never a hosted cloud" while the product and pricing docs had
 already moved; the contradiction is resolved in the goal doc, not left
@@ -185,17 +181,17 @@ holds. `store` stays in the tree, unimported, until the last consumer
 port merges, then is deleted — the tree builds at every commit and the
 "no compatibility" stance loses nothing.
 
-**D10 — the open questions are closed.** Q1: the public id is per
+**D10 — the open questions are closed.** The public id is per
 session, opaque, app-minted (or `thread.PublicID`), browser-safe, never
 the internal session id — internal ids name storage paths and cannot be
 rotated, and scoping by public id also covers ephemeral playground runs,
-which carry one without a session id. Q4: deltas are never stored by
-default; `obsdb`'s `KeepDeltas` turns storage on for debugging. Q5:
-`obsdb/clickhouse` is open-source, its own module in this repo. Q6: the
+which carry one without a session id. Deltas are never stored by
+default; `obsdb`'s `KeepDeltas` turns storage on for debugging.
+`obsdb/clickhouse` is open-source, its own module in this repo. The
 ClickHouse schema starts from the OTel Collector's exporter schema,
 column-compatible rather than DDL-verbatim (the exporter is Beta and
 tells production users to manage their own schema), pinned per
-migration. Q7: the runtime link is SSE down plus POST up. Q8: dev tokens
+migration. The runtime link is SSE down plus POST up. Dev tokens
 for the local binary, HMAC panel tokens scoped to a public id for
 hosted; no OAuth in the panel.
 
@@ -209,8 +205,8 @@ per-vendor key mapping, per-destination filtering) is scoped when the
 first such user asks. Not a blocker: records are the content channel,
 and Studio reads records.
 
-**D12 — WEFT-PLAYGROUND's PQ2, PQ5, PQ6, PQ7 are post-v1.** None blocks
-the P0–P5 ladder; they are the playground's own TODO after v1.
+**D12 — the playground's remaining open questions are post-v1.** None
+blocks the first version.
 
 **D13 — hmm is out of scope and is not changed in any way.** This
 programme covers weft (root, thread, obsdb, otel, runtime, studio) and
@@ -232,7 +228,7 @@ The chain, carried as attributes on every span and record of a run:
 | tool call | `weft.tool.seq` (+ `gen_ai.tool.call.id`) | the core loop |
 | event / delta | `weft.event.pos` / `weft.delta.pos` (D3) | the core loop, in `deliver` |
 | agent config | `weft.manifest.hash` (sha256 of the one agent's manifest, computed at `New`; unnamed agent means absent) + `weft.version` + `gen_ai.agent.name` | the core |
-| prompt | `weft.prompt.id` + `weft.prompt.version` (F-phase, `weft/prompt`) | later |
+| prompt | `weft.prompt.id` + `weft.prompt.version` (`weft/prompt`) | later |
 | end user | `enduser.id`, mirrored `user.id` — attribution, not part of the chain | the app, via `Metadata` |
 
 One lookup walks the chain — public id → session → runs ordered by turn
@@ -258,7 +254,7 @@ families, pinned by tests like model-visible bytes:
   on `tool_start`, `tool_finish`; `weft.parent.run.id`,
   `weft.parent.call.id` (a Subagent's child) or `weft.caller.run.id`,
   `weft.caller.call.id` (any other run started on a tool call's
-  context — a link, not parenthood; O11, record contract §2),
+  context — a link, not parenthood; weft's record contract §2),
   `weft.manifest.hash`, `weft.version` on `run_start`.
 - **Delta records:** `weft.event.type` (`text_delta`, `reasoning_delta`,
   `tool_args_delta`) and `weft.delta.pos`. They travel and are never
@@ -282,7 +278,7 @@ Span attribute families are ADR 0016's, unchanged, plus: the linkage
 `weft.parent.run.id` and `weft.parent.call.id` on a subagent's
 `invoke_agent`, `weft.caller.run.id` and `weft.caller.call.id` on any
 other run started on a tool call's context (a `thread/pool` child turn,
-a `Generate` inside a handler: a link, never parenthood — O11); `weft.manifest.hash` and `weft.version` on the run span;
+a `Generate` inside a handler: a link, never parenthood); `weft.manifest.hash` and `weft.version` on the run span;
 every `Metadata` key verbatim, with `gen_ai.conversation.id`,
 `session.id` and `user.id` as mirrors of `weft.session.id` and
 `enduser.id`; `weft.metadata.dropped` when the metadata limits dropped
@@ -318,8 +314,8 @@ heartbeats keep a quiet run "running" and are themselves never stored
 as rows, they only move last-seen); writes are idempotent on (run id,
 record kind, position); reads are loud on the unknown.
 
-Amendment, 2026-10-12 — the status table reads the root span as an end
-(UX audit D1; findings UX-E-01..03). A run whose `invoke_agent` span is
+Amendment, 2026-10-12 — the status table reads the root span as an end.
+A run whose `invoke_agent` span is
 stored is over: the span is exported only once it ended, which is
 stock OTel's own meaning of a finished operation, so `run_finish` is no
 longer the one witness of success. The table is now: `failed` if the
@@ -337,7 +333,7 @@ from the span (its attributes, the version also from its resource) when
 no record names them, and a weft run with spans and no record badges
 `not_recorded`, cause `no_logger` — never `derived`, which stays the
 stock-span run's (ADR 0028 §11's table gains a cause, not a badge).
-`docs/record-contract.md` §6, §7 and the `tracer_only`,
+Weft's `docs/record-contract.md` §6, §7 and the `tracer_only`,
 `tracer_only_failed` and `tail_lost` fixtures are the contract.
 
 ### Content: off by default, on through `Install`
@@ -355,13 +351,13 @@ accident; `Local` and `Studio` default to on. The core never truncates
 or rewrites content; `weft.StripContent` is the one shaping function and
 `weft/otel` calls it.
 
-Amendment, 2026-10-19 (plan U12.1, audit decision 4) — app-chosen names
+Amendment, 2026-10-19 — app-chosen names
 are metadata. A name the application gives a thing — a session's title
 (`weft.session.title`), a branch or entry label — is metadata, not
 content: it rides every destination, content off included, like the
 caller's own `Metadata` pairs. What a person or a model wrote stays
 content: a deny reason, who decided, a steer's text, a summary.
-`weft/thread`'s session records (record contract §4, kind `thread`)
+`weft/thread`'s session records (weft's record contract §4, kind `thread`)
 follow the rule: their ids, enums, counts and names always ride, their
 `content` object only where content is on — the agent's `Content`
 option first, else the destination's `Enabled` answer, then each
@@ -377,7 +373,7 @@ package, so no version moves. The Logs API is pre-1.0; `v1.47.0-rc.1`
 exists, and dragging the otel line to an rc for it is not worth it. The
 risk is confined to `observe.go`, the one file that touches the API, and
 the move to the stable line when v1.47.0 is final is an amendment to
-this section. THE-END-GOAL principle 5 sanctions "the OTel API"; this
+this section. weft's goal document sanctions "the OTel API"; this
 widening is an amendment within that exception, not a new one. The
 no-provider cost rule holds: the core checks `Enabled` before
 marshalling anything, so a program with no SDK pays no JSON encoding,
@@ -407,7 +403,7 @@ fingerprint gains `weft.override.park_all_except` (a sorted set, present
 and empty when everything parks) inside `weft.override.hash`. Not a
 seam: ADR 0006 and ADR 0007 are unchanged. Why: a `ParkOn` list computed
 from `Agent.Tools()` cannot name a `ToolSource` tool or a child run's
-tools, so WEFT-PLAYGROUND §6 rule 3 did not hold for them; `weft/runtime`
+tools, so side-effecting calls of those tools were not held; `weft/runtime`
 now passes `ParkAllExcept(...)` on every playground run: the ReplaySafe tools, plus the
 `AllowSideEffects` tools only under `side_effects: "allow"`.
 
@@ -420,8 +416,8 @@ remaining work is streaming live output to the app's own users and
 
 ### Tensions, stated
 
-1. **Hosted Studio vs "never a hosted cloud" (D8).** THE-END-GOAL's cut
-   list said never; setup C is a hosted Studio. The resolution, written
+1. **Hosted Studio vs "never a hosted cloud" (D8).** weft's goal
+   document said never; setup C is a hosted Studio. The resolution, written
    into the goal doc: hosted Studio is the one hosted product, and it is
    the same binary and the same API, self-hostable first — `WEFTBASE_URL`
    is one environment destination beside the standard OTLP one, no
@@ -473,8 +469,8 @@ remaining work is streaming live output to the app's own users and
 
 ## Consequences
 
-- The build programme is the spec's §9 (eight steps plus 6b), each step
-  gated by its S7 acceptance lines; the first code step lands the core
+- The work lands in steps, each with its own acceptance tests; the
+  first code step lands the core
   additions above, all additive, with `make apidiff` green and the three
   allow-listed lines.
 - ADR 0010 is superseded: `weft/store` and its format are deleted, and

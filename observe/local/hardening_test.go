@@ -1,6 +1,6 @@
 package local
 
-// The Local sink's hardening (moved from weft/otel's hardening_test.go):
+// The Local sink's hardening:
 // every database closes, the package accessors clear at shutdown, a
 // write blocked behind SQLite's lock never holds Shutdown past its
 // context, a failing database never floods OTel's error handler, and
@@ -284,8 +284,8 @@ func TestLocalWriteFailureIsCountedNotFlooded(t *testing.T) {
 	}
 }
 
-// The Local path keeps the attribute types the OTLP path keeps (S3.3:
-// both make identical rows): bytes → base64, slices → []any, maps →
+// The Local path keeps the attribute types the OTLP path keeps (both
+// make identical rows): bytes → base64, slices → []any, maps →
 // map[string]any. They were dropped here and stored by server ingest.
 func TestAttrValueStructuredTypes(t *testing.T) {
 	cases := []struct {
