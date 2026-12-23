@@ -327,8 +327,13 @@ store's count before the fold, exact where `total_exact` says so.
 
 Nothing is deleted by itself unless retention is set (`--retain`,
 `weftbase.Retain`, at least 1 h). Then the scheduler deletes from the trace
-store the runs last heard of before that time that are not running, with
-their subagents' runs; spans and records of no run go by their own age.
+store what was last heard of before that time and is over. A turn goes
+whole, with all of its steps and what their calls started; so does a run
+with its subagents' runs and the runs that resumed it. What waits for a
+person stays, however old: the run, or the whole session, and the sessions
+that wait for a helper that does. Spans and records of no run go by their
+own age. On ClickHouse the tables also have a time to live of their own
+(records 30 days, spans and runs 90 days), which looks at the age alone.
 Retention does not touch the control store: ledger runs, approvals and
 events stay.
 
@@ -336,7 +341,8 @@ events stay.
 their subagents' runs, spans, records and logs, the ledger rows and the
 approvals. `DELETE /v1/sessions/{id}` (`?namespace=` for a session in one)
 removes all of the session's runs in that way, and what was recorded of
-the session itself. Each writes one audited event (`run.deleted`,
+the session itself. The delete of a session's last run removes that too.
+Each writes one audited event (`run.deleted`,
 `session.deleted`). A run that is queued, running or waiting is refused
 with 409 `run_active`: cancel it first. A delete that failed half way can
 be sent again.

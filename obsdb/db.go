@@ -124,6 +124,8 @@ type DB interface {
 	DeleteRun(ctx context.Context, id string) error
 	// DeleteSession removes everything stored of one session: its runs
 	// as DeleteRun does, children included, its thread records and
+	// With the last run of a session goes the rest of it, as DeleteSession
+	// does.
 	// compaction markers, and the spans and records of it no run row
 	// stands for (a call answered by a later wake, whose span names a
 	// step and no run) with the app log records under them. Another
@@ -141,20 +143,21 @@ type DB interface {
 	// Sweep deletes, as DeleteRun does, the runs whose LastSeen is
 	// before the cutoff and whose status is not running (succeeded,
 	// failed or interrupted — a run silent past InterruptedAfter is
-	// interrupted, so it counts as not running and is swept), with
-	// their children that are not running either; a running child keeps
-	// its own subtree and is swept on its own once it ends. Until then
-	// that child of a swept parent is listed only under RunQuery's
-	// ParentRunID "*" (the API's all=1 / parent=*), never among the
-	// top-level runs. It works in passes of at most SweepBatch roots
-	// (each with its subtree), so a large backlog never holds the
-	// writer for the whole sweep; ctx is checked between passes. It
-	// returns how many runs it deleted, children and the derived runs
-	// DeleteRun takes beside them counted, over every pass — on an
-	// error, the passes before it stay deleted. What no run row stands
-	// for (DeleteSession) goes by its own time: a call's spans once the
-	// newest is older than the cutoff, a session's thread records once
-	// they are and no run of the session is left.
+	// interrupted, so it counts as not running and is swept). A run goes
+	// with its whole group or not at all: a turn's steps and what their
+	// calls started, a run's tree, the runs that resume one another; one
+	// that is younger or running keeps the rest. What waits for a person
+	// is kept however old: a parked run none resumed, and every run of a
+	// session that waits (SessionRow.Waiting) or whose helper does. It
+	// works in passes of at most SweepBatch groups, so a large backlog
+	// never holds the writer for the whole sweep; ctx is checked between
+	// passes. It returns how many runs it deleted, children and the
+	// derived runs DeleteRun takes beside them counted, over every pass —
+	// on an error, the passes before it stay deleted. What no run row
+	// stands for (DeleteSession) goes by its own time: a call's spans once
+	// the newest is older than the cutoff and its turn has no run, a
+	// session's thread records once their turn is and no run of it is
+	// left.
 	Sweep(ctx context.Context, before time.Time) (int, error)
 	// Vacuum gives the space deletions freed back: SQLite runs VACUUM
 	// (the whole file is rewritten, other modules' tables with their
@@ -856,8 +859,8 @@ var ErrClosed = errors.New("obsdb: closed")
 // interrupted: three missed heartbeats.
 const InterruptedAfter = 30 * time.Second
 
-// SweepBatch bounds one pass of DB.Sweep: at most this many root runs
-// (each with its subtree of not-running children) are deleted per
+// SweepBatch bounds one pass of DB.Sweep: at most this many groups of
+// runs (a turn, a run's tree, a chain of resumes) are deleted per
 // writer transaction on SQLite, per round of DELETE mutations on
 // ClickHouse. Between passes the writer is free: a sweep of a large
 // backlog (the first sweep of `weftbase dev --retain` on an old

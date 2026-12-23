@@ -14,6 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weftbase/weft/core"
+	"github.com/weftbase/weft/core/wefttest"
+	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/thread"
+
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
@@ -307,27 +312,36 @@ func TestDeleteSessionTables(t *testing.T) {
 }
 
 // TestSweepTables: once retention is past everything a case wrote, no
-// table holds a row of it, what no run row stands for included.
+// table holds a row of it, what no run row stands for included, but for
+// every row of a session that waits for a person.
 func TestSweepTables(t *testing.T) {
 	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
 		for _, dir := range caseDirs(t) {
 			b := withApp(readCase(t, dir))
-			if keys, _ := split(b); len(keys) == 0 {
+			keys, part := split(b)
+			if len(keys) == 0 {
 				continue
 			}
 			t.Run(filepath.Base(dir), func(t *testing.T) {
 				t.Parallel()
 				db, read := open(t)
 				write(t, db, b)
+				waits, err := db.Sessions(context.Background(), obsdb.SessionQuery{Awaiting: true})
+				if err != nil {
+					t.Fatal(err)
+				}
 				if _, err := db.Sweep(context.Background(), time.Now()); err != nil {
 					t.Fatal(err)
 				}
-				empty := tables{}
-				got := read()
-				for name := range got {
-					empty[name] = nil
+				kept, readKept := open(t)
+				for _, s := range waits.Sessions {
+					its, _ := part(s.Key())
+					write(t, kept, its)
 				}
-				same(t, "swept", got, empty)
+				if len(waits.Sessions) > 0 != slices.Contains([]string{"wait_open", "wait_quorum"}, filepath.Base(dir)) {
+					t.Errorf("sessions that wait = %v", waits.Sessions)
+				}
+				same(t, "swept", read(), readKept())
 			})
 		}
 	})
@@ -417,4 +431,96 @@ func shuffled(b obsdb.Batch, seed uint64) (out []obsdb.Batch) {
 		out, rows = append(out, one), rows[n:]
 	}
 	return out
+}
+
+// TestSweepTurnWhole: a turn goes when all of it is past retention, and
+// loses none of its early steps, their calls or a Subagent child before.
+func TestSweepTurnWhole(t *testing.T) {
+	b := captured(t, func(ctx context.Context, p *otel.Pipeline) {
+		helper := pipelineAgent(p, "helper", wefttest.Script(wefttest.Say("yes")))
+		def := obsdbtest.Define(t, "asker", pipelineAgent(p, "asker", wefttest.Script(
+			wefttest.ToolCalls(wefttest.Call{Name: "ask", ID: "c1", Args: `{"prompt":"p"}`}), wefttest.Say("done")),
+			core.Subagent("ask", "Ask the helper.", helper)))
+		h := obsdbtest.NewIdleThreads(t, []*thread.Definition{def})
+		h.Run()
+		h.Send(h.Start("", "s_long", def), "go")
+		h.Idle()
+	})
+	var last time.Time
+	for _, s := range b.Spans {
+		if s.Start.After(last) && strings.HasPrefix(s.Name, "invoke_agent asker") {
+			last = s.Start
+		}
+	}
+	b = cloned(b)
+	for i, s := range b.Spans { // the last step comes two hours after the rest
+		if !s.Start.Before(last) {
+			b.Spans[i].Start, b.Spans[i].End = s.Start.Add(2*time.Hour), s.End.Add(2*time.Hour)
+		}
+	}
+	for i, r := range b.Records {
+		if !r.Time.Before(last) {
+			b.Records[i].Time = r.Time.Add(2 * time.Hour)
+		}
+	}
+	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
+		db, read := open(t)
+		write(t, db, b)
+		before := read()
+		if n, err := db.Sweep(context.Background(), last.Add(time.Hour)); err != nil || n != 0 {
+			t.Errorf("a sweep in the middle of the turn took %d runs, %v", n, err)
+		}
+		same(t, "in the middle of the turn", read(), before)
+		if n, err := db.Sweep(context.Background(), last.Add(3*time.Hour)); err != nil || n != 3 {
+			t.Errorf("a sweep after the turn took %d runs, %v; want 3", n, err)
+		}
+		empty(t, "after the turn", read())
+	})
+}
+
+// TestDeleteRunsOneByOne: the last run of a session takes the rest of the
+// session along.
+func TestDeleteRunsOneByOne(t *testing.T) {
+	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
+		for _, name := range []string{"helper_child", "session_nested"} {
+			db, read := open(t)
+			write(t, db, withApp(readCase(t, contractDir+"/"+name)))
+			for {
+				page, err := db.Runs(context.Background(), obsdb.RunQuery{ParentRunID: "*", Limit: 1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(page.Runs) == 0 {
+					break
+				}
+				if err := db.DeleteRun(context.Background(), page.Runs[0].ID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			empty(t, name, read())
+		}
+	})
+}
+
+// TestSweepWaitingHelper: a session whose helper waits for a person stays
+// with it.
+func TestSweepWaitingHelper(t *testing.T) {
+	b := captured(t, func(ctx context.Context, p *otel.Pipeline) {
+		clerk := obsdbtest.Define(t, "clerk", pipelineAgent(p, "clerk", wefttest.Script(wefttest.ToolCalls(callOrder("issue_refund", "r1"))), asks("issue_refund", core.RequireApproval())))
+		boss := obsdbtest.Define(t, "boss", pipelineAgent(p, "boss", wefttest.Script(
+			wefttest.ToolCalls(wefttest.Call{Name: "delegate", ID: "d1", Args: `{"prompt":"refund"}`}))), thread.Helper("delegate", "Ask the clerk.", clerk))
+		h := obsdbtest.NewIdleThreads(t, []*thread.Definition{boss})
+		h.Run()
+		h.Send(h.Start("", "s_boss", boss), "go")
+		h.Idle()
+	})
+	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
+		db, read := open(t)
+		write(t, db, b)
+		before := read()
+		if n, err := db.Sweep(context.Background(), time.Now().Add(time.Hour)); err != nil || n != 0 {
+			t.Errorf("a sweep took %d runs, %v", n, err)
+		}
+		same(t, "both", read(), before)
+	})
 }

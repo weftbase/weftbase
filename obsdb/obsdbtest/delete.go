@@ -291,8 +291,8 @@ func deleteSession(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 }
 
 // sweep: runs not running whose LastSeen is before the cutoff go with
-// their not-running children; a running run never does, whatever the
-// cutoff — nor does a running child of a swept parent.
+// their children, a tree whole or not at all; a running run never does,
+// whatever the cutoff, nor the parent of one.
 func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
@@ -317,10 +317,11 @@ func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n != 5 {
-			t.Errorf("Sweep deleted %d runs, want 5 (sw_ok, its child, sw_fail, sw_int, sw_parent)", n)
+		if n != 4 {
+			t.Errorf("Sweep deleted %d runs, want 4 (sw_ok, its child, sw_fail, sw_int)", n)
 		}
-		gone(t, db, oldOK.id, oldOKKid.id, oldFail.id, oldInterrupted.id, oldParent.id)
+		gone(t, db, oldOK.id, oldOKKid.id, oldFail.id, oldInterrupted.id)
+		kept(t, db, oldParent)
 		kept(t, db, runningKid)
 		kept(t, db, recentOK)
 		kept(t, db, running)
@@ -337,8 +338,8 @@ func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if n != 1 {
 			t.Errorf("the second sweep deleted %d runs, want 1 (sw_recent)", n)
 		}
-		if got := allIDs(t, db); fmt.Sprint(got) != "[sw_parent/0/c1 sw_running]" {
-			t.Errorf("runs after the sweeps = %v, want the two running runs", got)
+		if got := allIDs(t, db); fmt.Sprint(got) != "[sw_parent sw_parent/0/c1 sw_running]" {
+			t.Errorf("runs after the sweeps = %v, want the two running runs and the parent of one", got)
 		}
 		alive(t, db, runningKid.id, running.id)
 		if n, err := db.Sweep(ctx(), time.Now().Add(time.Hour)); err != nil || n != 0 {
