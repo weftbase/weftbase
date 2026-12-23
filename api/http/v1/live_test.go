@@ -668,6 +668,42 @@ func TestLiveAllSeesEveryPublicID(t *testing.T) {
 	}
 }
 
+// TestLiveSessionNamespace: a session's stream is of the session its
+// namespace names; without one, of the empty namespace's.
+func TestLiveSessionNamespace(t *testing.T) {
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	hub := obsdb.NewHub()
+	srv := httptest.NewServer(mounted(Handler(DB(db), Live(hub))))
+	t.Cleanup(srv.Close)
+	open := func(query string) *http.Response {
+		resp, err := http.Get(srv.URL + "/weftbase/v1/sessions/s_same/stream?kinds=event" + query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = resp.Body.Close() })
+		return resp
+	}
+	acme, none := open("&namespace=acme"), open("")
+	for _, r := range []struct{ run, namespace string }{{"r_none", ""}, {"r_acme", "acme"}, {"r_none2", ""}, {"r_acme2", "acme"}} {
+		rec := pubRecord(r.run, "", "", 0)
+		rec.Attrs["weft.session.id"] = "s_same"
+		if r.namespace != "" {
+			rec.Attrs["weft.session.namespace"] = r.namespace
+		}
+		hub.Publish(context.Background(), obsdb.RecordFrame(rec))
+	}
+	if got := strings.Join(liveRunIDs(t, readSSE(t, acme, 2, 5*time.Second)), " "); got != "r_acme r_acme2" {
+		t.Errorf("namespace=acme saw runs %q, want r_acme r_acme2", got)
+	}
+	if got := strings.Join(liveRunIDs(t, readSSE(t, none, 2, 5*time.Second)), " "); got != "r_none r_none2" {
+		t.Errorf("no namespace saw runs %q, want r_none r_none2", got)
+	}
+}
+
 // TestLiveAllResumeIsBounded: a resume on the all selector (any
 // Last-Event-ID, however old) backfills the runs last seen within the
 // last hour — a run started hours ago and still heartbeating included —

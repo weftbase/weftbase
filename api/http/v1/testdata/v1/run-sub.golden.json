@@ -1,5 +1,5 @@
 {
-  "display_status": "succeeded",
+  "status": "succeeded",
   "id": "r_sub",
   "parent_run_id": "",
   "parent_call_id": "",
@@ -15,6 +15,8 @@
   "session_id": "s_research",
   "public_id": "pub_research",
   "turn": 1,
+  "turn_key": "0102030405060708090a0b0c0d0e0f10",
+  "first_step": 0,
   "forked_from": "",
   "meta": {
     "cwd": "/tmp/demo"
@@ -22,7 +24,6 @@
   "started": "2020-01-01T09:02:00.123Z",
   "finished": "2020-01-01T09:02:05.123Z",
   "last_seen": "2020-01-01T09:02:05.123Z",
-  "status": "succeeded",
   "err": "",
   "steps": 1,
   "pending": 0,
@@ -60,7 +61,7 @@
   },
   "children": [
     {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_sub/0/call_3",
       "parent_run_id": "r_sub",
       "parent_call_id": "call_3",
@@ -76,6 +77,7 @@
       "session_id": "",
       "public_id": "",
       "turn": 0,
+      "parent_step": 0,
       "forked_from": "",
       "meta": {
         "cwd": "/tmp/demo"
@@ -83,7 +85,6 @@
       "started": "2020-01-01T09:02:03.123Z",
       "finished": "2020-01-01T09:02:04.123Z",
       "last_seen": "2020-01-01T09:02:04.123Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,

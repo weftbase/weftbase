@@ -313,11 +313,8 @@ func TestRunsCommand(t *testing.T) {
 		{[]string{"--status", "failed"}, "r_fail"},
 		{[]string{"--status", "failed", "--failed"}, "r_fail"},
 		{[]string{"--status", "succeeded"}, "r_ok"},
-		{[]string{"--status", "parked"}, ""},
+		{[]string{"--status", "waiting"}, ""},
 		{[]string{"--status", "cancelled"}, ""},
-		// P8-fix-b #14: cancelled is a failed run's word — --failed
-		// beside it narrows nothing more, never a usage error.
-		{[]string{"--status", "cancelled", "--failed"}, ""},
 		{[]string{"--agent", "orders"}, "r_ok"},
 		{[]string{"--since", "1h"}, "r_fail,r_ok"},
 		{[]string{"--since", time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, ""},
@@ -329,12 +326,12 @@ func TestRunsCommand(t *testing.T) {
 	}
 	// A word outside them is a usage error (exit 2) naming the words,
 	// before any request; so is --failed beside another status.
-	for _, args := range [][]string{{"runs", "--status", "bogus"}, {"runs", "--status", "parked", "--failed"}} {
+	for _, args := range [][]string{{"runs", "--status", "bogus"}, {"runs", "--status", "waiting", "--failed"}, {"runs", "--status", "cancelled", "--failed"}} {
 		if _, errb, code := cli(args...); code != 2 || !strings.Contains(errb, "--") {
 			t.Errorf("weft %v = exit %d %q, want a usage error", args, code, errb)
 		}
 	}
-	if _, errb, _ := cli("runs", "--status", "bogus"); !strings.Contains(errb, "running, succeeded, failed, interrupted, parked or cancelled") {
+	if _, errb, _ := cli("runs", "--status", "bogus"); !strings.Contains(errb, "queued, running, waiting, succeeded, failed, cancelled, interrupted") {
 		t.Errorf("--status bogus stderr = %q, want the allowed words", errb)
 	}
 	// --since between the two runs keeps the newer one only.

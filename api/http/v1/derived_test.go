@@ -195,7 +195,7 @@ func TestDerivedRunRoutes(t *testing.T) {
 	if len(sessions.Sessions) != 1 || sessions.Sessions[0].ID != "conv_7f3a" || sessions.Sessions[0].Turns != 2 {
 		t.Errorf("sessions = %s, want conv_7f3a with its two turns", body)
 	}
-	code, _, body = get(t, h, "/weftbase/v1/sessions/conv_7f3a")
+	code, _, body = get(t, h, "/weftbase/v1/sessions/conv_7f3a/turns")
 	if code != http.StatusOK || !strings.Contains(body, derivedOK) || !strings.Contains(body, derivedFail) {
 		t.Errorf("session conv_7f3a = %d %s, want both runs", code, body)
 	}
@@ -712,15 +712,11 @@ func TestDerivedTraceRootRun(t *testing.T) {
 }
 
 // A stock conversation reads as one (UX-H-35): the sessions list and
-// the session document mark it derived, and the document numbers its
-// derived turns 1..n by start order — never every one turn 0 — while
-// the run's own row keeps the 0 the record holds.
-func TestDerivedSessionMarkedAndNumbered(t *testing.T) {
+// the session document mark it derived, and its turns are listed in the
+// order they began, each by its key and with the number 0: stock spans
+// name no turn number, and none is made up.
+func TestDerivedSessionTurns(t *testing.T) {
 	h := derivedFixture(t)
-	type turn struct {
-		ID   string `json:"id"`
-		Turn int    `json:"turn"`
-	}
 	var list struct {
 		Sessions []struct {
 			ID      string `json:"id"`
@@ -733,53 +729,19 @@ func TestDerivedSessionMarkedAndNumbered(t *testing.T) {
 		t.Errorf("sessions = %s, want conv_7f3a marked derived", body)
 	}
 	var doc struct {
-		Derived bool   `json:"derived"`
-		Runs    []turn `json:"runs"`
+		Derived bool `json:"derived"`
+		Turns   int  `json:"turns"`
 	}
 	_, _, body = get(t, h, "/weftbase/v1/sessions/conv_7f3a")
 	decode(t, body, &doc)
-	got := map[string]int{}
-	for _, r := range doc.Runs {
-		got[r.ID] = r.Turn
+	if !doc.Derived || doc.Turns != 2 {
+		t.Errorf("session = %s, want derived, 2 turns", body)
 	}
-	if !doc.Derived || got[derivedOK] != 1 || got[derivedFail] != 2 {
-		t.Errorf("session = derived %v, turns %v; want derived, %s turn 1 (10:00), %s turn 2 (10:01)", doc.Derived, got, derivedOK, derivedFail)
-	}
-	var run turn
-	_, _, body = get(t, h, "/weftbase/v1/runs/"+esc(derivedOK))
-	decode(t, body, &run)
-	if run.Turn != 0 {
-		t.Errorf("run row turn = %d, want the record's 0 (the numbering is the session page's)", run.Turn)
-	}
-}
-
-// numberDerivedTurns leaves a thread's numbers and child runs alone,
-// numbers a mixed session's derived turns after the thread's highest
-// (U33.2-fix) and orders a start tie by id.
-func TestNumberDerivedTurns(t *testing.T) {
-	at := time.Date(2026, 10, 1, 10, 0, 0, 0, time.UTC)
-	rows := []runRow{
-		{ID: "otel-b", Started: at, Derived: true},
-		{ID: "s-t4", Started: at.Add(-time.Hour), Turn: 4},
-		{ID: "otel-a", Started: at, Derived: true},
-		{ID: "otel-c", Started: at.Add(-time.Minute), Derived: true},
-		{ID: "otel-kid", ParentRunID: "otel-a", Started: at.Add(-2 * time.Minute), Derived: true},
-	}
-	numberDerivedTurns(rows)
-	got := []int{}
-	for _, r := range rows {
-		got = append(got, r.Turn)
-	}
-	if want := []int{7, 4, 6, 5, 0}; !slices.Equal(got, want) {
-		t.Errorf("turns = %v, want %v (derived turns after the thread's t4)", got, want)
-	}
-	// Every turn derived: 1..n.
-	rows = []runRow{
-		{ID: "otel-b", Started: at, Derived: true},
-		{ID: "otel-a", Started: at.Add(-time.Minute), Derived: true},
-	}
-	numberDerivedTurns(rows)
-	if rows[0].Turn != 2 || rows[1].Turn != 1 {
-		t.Errorf("all derived: turns %d, %d, want 2, 1", rows[0].Turn, rows[1].Turn)
+	var turns turnsDoc
+	_, _, body = get(t, h, "/weftbase/v1/sessions/conv_7f3a/turns")
+	decode(t, body, &turns)
+	if len(turns.Turns) != 2 || turns.Turns[0].Runs[0].ID != derivedOK || turns.Turns[1].Runs[0].ID != derivedFail ||
+		turns.Turns[0].Turn != 0 || turns.Turns[1].Turn != 0 || turns.Turns[0].Key == turns.Turns[1].Key {
+		t.Errorf("turns = %s, want %s (10:00) then %s (10:01), unnumbered, each with its key", body, derivedOK, derivedFail)
 	}
 }

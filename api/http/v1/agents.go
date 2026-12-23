@@ -333,19 +333,27 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 		}
 		return 0, nil, false
 	}
-	det, err := s.storedSession(r.Context(), obsdb.SessionKey{ID: req.SessionID})
+	page, err := s.db.Turns(r.Context(), obsdb.TurnQuery{Session: obsdb.SessionKey{ID: req.SessionID}, Limit: 1, Newest: true})
 	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
 		return unavailable(err)
 	}
 	var newest *obsdb.RunRow
-	traced := map[string]*obsdb.RunRow{}
-	for i := range det.runs {
-		rr := &det.runs[i]
-		traced[rr.ID] = rr
-		turn = max(turn, rr.Turn)
-		if newest == nil || rr.Started.After(newest.Started) {
-			newest = rr
+	for _, t := range page.Turns {
+		turn = max(turn, t.Number)
+		if n := len(t.Runs); n > 0 {
+			newest = &t.Runs[n-1]
 		}
+	}
+	// traced is the run as the trace store has it, nil when it does not.
+	traced := func(id string) (*obsdb.RunRow, error) {
+		if newest != nil && newest.ID == id {
+			return newest, nil
+		}
+		det, err := s.db.Run(r.Context(), id)
+		if errors.Is(err, obsdb.ErrNotFound) || err == nil && det.SessionID != req.SessionID {
+			return nil, nil
+		}
+		return &det.RunRow, err
 	}
 	last, held, err := s.ledger.SessionLast(r.Context(), sc, req.SessionID, 0)
 	if err != nil {
@@ -362,7 +370,7 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 		if ctl.unavailable(w, r) {
 			return 0, nil, false
 		}
-		if st := one[0].DisplayStatus; st == displayRunning || st == displayQueued || st == displayWaiting {
+		if st := one[0].Status; st == statusRunning || st == statusQueued || st == statusWaiting {
 			controlError(w, r, sessions.ErrSessionBusy)
 			return 0, nil, false
 		}
@@ -372,18 +380,24 @@ func (s *Server) sessionContext(w http.ResponseWriter, r *http.Request, req sess
 	}
 	// The run the history comes from: the newest the trace store has,
 	// which must not leave out the ledger's newest that ran.
-	for skip := 1; held && traced[last.ID] == nil && last.NeverRan(); skip++ {
+	var own *obsdb.RunRow
+	for skip := 1; held; skip++ {
+		if own, err = traced(last.ID); err != nil {
+			return unavailable(err)
+		}
+		if own != nil || !last.NeverRan() {
+			break
+		}
 		if last, held, err = s.ledger.SessionLast(r.Context(), sc, req.SessionID, skip); err != nil {
 			return unavailable(err)
 		}
 	}
 	source := newest
 	if held {
-		own := traced[last.ID]
 		if own == nil {
 			return absent(last.ID, endOf(last), "has no trace in the trace store")
 		}
-		if !last.CreatedAt.Before(newest.Started) {
+		if newest == nil || !last.CreatedAt.Before(newest.Started) {
 			source = own
 		}
 	}

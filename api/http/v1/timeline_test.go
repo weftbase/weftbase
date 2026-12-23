@@ -22,7 +22,7 @@ import (
 // a label under t6, one record of another public id filed under no run, and a
 // grant revoke filed under no run (held at Close). s_quiet has a turn
 // and no mark (a plain send: thread wrote nothing); s_parked a turn that
-// parked a call and no mark (thread's approval.request never arrived);
+// parked a call and no mark (a run the ledger holds);
 // s_held has marks and no turn.
 func timelineDB(t *testing.T) obsdb.DB {
 	t.Helper()
@@ -110,14 +110,15 @@ func timelineDB(t *testing.T) obsdb.DB {
 
 type timelineView struct {
 	Turns []struct {
-		RunID string `json:"run_id"`
-		Turn  int    `json:"turn"`
-		Marks int    `json:"marks"`
+		Key   string `json:"key"`
+		Runs  []struct{ ID string }
+		Turn  int `json:"turn"`
+		Marks int `json:"marks"`
 	} `json:"turns"`
 	Marks []struct {
 		Kind          string         `json:"kind"`
 		Lane          string         `json:"lane"`
-		RunID         *string        `json:"run_id"`
+		TurnKey       *string        `json:"turn_key"`
 		Turn          *int           `json:"turn"`
 		Entry         string         `json:"entry"`
 		Content       map[string]any `json:"content"`
@@ -167,7 +168,7 @@ func (v timelineView) hole(h string) (int, bool) {
 // TestSessionTimeline pins GET /v1/sessions/{id}/timeline (U12.2, A3):
 // the turns in turn order with the marks filed under each, the marks in
 // record-time order on their lanes — the runless record last, a
-// session-level mark (run_id and turn null) — the lanes' counts, the
+// session-level mark (turn_key and turn null) — the lanes' counts, the
 // holes; the golden is the shape the web client builds on
 // (TestSessionTimelineFromARealRun holds a real thread session to it).
 func TestSessionTimeline(t *testing.T) {
@@ -180,7 +181,7 @@ func TestSessionTimeline(t *testing.T) {
 	v := decodeTimeline(t, body)
 	var turns []string
 	for _, tr := range v.Turns {
-		turns = append(turns, fmt.Sprintf("%s:%d", tr.RunID, tr.Marks))
+		turns = append(turns, fmt.Sprintf("%s:%d", tr.Runs[0].ID, tr.Marks))
 	}
 	if want := []string{"s_acme-t1:2", "s_acme-t2:1", "s_acme-t3:2", "s_acme-t4:1", "s_acme-t5:3", "s_acme-t6:1"}; !slices.Equal(turns, want) {
 		t.Errorf("turns = %v, want %v", turns, want)
@@ -197,8 +198,8 @@ func TestSessionTimeline(t *testing.T) {
 	if got := v.markLines(); !slices.Equal(got, want) {
 		t.Errorf("marks = %q\nwant %q", got, want)
 	}
-	if last := v.Marks[len(v.Marks)-1]; last.RunID != nil || last.Turn != nil || last.Entry != "e40" {
-		t.Errorf("the runless mark = run %v turn %v entry %q, want a session-level mark (null run and turn), entry e40", last.RunID, last.Turn, last.Entry)
+	if last := v.Marks[len(v.Marks)-1]; last.TurnKey != nil || last.Turn != nil || last.Entry != "e40" {
+		t.Errorf("the runless mark = key %v turn %v entry %q, want a session-level mark (null key and turn), entry e40", last.TurnKey, last.Turn, last.Entry)
 	}
 	if c := v.Marks[1].Content; c["who"] != "agent-7" || c["reason"] != "need a photo of the damage" {
 		t.Errorf("the deny's content = %v, want who and reason (content on, the dev identity)", c)
@@ -207,7 +208,7 @@ func TestSessionTimeline(t *testing.T) {
 	for _, l := range v.Lanes {
 		lanes = append(lanes, fmt.Sprintf("%s:%d", l.Lane, l.Marks))
 	}
-	if want := []string{"approvals:6", "grants:2", "compaction:2", "steer_queue:1", "branch_fork:1", "pool:0"}; !slices.Equal(lanes, want) {
+	if want := []string{"approvals:6", "grants:2", "compaction:2", "steer_queue:1", "branch_fork:1", "delegation:0"}; !slices.Equal(lanes, want) {
 		t.Errorf("lanes = %v, want %v", lanes, want)
 	}
 	if n, ok := v.hole("stripped"); !ok || n != 1 || v.MarksTotal != 12 {
@@ -235,39 +236,35 @@ func TestSessionTimeline(t *testing.T) {
 	if code, _, _ := get(t, h, "/weftbase/v1/sessions/s_acme/entries?limit=x"); code != http.StatusBadRequest {
 		t.Errorf("entries?limit=x: %d, want 400", code)
 	}
-	// ?run= (P9-pre-web-fix2 9): one run's marks in one read — total,
-	// offsets and next_offset that run's — the session's scope kept.
-	var whole []struct {
-		RunID *string `json:"run_id"`
-	}
-	_, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?limit=1000")
-	var all struct {
-		Entries json.RawMessage `json:"entries"`
-	}
-	decode(t, body, &all)
-	decode(t, string(all.Entries), &whole)
-	runMarks := 0
-	for _, m := range whole {
-		if m.RunID != nil && *m.RunID == "s_acme-t1" {
-			runMarks++
-		}
-	}
-	_, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?run=s_acme-t1&limit=1")
+	// ?turn= (P9-pre-web-fix2 9): one turn's marks in one read — total,
+	// offsets and next_offset that turn's. Turn 1 has the request and the
+	// deny.
+	t1 := v.Turns[0].Key
+	_, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?turn="+t1+"&limit=1")
 	var one struct {
-		Run     string `json:"run"`
+		TurnKey string `json:"turn_key"`
 		Entries []struct {
-			RunID *string `json:"run_id"`
+			TurnKey *string `json:"turn_key"`
 		} `json:"entries"`
 		Total      int  `json:"total"`
 		NextOffset *int `json:"next_offset"`
 	}
 	decode(t, body, &one)
-	if runMarks < 2 || one.Run != "s_acme-t1" || one.Total != runMarks || len(one.Entries) != 1 || *one.Entries[0].RunID != "s_acme-t1" ||
+	if one.TurnKey != t1 || one.Total != 2 || len(one.Entries) != 1 || *one.Entries[0].TurnKey != t1 ||
 		one.NextOffset == nil || *one.NextOffset != 1 {
-		t.Errorf("entries?run=s_acme-t1&limit=1 = %s; want 1 of t1's %d marks, next 1", body, runMarks)
+		t.Errorf("entries?turn=<turn 1>&limit=1 = %s; want 1 of its 2 marks, next 1", body)
 	}
-	if _, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?run=nope"); !strings.Contains(body, `"total":0`) {
-		t.Errorf("entries?run=nope = %s; want none", body)
+	if _, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/entries?turn=nope"); !strings.Contains(body, `"total":0`) {
+		t.Errorf("entries?turn=nope = %s; want none", body)
+	}
+	// A page of the timeline: its turns, their marks and the session's
+	// own (the pin and the revoke), on every page.
+	_, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/timeline?limit=2&offset=2")
+	pg := decodeTimeline(t, body)
+	if got, want := pg.markLines(), []string{"t3 approval.request approvals", "t3 approval.decision approvals", "t4 compaction compaction",
+		"t- pin compaction", "t- grant.revoke grants"}; len(pg.Turns) != 2 || pg.Turns[0].Turn != 3 || !slices.Equal(got, want) || pg.MarksTotal != 5 ||
+		!strings.Contains(body, `"total_turns":6,"offset":2,"next_offset":4`) {
+		t.Errorf("turns 3 and 4 of the timeline = %s\nwant marks %q", body, want)
 	}
 
 	// No mark and no turn that would have written one (a plain send):
@@ -277,24 +274,11 @@ func TestSessionTimeline(t *testing.T) {
 	if len(q.Holes) != 0 || len(q.Turns) != 1 || len(q.Marks) != 0 {
 		t.Errorf("s_quiet's timeline = %s, want its turn, no mark and no hole: a plain send writes no thread record", body)
 	}
-	// No mark although a turn parked a call: not_recorded on that
-	// evidence, its fix naming the LoggerProvider.
+	// A run that parked is a run of the ledger (a weft session never
+	// parks one): it writes no thread record, so none is missing.
 	_, _, body = get(t, h, "/weftbase/v1/sessions/s_parked/timeline")
-	pk := decodeTimeline(t, body)
-	if _, ok := pk.hole("not_recorded"); !ok || len(pk.Turns) != 1 || len(pk.Marks) != 0 ||
-		!strings.Contains(body, "turn 1 parked a call") || !strings.Contains(body, "LoggerProvider") {
-		t.Errorf("s_parked's timeline = %s, want its turn, no mark and the not_recorded hole naming the park and the LoggerProvider", body)
-	}
-	if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries"); !strings.Contains(eb, `"hole":"not_recorded"`) {
-		t.Errorf("s_parked's entries = %s, want the not_recorded hole too", eb)
-	}
-	// ?run= (P9-pre-web-fix3 F5): the holes are that run's — the parked
-	// run's own not_recorded, none for a run that parked nothing.
-	if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries?run=s_parked-t1"); !strings.Contains(eb, `"hole":"not_recorded"`) {
-		t.Errorf("s_parked's entries?run=s_parked-t1 = %s, want the parked run's not_recorded hole", eb)
-	}
-	if _, _, eb := get(t, h, "/weftbase/v1/sessions/s_parked/entries?run=nope"); strings.Contains(eb, `"hole"`) {
-		t.Errorf("s_parked's entries?run=nope = %s, want no hole: that run parked nothing", eb)
+	if pk := decodeTimeline(t, body); len(pk.Holes) != 0 || len(pk.Turns) != 1 || len(pk.Marks) != 0 {
+		t.Errorf("s_parked's timeline = %s, want its turn, no mark and no hole", body)
 	}
 	// Marks and no turn (every record held at Close): the session-level marks.
 	code, _, body = get(t, h, "/weftbase/v1/sessions/s_held/timeline")
@@ -311,8 +295,8 @@ func TestSessionTimeline(t *testing.T) {
 	defer func(n int) { timelineMarkCap = n }(timelineMarkCap)
 	timelineMarkCap = 3
 	_, _, body = get(t, h, "/weftbase/v1/sessions/s_acme/timeline")
-	if tv := decodeTimeline(t, body); len(tv.Marks) != 3 || tv.MarksTotal != 12 || !strings.Contains(body, "entries?offset=3") {
-		t.Errorf("capped timeline = %s, want 3 marks of 12 and the truncated hole's offset", body)
+	if tv := decodeTimeline(t, body); len(tv.Marks) != 3 || tv.MarksTotal != 12 || !strings.Contains(body, "/v1/sessions/{id}/entries") {
+		t.Errorf("capped timeline = %s, want 3 marks of 12 and the truncated hole naming entries", body)
 	} else if _, ok := tv.hole("truncated"); !ok || !strings.Contains(body, `"hole":"truncated","cause":"response_cap"`) {
 		t.Errorf("capped timeline holes = %s, want truncated, cause response_cap", body)
 	}

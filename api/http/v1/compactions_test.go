@@ -31,8 +31,8 @@ type runCompactionT struct {
 }
 
 // runNorm normalizes a real run's document beside stepNorm: the trace
-// id and last_seen a run stamps differently each time.
-var runNorm = regexp.MustCompile(`"(last_seen|trace_id)": ?"[^"]*"`)
+// id, turn key and last_seen a run stamps differently each time.
+var runNorm = regexp.MustCompile(`"(last_seen|trace_id|turn_key)": ?"[^"]*"`)
 
 // TestRunCompactionsView (plan A9.2): the run document of A7's step
 // run — whose step 2 has a PrepareStep trim — names the run-scope view
@@ -47,10 +47,8 @@ func TestRunCompactionsView(t *testing.T) {
 	body := fetchJSON(t, ts, "/v1/runs/r_steps", func(b string) bool {
 		return strings.Contains(b, `"request_count":6`) && strings.Contains(b, `"id":"r_steps/1/c_sub"`)
 	})
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		checkRefundWaits(t, ts, "r_steps")
-		stepGolden(t, "run-compacted.golden.json", runNorm.ReplaceAllString(body, `"$1":"(norm)"`))
-	})
+	checkRefundWaits(t, ts, "r_steps")
+	stepGolden(t, "run-compacted.golden.json", runNorm.ReplaceAllString(body, `"$1":"(norm)"`))
 	var doc struct {
 		Compactions []runCompactionT `json:"compactions"`
 	}
@@ -115,25 +113,23 @@ func TestRunCompactionsSession(t *testing.T) {
 	}
 	getUntil(t, ts, "/v1/runs?session=s_compact_001", &page, func() bool { return len(page.Runs) == 2 && page.Runs[0].Turn == 2 })
 	run, run1 := page.Runs[0].ID, page.Runs[1].ID
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		body := fetchJSON(t, ts, "/v1/runs/"+esc(run), nil)
-		// The marker's hash is over the compaction entry as thread wrote it,
-		// its timestamp included: normalized (its length is checked below).
-		norm := regexp.MustCompile(`"hash":"[0-9a-f]{64}"`).ReplaceAllString(runNorm.ReplaceAllString(strings.ReplaceAll(body, run, "(run)"), `"$1":"(norm)"`), `"hash":"(hash)"`)
-		stepGolden(t, "run-session-compacted.golden.json", norm)
-		var doc struct {
-			Compactions []runCompactionT `json:"compactions"`
-		}
-		decode(t, body, &doc)
-		if len(doc.Compactions) != 1 {
-			t.Fatalf("compactions of %s = %+v, want the one session marker", run, doc.Compactions)
-		}
-		c := doc.Compactions[0]
-		if c.Scope != "session" || c.Reason != "manual" || c.Index != nil || c.Step != nil || c.FromSeq != nil || c.ToSeq != nil ||
-			c.Replaced < 1 || c.Entries < 1 || c.TokensBefore <= c.TokensAfter || c.TokensAfter <= 0 || len(c.Hash) != 64 {
-			t.Errorf("session marker = %+v, want scope session, reason manual, counts and tokens before > after, no range", c)
-		}
-	})
+	body := fetchJSON(t, ts, "/v1/runs/"+esc(run), nil)
+	// The marker's hash is over the compaction entry as thread wrote it,
+	// its timestamp included: normalized (its length is checked below).
+	norm := regexp.MustCompile(`"hash":"[0-9a-f]{64}"`).ReplaceAllString(runNorm.ReplaceAllString(strings.ReplaceAll(body, run, "(run)"), `"$1":"(norm)"`), `"hash":"(hash)"`)
+	stepGolden(t, "run-session-compacted.golden.json", norm)
+	var doc struct {
+		Compactions []runCompactionT `json:"compactions"`
+	}
+	decode(t, body, &doc)
+	if len(doc.Compactions) != 1 {
+		t.Fatalf("compactions of %s = %+v, want the one session marker", run, doc.Compactions)
+	}
+	c := doc.Compactions[0]
+	if c.Scope != "session" || c.Reason != "manual" || c.Index != nil || c.Step != nil || c.FromSeq != nil || c.ToSeq != nil ||
+		c.Replaced < 1 || c.Entries < 1 || c.TokensBefore <= c.TokensAfter || c.TokensAfter <= 0 || len(c.Hash) != 64 {
+		t.Errorf("session marker = %+v, want scope session, reason manual, counts and tokens before > after, no range", c)
+	}
 	var first struct {
 		Compactions []runCompactionT `json:"compactions"`
 	}

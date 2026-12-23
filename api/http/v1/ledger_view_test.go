@@ -70,6 +70,13 @@ func (c *runCountingDB) Session(ctx context.Context, key obsdb.SessionKey) (obsd
 	return c.DB.Session(ctx, key)
 }
 
+func (c *runCountingDB) Turns(ctx context.Context, q obsdb.TurnQuery) (obsdb.TurnPage, error) {
+	if c.failSession.Load() {
+		return obsdb.TurnPage{}, errors.New("trace store down (test)")
+	}
+	return c.DB.Turns(ctx, q)
+}
+
 func (c *runCountingDB) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, error) {
 	c.runs.Add(1)
 	return c.DB.Runs(ctx, q)
@@ -265,7 +272,7 @@ func TestControlStoreDownIsUnavailable(t *testing.T) {
 	f.control.fail.Store(true)
 	for _, path := range []string{
 		"/v1/runs",
-		"/v1/runs?display_status=queued",
+		"/v1/runs?status=queued",
 		"/v1/runs/" + head,
 		"/v1/runs/" + queued.ID,
 		"/v1/stats?by=total",
@@ -376,9 +383,9 @@ func TestQueuedRowsPage(t *testing.T) {
 			t.Errorf("newest first starts with %s, want %s", order[0], newest)
 		}
 	}
-	code, page := f.get(t, "/v1/runs?display_status=queued&limit=10")
+	code, page := f.get(t, "/v1/runs?status=queued&limit=10")
 	if rows, _ := page["runs"].([]any); code != 200 || len(rows) != 10 || page["total"] != float64(25) || page["total_exact"] != true || page["next_before"] == nil {
-		t.Errorf("display_status=queued&limit=10: %d %d rows, total %v exact %v", code, len(rows), page["total"], page["total_exact"])
+		t.Errorf("status=queued&limit=10: %d %d rows, total %v exact %v", code, len(rows), page["total"], page["total_exact"])
 	}
 }
 
@@ -403,7 +410,7 @@ func TestQueuedResumeKeepsItsChain(t *testing.T) {
 	// status= is the trace store's word (the parked run's trace has its
 	// start only, long ago: interrupted): a mapped read, where the chain
 	// shows at its last traced run.
-	for _, path := range []string{"/v1/runs", "/v1/runs?display_status=queued", "/v1/runs?status=interrupted"} {
+	for _, path := range []string{"/v1/runs", "/v1/runs?status=queued"} {
 		code, page := f.get(t, path)
 		rows, _ := page["runs"].([]any)
 		if code != 200 || len(rows) != 1 {
@@ -413,7 +420,7 @@ func TestQueuedResumeKeepsItsChain(t *testing.T) {
 		row := rows[0].(map[string]any)
 		ch, _ := row["chain"].(map[string]any)
 		runs, _ := ch["runs"].([]any)
-		if row["id"] != head || row["display_status"] != "queued" || len(runs) != 2 || runs[1].(map[string]any)["id"] != decided.ResumedBy {
+		if row["id"] != head || row["status"] != "queued" || len(runs) != 2 || runs[1].(map[string]any)["id"] != decided.ResumedBy {
 			t.Errorf("GET %s row = %v", path, row)
 		}
 	}
@@ -482,7 +489,7 @@ func TestLiveFramesShareOneControl(t *testing.T) {
 	if n := f.control.calls.Load(); n > 1 {
 		t.Errorf("20 run frames read the control store %d times, want once per %s", n, controlTTL)
 	}
-	if !strings.Contains(rec.Body.String(), `"display_status"`) {
+	if !strings.Contains(rec.Body.String(), `"agent_version"`) {
 		t.Errorf("the frames carry no ledger fields: %.300s", rec.Body)
 	}
 }
@@ -550,7 +557,7 @@ func TestCancelledWhileParkedKeepsItsWait(t *testing.T) {
 	code, doc := f.get(t, "/v1/runs/"+head)
 	ch, _ := doc["chain"].(map[string]any)
 	waits, _ := ch["waits"].([]any)
-	if code != 200 || doc["display_status"] != "cancelled" || ch == nil || len(waits) != 1 {
+	if code != 200 || doc["status"] != "cancelled" || ch == nil || len(waits) != 1 {
 		t.Fatalf("the cancelled parked run: %d %v", code, doc)
 	}
 	w := waits[0].(map[string]any)
@@ -595,16 +602,15 @@ func TestSessionReadsItsCancelledTurn(t *testing.T) {
 	}
 	_, list := f.get(t, "/v1/sessions")
 	rows, _ := list["sessions"].([]any)
-	if len(rows) != 1 || rows[0].(map[string]any)["display_status"] != "cancelled" {
+	if len(rows) != 1 || rows[0].(map[string]any)["status"] != "cancelled" {
 		t.Errorf("the sessions list = %v, want the session cancelled", list)
 	}
-	if _, doc := f.get(t, "/v1/sessions/s1"); doc["display_status"] != "cancelled" {
-		t.Errorf("the session = %v / %v, want cancelled", doc["status"], doc["display_status"])
+	if _, doc := f.get(t, "/v1/sessions/s1"); doc["status"] != "cancelled" {
+		t.Errorf("the session = %v, want cancelled", doc["status"])
 	}
 	_, conv := f.get(t, "/v1/sessions/s1/conversation")
-	sess, _ := conv["session"].(map[string]any)
 	turns, _ := conv["turns"].([]any)
-	if sess["display_status"] != "cancelled" || len(turns) != 1 || turns[0].(map[string]any)["display_status"] != "cancelled" {
-		t.Errorf("the conversation: session %v, turns %v; want both cancelled", sess["display_status"], turns)
+	if conv["status"] != "cancelled" || len(turns) != 1 || turns[0].(map[string]any)["status"] != "cancelled" {
+		t.Errorf("the conversation: session %v, turns %v; want both cancelled", conv["status"], turns)
 	}
 }

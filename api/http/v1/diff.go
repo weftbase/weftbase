@@ -397,17 +397,17 @@ func lineageOffsets(a, b []forkLink) (source string, offA, offB int, ok bool) {
 
 // diffSteps assembles every step of run id (up to maxDiffSteps) and
 // reduces each to its compared columns. The steps are the ordinals
-// assembleStep answers, from 0 until the first it does not.
+// assembleStep answers, from the run's first until one it does not.
 func (s *Server) diffSteps(r *http.Request, id string) (diffRunSteps, error) {
 	sr, err := s.loadStepRun(r.Context(), id)
 	if err != nil {
 		return diffRunSteps{}, err
 	}
-	out := diffRunSteps{ref: diffRun{RunID: id, Status: string(sr.det.Status)}, forkedFrom: sr.det.ForkedFrom}
+	out := diffRunSteps{ref: diffRun{RunID: id, Status: runWord(sr.det.RunRow)}, forkedFrom: sr.det.ForkedFrom}
 	var texts map[int]*string
 	readable := true
-	for n := 0; ; n++ {
-		if n == maxDiffSteps {
+	for n := sr.first(); ; n++ {
+		if n-sr.first() == maxDiffSteps {
 			// One more step recorded is a truncated diff.
 			if _, err := sr.assembleStep(n); err == nil {
 				out.truncated = true

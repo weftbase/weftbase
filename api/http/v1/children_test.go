@@ -106,8 +106,7 @@ func TestChildrenPrimeCapped(t *testing.T) {
 	}
 }
 
-// TestSessionTurnChildren (P8-fix-b #8): /v1/sessions/{id}'s turn rows
-// count every parent-linked run, as the runs list's do — one that carries another
+// TestSessionTurnChildren (P8-fix-b #8): a session's run rows count every parent-linked run, as the runs list's do — one that carries another
 // session id included, which the session's own walk does not hold.
 func TestSessionTurnChildren(t *testing.T) {
 	db, err := sqlite.Open(":memory:")
@@ -126,7 +125,7 @@ func TestSessionTurnChildren(t *testing.T) {
 			ChildrenCount int    `json:"children_count"`
 		} `json:"runs"`
 	}
-	_, _, body := get(t, Handler(DB(db)), "/weftbase/v1/sessions/s_a")
+	_, _, body := get(t, Handler(DB(db)), "/weftbase/v1/runs?session=s_a")
 	decode(t, body, &doc)
 	for _, r := range doc.Runs {
 		if r.ID == "s_a-t1" {

@@ -137,7 +137,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("SessionEvents(s_none) = %+v, %v; want empty, no error", none, err)
 		}
 		// TurnKeys: the named turns' events alone — Total and offsets count
-		// them alone, the runless record is under none, an unknown id
+		// them alone, an unknown id
 		// selects nothing (a session's decisions read t1 + t2, U13.2).
 		key := func(turn int) string {
 			return obsdb.TurnTrace(obsdb.SessionKey{ID: sid}, fmt.Sprintf("%s-t%d", sid, turn))
@@ -165,6 +165,15 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}
 		if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, TurnKeys: []string{"s_nope-t1"}}); len(got) != 0 || n != 0 {
 			t.Errorf("SessionEvents(TurnKeys unknown) = %q (total %d), want none", got, n)
+		}
+		// "" names the records filed under no turn, beside a turn's or alone.
+		for _, c := range []struct{ keys, want []string }{
+			{[]string{""}, []string{" grant.revoke"}},
+			{[]string{key(6), ""}, []string{"s_acme-t6 label", " grant.revoke"}},
+		} {
+			if got, n := turns(obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, TurnKeys: c.keys}); !slices.Equal(got, c.want) || n != len(c.want) {
+				t.Errorf("SessionEvents(TurnKeys %q) = %q (total %d), want %q", c.keys, got, n, c.want)
+			}
 		}
 		// Kinds (U16-fix): SessionEventKind's values alone — the marker by
 		// its record kind, a thread record by its event name's kind — with

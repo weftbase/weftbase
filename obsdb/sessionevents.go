@@ -42,8 +42,8 @@ type SessionEventReader interface {
 // Total all count those alone. Offset is the number of events skipped
 // (pass the previous offset plus the page's length to continue); Limit:
 // 0 = 100, max MaxSessionEventLimit. TurnKeys, when set, keeps only the
-// events filed under one of those turns (Turn.Key; a runless record is
-// under none) — one turn's facts without paging the whole session; the
+// events filed under one of those turns (Turn.Key; "" is the runless
+// records, filed under none) — one turn's facts without paging the whole session; the
 // page, the offsets and Total count those alone, as under PublicID.
 // Kinds, when set, keeps only the events whose SessionEventKind is one
 // of them ("compaction", "interrupt", "rewind", …) — a reader after a

@@ -1,15 +1,15 @@
 {
-  "display_status": "waiting",
+  "status": "waiting",
   "chain": {
     "runs": [
       {
         "id": "r_off",
-        "display_status": "waiting",
+        "status": "waiting",
         "started": "(time)",
         "finished": "(time)"
       }
     ],
-    "display_status": "waiting",
+    "status": "waiting",
     "approvals_expired": 0,
     "approvals_denied": 0,
     "approvals_approved": 0,
@@ -56,7 +56,6 @@
   "started": "(time)",
   "finished": "(time)",
   "last_seen": "(norm)",
-  "status": "succeeded",
   "err": "",
   "steps": 3,
   "pending": 1,
@@ -94,7 +93,7 @@
   },
   "children": [
     {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_off/1/c_sub",
       "parent_run_id": "r_off",
       "parent_call_id": "c_sub",
@@ -110,12 +109,12 @@
       "session_id": "",
       "public_id": "",
       "turn": 0,
+      "parent_step": 1,
       "forked_from": "",
       "meta": {},
       "started": "(time)",
       "finished": "(time)",
       "last_seen": "(norm)",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,

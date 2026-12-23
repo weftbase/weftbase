@@ -43,7 +43,7 @@ func TestSessionNamespaces(t *testing.T) {
 		Total    int `json:"total"`
 		Sessions []struct {
 			ID, Namespace string
-			DisplayStatus string `json:"display_status"`
+			Status        string `json:"status"`
 		} `json:"sessions"`
 		NextBefore          *time.Time `json:"next_before"`
 		NextBeforeID        string     `json:"next_before_id"`
@@ -60,7 +60,7 @@ func TestSessionNamespaces(t *testing.T) {
 	words := func(p page) string {
 		var out []string
 		for _, s := range p.Sessions {
-			out = append(out, s.Namespace+"/"+s.ID+":"+s.DisplayStatus)
+			out = append(out, s.Namespace+"/"+s.ID+":"+s.Status)
 		}
 		return strings.Join(out, " ")
 	}
@@ -94,20 +94,23 @@ func TestSessionNamespaces(t *testing.T) {
 
 	runs := func(ns string) string {
 		t.Helper()
-		code, body := do("GET", "/v1/sessions/s_same?namespace="+ns)
+		code, body := do("GET", "/v1/sessions/s_same/turns?namespace="+ns)
 		if code == http.StatusNotFound {
 			return "404"
 		}
 		var doc struct {
-			Runs []struct{ ID, Namespace string } `json:"runs"`
+			Namespace string
+			Turns     []struct{ Runs []struct{ ID string } }
 		}
 		if code != http.StatusOK || json.Unmarshal([]byte(body), &doc) != nil {
 			t.Fatalf("GET session in %q: %d %s", ns, code, body)
 		}
 		var ids []string
-		for _, r := range doc.Runs {
-			if r.ID != queued.ID {
-				ids = append(ids, r.Namespace+"/"+r.ID)
+		for _, turn := range doc.Turns {
+			for _, r := range turn.Runs {
+				if r.ID != queued.ID {
+					ids = append(ids, doc.Namespace+"/"+r.ID)
+				}
 			}
 		}
 		return strings.Join(ids, " ")

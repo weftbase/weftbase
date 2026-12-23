@@ -27,9 +27,10 @@ import (
 // TestStatusFilterWords pins issue 003 (I3) on both routes and both
 // backends: /v1/runs and /v1/search share one status parser —
 // ?status=bogus is a 400 naming the allowed words on both, never an
-// empty 200 — and the read-time words filter server-side: parked lists
+// empty 200 — and a filter lists the rows that show its word: waiting
 // the contract's `parked` run (an open park) and not `resumed`'s parked
-// run (decided: a resumer names it), cancelled lists `canceled`'s run.
+// run (decided: a resumer names it), cancelled `canceled`'s run, which
+// neither succeeded nor failed lists.
 // Paging and total describe the filtered set.
 func TestStatusFilterWords(t *testing.T) {
 	backends := map[string]func(t *testing.T) obsdb.DB{
@@ -43,7 +44,7 @@ func TestStatusFilterWords(t *testing.T) {
 		},
 	}
 	if os.Getenv("WEFT_CLICKHOUSE_DSN") != "" {
-		backends["clickhouse"] = freshClickHouse
+		backends["clickhouse"] = func(t *testing.T) obsdb.DB { return freshClickHouse(t) }
 	}
 	for name, open := range backends {
 		t.Run(name, func(t *testing.T) {
@@ -90,11 +91,11 @@ func TestStatusFilterWords(t *testing.T) {
 				fixture, status string
 				want            []string
 			}{
-				{"parked", "parked", []string{run}},
-				{"parked", "succeeded", []string{run}},
-				{"resumed", "parked", nil},
+				{"parked", "waiting", []string{run}},
+				{"parked", "succeeded", nil},
+				{"resumed", "waiting", nil},
 				{"canceled", "cancelled", []string{run}},
-				{"canceled", "failed", []string{run}},
+				{"canceled", "failed", nil},
 				{"failed", "cancelled", nil},
 			} {
 				t.Run(c.fixture+"/"+c.status, func(t *testing.T) {
@@ -109,7 +110,7 @@ func TestStatusFilterWords(t *testing.T) {
 			}
 			t.Run("bogus", func(t *testing.T) {
 				ts := serve(t, "parked")
-				for _, route := range []string{"/v1/runs?status=bogus", "/v1/runs?sort=started&status=bogus", "/v1/runs?status=completed"} {
+				for _, route := range []string{"/v1/runs?status=bogus", "/v1/runs?sort=started&status=bogus", "/v1/runs?status=parked"} {
 					resp, err := http.Get(ts.URL + route)
 					if err != nil {
 						t.Fatal(err)
@@ -119,7 +120,7 @@ func TestStatusFilterWords(t *testing.T) {
 					}
 					_ = json.NewDecoder(resp.Body).Decode(&doc)
 					_ = resp.Body.Close()
-					if resp.StatusCode != http.StatusBadRequest || !strings.Contains(doc.Error.Message, "running, succeeded, failed, interrupted, parked or cancelled") {
+					if resp.StatusCode != http.StatusBadRequest || !strings.Contains(doc.Error.Message, "queued, running, waiting, succeeded, failed, cancelled, interrupted") {
 						t.Errorf("GET %s = %d %q, want a 400 naming the allowed words", route, resp.StatusCode, doc.Error.Message)
 					}
 				}
@@ -131,7 +132,7 @@ func TestStatusFilterWords(t *testing.T) {
 // freshClickHouse opens the ClickHouse backend on a brand-new database
 // derived from WEFT_CLICKHOUSE_DSN, dropped when the test ends (the
 // helper observe/ingest's tests use, copied: another test package).
-func freshClickHouse(t *testing.T) obsdb.DB {
+func freshClickHouse(t testing.TB) obsdb.DB {
 	t.Helper()
 	base := os.Getenv("WEFT_CLICKHOUSE_DSN")
 	u, err := url.Parse(base)

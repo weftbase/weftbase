@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -18,7 +19,6 @@ import (
 	"github.com/weftbase/weftbase/client/rest"
 
 	"github.com/weftbase/weftbase/internal/termsafe"
-	"github.com/weftbase/weftbase/obsdb"
 )
 
 // The API clients: runs, open and export are thin clients of the
@@ -184,6 +184,9 @@ func cell(s string) string {
 // a test pages through the cursor).
 var runsPageSize = 100
 
+// runStatuses are the words GET /v1/runs takes as status=.
+var runStatuses = []string{"queued", "running", "waiting", "succeeded", "failed", "cancelled", "interrupted"}
+
 // runRuns is `weftbase runs`: the newest top-level runs, one row each,
 // paged through GET /v1/runs's cursor.
 func runRuns(args []string, stdout, stderr io.Writer) error {
@@ -192,7 +195,7 @@ func runRuns(args []string, stdout, stderr io.Writer) error {
 	agent := fs.String("agent", "", "only this agent's runs (the API's agent=)")
 	since := fs.String("since", "", "only runs started after this: a `duration` back from now (2h, 30m) or an RFC 3339 time")
 	failed := fs.Bool("failed", false, "only failed runs (the API's status=failed)")
-	status := fs.String("status", "", "only runs of this `status`: running, succeeded, failed, interrupted, parked or cancelled (the API's status=)")
+	status := fs.String("status", "", "only runs of this `status`: "+strings.Join(runStatuses, ", ")+" (the API's status=)")
 	limit := fs.Int("limit", 50, "print at most this many runs (0: every matching run)")
 	asJSON := fs.Bool("json", false, "print the rows as server serves them, a JSON array")
 	pos, err := parseArgs(fs, args)
@@ -216,22 +219,17 @@ func runRuns(args []string, stdout, stderr io.Writer) error {
 	if *agent != "" {
 		q.Set("agent", *agent)
 	}
-	st, err := obsdb.ParseStatus(*status)
-	if err != nil {
-		return usageError("--status: %v", err)
+	if *status != "" && !slices.Contains(runStatuses, *status) {
+		return usageError("--status is one of %s (%q given)", strings.Join(runStatuses, ", "), *status)
 	}
 	if *failed {
-		// --failed narrows nothing a failed word does not: --status
-		// cancelled (a failed run whose context ended) keeps its word.
-		if st != "" && st.Stored() != obsdb.StatusFailed {
-			return usageError("--failed and --status %s ask for different runs", st)
+		if *status != "" && *status != "failed" {
+			return usageError("--failed and --status %s ask for different runs", *status)
 		}
-		if st == "" {
-			st = obsdb.StatusFailed
-		}
+		*status = "failed"
 	}
-	if st != "" {
-		q.Set("status", string(st))
+	if *status != "" {
+		q.Set("status", *status)
 	}
 	var raws []json.RawMessage
 	var rows []runRow

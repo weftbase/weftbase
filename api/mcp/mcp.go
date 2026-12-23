@@ -82,8 +82,8 @@ var mcpTools = []mcpTool{
 	{"tools", "GET /v1/runs/{id}/tools", "the tool catalogs the run offered the model"},
 	{"diff", "GET /v1/diff", "two runs compared step by step (what changed, what is not comparable)"},
 	{"export", "GET /v1/runs/{id}/export", "the whole run as one document: json, jsonl or otlp"},
-	{"sessions", "GET /v1/sessions", "list thread sessions"},
-	{"session", "GET /v1/sessions/{id}", "one session with its turns"},
+	{"sessions", "GET /v1/sessions", "list sessions (agent, status, public_id, namespace, before cursor)"},
+	{"session", "GET /v1/sessions/{id}/turns", "one session's turns, each with its runs (limit, offset; the newest by default)"},
 	{"logs", "GET /v1/runs/{id}/logs", "the app's own log lines under a run's spans (severity, from, limit)"},
 	{"spans", "GET /v1/runs/{id}/spans", "a run's spans, compact (timing, status, model, tokens, tool); tree=true adds every descendant run's"},
 	{"trace", "GET /v1/traces/{id}", "one trace's spans by trace id, weft or stock OTel, compact"},
@@ -360,8 +360,8 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 		`Works on any run: a succeeded run explains how it ended. Then use step/request for more.`,
 		m.explainFailure)
 	addTool(srv, "runs", `List runs, newest first (GET /v1/runs): one compact row per run with status, error, steps, usage, cost (full=true: the route's rows). `+
-		`Top-level runs only unless all=true or parent=<run id>. Filter by agent, status (running|succeeded|failed|interrupted), `+
-		`session, public_id, error_class (a class string from search's error_class facet). Page with before + before_id `+
+		`Top-level runs only unless all=true or parent=<run id>. Filter by agent, status (queued|running|waiting|succeeded|failed|cancelled|interrupted), `+
+		`session (with its namespace), public_id, error_class (a class string from search's error_class facet). Page with before + before_id `+
 		`from the answer's next_before/next_before_id. For text or a time window use search.`,
 		m.runs)
 	addTool(srv, "search", `Find runs by text and filters (GET /v1/runs?q=): q terms are case-insensitive substrings of the prompt, `+
@@ -380,7 +380,7 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 	addTool(srv, "run", `One run's row (GET /v1/runs/{id}): status, err, steps, stop_reason, usage, cost, its subagent children, `+
 		`its holes (why something is absent) and compactions. Use after runs/search to look at one run.`,
 		m.run)
-	addTool(srv, "step", `One step of a run assembled (GET /v1/runs/{id}/steps/{n}, n from 0): status, stop reason, the model asked and `+
+	addTool(srv, "step", `One step of a run assembled (GET /v1/runs/{id}/steps/{n}, n from the run's own_first_step, else 0): status, stop reason, the model asked and `+
 		`the one that answered, attempt 1's request, every attempt with its outcome, events, tool calls with args and results, `+
 		`child runs, usage, cost, holes. The view for "what happened at step n".`,
 		m.step)
@@ -402,11 +402,13 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 	addTool(srv, "export", `The whole run as one document (GET /v1/runs/{id}/export): format json (default), jsonl or otlp. `+
 		`Large: usually cut by max_bytes — prefer run/step/request for questions.`,
 		m.export)
-	addTool(srv, "sessions", `List thread sessions (GET /v1/sessions), newest first: agent and public_id filter, before + before_id page. Compact rows (full=true: as served).`,
+	addTool(srv, "sessions", `List sessions (GET /v1/sessions), newest first: agent, public_id, namespace and status filter, before + before_id + `+
+		`before_namespace page. Compact rows (full=true: as served).`,
 		m.sessions)
-	addTool(srv, "session", `One thread session (GET /v1/sessions/{id}): its row and its turns (runs) in order, compact rows `+
-		`(a turn's agent, session and public id omitted when the session's; its model, cost_badge, stop_reason and stopped_by omitted `+
-		`when equal to turn_defaults; prompt_preview 80 runes; cost reasons once with their row ids; full=true: as served).`,
+	addTool(srv, "session", `One session's turns in order (GET /v1/sessions/{id}/turns), the newest 50 unless offset says where to `+
+		`start: each turn's number, status, steps, usage, cost and the ids of its runs, one per model step (explain_failure, run and `+
+		`step take them). Compact rows (a turn's agent omitted when the session's; its model, cost_badge and stopped_by omitted `+
+		`when equal to turn_defaults; prompt_preview 80 runes; cost reasons once with their turns' keys; full=true: as served).`,
 		m.session)
 	addTool(srv, "logs", `The app's own log lines under a run's spans (GET /v1/runs/{id}/logs): time order, severity at or above `+
 		`(trace|debug|info|warn|error|fatal), paged with from=<next_from>. A run without the slog bridge answers a not_recorded hole naming otel.Slog().`,
@@ -463,8 +465,9 @@ type mcpRunIn struct {
 
 type mcpRunsIn struct {
 	Agent      string `json:"agent,omitempty" jsonschema:"only this agent's runs"`
-	Status     string `json:"status,omitempty" jsonschema:"running, succeeded, failed, interrupted, parked (an open park: pending calls, no resume) or cancelled (a failed run whose context ended); any other word is a 400"`
-	Session    string `json:"session,omitempty" jsonschema:"only this thread session's runs"`
+	Status     string `json:"status,omitempty" jsonschema:"queued, running, waiting (on a person), succeeded, failed, cancelled (its context ended it) or interrupted (it went silent); any other word is a 400"`
+	Session    string `json:"session,omitempty" jsonschema:"only this session's runs"`
+	Namespace  string `json:"namespace,omitempty" jsonschema:"with session: the session's namespace, when it has one"`
 	PublicID   string `json:"public_id,omitempty" jsonschema:"only this public id's runs"`
 	Parent     string `json:"parent,omitempty" jsonschema:"this run's subagent children instead of top-level runs"`
 	All        bool   `json:"all,omitempty" jsonschema:"every run, subagent children included"`
@@ -480,7 +483,7 @@ type mcpSearchIn struct {
 	Q          string  `json:"q,omitempty" jsonschema:"terms: case-insensitive substrings of prompt, answer, error or a tool name, all required"`
 	Agent      string  `json:"agent,omitempty" jsonschema:"exact agent name"`
 	Tool       string  `json:"tool,omitempty" jsonschema:"runs that called this tool (exact name)"`
-	Status     string  `json:"status,omitempty" jsonschema:"running, succeeded, failed, interrupted, parked (an open park: pending calls, no resume) or cancelled (a failed run whose context ended); any other word is a 400"`
+	Status     string  `json:"status,omitempty" jsonschema:"queued, running, waiting (on a person), succeeded, failed, cancelled (its context ended it) or interrupted (it went silent); any other word is a 400"`
 	Model      string  `json:"model,omitempty" jsonschema:"exact model name"`
 	Error      string  `json:"error,omitempty" jsonschema:"substring of the run's error"`
 	ErrorClass string  `json:"error_class,omitempty" jsonschema:"a failure class, exact (a class string from facets.error_class)"`
@@ -489,7 +492,8 @@ type mcpSearchIn struct {
 	MinTokens  int64   `json:"min_tokens,omitempty" jsonschema:"input + output tokens at least"`
 	MinCost    float64 `json:"min_cost,omitempty" jsonschema:"USD at least, own + delegated (unpriced runs never match)"`
 	Sort       string  `json:"sort,omitempty" jsonschema:"started (default, newest first), duration, tokens or cost (most first)"`
-	Session    string  `json:"session,omitempty" jsonschema:"only this thread session's runs"`
+	Session    string  `json:"session,omitempty" jsonschema:"only this session's runs"`
+	Namespace  string  `json:"namespace,omitempty" jsonschema:"with session: the session's namespace, when it has one"`
 	PublicID   string  `json:"public_id,omitempty" jsonschema:"only this public id's runs"`
 	All        bool    `json:"all,omitempty" jsonschema:"subagent children too"`
 	Limit      int     `json:"limit,omitempty" jsonschema:"page size"`
@@ -500,13 +504,13 @@ type mcpSearchIn struct {
 
 type mcpStepIn struct {
 	ID string `json:"id" jsonschema:"the run id"`
-	N  int    `json:"n" jsonschema:"the step ordinal, from 0"`
+	N  int    `json:"n" jsonschema:"the step ordinal, from the run's own_first_step (0 when it has none)"`
 	mcpBound
 }
 
 type mcpRequestIn struct {
 	ID         string `json:"id" jsonschema:"the run id"`
-	Step       *int   `json:"step,omitempty" jsonschema:"only this step's attempts (ordinal from 0)"`
+	Step       *int   `json:"step,omitempty" jsonschema:"only this step's attempts (ordinal as step's n)"`
 	From       int    `json:"from,omitempty" jsonschema:"the previous answer's next_from"`
 	Limit      int    `json:"limit,omitempty" jsonschema:"page size"`
 	Refs       bool   `json:"refs,omitempty" jsonschema:"prompt and catalog by hash instead of inline (smaller)"`
@@ -534,17 +538,23 @@ type mcpExportIn struct {
 }
 
 type mcpSessionsIn struct {
-	Agent    string `json:"agent,omitempty" jsonschema:"only this agent's sessions"`
-	PublicID string `json:"public_id,omitempty" jsonschema:"only this public id's sessions"`
-	Limit    int    `json:"limit,omitempty" jsonschema:"page size"`
-	Before   string `json:"before,omitempty" jsonschema:"the previous answer's next_before (RFC 3339)"`
-	BeforeID string `json:"before_id,omitempty" jsonschema:"the previous answer's next_before_id, with before"`
+	Agent           string `json:"agent,omitempty" jsonschema:"only this agent's sessions"`
+	PublicID        string `json:"public_id,omitempty" jsonschema:"only this public id's sessions"`
+	Namespace       string `json:"namespace,omitempty" jsonschema:"only this namespace's sessions"`
+	Status          string `json:"status,omitempty" jsonschema:"only sessions whose newest turn is running, waiting, succeeded, failed, cancelled, interrupted, ended (by a later message), unknown (nobody can say) or dropped (never ran)"`
+	Limit           int    `json:"limit,omitempty" jsonschema:"page size"`
+	Before          string `json:"before,omitempty" jsonschema:"the previous answer's next_before (RFC 3339)"`
+	BeforeID        string `json:"before_id,omitempty" jsonschema:"the previous answer's next_before_id, with before"`
+	BeforeNamespace string `json:"before_namespace,omitempty" jsonschema:"the previous answer's next_before_namespace, with before_id"`
 	mcpFull
 	mcpBound
 }
 
 type mcpSessionIn struct {
-	ID string `json:"id" jsonschema:"the session id"`
+	ID        string `json:"id" jsonschema:"the session id"`
+	Namespace string `json:"namespace,omitempty" jsonschema:"the session's namespace, when it has one"`
+	Limit     int    `json:"limit,omitempty" jsonschema:"turns in one answer (50)"`
+	Offset    *int   `json:"offset,omitempty" jsonschema:"the first turn's place, from 0 (default: the newest turns); the previous answer's next_offset for the next page"`
 	mcpFull
 	mcpBound
 }
@@ -694,7 +704,7 @@ func pageSummary(what string, b []byte, list string) string {
 	if t, ok := p["total"]; ok {
 		s += " of " + string(t)
 	}
-	for _, k := range []string{"next_before", "next_before_id", "next_offset", "next_after", "next_from"} {
+	for _, k := range []string{"next_before", "next_before_id", "next_before_namespace", "next_offset", "next_after", "next_from"} {
 		if v, ok := p[k]; ok && string(v) != "null" {
 			s += "; " + k + "=" + string(v)
 		}
@@ -724,6 +734,7 @@ func (m *mcpReader) runs(ctx context.Context, _ *sdk.CallToolRequest, in mcpRuns
 	setInt(q, "limit", int64(in.Limit))
 	setStr(q, "before", in.Before)
 	setStr(q, "before_id", in.BeforeID)
+	setStr(q, "namespace", in.Namespace)
 	setStr(q, "error_class", in.ErrorClass)
 	b, err := m.get(ctx, "/v1/runs", rawRuns(q))
 	if err != nil {
@@ -735,7 +746,7 @@ func (m *mcpReader) runs(ctx context.Context, _ *sdk.CallToolRequest, in mcpRuns
 func (m *mcpReader) search(ctx context.Context, _ *sdk.CallToolRequest, in mcpSearchIn) (*sdk.CallToolResult, any, error) {
 	q := url.Values{}
 	for k, v := range map[string]string{"q": in.Q, "agent": in.Agent, "tool": in.Tool, "status": in.Status, "model": in.Model,
-		"error": in.Error, "error_class": in.ErrorClass, "since": in.Since, "until": in.Until, "sort": in.Sort, "session": in.Session, "public_id": in.PublicID} {
+		"error": in.Error, "error_class": in.ErrorClass, "since": in.Since, "until": in.Until, "sort": in.Sort, "session": in.Session, "namespace": in.Namespace, "public_id": in.PublicID} {
 		setStr(q, k, v)
 	}
 	setInt(q, "min_tokens", in.MinTokens)
@@ -769,6 +780,9 @@ type runHead struct {
 	Pending    int             `json:"pending"`
 	StopReason string          `json:"stop_reason"`
 	Holes      json.RawMessage `json:"holes"`
+	// OwnFirstStep is the index of its first step (a weft session's run
+	// counts on from the one before it).
+	OwnFirstStep int `json:"own_first_step"`
 	// ResumedBy is, on a parked run, the run that resumed it: its calls
 	// are decided, never "awaiting a decision" (UX-H-24).
 	ResumedBy   string `json:"resumed_by"`
@@ -1067,6 +1081,9 @@ func (m *mcpReader) sessions(ctx context.Context, _ *sdk.CallToolRequest, in mcp
 	setInt(q, "limit", int64(in.Limit))
 	setStr(q, "before", in.Before)
 	setStr(q, "before_id", in.BeforeID)
+	setStr(q, "before_namespace", in.BeforeNamespace)
+	setStr(q, "namespace", in.Namespace)
+	setStr(q, "status", in.Status)
 	b, err := m.get(ctx, "/v1/sessions", q)
 	if err != nil {
 		return nil, nil, err
@@ -1078,11 +1095,19 @@ func (m *mcpReader) session(ctx context.Context, _ *sdk.CallToolRequest, in mcpS
 	if err := needID("id", in.ID); err != nil {
 		return nil, nil, err
 	}
-	b, err := m.get(ctx, "/v1/sessions/"+url.PathEscape(in.ID), nil)
+	q := url.Values{}
+	setStr(q, "namespace", in.Namespace)
+	setInt(q, "limit", int64(in.Limit))
+	if in.Offset != nil {
+		q.Set("offset", strconv.Itoa(*in.Offset))
+	} else {
+		q.Set("tail", "1")
+	}
+	b, err := m.get(ctx, "/v1/sessions/"+url.PathEscape(in.ID)+"/turns", q)
 	if err != nil {
 		return nil, nil, err
 	}
-	return out(in.MaxBytes, sessionSummary(in.ID, b), in.rows(b, "runs", map[string]string{"agent": "agent", "session_id": "id", "public_id": "public_id"}))
+	return out(in.MaxBytes, sessionSummary(in.ID, b), in.rows(b, "turns", turnSameAs))
 }
 
 // rows is a list answer as the tool gives it: compact rows
@@ -1094,15 +1119,25 @@ func (f mcpFull) rows(b []byte, list string, sameAs map[string]string) []byte {
 	return compactList(b, list, sameAs)
 }
 
-// sessionSummary is a session answer's line: its turns and outcome.
+// turnSameAs is what a turn omits when it is the session's own.
+var turnSameAs = map[string]string{"agent": "agent"}
+
+// sessionSummary is a session answer's line: how it stands, how many
+// turns it has and which of them the answer shows.
 func sessionSummary(id string, b []byte) string {
 	var d struct {
 		Agent  string            `json:"agent"`
 		Status string            `json:"status"`
-		Runs   []json.RawMessage `json:"runs"`
+		Total  int               `json:"total_turns"`
+		Offset int               `json:"offset"`
+		Turns  []json.RawMessage `json:"turns"`
 	}
 	if json.Unmarshal(b, &d) != nil {
 		return "session " + id
 	}
-	return fmt.Sprintf("session %s (%s): %s, %s", id, agentLabel(d.Agent), orDash(d.Status), count(len(d.Runs), "turn", "turns"))
+	s := fmt.Sprintf("session %s (%s): %s, %s", id, agentLabel(d.Agent), orDash(d.Status), count(d.Total, "turn", "turns"))
+	if len(d.Turns) < d.Total {
+		s += fmt.Sprintf("; these are %d from offset %d", len(d.Turns), d.Offset)
+	}
+	return s
 }

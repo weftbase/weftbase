@@ -191,13 +191,11 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, r, "sort must be started, duration, tokens or cost")
 		return
 	}
-	if query.Status, ok = statusParam(w, r, q); !ok {
-		return
-	}
-	// display_status and chains, as on the list (runview.go). The
+	// status and chains, as on the list (runview.go). The
 	// search pages and counts first: total and next_offset are the trace
 	// store's matches, and a page can hold fewer rows than limit.
-	v, ok := viewParams(w, r, q, &query.Status, false)
+	ctl := s.control(r)
+	v, ok := viewParams(w, r, q, ctl, &query.RunQuery, false)
 	if !ok {
 		return
 	}
@@ -265,7 +263,6 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 		out.Sort = string(query.Sort)
 	}
 	c := s.coster(r.Context())
-	ctl := s.control(r)
 	first, exhausted := query.Offset == 0, false
 	deadline := s.now().Add(fillBudget)
 	for scans := 0; ; scans++ {

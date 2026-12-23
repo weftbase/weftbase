@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/weftbase/weft/otel"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // TestSubagentsOnThePage pins plan A10's share of the record over the
@@ -136,10 +135,8 @@ func TestChildRowHoles(t *testing.T) {
 	if len(off) != 1 || len(off[0].Holes) == 0 || off[0].Holes[0].Hole != "stripped" || off[0].Holes[0].Reason == "" {
 		t.Errorf("content-off child row = %+v, want its stripped hole with a reason", off)
 	}
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		checkRefundWaits(t, ts, "r_off")
-		stepGolden(t, "run-children-holes.golden.json", runNorm.ReplaceAllString(body, `"$1":"(norm)"`))
-	})
+	checkRefundWaits(t, ts, "r_off")
+	stepGolden(t, "run-children-holes.golden.json", runNorm.ReplaceAllString(body, `"$1":"(norm)"`))
 	_, on := read("r_on")
 	if len(on) != 1 || on[0].Holes != nil {
 		t.Errorf("content-on child row = %+v, want no holes field", on)

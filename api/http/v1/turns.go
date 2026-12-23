@@ -1,0 +1,686 @@
+package v1
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/weftbase/weft/core"
+
+	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/sessions"
+)
+
+// A session is read turn by turn (obsdb.Turn): /turns, /conversation and
+// /timeline are pages of one list, each with its own detail per turn.
+// A turn is named by its key: its number can repeat (a session deleted
+// and started again) and may be missing (a session that numbers none).
+
+// sessionHead says which session a page of turns is of. The session's
+// totals and cost are GET /v1/sessions/{id}'s: a page never sums what it
+// does not show.
+type sessionHead struct {
+	SessionID string `json:"session_id"`
+	Namespace string `json:"namespace,omitempty"`
+	PublicID  string `json:"public_id,omitempty"`
+	Agent     string `json:"agent"`
+	Title     string `json:"title,omitempty"`
+	Status    string `json:"status"`
+}
+
+// turnCursor is a page's place in the session: the offset of its first
+// turn, how many turns there are, and the next page's offset.
+type turnCursor struct {
+	TotalTurns int  `json:"total_turns"`
+	Offset     int  `json:"offset"`
+	NextOffset *int `json:"next_offset"`
+}
+
+// turnRow is a turn wherever one is listed.
+type turnRow struct {
+	Key  string `json:"key"`
+	Turn int    `json:"turn"` // 0: the session numbers none
+	// Status is one of obsdb.TurnStatus; the ledger's word where it
+	// holds the turn's last run.
+	Status string `json:"status"`
+	Agent  string `json:"agent,omitempty"`
+	// Runs are the turn's own runs in step order, attempts of a step
+	// that was started again included; none for a dropped message.
+	Runs  []turnRun `json:"runs"`
+	Steps int       `json:"steps"`
+	// Started is when the turn began (a dropped message's: when it was
+	// dropped); Finished is null until it is over, and for a turn that
+	// never ran.
+	Started       time.Time   `json:"started"`
+	Finished      *time.Time  `json:"finished"`
+	LastSeen      time.Time   `json:"last_seen"`
+	Waiting       *waitingDoc `json:"waiting,omitempty"`
+	PromptPreview string      `json:"prompt_preview,omitempty"`
+	// Model is the last run's, absent for a turn that never ran.
+	Model core.ModelInfo `json:"model,omitzero"`
+	// StoppedBy, ErrorType, CancelCause and Err are the last run's.
+	StoppedBy   string `json:"stopped_by,omitempty"`
+	ErrorType   string `json:"error_type,omitempty"`
+	CancelCause string `json:"cancel_cause,omitempty"`
+	Err         string `json:"err,omitempty"`
+	turnMarks
+	problemFields
+	Usage          core.Usage  `json:"usage"`
+	DelegatedUsage *core.Usage `json:"delegated_usage,omitempty"`
+	// The turn's own runs and their Subagent children, priced: what
+	// usage is the tokens of.
+	costFields
+	AgentVersion *versionRef `json:"agent_version,omitempty"`
+}
+
+// turnRun is one of a turn's own runs. FirstStep is its first step's
+// place in the turn, absent for a run that named no step.
+type turnRun struct {
+	ID          string     `json:"id"`
+	Status      string     `json:"status"`
+	FirstStep   *int       `json:"first_step,omitempty"`
+	Steps       int        `json:"steps"`
+	StoppedBy   string     `json:"stopped_by,omitempty"`
+	ResumedFrom string     `json:"resumed_from,omitempty"`
+	Started     time.Time  `json:"started"`
+	Finished    *time.Time `json:"finished"`
+}
+
+// waitingDoc is the calls that wait for a person: how many, since when
+// the oldest does, when the first expires (absent when none does).
+type waitingDoc struct {
+	Count   int       `json:"count"`
+	Oldest  time.Time `json:"oldest"`
+	Expires time.Time `json:"expires,omitzero"`
+}
+
+func waitingOf(w *obsdb.Waiting) *waitingDoc {
+	if w == nil {
+		return nil
+	}
+	return &waitingDoc{Count: w.Count, Oldest: w.Oldest, Expires: w.Expires}
+}
+
+// ledgerWaiting is what a parked run waits for, as the ledger has it.
+func ledgerWaiting(lr sessions.Run) *waitingDoc {
+	if lr.Status != sessions.StatusParked || lr.ParkedAt == nil {
+		return nil
+	}
+	return &waitingDoc{Count: len(lr.Pending), Oldest: *lr.ParkedAt}
+}
+
+// turnMarks is what the session's records say of a turn: the session
+// compactions made in it, the sessions its calls started, and what ended
+// it.
+type turnMarks struct {
+	Compactions int      `json:"session_compactions,omitempty"`
+	Delegated   int      `json:"delegated_sessions,omitempty"`
+	EndedBy     *endedBy `json:"ended_by,omitempty"`
+}
+
+// endedBy is the later turn whose message ended this one, and the busy
+// policy that did it: interrupt, or rollback (the session went on from
+// before this turn).
+type endedBy struct {
+	Key    string `json:"key"`
+	Turn   int    `json:"turn"`
+	Policy string `json:"policy"`
+}
+
+// mark counts one session event.
+func (m *turnMarks) mark(ev obsdb.SessionEvent) {
+	switch obsdb.SessionEventKind(ev) {
+	case obsdb.RecordCompaction:
+		m.Compactions++
+	case "helper.call":
+		m.Delegated++
+	case "interrupt":
+		var f struct {
+			Policy string `json:"policy"`
+			Target string `json:"target"`
+			ByRun  string `json:"by_run"`
+			ByTurn int    `json:"by_turn"`
+		}
+		if m.EndedBy != nil || json.Unmarshal(ev.Body, &f) != nil || f.Target != "run" {
+			return
+		}
+		m.EndedBy = &endedBy{Key: obsdb.TurnTrace(ev.Session, f.ByRun), Turn: f.ByTurn, Policy: f.Policy}
+	}
+}
+
+// turnMarkKinds are the session events turnMarks is read from.
+var turnMarkKinds = []string{obsdb.RecordCompaction, "helper.call", "interrupt"}
+
+// turnPage is one page of a session's turns with what every view of it
+// needs.
+type turnPage struct {
+	head   sessionHead
+	cursor turnCursor
+	row    obsdb.SessionRow
+	turns  []obsdb.Turn
+	rows   []turnRow
+	runs   [][]runRow // each turn's own runs, decorated
+	marked bool       // the page's marks were all read
+	ctl    *control
+	cost   *coster
+}
+
+// keys are the page's turns.
+func (p *turnPage) keys() []string {
+	out := make([]string, len(p.turns))
+	for i, t := range p.turns {
+		out[i] = t.Key
+	}
+	return out
+}
+
+// pageParams reads limit, offset and tail (the newest page, whatever
+// offset says).
+func pageParams(w http.ResponseWriter, r *http.Request, def, most int) (q obsdb.TurnQuery, ok bool) {
+	v := r.URL.Query()
+	q.Limit = def
+	for name, dst := range map[string]*int{"limit": &q.Limit, "offset": &q.Offset} {
+		if s := v.Get(name); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 0 {
+				badRequest(w, r, name+" must be a non-negative integer")
+				return q, false
+			}
+			*dst = n
+		}
+	}
+	if q.Limit == 0 {
+		q.Limit = def
+	}
+	q.Limit = min(q.Limit, most)
+	if s := v.Get("tail"); s != "" {
+		b, err := strconv.ParseBool(s)
+		if err != nil {
+			badRequest(w, r, "tail must be true or false (1 or 0)")
+			return q, false
+		}
+		q.Newest = b
+	}
+	return q, true
+}
+
+// readTurns reads the page of a session's turns the request asks for.
+// It answers the request itself (false) when it cannot.
+func (s *Server) readTurns(w http.ResponseWriter, r *http.Request, id string, def, most int) (*turnPage, bool) {
+	q, ok := pageParams(w, r, def, most)
+	if !ok {
+		return nil, false
+	}
+	q.Session = sessionOf(r, id)
+	p := &turnPage{ctl: s.control(r), cost: s.coster(r.Context())}
+	if p.row, ok = s.sessionRow(w, r, q.Session); !ok {
+		return nil, false
+	}
+	page, err := s.db.Turns(r.Context(), q)
+	if err != nil && !errors.Is(err, obsdb.ErrNotFound) { // not found: marks and no turn (sessionRow)
+		dbError(w, r, "session", id, err)
+		return nil, false
+	}
+	p.turns = page.Turns
+	p.cursor = turnCursor{TotalTurns: page.Total, Offset: page.Offset}
+	if next := page.Offset + len(page.Turns); len(page.Turns) > 0 && next < page.Total {
+		p.cursor.NextOffset = &next
+	}
+	one := []sessionRow{sessRow(p.row)}
+	p.ctl.sessionStatuses(one)
+	p.head = sessionHead{SessionID: id, Namespace: p.row.Namespace, PublicID: p.row.PublicID, Agent: p.row.Agent,
+		Title: p.row.Title, Status: one[0].Status}
+	s.turnRows(p)
+	return p, true
+}
+
+// sessionRow is a session's row. A session no turn of which is stored
+// still answers when its state log has records (each held at Close, under
+// no turn); else 404.
+func (s *Server) sessionRow(w http.ResponseWriter, r *http.Request, key obsdb.SessionKey) (obsdb.SessionRow, bool) {
+	row, err := s.db.Session(r.Context(), key)
+	if errors.Is(err, obsdb.ErrNotFound) {
+		if er, ok := s.db.(obsdb.SessionEventReader); ok {
+			page, perr := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{Session: key, Limit: 1})
+			if perr != nil {
+				err = perr
+			} else if page.Total > 0 {
+				return obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID}, true
+			}
+		}
+	}
+	if err != nil {
+		dbError(w, r, "session", key.ID, err)
+		return obsdb.SessionRow{}, false
+	}
+	return row, true
+}
+
+// turnRows fills the page's rows from its turns.
+func (s *Server) turnRows(p *turnPage) {
+	var own []obsdb.RunRow
+	for _, t := range p.turns {
+		own = append(own, t.Runs...)
+	}
+	p.cost.primeTrees(own)
+	children := s.sessionChildren(p.cost, own)
+	flat := make([]runRow, len(own))
+	for i, rec := range own {
+		flat[i] = p.cost.row(rec)
+	}
+	p.ctl.decorate(flat)
+	p.rows, p.runs = make([]turnRow, len(p.turns)), make([][]runRow, len(p.turns))
+	var heads []runRow
+	for i, t := range p.turns {
+		n := len(t.Runs)
+		p.runs[i], flat = flat[:n:n], flat[n:]
+		if n > 0 {
+			heads = append(heads, p.runs[i][0])
+		}
+	}
+	p.ctl.chainsOf(p.cost, heads)
+	for i, t := range p.turns {
+		roots := slices.Clone(t.Runs)
+		for _, rec := range t.Runs {
+			roots = append(roots, children[rec.ID]...)
+		}
+		p.rows[i] = turnRowOf(p.ctl, t, p.runs[i], p.cost.bill(roots, "run").fields())
+	}
+	p.marked = true
+	if er, ok := s.db.(obsdb.SessionEventReader); ok && len(p.turns) > 0 {
+		at := make(map[string]int, len(p.turns))
+		for i, t := range p.turns {
+			at[t.Key] = i
+		}
+		q := obsdb.SessionEventQuery{Session: p.row.Key(), TurnKeys: p.keys(), Kinds: turnMarkKinds}
+		_, err := eachEvent(p.cost.ctx, er, q, turnMarksPages*obsdb.MaxSessionEventLimit, func(e obsdb.SessionEvent) {
+			p.rows[at[e.TurnKey]].mark(e)
+		})
+		if err != nil {
+			slog.DebugContext(p.cost.ctx, "weftbase: a page's turn marks could not be read", "session", p.row.Key().String(), "err", err)
+			p.marked = false
+		}
+	}
+}
+
+// sessionChildren are the Subagent children the steps of weft sessions
+// among runs asked for: each is a run beside its parent, whose usage no
+// run of the turn holds.
+func (s *Server) sessionChildren(c *coster, runs []obsdb.RunRow) map[string][]obsdb.RunRow {
+	out := map[string][]obsdb.RunRow{}
+	var all []obsdb.RunRow
+	for _, r := range runs {
+		for _, k := range c.kids[r.ID] {
+			if k.ParentRunID == r.ID && !strings.HasPrefix(k.ID, r.ID+"/") {
+				out[r.ID] = append(out[r.ID], k)
+				all = append(all, k)
+			}
+		}
+	}
+	c.primeTrees(all)
+	return out
+}
+
+// eachEvent reads the events q selects, page after page, up to most of
+// them, and says how many there are.
+func eachEvent(ctx context.Context, er obsdb.SessionEventReader, q obsdb.SessionEventQuery, most int, each func(obsdb.SessionEvent)) (total int, err error) {
+	for read := 0; ; {
+		q.Offset, q.Limit = read, min(obsdb.MaxSessionEventLimit, most-read)
+		page, err := er.SessionEvents(ctx, q)
+		if err != nil {
+			return total, err
+		}
+		for _, e := range page.Events {
+			each(e)
+		}
+		total = page.Total
+		if read += len(page.Events); len(page.Events) == 0 || read >= total || read >= most {
+			return total, nil
+		}
+	}
+}
+
+func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow, cost costFields) turnRow {
+	row := turnRow{Key: t.Key, Turn: t.Number, Status: string(t.Status), Runs: make([]turnRun, len(runs)), Steps: t.Steps,
+		Started: t.Started, LastSeen: t.LastSeen, Waiting: waitingOf(t.Waiting), Usage: t.Usage, costFields: cost}
+	if t.DelegatedUsage != (core.Usage{}) {
+		u := t.DelegatedUsage
+		row.DelegatedUsage = &u
+	}
+	if len(runs) == 0 {
+		return row
+	}
+	var sum obsdb.Problems
+	for i, r := range runs {
+		row.Runs[i] = turnRun{ID: r.ID, Status: r.Status, Steps: r.Steps, StoppedBy: r.StoppedBy, ResumedFrom: r.ResumedFrom,
+			Started: r.Started, Finished: r.Finished}
+		if n := t.Runs[i].FirstStep; n >= 0 {
+			row.Runs[i].FirstStep = &n
+		}
+		p := t.Runs[i].Problems
+		sum.AttemptsRetried += p.AttemptsRetried
+		sum.Fallbacks += p.Fallbacks
+		sum.ToolErrors += p.ToolErrors
+		sum.Denied += p.Denied
+		sum.Truncated += p.Truncated
+		sum.Repaired += p.Repaired
+		sum.TapPanics += p.TapPanics
+	}
+	row.problemFields = problemsOf(sum)
+	first, last := runs[0], runs[len(runs)-1]
+	row.Agent, row.PromptPreview, row.AgentVersion = first.Agent, first.PromptPreview, first.AgentVersion
+	row.Model = last.Model
+	row.StoppedBy, row.ErrorType, row.CancelCause, row.Err = last.StoppedBy, last.ErrorType, last.CancelCause, last.Err
+	finished := last.Finished
+	if lr, ok := ctl.ledger[last.ID]; ok {
+		// The ledger may hold a resume no trace names yet.
+		for next, ok := ctl.ledger[lr.ResumedBy]; ok && next.ID != lr.ID; next, ok = ctl.ledger[lr.ResumedBy] {
+			lr = next
+		}
+		row.Status, row.Waiting = runStatus(&runRow{}, &lr), ledgerWaiting(lr)
+		if last.endedParked != nil {
+			finished = last.endedParked
+		}
+	}
+	if row.Status != statusRunning && row.Status != statusWaiting && row.Status != statusQueued {
+		row.Finished = finished
+	}
+	return row
+}
+
+// turnsDoc is GET /v1/sessions/{id}/turns.
+type turnsDoc struct {
+	sessionHead
+	turnCursor
+	Turns []turnRow `json:"turns"`
+	// MarksUnknown: the session's records could not be read, so the
+	// turns lack session_compactions, delegated_sessions and ended_by.
+	MarksUnknown bool `json:"marks_unknown,omitempty"`
+}
+
+// serveSessionTurns answers GET /v1/sessions/{id}/turns: the session's
+// turns in the order they began, a page at a time.
+func (s *Server) serveSessionTurns(w http.ResponseWriter, r *http.Request, id string) {
+	p, ok := s.readTurns(w, r, id, 50, 500)
+	if !ok || p.ctl.unavailable(w, r) {
+		return
+	}
+	writeJSON(w, r, http.StatusOK, turnsDoc{sessionHead: p.head, turnCursor: p.cursor, Turns: p.rows, MarksUnknown: !p.marked})
+}
+
+// turnDoc is GET /v1/sessions/{id}/turns/{turn}: the turn, its steps
+// and the runs its tools started.
+type turnDoc struct {
+	SessionID string  `json:"session_id"`
+	Namespace string  `json:"namespace,omitempty"`
+	Turn      turnRow `json:"turn"`
+	// Steps are the turn's model steps in order: those a model
+	// answered, and the one a run tried and got no answer to. An index
+	// that is not here is not stored.
+	Steps []turnStep `json:"steps"`
+	// Nested are the runs the turn's tools started, at any depth, by
+	// start: Subagent children and Generates inside a handler. Each
+	// names the step it ran under (parent_step), when the store can say.
+	Nested      []runRow        `json:"nested"`
+	NestedMore  bool            `json:"nested_more,omitempty"`
+	Compactions []runCompaction `json:"compactions"`
+}
+
+// turnStep is one step of a turn: RunID is its run, Attempts every run
+// that tried it, oldest first, RunID the last.
+type turnStep struct {
+	Step     int      `json:"step"`
+	RunID    string   `json:"run_id"`
+	Attempts []string `json:"attempts"`
+}
+
+// nestedCap bounds a turn document's nested runs.
+const nestedCap = 200
+
+// serveSessionTurn answers GET /v1/sessions/{id}/turns/{turn}.
+func (s *Server) serveSessionTurn(w http.ResponseWriter, r *http.Request) {
+	key, turnKey := sessionOf(r, r.PathValue("id")), r.PathValue("turn")
+	det, err := s.db.Turn(r.Context(), key, turnKey)
+	if err == nil {
+		err = s.triedSteps(r.Context(), &det)
+	}
+	if err != nil {
+		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
+		return
+	}
+	p := &turnPage{ctl: s.control(r), cost: s.coster(r.Context()), row: obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID},
+		turns: []obsdb.Turn{det.Turn}}
+	s.turnRows(p)
+	doc := turnDoc{SessionID: key.ID, Namespace: key.Namespace, Turn: p.rows[0], Steps: make([]turnStep, len(det.Steps)),
+		Nested: []runRow{}, Compactions: runCompactions(det.Compactions)}
+	for i, st := range det.Steps {
+		doc.Steps[i] = turnStep{Step: st.Index, RunID: st.Runs[len(st.Runs)-1], Attempts: st.Runs}
+	}
+	nested := det.Nested
+	if len(nested) > nestedCap {
+		nested, doc.NestedMore = nested[:nestedCap], true
+	}
+	recs := make([]obsdb.RunRow, len(nested))
+	for i, n := range nested {
+		recs[i] = n.RunRow
+	}
+	p.cost.primeTrees(recs)
+	for i, n := range nested {
+		row := p.cost.row(recs[i])
+		if n.Step >= 0 {
+			row.ParentStep = &n.Step
+		}
+		doc.Nested = append(doc.Nested, row)
+	}
+	p.ctl.decorate(doc.Nested)
+	if p.ctl.unavailable(w, r) {
+		return
+	}
+	writeJSON(w, r, http.StatusOK, doc)
+}
+
+// triedSteps takes out of the turn's steps those a run that did not
+// succeed never began (a step limit, a cancel between steps): the store
+// lists the index after the run's last answer, and only the run's own
+// records say whether anything was tried there.
+func (s *Server) triedSteps(ctx context.Context, det *obsdb.TurnDetail) error {
+	never := map[string]int{}
+	for _, r := range det.Runs {
+		if r.Status == obsdb.StatusSucceeded {
+			continue
+		}
+		sr, err := s.loadStepRun(ctx, r.ID)
+		if errors.Is(err, obsdb.ErrNotFound) {
+			continue // deleted since
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := sr.assembleStep(sr.first() + r.Steps); errors.Is(err, errNoStep) {
+			never[r.ID] = max(r.FirstStep, 0) + r.Steps
+		} else if err != nil {
+			return err
+		}
+	}
+	steps := det.Steps[:0]
+	for _, st := range det.Steps {
+		st.Runs = slices.DeleteFunc(st.Runs, func(id string) bool { n, ok := never[id]; return ok && n == st.Index })
+		if len(st.Runs) > 0 {
+			steps = append(steps, st)
+		}
+	}
+	det.Steps = steps
+	return nil
+}
+
+// serveTurnStep answers GET /v1/sessions/{id}/turns/{turn}/steps/{n}:
+// step n of the turn, whichever run holds it. ?attempt= is one of the
+// runs that tried it, from 1; the last, the step's own, by default.
+func (s *Server) serveTurnStep(w http.ResponseWriter, r *http.Request) {
+	key, turnKey := sessionOf(r, r.PathValue("id")), r.PathValue("turn")
+	n, ok := stepOrdinal(w, r, r.PathValue("n"))
+	if !ok {
+		return
+	}
+	det, err := s.db.Turn(r.Context(), key, turnKey)
+	if err == nil {
+		err = s.triedSteps(r.Context(), &det)
+	}
+	if err != nil {
+		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
+		return
+	}
+	where := "step " + strconv.Itoa(n) + " of turn " + turnKey
+	i := slices.IndexFunc(det.Steps, func(st obsdb.TurnStep) bool { return st.Index == n })
+	if i < 0 {
+		notFound(w, r, "no "+where+" is stored")
+		return
+	}
+	attempts := det.Steps[i].Runs
+	k := len(attempts)
+	if v := r.URL.Query().Get("attempt"); v != "" {
+		if k, err = strconv.Atoi(v); err != nil || k < 1 {
+			badRequest(w, r, "attempt must be a positive integer")
+			return
+		}
+		if k > len(attempts) {
+			notFound(w, r, where+" was tried "+strconv.Itoa(len(attempts))+" times")
+			return
+		}
+	}
+	id := attempts[k-1]
+	sr, err := s.loadStepRun(r.Context(), id)
+	if err != nil {
+		writeStepError(w, r, id, n, err)
+		return
+	}
+	sr.turn = &det
+	_, first, err := sr.place()
+	if err != nil {
+		writeStepError(w, r, id, n, err)
+		return
+	}
+	s.writeStep(w, r, sr, n-first+sr.first())
+}
+
+// turnOf is the turn a stored run is of, nested runs included; nil when
+// the run is of no session, or its turn is not stored.
+func (s *Server) turnOf(ctx context.Context, rec obsdb.RunRow) (*obsdb.TurnDetail, error) {
+	if rec.SessionID == "" {
+		return nil, nil
+	}
+	// The turn's key is that of the run that started it: up from a
+	// nested run to the run whose tool started it, back from a resume.
+	start := rec
+	for range maxLinks {
+		up := start.ResumedFrom
+		if link := start.ParentRunID + start.CallerRunID; link != "" {
+			up = start.ParentRunID
+			if up == "" {
+				up = start.CallerRunID
+			}
+		}
+		if up == "" {
+			break
+		}
+		prev, err := s.db.Run(ctx, up)
+		if errors.Is(err, obsdb.ErrNotFound) || err == nil && prev.Session() != rec.Session() {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		start = prev.RunRow
+	}
+	for _, key := range []string{start.TurnKey(), start.ID} {
+		det, err := s.db.Turn(ctx, rec.Session(), key)
+		if errors.Is(err, obsdb.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if slices.ContainsFunc(det.Runs, func(r obsdb.RunRow) bool { return r.ID == rec.ID }) ||
+			slices.ContainsFunc(det.Nested, func(n obsdb.NestedRun) bool { return n.ID == rec.ID }) {
+			return &det, nil
+		}
+	}
+	return nil, nil
+}
+
+// endsTurn says the run is the last of its turn's own: the one that
+// carries what the session's records say of the turn, so that no reader
+// of the turn's runs meets it twice.
+func endsTurn(det *obsdb.TurnDetail, run string) bool {
+	return det != nil && len(det.Runs) > 0 && det.Runs[len(det.Runs)-1].ID == run
+}
+
+// runCompactionsOf are the compactions a run's document carries: its
+// own views, and the session's markers when it ends its turn.
+func (s *Server) runCompactionsOf(ctx context.Context, run string, last bool) ([]obsdb.Compaction, error) {
+	cs, err := s.db.Compactions(ctx, run)
+	if last {
+		return cs, err
+	}
+	return slices.DeleteFunc(cs, func(c obsdb.Compaction) bool { return c.Scope == obsdb.CompactionSession }), err
+}
+
+// placeInTurn sets where a run stands in its turn: first_step for one of
+// the turn's own runs, parent_step for a nested one; det is nil when the
+// turn is not stored. A run of no session has the step its id names, the
+// core's name for a Subagent child: <parent>/<step>/<call>.
+func placeInTurn(row *runRow, det *obsdb.TurnDetail) {
+	if det != nil {
+		for _, r := range det.Runs {
+			if r.ID == row.ID {
+				row.TurnKey = det.Key
+				if n := r.FirstStep; n >= 0 {
+					row.FirstStep = &n
+				}
+				return
+			}
+		}
+		for _, r := range det.Nested {
+			if r.ID == row.ID {
+				row.TurnKey = det.Key
+				if n := r.Step; n >= 0 {
+					row.ParentStep = &n
+				}
+				return
+			}
+		}
+	}
+	if rest, ok := strings.CutPrefix(row.ID, row.ParentRunID+"/"); ok && row.ParentRunID != "" {
+		at, _, _ := strings.Cut(rest, "/")
+		if n, err := strconv.Atoi(at); err == nil {
+			row.ParentStep = &n
+		}
+	}
+}
+
+// skippedTurns are the numbers missing between the turns of a page, in
+// ranges; before is the turn ahead of the page, nil at the start. A
+// number that goes back starts the count again: nothing is said of it.
+func skippedTurns(before *obsdb.Turn, turns []obsdb.Turn) []skippedTurn {
+	out := []skippedTurn{}
+	last := 0
+	if before != nil {
+		last = before.Number
+	}
+	for _, t := range turns {
+		if t.Number > last+1 && (last > 0 || before == nil) {
+			out = append(out, skippedTurn{Turn: last + 1, To: t.Number - 1, Reason: "not_recorded",
+				Note: "this server holds no record of these turns"})
+		}
+		if t.Number > 0 {
+			last = t.Number
+		}
+	}
+	return out
+}

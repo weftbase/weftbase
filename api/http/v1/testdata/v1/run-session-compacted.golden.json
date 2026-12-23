@@ -1,5 +1,5 @@
 {
-  "display_status": "succeeded",
+  "status": "succeeded",
   "id": "(run)",
   "parent_run_id": "",
   "parent_call_id": "",
@@ -15,12 +15,13 @@
   "session_id": "s_compact_001",
   "public_id": "",
   "turn": 2,
+  "turn_key": "(norm)",
+  "first_step": 0,
   "forked_from": "",
   "meta": {},
   "started": "(time)",
   "finished": "(time)",
   "last_seen": "(norm)",
-  "status": "succeeded",
   "err": "",
   "steps": 1,
   "pending": 0,
@@ -59,6 +60,17 @@
       "tokens_after": 1045,
       "reason": "manual"
     }
-  ]
+  ],
+  "summarizer": {
+    "usage": {
+      "input_tokens": 10,
+      "output_tokens": 5
+    },
+    "cost_usd": 0,
+    "cost_known": true,
+    "cost_badge": "scripted",
+    "cost_reason": "a scripted model: nothing bills it, an exact $0",
+    "cache": "exact"
+  }
 }
 

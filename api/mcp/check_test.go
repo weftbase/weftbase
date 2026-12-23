@@ -145,7 +145,7 @@ func TestMCPLiveCheck(t *testing.T) {
 		derivedID = "otel-5c0a3e1f9b8d4c2e8a7f6b5d4c3e2f10-1a2b3c4d5e6f7081"
 	)
 	c := rest.New(base, token)
-	for id, want := range map[string]string{failedID: `"status":"failed"`, parkedID: `"status":"succeeded"`,
+	for id, want := range map[string]string{failedID: `"status":"failed"`, parkedID: `"status":"waiting"`,
 		interrID: `"status":"interrupted"`, toolsID: `"status":"succeeded"`, turnID: `"status":"succeeded"`,
 		derivedID: `"status":"failed"`} {
 		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(20 * time.Millisecond) {
@@ -266,7 +266,7 @@ func TestMCPLiveCheck(t *testing.T) {
 		"diff "+failedID+" → "+toolsID+": 1 changed step, first at step 1", `"summary"`)
 	call(cs, "export", map[string]any{"id": failedID, "format": "jsonl", "max_bytes": 2048},
 		"run "+failedID+" exported as jsonl", "[truncated: showing 2048 of ")
-	later("S2b", call(cs, "explain_failure", map[string]any{"id": parkedID}), "; parked: 1 call awaiting a decision (refund_order)", `"pending":1`)
+	call(cs, "explain_failure", map[string]any{"id": parkedID}, "; parked: 1 call awaiting a decision (refund_order)", `"pending":1`)
 	ex = explained(call(cs, "explain_failure", map[string]any{"id": interrID}, "run "+interrID+" (support): interrupted at step 0", "holes: interrupted"))
 	if ex.Status != "interrupted" {
 		t.Errorf("explain_failure %s: status %q, want interrupted", interrID, ex.Status)
@@ -320,18 +320,14 @@ func TestMCPLiveCheck(t *testing.T) {
 	call(cs, "explain_failure", map[string]any{"id": lookupOf(3)},
 		"first error: step 0 lookup_order: order service timed out after 5s looking up A-1003")
 	call(cs, "explain_failure", map[string]any{"id": answerOf(3)}, `last assistant text "Turn 3: I could not reach`)
-	got = call(cs, "session", map[string]any{"id": chkChatSess}, "session "+chkChatSess+" (support-desk): succeeded, ",
-		`"cost_reasons":[`, `"tool_errors":1`)
+	got = call(cs, "session", map[string]any{"id": chkChatSess}, "session "+chkChatSess+" (support-desk): succeeded, 9 turns",
+		`"turn_defaults":{`, `"cost_reasons":[`, `"tool_errors":1`)
 	size := len(strings.Join(got, "\n"))
-	full := call(cs, "session", map[string]any{"id": chkChatSess, "full": true})
+	full := call(cs, "session", map[string]any{"id": chkChatSess, "full": true}, "9 turns")
 	fmt.Printf("session %s: %d bytes compact (%d as served)\n", chkChatSess, size, len(strings.Join(full, "\n")))
-	later("S2b", got, "9 turns", `"turn_defaults":{`)
-	later("S2b", full, "9 turns")
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if size >= 4096 {
-			t.Errorf("a nine-turn session answers %d bytes, want under 4 KB", size)
-		}
-	})
+	if size >= 4096 {
+		t.Errorf("a nine-turn session answers %d bytes, want under 4 KB", size)
+	}
 	call(cs, "spans", map[string]any{"id": chkSubFailed, "tree": true}, "run "+chkSubFailed+" spans (tree): ", `"run_id":"`+child+`"`)
 	call(cs, "logs", map[string]any{"id": chkSubFailed}, "run "+chkSubFailed+" logs: ")
 	call(cs, "transcript", map[string]any{"id": answered}, "run "+answered+" transcript: ")

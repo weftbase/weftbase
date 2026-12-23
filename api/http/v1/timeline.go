@@ -1,9 +1,7 @@
 package v1
 
 import (
-	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -16,12 +14,12 @@ import (
 )
 
 // The session timeline (U12.2; UX-B-01, UX-B-02, UX-S3-01; A3, D6):
-// GET /v1/sessions/{id}/timeline — the session's turns in order beside
-// its marks (thread's state-log records and compaction markers, in
+// GET /v1/sessions/{id}/timeline — a page of the session's turns beside
+// their marks (thread's state-log records and compaction markers, in
 // record-time order, each placed on a lane) — and GET
-// /v1/sessions/{id}/entries, the same records as a paged list. Both
-// read obsdb only: the turns from DB.Session, the marks from the
-// session_events index (obsdb.SessionEventReader). The marks are an
+// /v1/sessions/{id}/entries, every mark of the session as a paged list.
+// The marks are read from the session_events index
+// (obsdb.SessionEventReader): an
 // index of the session file, never evidence (ADR 0021 §5).
 //
 // Content: a mark's content object (who decided, a reason, a steer's
@@ -34,7 +32,7 @@ var timelineMarkCap = 2000
 
 // The lanes a mark sits on, in the order a timeline lists them
 // (UX-B-01's filters): approvals, grants, compaction, steer / queue,
-// branch / fork, pool; a kind this build does not know lands on other,
+// branch / fork, delegation; a kind this build does not know lands on other,
 // listed only when one does.
 const (
 	laneApprovals  = "approvals"
@@ -42,17 +40,17 @@ const (
 	laneCompaction = "compaction"
 	laneSteerQueue = "steer_queue"
 	laneBranchFork = "branch_fork"
-	lanePool       = "pool"
+	laneDelegation = "delegation"
 	laneOther      = "other"
 )
 
-var timelineLanes = []string{laneApprovals, laneGrants, laneCompaction, laneSteerQueue, laneBranchFork, lanePool}
+var timelineLanes = []string{laneApprovals, laneGrants, laneCompaction, laneSteerQueue, laneBranchFork, laneDelegation}
 
 // laneOf is the lane of a mark's kind (obsdb.SessionEventKind):
 // approval.* approvals; grant.* grants; a compaction marker, uncompact
 // and pin compaction; a receipt, an interrupt and a rewind steer /
 // queue (the busy policies' outcomes); branch, fork and label branch /
-// fork (the tree's navigation); pool.* pool.
+// fork (the tree's navigation); helper.* delegation.
 func laneOf(kind string) string {
 	switch {
 	case strings.HasPrefix(kind, "approval."):
@@ -65,8 +63,8 @@ func laneOf(kind string) string {
 		return laneSteerQueue
 	case kind == "branch", kind == "fork", kind == "label":
 		return laneBranchFork
-	case strings.HasPrefix(kind, "pool."):
-		return lanePool
+	case strings.HasPrefix(kind, "helper."):
+		return laneDelegation
 	}
 	return laneOther
 }
@@ -74,13 +72,13 @@ func laneOf(kind string) string {
 // sessionEntry is one mark: a thread record or a compaction marker as
 // the timeline and the entries list draw it. At is the record's time
 // (the order); FactAt the body's at, the fact's time on the session's
-// clock (absent for a marker, which names none). RunID is the run it is
-// filed under, null for a session-level record (filed under no run: held
-// at Close); Turn that run's turn in this session, null when it is none
-// of its turns. Entry is the thread entry the fact names. ContentMark is
-// the record's weft.content (full, none, stripped). Fields is the body
-// without kind, session, at, entry and content; Content the content
-// object, absent when the record carried none.
+// clock (absent for a marker, which names none). TurnKey and Turn are
+// the turn it is filed under, both null for a session-level record
+// (filed under none: held at Close). Entry is the thread entry the fact
+// names. ContentMark is the record's weft.content (full, none,
+// stripped). Fields is the body without kind, session, at, entry and
+// content; Content the content object, absent when the record carried
+// none.
 type sessionEntry struct {
 	At          time.Time      `json:"at"`
 	FactAt      *time.Time     `json:"fact_at,omitempty"`
@@ -88,49 +86,22 @@ type sessionEntry struct {
 	Kind        string         `json:"kind"`
 	Event       string         `json:"event"`
 	Lane        string         `json:"lane"`
-	RunID       *string        `json:"run_id"`
+	TurnKey     *string        `json:"turn_key"`
 	Turn        *int           `json:"turn"`
 	Entry       string         `json:"entry,omitempty"`
 	ContentMark string         `json:"content_mark"`
 	Fields      map[string]any `json:"fields"`
 	Content     map[string]any `json:"content,omitempty"`
-	// Actor is, on an approval.decision mark, the weft.approval.actor of
-	// the turn that resumed the run it is filed under — empty while no
-	// stored turn resumed it (the run's own actor names who decided the
-	// run before it, never these decisions) — narrowed to the call's own
-	// decider when the resume names several (decisionActor): metadata —
-	// an opaque id the app chose — so every identity reads it, as the run
-	// document's decided block's actor (decisions.go); the free-text who
-	// and reason stay in Content.
-	Actor string `json:"actor,omitempty"`
-	// ActorOf is "resume" when Actor is the resume's several deciders,
-	// comma-joined, and the record names none of them as its call's.
-	ActorOf string `json:"actor_of,omitempty"`
 }
 
-// timelineTurn is one turn on the timeline: its run, order, outcome and
-// the marks filed under it.
+// timelineTurn is one turn on the timeline and how many of the marks
+// read are filed under it.
 type timelineTurn struct {
-	RunID         string     `json:"run_id"`
-	Turn          int        `json:"turn"`
-	Agent         string     `json:"agent"`
-	Status        string     `json:"status"`
-	Started       time.Time  `json:"started"`
-	Finished      *time.Time `json:"finished"`
-	LastSeen      time.Time  `json:"last_seen"`
-	Steps         int        `json:"steps"`
-	Pending       int        `json:"pending,omitempty"`
-	PromptPreview string     `json:"prompt_preview,omitempty"`
-	ResumedFrom   string     `json:"resumed_from,omitempty"`
-	ResumedBy     string     `json:"resumed_by,omitempty"`
-	StoppedBy     string     `json:"stopped_by,omitempty"`
-	ErrorType     string     `json:"error_type,omitempty"`
-	Usage         core.Usage `json:"usage"`
-	Marks         int        `json:"marks"`
+	turnRow
+	Marks int `json:"marks"`
 	// Summarizer is what the summarizer calls the marks filed under the
-	// turn name cost (a compaction marker's or a SummarizeLeft branch
-	// record's summarizer_usage / summarizer_model; UX-B-13): never in
-	// usage. Absent when no mark under it names one.
+	// turn name cost (a compaction marker's summarizer_usage; UX-B-13):
+	// never in usage. Absent when no mark under it names one.
 	Summarizer *summarizerCost `json:"summarizer,omitempty"`
 }
 
@@ -144,15 +115,15 @@ type summarizerCost struct {
 
 // timelineFork is one fork an origin's fork mark names (thread's
 // weft.thread.fork, record contract §4): the forked session, the
-// origin's entry it was taken at, the run the mark is filed under (the
-// run whose line was forked), and the forked session as stored here —
+// origin's entry it was taken at, the turn the mark is filed under (the
+// turn whose line was forked), and the forked session as stored here —
 // its turns and newest status (Turns 0, no status: no turn of it was
 // recorded, the fork ran none yet); Unknown when it was not looked up
 // (past timelineForkCap) or the read failed.
 type timelineFork struct {
 	SessionID string  `json:"session_id"`
 	Entry     string  `json:"entry,omitempty"`
-	RunID     *string `json:"run_id"`
+	TurnKey   *string `json:"turn_key"`
 	Turns     int     `json:"turns"`
 	Status    string  `json:"status,omitempty"`
 	Unknown   bool    `json:"unknown,omitempty"`
@@ -168,61 +139,48 @@ type timelineLane struct {
 	Marks int    `json:"marks"`
 }
 
-// timelineDoc is GET /v1/sessions/{id}/timeline: the session's
-// identity, its turns (every one, in turn order), its marks (record
-// time order, at most timelineMarkCap), the lanes with their counts
-// (the six always, other when a mark sits on it), the session's whole
-// mark count and the holes — not_recorded (turns, no mark: the state
-// log never reached the server), stripped (marks a content-off
-// destination stripped), truncated (marks past the cap).
+// timelineDoc is GET /v1/sessions/{id}/timeline: a page of the
+// session's turns, the marks filed under them and under no turn (record
+// time order, at most timelineMarkCap; MarksTotal is how many there
+// are), the lanes with their counts (the six always, other when a mark
+// sits on it) and the holes — stripped (marks a content-off destination
+// stripped), truncated (marks past the cap).
 type timelineDoc struct {
-	SessionID  string         `json:"session_id"`
-	PublicID   string         `json:"public_id,omitempty"`
-	Agent      string         `json:"agent"`
-	Status     string         `json:"status"`
+	sessionHead
+	turnCursor
 	Turns      []timelineTurn `json:"turns"`
 	Marks      []sessionEntry `json:"marks"`
 	Lanes      []timelineLane `json:"lanes"`
 	MarksTotal int            `json:"marks_total"`
 	Holes      []stepHole     `json:"holes"`
-	// Forks are the sessions this one forked (UX-B-07): one per fork
-	// mark read, in mark order, each with what this server stored of the
-	// forked session — its turns (0: it ran none yet, so it has no page
-	// of its own) and its newest status. Absent when it forked none.
+	// Forks are the sessions the marks read say this one forked
+	// (UX-B-07): one per fork mark, in mark order, each with what this
+	// server stored of the forked session — its turns (0: it ran none
+	// yet, so it has no page of its own) and its newest status. Absent
+	// when there are none.
 	Forks []timelineFork `json:"forks,omitempty"`
-	// Summarizer is the session's whole summarizer bill (UX-B-13):
-	// obsdb.SessionRow.SummarizerUsage — every summarizer chat span
-	// under the session's runs — priced as the turns' figures are, the
-	// part no mark read here names (past the cap, a call without a
-	// marker) at the newest turn's model's rates. Absent when the
-	// session summarized nothing. Never folded into a turn's usage.
+	// Summarizer is the whole session's summarizer bill (UX-B-13):
+	// obsdb.SessionRow.SummarizerUsage, each model's part at its own
+	// rates. Absent when the session summarized nothing. Never folded
+	// into a turn's usage.
 	Summarizer *summarizerCost `json:"summarizer,omitempty"`
 }
 
 // entriesDoc is GET /v1/sessions/{id}/entries: one page of the
 // session's marks in record-time order (offset, limit ≤ 1000), the
 // session's whole count, the next page's offset (null on the last) and
-// the holes the page carries (the timeline's, but truncated: a page is
-// a read away, never a cut). Run is ?run=: the one run whose marks the
-// page's turn's marks are read of, its total their
-// count; absent for the whole session.
+// the stripped hole. TurnKey is ?turn=: the one turn whose marks the
+// page is of, its total their count; absent for the whole session.
 type entriesDoc struct {
 	SessionID  string         `json:"session_id"`
-	Run        string         `json:"run,omitempty"`
+	Namespace  string         `json:"namespace,omitempty"`
+	TurnKey    string         `json:"turn_key,omitempty"`
 	Entries    []sessionEntry `json:"entries"`
 	Total      int            `json:"total"`
 	Offset     int            `json:"offset"`
 	NextOffset *int           `json:"next_offset"`
 	Holes      []stepHole     `json:"holes"`
 }
-
-// The holes' words. The not_recorded fix names what U12.1 wired: the
-// agent's LoggerProvider (thread files its records through it) and
-// thread.WithRunMetadata for the session's tags.
-const (
-	timelineNotRecordedReason = "no thread record or compaction marker of this session was stored: its state log never reached weftbase (an agent without the pipeline's LoggerProvider, a destination that dropped them, or a weft older than the thread record family)"
-	timelineNotRecordedFix    = "give the agent the pipeline's LoggerProvider — weft.LoggerProvider(lp), or otel.Install, which wires it — and thread reports its state log through it; thread.WithRunMetadata stamps the session's tags on every turn"
-)
 
 // sessionEventsFor checks the database reads session events: 501 with
 // the capability's off reason when it does not.
@@ -235,102 +193,24 @@ func (s *Server) sessionEventsFor(w http.ResponseWriter, r *http.Request) (obsdb
 	return er, true
 }
 
-// sessionFor reads the session for the two routes: its detail and ok.
-// A session no turn of which is stored still answers when it has events
-// (a session of session-level records alone, every one held at Close);
-// otherwise 404.
-func (s *Server) sessionFor(w http.ResponseWriter, r *http.Request, er obsdb.SessionEventReader, key obsdb.SessionKey) (storedSession, bool) {
-	det, err := s.storedSession(r.Context(), key)
-	switch {
-	case errors.Is(err, obsdb.ErrNotFound):
-		page, perr := er.SessionEvents(r.Context(), obsdb.SessionEventQuery{Session: key, Limit: 1})
-		if perr != nil {
-			dbError(w, r, "session events", key.ID, perr)
-			return storedSession{}, false
-		}
-		if page.Total == 0 {
-			dbError(w, r, "session", key.ID, err)
-			return storedSession{}, false
-		}
-		det = storedSession{SessionRow: obsdb.SessionRow{Namespace: key.Namespace, ID: key.ID}}
-	case err != nil:
-		dbError(w, r, "session", key.ID, err)
-		return storedSession{}, false
-	}
-	return det, true
-}
-
-// markBuilder turns stored events into marks for one request: the
-// turns' runs and the decision actors, counting the stripped marks.
-type markBuilder struct {
-	session  obsdb.SessionKey
-	runs     map[string]string // turn key → the turn's last run, whose marks the turn's are
-	actors   map[string]string // run id → its weft.approval.actor, else its resumer's
-	run      string            // /entries?run=: counts and holes over this run's turn alone
-	turnKeys []string          // that turn
-	stripped int               // marks read that a content-off destination stripped
-}
-
-// count is the session's mark count (under run, its turn's
-// alone) — from the backend, so a page's paging and both routes'
-// totals agree.
-func (mb *markBuilder) count(r *http.Request, er obsdb.SessionEventReader) (int, error) {
-	page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{Session: mb.session, Limit: 1}))
-	if err != nil {
-		return 0, err
-	}
-	return page.Total, nil
-}
-
-// query is q over the turn whose marks the builder reads (/entries?run=).
-func (mb *markBuilder) query(q obsdb.SessionEventQuery) obsdb.SessionEventQuery {
-	q.TurnKeys = mb.turnKeys
-	return q
-}
-
-func (s *Server) newMarkBuilder(det storedSession) *markBuilder {
-	mb := &markBuilder{session: det.Key(), runs: map[string]string{}, actors: map[string]string{}}
-	// thread files approval.decision under the parked run, and the
-	// decider is its resume's actor: a run's own weft.approval.actor
-	// names who decided the run before it (a chained park: t4 resumes
-	// t3 as alice and parks, t5 resumes t4 as bob — t4's decisions are
-	// bob's). A run no stored run resumed has no actor yet: its own
-	// names an earlier run's decider, never the decisions filed under it
-	// (bob deciding t4 before t5 is stored reads no actor, not alice).
-	for _, rr := range det.runs {
-		mb.runs[rr.TurnKey()] = rr.ID
-		if rr.ResumedFrom != "" {
-			if a := rr.Meta[approvalActorKey]; a != "" {
-				mb.actors[rr.ResumedFrom] = a
-			}
-		}
-	}
-	return mb
-}
-
-// mark is one event as a mark.
-func (mb *markBuilder) mark(e obsdb.SessionEvent) (sessionEntry, bool) {
+// markOf is one event as a mark.
+func markOf(e obsdb.SessionEvent) sessionEntry {
 	kind := obsdb.SessionEventKind(e)
 	out := sessionEntry{
 		At: e.Time, Record: e.Kind, Kind: kind, Event: e.Name, Lane: laneOf(kind),
 		ContentMark: e.Content, Fields: map[string]any{},
 	}
-	if e.RunID != "" {
-		id := cmp.Or(mb.runs[e.TurnKey], e.RunID)
-		out.RunID = &id
-		if n := e.Turn; n > 0 {
-			out.Turn = &n
+	if e.TurnKey != "" {
+		out.TurnKey = &e.TurnKey
+		if e.Turn > 0 {
+			out.Turn = &e.Turn
 		}
-	}
-	if e.Content == string(obsdb.HoleStripped) {
-		mb.stripped++
 	}
 	var body map[string]any
 	if json.Unmarshal(e.Body, &body) != nil {
 		// A body that does not parse is shown as a mark of its kind and
 		// time with no fields (the record's attributes said what it is).
-		mb.decisionActor(&out, e.RunID, nil)
-		return out, true
+		return out
 	}
 	for k, v := range body {
 		switch k {
@@ -354,97 +234,27 @@ func (mb *markBuilder) mark(e obsdb.SessionEvent) (sessionEntry, bool) {
 			out.Fields[k] = v
 		}
 	}
-	mb.decisionActor(&out, e.RunID, body)
-	return out, true
+	return out
 }
 
-// decisionActor sets an approval.decision mark's actor: the resume's
-// weft.approval.actor. A resume deciding several calls carries every
-// decider, comma-joined (thread's decisionActors); the mark then names
-// its own call's — the key its record names (key_id: metadata), else
-// its who — when that is one of
-// them; otherwise the list stands and ActorOf "resume" says it is the
-// resume's, no one call's. The actor is metadata; who stays content.
-func (mb *markBuilder) decisionActor(out *sessionEntry, runID string, body map[string]any) {
-	if out.Kind != "approval.decision" || runID == "" {
-		return
-	}
-	a := mb.actors[runID]
-	if !strings.Contains(a, ",") {
-		out.Actor = a
-		return
-	}
-	list := strings.Split(a, ",")
-	key, _ := body["key_id"].(string)
-	var who string
-	if c, ok := body["content"].(map[string]any); ok {
-		who, _ = c["who"].(string)
-	}
-	for _, name := range []string{key, who} {
-		if name != "" && slices.Contains(list, name) {
-			out.Actor = name
-			return
-		}
-	}
-	out.Actor, out.ActorOf = a, "resume"
-}
-
-// recordEvidence is the first turn whose outcome thread must have
-// recorded — a park (pending calls, stopped by parked: an
-// approval.request) or a resume (resumed_from / resumed_by: an
-// approval.decision) — in the not_recorded reason's words; "" when no
-// turn shows one: a session of plain sends writes no thread record, and
-// its timeline of turns alone is complete.
-func recordEvidence(runs []obsdb.RunRow) string {
-	for _, rr := range runs {
-		switch {
-		case rr.Pending > 0 || rr.StoppedBy == "parked":
-			return fmt.Sprintf("turn %d parked a call, which thread records (approval.request)", rr.Turn)
-		case rr.ResumedFrom != "":
-			return fmt.Sprintf("turn %d resumed a parked turn, which thread records (approval.decision)", rr.Turn)
-		case rr.ResumedBy != "":
-			return fmt.Sprintf("turn %d was resumed, which thread records (approval.decision)", rr.Turn)
-		}
-	}
-	return ""
-}
-
-// holes is the holes a set of marks carries, in ADR 0028 §11's order:
-// all is the session's whole mark count, truncatedAt the count the
-// timeline stopped at (0: none), page true for an /entries page (the
-// content counts are the page's).
-func (mb *markBuilder) holes(runs []obsdb.RunRow, all, truncatedAt int, page bool) []stepHole {
+// markHoles are the holes of the marks read: total is how many there
+// are, more than were read when the timeline stopped at its cap.
+func markHoles(marks []sessionEntry, total int) []stepHole {
 	hs := holeSet{}
-	if mb.run != "" {
-		// /entries?run=: the evidence is that run's own.
-		runs = slices.DeleteFunc(slices.Clone(runs), func(rr obsdb.RunRow) bool { return rr.ID != mb.run })
-	}
-	if all == 0 {
-		if why := recordEvidence(runs); why != "" {
-			hs[obsdb.HoleNotRecorded] = stepHole{Hole: string(obsdb.HoleNotRecorded),
-				Reason: why + ", but " + timelineNotRecordedReason, Fix: timelineNotRecordedFix}
+	stripped := 0
+	for _, m := range marks {
+		if m.ContentMark == string(obsdb.HoleStripped) {
+			stripped++
 		}
 	}
-	// The content counts are of the marks read: a floor when the
-	// timeline stopped at its cap, the page's own on /entries.
-	of := ""
-	switch {
-	case truncatedAt > 0:
-		of = fmt.Sprintf(" — a floor: counted over the first %d marks this response read", truncatedAt)
-	case page:
-		of = " on this page"
-	}
-	if mb.stripped > 0 {
+	if stripped > 0 {
 		reason, fix := obsdb.HoleNote(obsdb.HoleStripped)
-		if truncatedAt > 0 {
-			reason += fmt.Sprintf(" (%d of the marks%s)", mb.stripped, of)
-		}
-		hs[obsdb.HoleStripped] = stepHole{Hole: string(obsdb.HoleStripped), Reason: reason, Fix: fix, Count: mb.stripped}
+		hs[obsdb.HoleStripped] = stepHole{Hole: string(obsdb.HoleStripped), Reason: reason, Fix: fix, Count: stripped}
 	}
-	if truncatedAt > 0 {
+	if len(marks) < total {
 		hs[obsdb.HoleTruncated] = stepHole{Hole: string(obsdb.HoleTruncated), Cause: string(obsdb.CauseResponseCap),
-			Reason: fmt.Sprintf("the session has %d marks; this response reads the first %d — nothing was lost", all, truncatedAt),
-			Fix:    fmt.Sprintf("page the rest: GET /v1/sessions/{id}/entries?offset=%d", truncatedAt)}
+			Reason: fmt.Sprintf("there are %d marks; this response reads the first %d — nothing was lost", total, len(marks)),
+			Fix:    "page every mark of the session: GET /v1/sessions/{id}/entries, or one turn's: ?turn=<key>", Count: total - len(marks)}
 	}
 	return hs.list()
 }
@@ -455,71 +265,91 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 	if !ok {
 		return
 	}
-	det, ok := s.sessionFor(w, r, er, sessionOf(r, id))
+	p, ok := s.readTurns(w, r, id, 50, 500)
 	if !ok {
 		return
 	}
-	mb := s.newMarkBuilder(det)
-	all, err := mb.count(r, er)
-	visible := all
+	doc := timelineDoc{sessionHead: p.head, turnCursor: p.cursor, Turns: make([]timelineTurn, len(p.rows)), Marks: []sessionEntry{}}
+	var err error
+	q := obsdb.SessionEventQuery{Session: p.row.Key(), TurnKeys: append(p.keys(), "")}
+	doc.MarksTotal, err = eachEvent(r.Context(), er, q, timelineMarkCap, func(e obsdb.SessionEvent) {
+		doc.Marks = append(doc.Marks, markOf(e))
+	})
 	if err != nil {
 		dbError(w, r, "session events", id, err)
 		return
 	}
-	doc := timelineDoc{SessionID: id, PublicID: det.PublicID, Agent: det.Agent, Status: string(det.Status),
-		Turns: make([]timelineTurn, 0, len(det.runs)), Marks: []sessionEntry{}, MarksTotal: visible}
-	perTurn := map[string]int{}
+	for i := range p.rows {
+		doc.Turns[i].turnRow = p.rows[i]
+	}
+	s.countMarks(&doc, p.turns)
+	s.lookUpForks(r, p.row.Namespace, &doc)
+	doc.Holes = markHoles(doc.Marks, doc.MarksTotal)
+	// A part whose markers named no model is priced at the newest model
+	// the page shows, an estimate.
+	var newest core.ModelInfo
+	for _, t := range p.turns {
+		if n := len(t.Runs); n > 0 {
+			newest = core.ModelInfo{Provider: t.Runs[n-1].Provider, Name: t.Runs[n-1].Model}
+		}
+	}
+	doc.Summarizer = s.summarizerFigure(p.row.SummarizerModels, newest)
+	if p.ctl.unavailable(w, r) {
+		return
+	}
+	writeJSON(w, r, http.StatusOK, doc)
+}
+
+// countMarks counts the marks read, by turn and by lane, and prices the
+// summarizer calls of each turn: at the model a mark names, else at its
+// turn's, an estimate, said so.
+func (s *Server) countMarks(doc *timelineDoc, turns []obsdb.Turn) {
+	at := make(map[string]int, len(turns))
+	for i, t := range turns {
+		at[t.Key] = i
+	}
 	lanes := map[string]int{}
-	read, truncatedAt := 0, 0
-	for read < timelineMarkCap && read < visible {
-		page, err := er.SessionEvents(r.Context(), mb.query(obsdb.SessionEventQuery{Session: mb.session, Offset: read,
-			Limit: min(obsdb.MaxSessionEventLimit, timelineMarkCap-read)}))
-		if err != nil {
-			dbError(w, r, "session events", id, err)
-			return
+	sums := make([]summarizerSum, len(turns))
+	for _, m := range doc.Marks {
+		lanes[m.Lane]++
+		if m.TurnKey == nil {
+			continue
 		}
-		for _, e := range page.Events {
-			m, ok := mb.mark(e)
-			if !ok {
-				continue
+		i := at[*m.TurnKey]
+		doc.Turns[i].Marks++
+		if u, mi, ok := markSummarizer(m); ok {
+			var model core.ModelInfo
+			if runs := turns[i].Runs; len(runs) > 0 {
+				last := runs[len(runs)-1]
+				model = core.ModelInfo{Provider: last.Provider, Name: last.Model}
 			}
-			doc.Marks = append(doc.Marks, m)
-			lanes[m.Lane]++
-			if m.RunID != nil {
-				perTurn[*m.RunID]++
-			}
-		}
-		read += len(page.Events)
-		if len(page.Events) == 0 {
-			break
+			sums[i].add(u, s.markCost(u, mi, model))
 		}
 	}
-	if visible > read {
-		truncatedAt = read
-	}
-	for _, rr := range det.runs {
-		t := timelineTurn{
-			RunID: rr.ID, Turn: rr.Turn, Agent: rr.Agent, Status: string(rr.Status),
-			Started: rr.Started, LastSeen: rr.LastSeen, Steps: rr.Steps, Pending: rr.Pending,
-			PromptPreview: rr.PromptPreview, ResumedFrom: rr.ResumedFrom, ResumedBy: rr.ResumedBy,
-			StoppedBy: rr.StoppedBy, ErrorType: rr.ErrorType, Usage: rr.Usage, Marks: perTurn[rr.ID],
+	for i := range sums {
+		if sums[i].n > 0 {
+			doc.Turns[i].Summarizer = sums[i].figure()
 		}
-		if rr.Finished != nil {
-			f := *rr.Finished
-			t.Finished = &f
-		}
-		doc.Turns = append(doc.Turns, t)
 	}
-	s.priceSummarizer(&doc, det)
-	s.lookUpForks(r, det.Namespace, &doc)
 	for _, l := range timelineLanes {
 		doc.Lanes = append(doc.Lanes, timelineLane{Lane: l, Marks: lanes[l]})
 	}
 	if n := lanes[laneOther]; n > 0 {
 		doc.Lanes = append(doc.Lanes, timelineLane{Lane: laneOther, Marks: n})
 	}
-	doc.Holes = mb.holes(det.runs, all, truncatedAt, false)
-	writeJSON(w, r, http.StatusOK, doc)
+}
+
+// summarizerFigure prices a session's summarizer usage, model by model;
+// nil when it has none.
+func (s *Server) summarizerFigure(parts []obsdb.ModelUsage, newest core.ModelInfo) *summarizerCost {
+	var sum summarizerSum
+	for _, p := range parts {
+		sum.add(p.Usage, s.markCost(p.Usage, core.ModelInfo{Provider: p.Provider, Name: p.Model}, newest))
+	}
+	if sum.n == 0 {
+		return nil
+	}
+	return sum.figure()
 }
 
 // lookUpForks fills doc.Forks from the fork marks read: each forked
@@ -540,7 +370,7 @@ func (s *Server) lookUpForks(r *http.Request, namespace string, doc *timelineDoc
 		if id == "" {
 			continue
 		}
-		doc.Forks = append(doc.Forks, timelineFork{SessionID: id, Entry: m.Entry, RunID: m.RunID})
+		doc.Forks = append(doc.Forks, timelineFork{SessionID: id, Entry: m.Entry, TurnKey: m.TurnKey})
 		if !seen[id] && len(forks) < timelineForkCap {
 			seen[id] = true
 			forks = append(forks, obsdb.SessionKey{Namespace: namespace, ID: id})
@@ -594,49 +424,36 @@ func (s *Server) serveSessionEntries(w http.ResponseWriter, r *http.Request, id 
 			*dst = n
 		}
 	}
-	det, ok := s.sessionFor(w, r, er, sessionOf(r, id))
-	if !ok {
+	key := sessionOf(r, id)
+	if _, ok := s.sessionRow(w, r, key); !ok {
 		return
 	}
-	mb := s.newMarkBuilder(det)
-	// ?run= narrows the page to the marks filed under one run's turn (a
-	// waiting call's request expiry, read in one request whatever the session's
-	// size): total, offsets, next_offset and the holes are then that
-	// turn's.
-	run := q.Get("run")
-	if run != "" {
-		mb.run, mb.turnKeys = run, []string{obsdb.TurnTrace(mb.session, run)}
-		if i := slices.IndexFunc(det.runs, func(rr obsdb.RunRow) bool { return rr.ID == run }); i >= 0 {
-			mb.turnKeys[0] = det.runs[i].TurnKey()
-		}
+	// ?turn= narrows the page to the marks filed under one turn: total,
+	// offsets and the holes are then that turn's.
+	turn := q.Get("turn")
+	eq := obsdb.SessionEventQuery{Session: key, Offset: offset, Limit: limit}
+	if turn != "" {
+		eq.TurnKeys = []string{turn}
 	}
-	all, err := mb.count(r, er)
-	if err != nil {
-		dbError(w, r, "session events", id, err)
-		return
-	}
-	eq := mb.query(obsdb.SessionEventQuery{Session: mb.session, Offset: offset, Limit: limit})
 	page, err := er.SessionEvents(r.Context(), eq)
 	if err != nil {
 		dbError(w, r, "session events", id, err)
 		return
 	}
-	doc := entriesDoc{SessionID: id, Run: run, Entries: []sessionEntry{}, Total: page.Total, Offset: offset}
+	doc := entriesDoc{SessionID: id, Namespace: key.Namespace, TurnKey: turn, Entries: []sessionEntry{}, Total: page.Total, Offset: offset}
 	for _, e := range page.Events {
-		if m, ok := mb.mark(e); ok {
-			doc.Entries = append(doc.Entries, m)
-		}
+		doc.Entries = append(doc.Entries, markOf(e))
 	}
 	if next := offset + len(page.Events); len(page.Events) > 0 && next < page.Total {
 		doc.NextOffset = &next
 	}
-	doc.Holes = mb.holes(det.runs, all, 0, true)
+	doc.Holes = markHoles(doc.Entries, len(doc.Entries))
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
 // markSummarizer is the summarizer usage and model a mark's fields
-// name (a compaction marker's or a branch record's summarizer_usage /
-// summarizer_model, record contract §4), ok false when it names none.
+// name (a compaction marker's summarizer_usage / summarizer_model,
+// record contract §4), ok false when it names none.
 func markSummarizer(m sessionEntry) (u core.Usage, model core.ModelInfo, ok bool) {
 	raw, has := m.Fields["summarizer_usage"]
 	if !has {
@@ -713,89 +530,4 @@ func (s *Server) markCost(u core.Usage, mi, at core.ModelInfo) cost {
 		return price(s.pricing, mi.Provider, mi.Name, u)
 	}
 	return estimate(price(s.pricing, at.Provider, at.Name, u))
-}
-
-// priceSummarizer fills the turns' and the session's summarizer
-// figures (UX-B-13). Each mark naming a summarizer call is priced by
-// markCost: at its summarizer_model's rates, else at its turn's model's
-// (the newest turn's for a session-level mark) — an estimate, said so.
-// The session's whole figure is the marks' plus
-// what of SummarizerUsage no mark read names (a marker past the cap),
-// each model's part of it at that model's rates — a part whose markers
-// named no model at the newest turn's, an estimate.
-func (s *Server) priceSummarizer(doc *timelineDoc, det storedSession) {
-	models := map[string]core.ModelInfo{}
-	var newest core.ModelInfo
-	for _, rr := range det.runs {
-		mi := core.ModelInfo{Provider: rr.Provider, Name: rr.Model}
-		models[rr.ID] = mi
-		if mi != (core.ModelInfo{}) {
-			newest = mi
-		}
-	}
-	// The markers' parts: what is left of each once the marks priced
-	// theirs. Usage of a marker naming no model is its own part.
-	parts := slices.Clone(det.SummarizerModels)
-	take := func(mi core.ModelInfo, u core.Usage) {
-		for i := range parts {
-			if parts[i].Provider == mi.Provider && parts[i].Model == mi.Name {
-				parts[i].Usage = sub(parts[i].Usage, u)
-				return
-			}
-		}
-	}
-	perTurn := map[string]*summarizerSum{}
-	var marked summarizerSum
-	for _, m := range doc.Marks {
-		u, mi, ok := markSummarizer(m)
-		if !ok {
-			continue
-		}
-		run := ""
-		if m.RunID != nil {
-			run = *m.RunID
-		}
-		at := models[run]
-		if at == (core.ModelInfo{}) {
-			at = newest
-		}
-		c := s.markCost(u, mi, at)
-		take(mi, u)
-		marked.add(u, c)
-		if run == "" {
-			continue
-		}
-		if perTurn[run] == nil {
-			perTurn[run] = &summarizerSum{}
-		}
-		perTurn[run].add(u, c)
-	}
-	for i := range doc.Turns {
-		if f := perTurn[doc.Turns[i].RunID]; f != nil {
-			doc.Turns[i].Summarizer = f.figure()
-		}
-	}
-	// The rest, bounded by what the session's markers counted beyond the
-	// marks' (a branch summary's mark is no marker: it takes from no
-	// part of another model).
-	rest := sub(det.SummarizerUsage, marked.u)
-	for _, p := range parts {
-		u := core.Usage{
-			InputTokens: min(p.Usage.InputTokens, rest.InputTokens), OutputTokens: min(p.Usage.OutputTokens, rest.OutputTokens),
-			CachedInputTokens: min(p.Usage.CachedInputTokens, rest.CachedInputTokens), CacheWriteTokens: min(p.Usage.CacheWriteTokens, rest.CacheWriteTokens),
-			ReasoningTokens: min(p.Usage.ReasoningTokens, rest.ReasoningTokens),
-		}
-		if u == (core.Usage{}) {
-			continue
-		}
-		rest = sub(rest, u)
-		if p.Model == "" {
-			marked.add(u, estimate(price(s.pricing, newest.Provider, newest.Name, u)))
-		} else {
-			marked.add(u, price(s.pricing, p.Provider, p.Model, u))
-		}
-	}
-	if marked.n > 0 {
-		doc.Summarizer = marked.figure()
-	}
 }

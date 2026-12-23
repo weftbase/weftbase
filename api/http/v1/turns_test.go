@@ -1,0 +1,367 @@
+package v1
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/sqlite"
+)
+
+// eachStore runs f on every store this machine has.
+func eachStore(t *testing.T, f func(t *testing.T, db obsdb.DB)) {
+	t.Run("sqlite", func(t *testing.T) {
+		db, err := sqlite.Open(t.TempDir() + "/weft.db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Close() })
+		f(t, db)
+	})
+	if os.Getenv("WEFT_CLICKHOUSE_DSN") != "" {
+		t.Run("clickhouse", func(t *testing.T) { f(t, freshClickHouse(t)) })
+	}
+}
+
+// contractServer serves db holding one of weft's contract fixtures.
+func contractServer(t *testing.T, db obsdb.DB, fixture string) http.Handler {
+	t.Helper()
+	srv := New(DB(db))
+	t.Cleanup(func() { _ = srv.Close() })
+	h := srv.Handler()
+	for _, kind := range []string{"traces", "logs"} {
+		ingestFile(t, h, "/weftbase/otlp/v1/"+kind, "../../../obsdb/testdata/contract/"+fixture+"/"+kind+".json")
+	}
+	return h
+}
+
+// want200 reads path into doc.
+func want200(t *testing.T, h http.Handler, path string, doc any) string {
+	t.Helper()
+	code, _, body := get(t, h, "/weftbase"+path)
+	if code != http.StatusOK {
+		t.Fatalf("GET %s = %d %s", path, code, body)
+	}
+	decode(t, body, doc)
+	return body
+}
+
+func (t turnRow) line() string {
+	var runs []string
+	for _, r := range t.Runs {
+		at := "?"
+		if r.FirstStep != nil {
+			at = fmt.Sprint(*r.FirstStep)
+		}
+		runs = append(runs, strings.TrimLeft(strings.TrimPrefix(r.ID, "a11"), "0")+"@"+at)
+	}
+	s := fmt.Sprintf("%d %s %d [%s]", t.Turn, t.Status, t.Steps, strings.Join(runs, " "))
+	if t.EndedBy != nil {
+		s += fmt.Sprintf(" %s by %d", t.EndedBy.Policy, t.EndedBy.Turn)
+	}
+	return s
+}
+
+// TestSessionTurns reads weft's contract fixtures as turns: each line is
+// what the fixture's own records say — the turn's number and status, how
+// many steps it had, its runs and the step each began at.
+func TestSessionTurns(t *testing.T) {
+	for _, c := range []struct {
+		fixture, session string
+		want             []string
+	}{
+		// Turn 2 asked for a call: one run a step.
+		{"session_turns", "s_turns", []string{"1 succeeded 1 [1@0]", "2 succeeded 2 [2@0 3@1]"}},
+		// The first run died in step 0; the second answered it.
+		{"step_retried", "s_retried", []string{"1 succeeded 1 [1@0 2@0]"}},
+		// Deleted and started again: two turns are number 1.
+		{"session_restarted", "s_again", []string{"1 succeeded 1 [1@0]", "1 succeeded 1 [2@0]"}},
+		// Turn 3's message was dropped; 5 interrupted 4, 7 rolled 6 back.
+		{"thread_busy", "s_busy", []string{"1 succeeded 2 [1@0 2@1]", "2 succeeded 1 [3@0]", "3 dropped 0 []",
+			"4 ended 1 [4@0] interrupt by 5", "5 succeeded 1 [5@0]", "6 ended 1 [6@0] rollback by 7", "7 succeeded 1 [7@0]"}},
+	} {
+		t.Run(c.fixture, func(t *testing.T) {
+			eachStore(t, func(t *testing.T, db obsdb.DB) {
+				h := contractServer(t, db, c.fixture)
+				var list struct{ Sessions []sessionRow }
+				want200(t, h, "/v1/sessions", &list)
+				if len(list.Sessions) != 1 || list.Sessions[0].ID != c.session {
+					t.Fatalf("sessions = %+v, want %s", list.Sessions, c.session)
+				}
+				key := c.session
+				if n := list.Sessions[0].Turns; n != len(c.want) {
+					t.Errorf("the session's row counts %d turns, want %d", n, len(c.want))
+				}
+				var doc turnsDoc
+				body := want200(t, h, "/v1/sessions/"+key+"/turns", &doc)
+				var got []string
+				for _, row := range doc.Turns {
+					got = append(got, row.line())
+				}
+				if !slices.Equal(got, c.want) || doc.TotalTurns != len(c.want) || doc.NextOffset != nil {
+					t.Errorf("turns =\n%s\nwant\n%s\n%s", strings.Join(got, "\n"), strings.Join(c.want, "\n"), body)
+				}
+				// Every turn answers at its key, and every step of it at its index.
+				seen := map[string]bool{}
+				for _, row := range doc.Turns {
+					if seen[row.Key] {
+						t.Errorf("two turns have the key %s", row.Key)
+					}
+					seen[row.Key] = true
+					var one turnDoc
+					want200(t, h, "/v1/sessions/"+key+"/turns/"+row.Key, &one)
+					if one.Turn.line() != row.line() {
+						t.Errorf("turn %s = %s, the list's %s", row.Key, one.Turn.line(), row.line())
+					}
+					for _, st := range one.Steps {
+						var step stepDocT
+						want200(t, h, fmt.Sprintf("/v1/sessions/%s/turns/%s/steps/%d", key, row.Key, st.Step), &step)
+						if step.RunID != st.RunID {
+							t.Errorf("step %d of turn %s is run %s's, want %s's", st.Step, row.Key, step.RunID, st.RunID)
+						}
+					}
+				}
+				// Page by page it is the same list; tail is its end.
+				var paged []string
+				for at := 0; ; {
+					var p turnsDoc
+					want200(t, h, fmt.Sprintf("/v1/sessions/%s/turns?limit=2&offset=%d", key, at), &p)
+					for _, row := range p.Turns {
+						paged = append(paged, row.line())
+					}
+					if p.NextOffset == nil {
+						break
+					}
+					at = *p.NextOffset
+				}
+				if !slices.Equal(paged, c.want) {
+					t.Errorf("paged by two = %v, want %v", paged, c.want)
+				}
+				var tail turnsDoc
+				want200(t, h, "/v1/sessions/"+key+"/turns?limit=1&tail=1", &tail)
+				if len(tail.Turns) != 1 || tail.Turns[0].line() != c.want[len(c.want)-1] || tail.Offset != len(c.want)-1 {
+					t.Errorf("tail = %+v, want the last turn", tail)
+				}
+			})
+		})
+	}
+}
+
+// placedStep is what the tests below read of a step.
+type placedStep struct {
+	RunID     string `json:"run_id"`
+	Status    string
+	Turn      *stepTurn
+	ToolCalls []struct {
+		CallID string `json:"call_id"`
+	} `json:"tool_calls"`
+}
+
+// TestTurnSteps addresses steps by their turn and by their run: the
+// index is the turn's on both, a step nothing holds is not found, and
+// the attempt that was cut off stays readable.
+func TestTurnSteps(t *testing.T) {
+	const run = "a110000000000000000000000000000"
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := contractServer(t, db, "session_turns")
+		var turns turnsDoc
+		want200(t, h, "/v1/sessions/s_turns/turns", &turns)
+		key := turns.Turns[1].Key
+		at := "/v1/sessions/s_turns/turns/" + key + "/steps/"
+		var step placedStep
+		want200(t, h, at+"0", &step)
+		if step.RunID != run+"2" || len(step.ToolCalls) != 1 || step.ToolCalls[0].CallID != "l1" || step.Turn == nil ||
+			step.Turn.Key != key || step.Turn.Turn != 2 || step.Turn.Step != 0 {
+			t.Errorf("step 0 = run %s turn %+v calls %+v, want run 2's with the call l1", step.RunID, step.Turn, step.ToolCalls)
+		}
+		for _, path := range []string{at + "1", "/v1/runs/" + run + "3/steps/1"} {
+			step = placedStep{}
+			want200(t, h, path, &step)
+			if step.RunID != run+"3" || step.Status != "ok" || step.Turn == nil || step.Turn.Step != 1 || !slices.Equal(step.Turn.Attempts, []string{run + "3"}) {
+				t.Errorf("%s = run %s %s turn %+v, want run 3's one attempt", path, step.RunID, step.Status, step.Turn)
+			}
+		}
+		// The run's own steps are numbered on from the run before it.
+		var own runPage
+		want200(t, h, "/v1/runs/"+run+"3", &own)
+		if own.OwnFirstStep != 1 || own.Steps != 1 || own.FirstStep == nil || *own.FirstStep != 1 || own.TurnKey != key {
+			t.Errorf("run 3 = own first step %d, %d steps, place %v in turn %q, want 1, 1, 1 in %q", own.OwnFirstStep, own.Steps, own.FirstStep, own.TurnKey, key)
+		}
+		for path, want := range map[string]int{
+			at + "2":                                 http.StatusNotFound,
+			at + "x":                                 http.StatusBadRequest,
+			at + "1?attempt=2":                       http.StatusNotFound,
+			at + "1?attempt=0":                       http.StatusBadRequest,
+			"/v1/runs/" + run + "3/steps/0":          http.StatusNotFound, // run 2's
+			"/v1/runs/" + run + "3/steps/2":          http.StatusNotFound,
+			"/v1/sessions/s_turns/turns/nope":        http.StatusNotFound,
+			"/v1/sessions/s_none/turns":              http.StatusNotFound,
+			"/v1/sessions/s_turns/turns?limit=x":     http.StatusBadRequest,
+			"/v1/sessions/s_turns/turns?namespace=a": http.StatusNotFound,
+		} {
+			if code, _, body := get(t, h, "/weftbase"+path); code != want {
+				t.Errorf("GET %s = %d %s, want %d", path, code, body, want)
+			}
+		}
+	})
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := contractServer(t, db, "step_retried")
+		var turns turnsDoc
+		want200(t, h, "/v1/sessions/s_retried/turns", &turns)
+		at := "/v1/sessions/s_retried/turns/" + turns.Turns[0].Key
+		var doc turnDoc
+		want200(t, h, at, &doc)
+		if len(doc.Steps) != 1 || doc.Steps[0].RunID != run+"2" || !slices.Equal(doc.Steps[0].Attempts, []string{run + "1", run + "2"}) {
+			t.Fatalf("steps = %+v, want step 0 tried by runs 1 and 2", doc.Steps)
+		}
+		for path, want := range map[string]string{"/steps/0": run + "2", "/steps/0?attempt=1": run + "1", "/steps/0?attempt=2": run + "2"} {
+			var step placedStep
+			want200(t, h, at+path, &step)
+			if step.RunID != want || len(step.Turn.Attempts) != 2 {
+				t.Errorf("%s = run %s of %+v, want %s of two", path, step.RunID, step.Turn, want)
+			}
+		}
+	})
+}
+
+// TestTurnNested: what a turn's tools started is under it, each at the
+// step that asked — the Subagent child under step 0, the Generate a
+// handler made under step 1 — and no step of the turn.
+func TestTurnNested(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := contractServer(t, db, "session_nested")
+		var list struct{ Sessions []sessionRow }
+		want200(t, h, "/v1/sessions", &list)
+		sess := "/v1/sessions/" + list.Sessions[0].ID + "/turns"
+		var turns turnsDoc
+		want200(t, h, sess, &turns)
+		if len(turns.Turns) != 1 || turns.Turns[0].line() != "1 succeeded 3 [1@0 2@1 4@2]" {
+			t.Fatalf("turns = %+v, want one of runs 1, 2 and 4", turns.Turns)
+		}
+		var doc turnDoc
+		want200(t, h, sess+"/"+turns.Turns[0].Key, &doc)
+		var got []string
+		for _, n := range doc.Nested {
+			at := "?"
+			if n.ParentStep != nil {
+				at = fmt.Sprint(*n.ParentStep)
+			}
+			got = append(got, n.Agent+"@"+at)
+		}
+		if want := []string{"researcher@0", "translator@1"}; !slices.Equal(got, want) || len(doc.Steps) != 3 {
+			t.Errorf("nested = %v, %d steps; want %v, 3 steps", got, len(doc.Steps), want)
+		}
+		// The run's own page says the same.
+		for _, n := range doc.Nested {
+			var row runRow
+			want200(t, h, "/v1/runs/"+esc(n.ID), &row)
+			if row.TurnKey != doc.Turn.Key || row.ParentStep == nil || *row.ParentStep != *n.ParentStep || row.FirstStep != nil {
+				t.Errorf("run %s stands at turn %q step %v, want %q step %v", n.ID, row.TurnKey, row.ParentStep, doc.Turn.Key, *n.ParentStep)
+			}
+		}
+	})
+}
+
+// TestConversationDroppedTurn: the conversation has the dropped message
+// as a turn that never ran, and nothing is skipped; the turns that ended
+// early have no reply.
+func TestConversationDroppedTurn(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := contractServer(t, db, "thread_busy")
+		var doc conversationDoc
+		want200(t, h, "/v1/sessions/s_busy/conversation", &doc)
+		var got []string
+		for _, turn := range doc.Turns {
+			reply := "-"
+			if turn.Reply != nil {
+				reply = *turn.Reply
+			}
+			got = append(got, fmt.Sprintf("%d %s: %s", turn.Turn, turn.Status, reply))
+		}
+		want := []string{"1 succeeded: EU only: rps 4120.", "2 succeeded: In one line: all is well.", "3 dropped: -", "4 ended: -",
+			"5 succeeded: p99 is 1880 ms.", "6 ended: -", "7 succeeded: error rate 2.3%."}
+		if !slices.Equal(got, want) || len(doc.SkippedTurns) != 0 {
+			t.Errorf("conversation =\n%s\nskipped %+v, want\n%s\nand none", strings.Join(got, "\n"), doc.SkippedTurns, strings.Join(want, "\n"))
+		}
+		if d := doc.Turns[2]; d.InputKnown || len(d.Runs) != 0 || d.Finished != nil || len(d.Marks) != 1 || d.Marks[0].Fields["state"] != "dropped" {
+			t.Errorf("the dropped turn = %+v, want no run, no known input and its receipt", d)
+		}
+	})
+}
+
+// countReads counts the runs whose words a request reads.
+type countReads struct {
+	obsdb.DB
+	obsdb.SessionEventReader
+	transcripts int
+}
+
+func (c *countReads) TranscriptBatches(ctx context.Context, id string) ([]obsdb.TranscriptBatch, error) {
+	c.transcripts++
+	return c.DB.TranscriptBatches(ctx, id)
+}
+
+// TestConversationReadsItsPage: a page reads the words of its own turns,
+// says which numbers are missing ahead of it, and bounds what it reads.
+func TestConversationReadsItsPage(t *testing.T) {
+	db, err := sqlite.Open(t.TempDir() + "/page.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	for n := 1; n <= 9; n++ {
+		if n != 5 && n != 6 { // two turns this server never heard of
+			seedRun(t, db, fmt.Sprintf("s_page-t%d", n), "", "s_page", "", map[string]any{"weft.turn": fmt.Sprint(n)})
+		}
+	}
+	reads := &countReads{DB: db, SessionEventReader: db.(obsdb.SessionEventReader)}
+	h := Handler(DB(reads))
+	var doc conversationDoc
+	want200(t, h, "/v1/sessions/s_page/conversation?limit=2&offset=4", &doc)
+	if len(doc.Turns) != 2 || doc.Turns[0].Turn != 7 || reads.transcripts != 2 || doc.TotalTurns != 7 {
+		t.Errorf("the page = %d turns of %d, %d transcripts read; want turns 7 and 8 of 7, 2 read", len(doc.Turns), doc.TotalTurns, reads.transcripts)
+	}
+	if s := doc.SkippedTurns; len(s) != 1 || s[0].Turn != 5 || s[0].To != 6 || s[0].Reason != "not_recorded" {
+		t.Errorf("skipped = %+v, want 5 to 6, not recorded", s)
+	}
+	var next conversationDoc
+	want200(t, h, "/v1/sessions/s_page/conversation?limit=2&offset=5", &next)
+	if len(next.SkippedTurns) != 0 {
+		t.Errorf("the next page repeats the gap: %+v", next.SkippedTurns)
+	}
+}
+
+// TestSessionStatusWords: ?status= takes the words of obsdb.TurnStatus
+// and no other.
+func TestSessionStatusWords(t *testing.T) {
+	db, err := sqlite.Open(t.TempDir() + "/words.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	seedRun(t, db, "s_ok-t1", "", "s_ok", "", nil)
+	h := Handler(DB(db))
+	for _, word := range []string{"running", "waiting", "succeeded", "failed", "cancelled", "interrupted", "ended", "unknown", "dropped"} {
+		code, _, body := get(t, h, "/weftbase/v1/sessions?status="+word)
+		var page struct{ Sessions []json.RawMessage }
+		if code != http.StatusOK {
+			t.Errorf("status=%s: %d %s", word, code, body)
+			continue
+		}
+		decode(t, body, &page)
+		if (len(page.Sessions) == 1) != (word == "succeeded") {
+			t.Errorf("status=%s = %s; want the one session under succeeded alone", word, body)
+		}
+	}
+	for _, word := range []string{"parked", "queued", "done"} {
+		if code, _, body := get(t, h, "/weftbase/v1/sessions?status="+word); code != http.StatusBadRequest {
+			t.Errorf("status=%s: %d %s, want 400", word, code, body)
+		}
+	}
+}

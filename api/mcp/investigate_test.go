@@ -179,49 +179,71 @@ func TestMCPCompactRows(t *testing.T) {
 
 // TestMCPCompactSession (UX-H-26): a session's turns omit what the
 // session says and what turn_defaults says once; a turn that differs
-// keeps it ("none" when it has none); the session row's outcomes strip
-// is counted and its known flags omitted when true.
+// keeps it ("none" when it has none); a turn's runs are their ids, the
+// status of one that did not succeed beside it; a cost reason of every turn
+// names none.
 func TestMCPCompactSession(t *testing.T) {
-	turn := func(id, stop string) string {
-		return `{"id":"` + id + `","agent":"support","session_id":"s1","public_id":"pub","model":{"provider":"p","name":"m"},` +
-			`"status":"succeeded","stop_reason":"` + stop + `","cost_badge":"scripted","started":"2026-10-01T09:00:00Z",` +
-			`"prompt_preview":"` + strings.Repeat("p", 200) + `"}`
+	turn := func(key, stop, runs string) string {
+		return `{"key":"` + key + `","turn":1,"agent":"support","model":{"provider":"p","name":"m"},"runs":[` + runs + `],` +
+			`"status":"succeeded","stopped_by":"` + stop + `","cost_badge":"scripted","cost_reason":"nothing bills it","cost_known":true,` +
+			`"started":"2026-10-01T09:00:00Z","finished":"2026-10-01T09:00:02Z","prompt_preview":"` + strings.Repeat("p", 200) + `"}`
 	}
-	b := []byte(`{"id":"s1","agent":"support","public_id":"pub","cache":"exact","cost_known":true,"delegated_sessions_cost_known":true,` +
-		`"outcomes":["succeeded","succeeded","failed"],"first_prompt":"` + strings.Repeat("f", 200) + `",` +
-		`"runs":[` + turn("s1-t1", "stop") + `,` + turn("s1-t2", "stop") + `,` + turn("s1-t3", "") + `]}`)
-	got := string(compactList(b, "runs", sessionSame))
+	b := []byte(`{"session_id":"s1","agent":"support","public_id":"pub","status":"succeeded","total_turns":3,"offset":0,"next_offset":null,` +
+		`"turns":[` + turn("k1", "final", `{"id":"r1","status":"cancelled"},{"id":"r2","status":"succeeded"}`) + `,` +
+		turn("k2", "final", `{"id":"r3","status":"succeeded"}`) + `,` + turn("k3", "", "") + `]}`)
+	got := string(compactList(b, "turns", turnSameAs))
 	var doc struct {
-		Runs          []map[string]any `json:"runs"`
-		TurnDefaults  map[string]any   `json:"turn_defaults"`
-		OutcomeCounts map[string]any   `json:"outcome_counts"`
-		FirstPrompt   string           `json:"first_prompt"`
+		Turns        []map[string]any `json:"turns"`
+		TurnDefaults map[string]any   `json:"turn_defaults"`
+		CostReasons  []costReason     `json:"cost_reasons"`
 	}
 	if err := json.Unmarshal([]byte(got), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if doc.TurnDefaults["model"] != "p/m" || doc.TurnDefaults["stop_reason"] != "stop" || doc.TurnDefaults["cost_badge"] != "scripted" {
+	if doc.TurnDefaults["model"] != "p/m" || doc.TurnDefaults["stopped_by"] != "final" || doc.TurnDefaults["cost_badge"] != "scripted" {
 		t.Errorf("turn_defaults %v", doc.TurnDefaults)
 	}
-	for i, r := range doc.Runs {
-		for _, k := range []string{"agent", "session_id", "public_id", "model", "cost_badge"} {
+	for i, r := range doc.Turns {
+		for _, k := range []string{"agent", "model", "cost_badge", "cost_reason", "finished"} {
 			if _, ok := r[k]; ok {
 				t.Errorf("turn %d keeps %s: %v", i, k, r)
 			}
 		}
-		if n := len([]rune(r["prompt_preview"].(string))); n != promptRunes+1 {
-			t.Errorf("turn %d prompt_preview %d runes", i, n)
+		if n := len([]rune(r["prompt_preview"].(string))); n != promptRunes+1 || r["duration_ms"] != float64(2000) {
+			t.Errorf("turn %d: prompt_preview %d runes, %v ms", i, n, r["duration_ms"])
+		}
+		if want := []string{"[r1 cancelled r2]", "[r3]", "[]"}[i]; fmt.Sprint(r["runs"]) != want {
+			t.Errorf("turn %d runs %v, want %s", i, r["runs"], want)
 		}
 	}
-	if _, ok := doc.Runs[1]["stop_reason"]; ok || doc.Runs[2]["stop_reason"] != "none" {
-		t.Errorf("stop_reason: t2 %v t3 %v, want t2's omitted and t3's none", doc.Runs[1]["stop_reason"], doc.Runs[2]["stop_reason"])
+	if _, ok := doc.Turns[1]["stopped_by"]; ok || doc.Turns[2]["stopped_by"] != "none" {
+		t.Errorf("stopped_by: %v and %v, want the second's omitted and the third's none", doc.Turns[1]["stopped_by"], doc.Turns[2]["stopped_by"])
 	}
-	if doc.OutcomeCounts["succeeded"] != float64(2) || doc.OutcomeCounts["failed"] != float64(1) || len([]rune(doc.FirstPrompt)) != promptRunes+1 {
-		t.Errorf("outcome_counts %v first_prompt %d runes", doc.OutcomeCounts, len([]rune(doc.FirstPrompt)))
+	if len(doc.CostReasons) != 1 || doc.CostReasons[0].Reason != "nothing bills it" || doc.CostReasons[0].Rows != nil {
+		t.Errorf("cost_reasons %+v, want one, every turn's", doc.CostReasons)
 	}
-	for _, k := range []string{`"cache"`, `"cost_known"`, `"delegated_sessions_cost_known"`, `"outcomes"`} {
+}
+
+// TestMCPCompactSessionRow: a session row's outcomes strip is counted,
+// its prompt cut, and its flags omitted when they say what is usual.
+func TestMCPCompactSessionRow(t *testing.T) {
+	got := string(compactList([]byte(`{"sessions":[{"id":"s1","cache":"exact","cost_known":true,"outcomes":["succeeded","succeeded","failed"],`+
+		`"first_prompt":"`+strings.Repeat("f", 200)+`"}]}`), "sessions", nil))
+	var doc struct {
+		Sessions []struct {
+			OutcomeCounts map[string]int `json:"outcome_counts"`
+			FirstPrompt   string         `json:"first_prompt"`
+		} `json:"sessions"`
+	}
+	if err := json.Unmarshal([]byte(got), &doc); err != nil || len(doc.Sessions) != 1 {
+		t.Fatalf("%v: %s", err, got)
+	}
+	if r := doc.Sessions[0]; r.OutcomeCounts["succeeded"] != 2 || r.OutcomeCounts["failed"] != 1 || len([]rune(r.FirstPrompt)) != promptRunes+1 {
+		t.Errorf("row %+v", r)
+	}
+	for _, k := range []string{`"cache"`, `"cost_known"`, `"outcomes"`} {
 		if strings.Contains(got, k+":") {
-			t.Errorf("session keeps %s: %s", k, got)
+			t.Errorf("session row keeps %s: %s", k, got)
 		}
 	}
 }
@@ -403,5 +425,20 @@ func TestMCPExplainCaps(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(d, "\n"), `not walked (the read budget is spent): explain_failure {id:"r/0/c11"}`) {
 		t.Errorf("a child the budget left unread is not named:\n%s", strings.Join(d, "\n"))
+	}
+}
+
+// TestMCPExplainCountsFromTheRunsFirstStep: a weft session's run holds
+// one step of its turn, by the turn's index: the walk starts there, not
+// at 0, and names the step by it.
+func TestMCPExplainCountsFromTheRunsFirstStep(t *testing.T) {
+	line, ex := explainOn(t, fakeServer{
+		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"cancelled","err":"context canceled","own_first_step":3,"steps":0,"holes":[]}`},
+		"/v1/runs/r/steps/3":    {200, `{"status":"error","attempts":[{"attempt":1,"outcome":"error","error":"cut off"}],"holes":[]}`},
+		"/v1/runs/r/transcript": {200, `{"batches":[]}`},
+	}, "r")
+	if ex.Step == nil || *ex.Step != 3 || ex.StepRole != "in_flight" || ex.FirstError == nil || *ex.FirstError.Step != 3 ||
+		!strings.Contains(line, "cancelled at step 3: context canceled") {
+		t.Errorf("explain_failure = %q\n%+v", line, ex)
 	}
 }

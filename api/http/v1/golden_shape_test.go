@@ -25,7 +25,6 @@ import (
 	"github.com/weftbase/weft/otel"
 	v1 "github.com/weftbase/weftbase/api/http/v1"
 	"github.com/weftbase/weftbase/client/exporter"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // shapePaths flattens a JSON document into the set of its field paths
@@ -220,7 +219,9 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		// SessionTurnFacts pins the counts on every backend).
 		// cost_partial (U33.2): only on an unknown set figure with a priced part; the real run is priced.
 		{"sessions.golden.json", "/v1/sessions", []string{".sessions[].cost_usd=<nil>", ".sessions[].summarizer_usage", ".sessions[].failed_turns", ".sessions[].cost_partial"}},
-		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".runs[].finished=<nil>", ".runs[].meta.cwd", ".cost_usd=<nil>", ".runs[].cost_usd=<nil>", ".summarizer_usage", ".failed_turns", ".cost_partial"}},
+		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".cost_usd=<nil>", ".summarizer_usage", ".failed_turns", ".cost_partial"}},
+		// The real session's one turn answered.
+		{"session-turns.golden.json", "/v1/sessions/s_x/turns", []string{".turns[].finished=<nil>", ".turns[].runs[].finished=<nil>", ".turns[].cost_usd=<nil>", ".turns[].err"}},
 		{"public.golden.json", "/v1/public/pub_x", nil},
 		{"session-public-id.golden.json", "/v1/sessions/s_x/public_id", nil},
 		// The step goldens are recorded from TestStepRoute's real run;
@@ -670,14 +671,10 @@ func TestProblemCountersFromARealRun(t *testing.T) {
 	if parked["denied"] != nil {
 		t.Errorf("parked run = denied %v; want absent", parked["denied"])
 	}
-	// The step that waits is asked too: the store gets the run's count
-	// right today when the spans land after the records.
 	step := get("/v1/runs/" + url.PathEscape(first.ID) + "/steps/0")
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if calls, _ := step["tool_calls"].([]any); parked["pending"] != float64(1) || len(calls) != 1 {
-			t.Errorf("parked run = pending %v, step 0 calls %v; want 1 and the refund", parked["pending"], calls)
-		}
-	})
+	if calls, _ := step["tool_calls"].([]any); parked["pending"] != float64(1) || len(calls) != 1 {
+		t.Errorf("parked run = pending %v, step 0 calls %v; want 1 and the refund", parked["pending"], calls)
+	}
 	for path, n := range map[string]int{"/v1/runs?error_type=max_steps": 1, "/v1/runs?error_type=cancelled": 0,
 		"/v1/runs?sort=started&error_type=max_steps": 1} {
 		runs, _ := get(path)["runs"].([]any)

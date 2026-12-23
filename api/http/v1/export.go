@@ -339,13 +339,18 @@ func (s *Server) collectExport(ctx context.Context, id string) (*runExport, erro
 	if err != nil {
 		return nil, err
 	}
-	return s.collectExportOf(ctx, s.coster(ctx), det)
+	turn, err := s.turnOf(ctx, det.RunRow)
+	if err != nil {
+		return nil, err
+	}
+	return s.collectExportOf(ctx, s.coster(ctx), det, endsTurn(turn, id))
 }
 
 // collectExportOf is collectExport over a run already read — its row
-// and its children — priced on c: the session export reads its turns'
+// and its children — priced on c; last says it ends its turn
+// (runCompactionsOf): the session export reads its turns'
 // rows and children in batches and shares one coster across them.
-func (s *Server) collectExportOf(ctx context.Context, c *coster, det obsdb.RunDetail) (_ *runExport, err error) {
+func (s *Server) collectExportOf(ctx context.Context, c *coster, det obsdb.RunDetail, last bool) (_ *runExport, err error) {
 	id := det.ID
 	c.prime(det.ID, det.Children)
 	c.primeTrees(c.kids[det.ID])
@@ -360,7 +365,7 @@ func (s *Server) collectExportOf(ctx context.Context, c *coster, det obsdb.RunDe
 	if x.batches, err = s.db.TranscriptBatches(ctx, id); err != nil {
 		return nil, err
 	}
-	if x.compactions, err = s.db.Compactions(ctx, id); err != nil {
+	if x.compactions, err = s.runCompactionsOf(ctx, id, last); err != nil {
 		return nil, err
 	}
 	if x.spans, err = s.db.RunSpans(ctx, id); err != nil {

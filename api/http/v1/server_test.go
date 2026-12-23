@@ -904,7 +904,7 @@ func TestLiveDefault(t *testing.T) {
 }
 
 // TestSessionsAndPublic pin the S4.3 sessions shapes: the list, the
-// detail with its turns in order, and the public-id resolution.
+// detail, its turns in order, and the public-id resolution.
 func TestSessionsAndPublic(t *testing.T) {
 	h := Handler(DB(fixtureDB(t)))
 
@@ -938,16 +938,17 @@ func TestSessionsAndPublic(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("session detail: %d %s", code, det)
 	}
-	// Turns in order (1, 2, 3), each a run row.
-	for _, want := range []string{
-		`"runs":[`, `"id":"r_ok"`, `"id":"r_fail"`, `"id":"r_stale"`,
-		`"turn":1`, `"turn":2`, `"turn":3`,
-	} {
-		if !strings.Contains(det, want) {
-			t.Errorf("session detail missing %s: %s", want, det)
-		}
+	if !strings.Contains(det, `"turns":3,"runs":3,`) {
+		t.Errorf("session detail = %s, want 3 turns, 3 runs", det)
 	}
 	golden(t, "session-orders.golden.json", det)
+
+	// Its turns in order (1, 2, 3), each with its run.
+	code, _, turns := get(t, h, "/weftbase/v1/sessions/s_orders/turns")
+	if code != http.StatusOK {
+		t.Fatalf("session turns: %d %s", code, turns)
+	}
+	golden(t, "session-turns.golden.json", turns)
 
 	// The public id resolves to the session.
 	code, _, res := get(t, h, "/weftbase/v1/public/pub_orders")

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/weftbase/weft/core"
@@ -27,9 +29,10 @@ import (
 // waits in the queue or on a person). This file joins them for the
 // reads, so no client derives a run's state itself:
 //
-//   - display_status is the one word a list draws: queued, running,
-//     waiting (parked on a person, not resumed), succeeded, failed,
-//     cancelled, interrupted. The ledger's status wins where the run
+//   - status is the run's one word: queued, running, waiting (on a
+//     person, not resumed), succeeded, failed, cancelled, interrupted.
+//     A turn's and a session's words are these but queued, and three
+//     more (obsdb.TurnStatus). The ledger's status wins where the run
 //     has a ledger row; a run only the trace store knows (an app's own
 //     run, a subagent's child) reads its trace row. The cause stays on
 //     the row beside it: stopped_by, error_type, cancel_cause, err.
@@ -39,15 +42,15 @@ import (
 //     that resumed it, and so on. chain carries the totals and the
 //     waits between its runs.
 
-// The display statuses.
+// The statuses of a run.
 const (
-	displayQueued      = "queued"
-	displayRunning     = "running"
-	displayWaiting     = "waiting"
-	displaySucceeded   = "succeeded"
-	displayFailed      = "failed"
-	displayCancelled   = "cancelled"
-	displayInterrupted = "interrupted"
+	statusQueued      = "queued"
+	statusRunning     = "running"
+	statusWaiting     = "waiting"
+	statusSucceeded   = "succeeded"
+	statusFailed      = "failed"
+	statusCancelled   = "cancelled"
+	statusInterrupted = "interrupted"
 )
 
 // The approvals outcomes of a logical run.
@@ -58,8 +61,8 @@ const (
 	approvalsApproved = "approved"
 )
 
-var displayStatuses = []string{displayQueued, displayRunning, displayWaiting, displaySucceeded, displayFailed,
-	displayCancelled, displayInterrupted}
+var runStatuses = []string{statusQueued, statusRunning, statusWaiting, statusSucceeded, statusFailed,
+	statusCancelled, statusInterrupted}
 
 // versionRef is a run's AgentVersion on a row: the labels are the ones
 // it holds at read time.
@@ -71,8 +74,8 @@ type versionRef struct {
 
 // controlFields are what the ledger and the registry add to a run row.
 type controlFields struct {
-	// DisplayStatus is always set (see the file comment).
-	DisplayStatus string `json:"display_status"`
+	// Status is the run's one word (see the file comment).
+	Status string `json:"status"`
 	// AgentVersion, ResolvedVia (label:<l> | latest | pin | migrate)
 	// and Placement (embedded | local) are set on a run the ledger
 	// admitted; absent on a run only the trace store knows.
@@ -116,8 +119,8 @@ type controlFields struct {
 // chainDoc is one logical run across parks: its runs in order, the
 // state of the whole (the last run's), the totals, and each wait.
 type chainDoc struct {
-	Runs          []chainRun `json:"runs"`
-	DisplayStatus string     `json:"display_status"`
+	Runs   []chainRun `json:"runs"`
+	Status string     `json:"status"`
 	// ApprovalsOutcome and the counts sum up the chain's approvals (see
 	// the row's approvals_outcome).
 	ApprovalsOutcome  string `json:"approvals_outcome,omitempty"`
@@ -147,10 +150,10 @@ type chainDoc struct {
 }
 
 type chainRun struct {
-	ID            string     `json:"id"`
-	DisplayStatus string     `json:"display_status"`
-	Started       time.Time  `json:"started"`
-	Finished      *time.Time `json:"finished"`
+	ID       string     `json:"id"`
+	Status   string     `json:"status"`
+	Started  time.Time  `json:"started"`
+	Finished *time.Time `json:"finished"`
 }
 
 // waitDoc is one wait on a person: after Run parked, until ResumedBy
@@ -365,35 +368,35 @@ func (c *control) approvalsFor(runIDs ...string) map[string][]sessions.Approval 
 	return out
 }
 
-// displayStatus is the one word for a run: the ledger's where it has a
+// runStatus is the one word for a run: the ledger's where it has a
 // row (lr non-nil), else the trace row's.
-func displayStatus(tr *runRow, lr *sessions.Run) string {
+func runStatus(tr *runRow, lr *sessions.Run) string {
 	if lr != nil {
 		switch lr.Status {
 		case sessions.StatusQueued:
-			return displayQueued
+			return statusQueued
 		case sessions.StatusRunning:
-			return displayRunning
+			return statusRunning
 		case sessions.StatusParked:
 			// A parked run that was resumed is done: its part succeeded
 			// (the chain carries on in the resume).
 			if lr.ResumedBy != "" {
-				return displaySucceeded
+				return statusSucceeded
 			}
-			return displayWaiting
+			return statusWaiting
 		case sessions.StatusSucceeded:
-			return displaySucceeded
+			return statusSucceeded
 		case sessions.StatusCancelled:
-			return displayCancelled
+			return statusCancelled
 		default:
-			return displayFailed
+			return statusFailed
 		}
 	}
 	switch {
 	case tr.ErrorType == "cancelled":
-		return displayCancelled
+		return statusCancelled
 	case tr.Status == string(obsdb.StatusSucceeded) && tr.Pending > 0 && tr.ResumedBy == "":
-		return displayWaiting
+		return statusWaiting
 	}
 	return tr.Status
 }
@@ -413,7 +416,7 @@ func (c *control) decorate(rows []runRow) {
 		c.redact(r)
 		lr, ok := c.ledger[r.ID]
 		if !ok || r.ParentRunID != "" {
-			r.DisplayStatus = displayStatus(r, nil)
+			r.Status = runStatus(r, nil)
 			continue
 		}
 		c.fromLedger(r, lr)
@@ -442,7 +445,7 @@ func (c *control) redact(r *runRow) {
 }
 
 func (c *control) fromLedger(r *runRow, lr sessions.Run) {
-	r.DisplayStatus = displayStatus(r, &lr)
+	r.Status = runStatus(r, &lr)
 	r.ResolvedVia = lr.ResolvedVia
 	if lr.ParkedAt != nil && lr.ResumedBy == "" && sessions.Terminal(lr.Status) && lr.FinishedAt != nil {
 		f := *lr.FinishedAt
@@ -472,9 +475,7 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 }
 
 // ledgerRow is the row of a run only the ledger knows (queued: nothing
-// of it has been traced). Its status is absent: status is the trace
-// store's word, and the trace store has none; display_status says what
-// the ledger knows.
+// of it has been traced).
 func (c *control) ledgerRow(lr sessions.Run) runRow {
 	r := runRow{ID: lr.ID, Agent: lr.Agent, Meta: map[string]string{}, Started: lr.CreatedAt, LastSeen: lr.CreatedAt,
 		ResumedFrom: lr.ResumeOf, ResumedBy: lr.ResumedBy, Err: lr.Error, CancelCause: lr.CancelCause}
@@ -553,7 +554,7 @@ func (c *control) read(cost *coster, id string) (runRow, bool) {
 // inChain reports whether a row is one of several runs a park and its
 // resume link.
 func inChain(r runRow) bool {
-	return r.ResumedFrom != "" || r.ResumedBy != "" || r.DisplayStatus == displayWaiting || r.endedParked != nil
+	return r.ResumedFrom != "" || r.ResumedBy != "" || r.Status == statusWaiting || r.endedParked != nil
 }
 
 // chain builds the chain a run belongs to, from any of its runs; nil
@@ -669,7 +670,7 @@ func (c *control) chainsOf(cost *coster, rows []runRow) map[string]*chainDoc {
 // build is one chain's document from its runs, in order.
 func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval) *chainDoc {
 	last := runs[len(runs)-1]
-	doc := &chainDoc{DisplayStatus: last.DisplayStatus, StoppedBy: last.StoppedBy, ErrorType: last.ErrorType,
+	doc := &chainDoc{Status: last.Status, StoppedBy: last.StoppedBy, ErrorType: last.ErrorType,
 		CancelCause: last.CancelCause, Err: last.Err, Started: runs[0].Started, CostKnown: true, Waits: []waitDoc{}}
 	now := c.s.now()
 	end := now
@@ -677,13 +678,13 @@ func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval)
 	case last.endedParked != nil:
 		f := *last.endedParked
 		doc.Finished, end = &f, f
-	case last.Finished != nil && last.DisplayStatus != displayWaiting && last.DisplayStatus != displayQueued &&
-		last.DisplayStatus != displayRunning:
+	case last.Finished != nil && last.Status != statusWaiting && last.Status != statusQueued &&
+		last.Status != statusRunning:
 		f := *last.Finished
 		doc.Finished, end = &f, f
 	}
 	for i, r := range runs {
-		doc.Runs = append(doc.Runs, chainRun{ID: r.ID, DisplayStatus: r.DisplayStatus, Started: r.Started, Finished: r.Finished})
+		doc.Runs = append(doc.Runs, chainRun{ID: r.ID, Status: r.Status, Started: r.Started, Finished: r.Finished})
 		doc.Steps += r.Steps
 		doc.Usage = doc.Usage.Add(r.Usage)
 		if r.CostUSD != nil {
@@ -692,7 +693,7 @@ func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval)
 		if !r.CostKnown && !r.LedgerOnly {
 			doc.CostKnown = false
 		}
-		parked := r.DisplayStatus == displayWaiting || r.ResumedBy != "" || r.endedParked != nil
+		parked := r.Status == statusWaiting || r.ResumedBy != "" || r.endedParked != nil
 		from := r.Finished
 		if from == nil || r.endedParked != nil {
 			from = r.parkedAt
@@ -746,29 +747,24 @@ func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval)
 	return doc
 }
 
-// displayParam reads ?display_status=: the word, and the trace-store
-// filter that finds its candidates (the rows are then held to the
-// word). queued has none: those rows are the ledger's.
-func displayParam(w http.ResponseWriter, r *http.Request, q map[string][]string) (word string, st obsdb.Status, ok bool) {
-	vs := q["display_status"]
-	if len(vs) == 0 || vs[0] == "" {
-		return "", "", true
+// statusParam reads ?status=, one of runStatuses; "" is any.
+func statusParam(w http.ResponseWriter, r *http.Request, q url.Values) (word string, ok bool) {
+	word = q.Get("status")
+	if word != "" && !slices.Contains(runStatuses, word) {
+		badRequest(w, r, "status is "+strings.Join(runStatuses, ", "))
+		return "", false
 	}
-	word = vs[0]
-	if !slices.Contains(displayStatuses, word) {
-		badRequest(w, r, "display_status is queued, running, waiting, succeeded, failed, cancelled or interrupted")
-		return "", "", false
+	return word, true
+}
+
+// traceStatus is the trace store's filter that holds every run of the
+// word it knows of (a failed run may be a cancelled one, a succeeded one
+// may wait). queued has none: those runs are the ledger's.
+func traceStatus(word string) obsdb.Status {
+	if word == statusWaiting {
+		return obsdb.StatusParked
 	}
-	switch word {
-	case displayWaiting:
-		st = "parked"
-	case displayCancelled:
-		st = "cancelled"
-	case displayQueued:
-	default:
-		st = obsdb.Status(word)
-	}
-	return word, st, true
+	return obsdb.Status(word)
 }
 
 // inputPreview is a queued run's prompt preview: its prompt, else its
@@ -787,7 +783,7 @@ func inputPreview(in wire.Input) string {
 }
 
 // view is how a read of runs is shown, for the list and the search
-// alike (display_status, chains and approvals mean the same in both):
+// alike (status, chains and approvals mean the same in both):
 //
 //   - the control fields on every row (control.decorate);
 //   - chains (the default; chains=0 turns it off): one row per logical
@@ -798,14 +794,13 @@ func inputPreview(in wire.Input) string {
 //     its first run's row; a run that was resumed is skipped unless what
 //     resumed it is a queued run no trace names yet (that chain is shown
 //     there). Either way a chain is one row, on one page only;
-//   - display: the rows held to a display status (a chain's is its
-//     last run's);
+//   - status: the rows of one status (a chain's is its last run's);
 //   - approvals: the chains held to the outcome of their approvals.
 //
 // The trace store pages before any of this, so a reader that asks for
 // limit rows keeps reading the store until it has them (fill).
 type view struct {
-	display   string
+	status    string
 	chains    bool
 	approvals string // "" | pending | expired | denied | approved
 	mapped    bool
@@ -813,7 +808,7 @@ type view struct {
 
 // folds reports whether the view drops or replaces rows: a page then
 // has to be filled, and the store's total is an upper bound.
-func (v view) folds() bool { return v.chains || v.display != "" || v.approvals != "" }
+func (v view) folds() bool { return v.chains || v.status != "" || v.approvals != "" }
 
 // prepare reads, in a bounded number of reads, what keep needs of a
 // page of decorated rows: their chains.
@@ -846,10 +841,10 @@ func (v view) keep(ctl *control, cost *coster, row runRow) (runRow, bool) {
 				}
 				row = head
 			}
-			row.Chain, row.DisplayStatus, row.ApprovalsOutcome = ch, ch.DisplayStatus, ch.ApprovalsOutcome
+			row.Chain, row.Status, row.ApprovalsOutcome = ch, ch.Status, ch.ApprovalsOutcome
 		}
 	}
-	if v.display != "" && row.DisplayStatus != v.display {
+	if v.status != "" && row.Status != v.status {
 		return row, false
 	}
 	if v.approvals != "" && row.ApprovalsOutcome != v.approvals {
@@ -858,31 +853,22 @@ func (v view) keep(ctl *control, cost *coster, row runRow) (runRow, bool) {
 	return row, true
 }
 
-// viewParams reads display_status, chains and approvals, which the list
-// and the search share; display_status sets the trace-store status that
-// finds its candidates (status is the caller's own, "" when none was
-// given). chains is on unless chains=0 (false) says otherwise; raw is
-// what the caller's own default is when chains is absent (an id_prefix
-// lookup, a run's children: every run, as it is).
-func viewParams(w http.ResponseWriter, r *http.Request, q map[string][]string, status *obsdb.Status, raw bool) (v view, ok bool) {
-	display, _, ok := displayParam(w, r, q)
-	if !ok {
+// viewParams reads status, chains and approvals, which the list and the
+// search share. chains is on unless chains=0 (false) says otherwise; raw
+// is what the caller's own default is when chains is absent (an
+// id_prefix lookup, a run's children: every run, as it is).
+func viewParams(w http.ResponseWriter, r *http.Request, q url.Values, ctl *control, query *obsdb.RunQuery, raw bool) (v view, ok bool) {
+	if v.status, ok = statusParam(w, r, q); !ok {
 		return v, false
 	}
-	if display != "" {
-		if *status != "" {
-			badRequest(w, r, "give status or display_status, not both")
-			return v, false
-		}
-		// The store is not asked for the trace status the word maps to:
-		// where a run has a ledger row the ledger's word wins, and the
-		// two can differ (a run the ledger ended whose last records are
-		// still on their way, a run lost with its worker). Every row is
-		// read and held to its display status, so the answer is exact
-		// and agrees with the statistics.
-		v.mapped = true
+	v.mapped = v.status != ""
+	if !ctl.controlled() {
+		// With a ledger the trace store is not asked for the word: where
+		// a run has a ledger row the ledger's word wins, and the two can
+		// differ (a run the ledger ended whose last records are still on
+		// their way, a run lost with its worker).
+		query.Status = traceStatus(v.status)
 	}
-	v.display = display
 	v.chains = !raw
 	if vs := q["chains"]; len(vs) > 0 && vs[0] != "" {
 		switch vs[0] {
@@ -933,11 +919,11 @@ func (s *Server) queuedQuery(ctl *control, query obsdb.RunQuery, v view) (sessio
 		(query.ParentRunID != "" && query.ParentRunID != "*") || v.approvals != ""
 	// The ledger's sessions are the empty namespace's.
 	narrowed = narrowed || query.Session.Namespace != ""
-	if !ctl.controlled() || narrowed || query.Status != "" || (v.display != "" && v.display != displayQueued) {
+	if !ctl.controlled() || narrowed || (v.status != "" && v.status != statusQueued) {
 		return sessions.QueuedQuery{}, false
 	}
 	return sessions.QueuedQuery{Agent: query.Agent, SessionID: query.Session.ID, Before: query.Before, BeforeID: query.BeforeID,
-		Oldest: query.Oldest, Resumes: !v.chains || v.display == displayQueued}, true
+		Oldest: query.Oldest, Resumes: !v.chains || v.status == statusQueued}, true
 }
 
 // pageKey is a row's place in a list: (started, id), newest first
@@ -1006,7 +992,7 @@ func mergeQueued(out *runsPage, queued []runRow, want int, oldest, qFull bool) {
 	}
 }
 
-// serveQueuedRuns answers /v1/runs?display_status=queued: the ledger's
+// serveQueuedRuns answers /v1/runs?status=queued: the ledger's
 // queued runs alone (no trace names them), paged by (created_at, id)
 // and counted exactly; a queued resume reads as its chain's row.
 func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *control, qq sessions.QueuedQuery, v view, want int) {

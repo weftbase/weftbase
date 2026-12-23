@@ -138,7 +138,7 @@ func (s *Server) traceRuns(ctx context.Context, row *traceRow, pub string) error
 	root := rootRunOf(weft)
 	if root == "" {
 		if derivedRoot != nil {
-			row.RootRun = &traceRun{ID: derivedRoot.ID, Agent: derivedRoot.Agent, PromptPreview: derivedRoot.PromptPreview, Status: string(derivedRoot.Status)}
+			row.RootRun = &traceRun{ID: derivedRoot.ID, Agent: derivedRoot.Agent, PromptPreview: derivedRoot.PromptPreview, Status: runWord(*derivedRoot)}
 		}
 		return nil
 	}
@@ -148,7 +148,7 @@ func (s *Server) traceRuns(ctx context.Context, row *traceRow, pub string) error
 	case err != nil:
 		return err
 	case admits(det.RunRow):
-		row.RootRun = &traceRun{ID: det.ID, Agent: det.Agent, PromptPreview: det.PromptPreview, Status: string(det.Status)}
+		row.RootRun = &traceRun{ID: det.ID, Agent: det.Agent, PromptPreview: det.PromptPreview, Status: runWord(det.RunRow)}
 	}
 	page, err := s.db.Runs(ctx, obsdb.RunQuery{IDPrefix: root, ParentRunID: "*", PublicID: pub,
 		Status: obsdb.StatusFailed, Limit: traceFailedCap})

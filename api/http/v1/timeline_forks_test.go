@@ -58,7 +58,7 @@ func TestSessionTimelineForks(t *testing.T) {
 		},
 	}
 	if os.Getenv("WEFT_CLICKHOUSE_DSN") != "" {
-		backends["clickhouse"] = freshClickHouse
+		backends["clickhouse"] = func(t *testing.T) obsdb.DB { return freshClickHouse(t) }
 	}
 	for name, open := range backends {
 		t.Run(name, func(t *testing.T) { timelineForks(t, open(t)) })
@@ -79,17 +79,18 @@ func timelineForks(t *testing.T, base obsdb.DB) {
 			}
 			return m
 		}
+		trace := obsdb.TurnTrace(obsdb.SessionKey{ID: sid}, "t:"+id)
 		return []obsdb.Record{
-			{Time: at(start), EventName: "weft.event", Severity: 9, Service: "svc", Attrs: attrs("run_start", 0),
+			{Time: at(start), TraceID: trace, EventName: "weft.event", Severity: 9, Service: "svc", Attrs: attrs("run_start", 0),
 				Body: `{"type":"run_start","id":"` + id + `","agent":"trip-planner"}`},
-			{Time: at(start + time.Second), EventName: "weft.event", Severity: 9, Service: "svc", Attrs: attrs("run_finish", 1),
+			{Time: at(start + time.Second), TraceID: trace, EventName: "weft.event", Severity: 9, Service: "svc", Attrs: attrs("run_finish", 1),
 				Body: `{"type":"run_finish","run_id":"` + id + `","usage":{"input_tokens":10,"output_tokens":5},"steps":1}`},
 		}
 	}
 	fork := func(d time.Duration, entry, to string) obsdb.Record {
 		b, _ := json.Marshal(map[string]any{"kind": "fork", "session": "s_trip", "at": at(d).Format(time.RFC3339Nano), "entry": entry, "new_session": to})
 		return obsdb.Record{Time: at(d), EventName: "weft.thread.fork", Body: string(b), Severity: 9, Service: "svc",
-			Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": "s_trip-t1", "weft.content": "none",
+			Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.run.id": "t:s_trip-t1", "weft.content": "none",
 				"weft.session.id": "s_trip", "weft.session.public_id": "pub_trip", "gen_ai.agent.name": "trip-planner"}}
 	}
 	var recs []obsdb.Record
@@ -109,7 +110,7 @@ func timelineForks(t *testing.T, base obsdb.DB) {
 	type forkView struct {
 		SessionID string  `json:"session_id"`
 		Entry     string  `json:"entry"`
-		RunID     *string `json:"run_id"`
+		TurnKey   *string `json:"turn_key"`
 		Turns     int     `json:"turns"`
 		Status    string  `json:"status"`
 		Unknown   bool    `json:"unknown"`
@@ -136,9 +137,10 @@ func timelineForks(t *testing.T, base obsdb.DB) {
 	if many, one := reads(); many != 1 || one != 1 {
 		t.Errorf("one timeline read %d Sessions and %d Session queries, want 1 and 1 (the origin's own)", many, one)
 	}
+	t1 := obsdb.TurnTrace(obsdb.SessionKey{ID: "s_trip"}, "t:s_trip-t1")
 	for _, i := range []int{0, 2} {
-		if f := got[i]; f.SessionID != "s_fork" || f.RunID == nil || *f.RunID != "s_trip-t1" || f.Turns != 2 || f.Status != "succeeded" {
-			t.Errorf("fork %d (s_fork) = %+v, want under s_trip-t1, 2 turns, succeeded", i, f)
+		if f := got[i]; f.SessionID != "s_fork" || f.TurnKey == nil || *f.TurnKey != t1 || f.Turns != 2 || f.Status != "succeeded" {
+			t.Errorf("fork %d (s_fork) = %+v, want under turn 1, 2 turns, succeeded", i, f)
 		}
 	}
 	if got[0].Entry != "e4" || got[2].Entry != "e6" {

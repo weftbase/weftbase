@@ -15,16 +15,13 @@ import (
 )
 
 // What ended a busy-felled turn rides its row (U16-fix): the
-// interrupt record filed under it names by_run / by_turn and the
-// policy — thread_busy's turn 4 interrupted by turn 5, turn 6 rolled back
+// interrupt record filed under it names the turn and the policy — thread_busy's turn 4 interrupted by turn 5, turn 6 rolled back
 // by turn 7 —
 // so the Console's chip never guesses the next turn.
 func TestRunsTurnMarksEndedBy(t *testing.T) {
 	type row struct {
-		ID          string `json:"id"`
-		EndedBy     string `json:"ended_by"`
-		EndedByTurn int    `json:"ended_by_turn"`
-		EndedKind   string `json:"ended_kind"`
+		ID      string  `json:"id"`
+		EndedBy endedBy `json:"ended_by"`
 	}
 	srv := New(Open(t.TempDir() + "/ended.db"))
 	t.Cleanup(func() { _ = srv.Close() })
@@ -37,12 +34,12 @@ func TestRunsTurnMarksEndedBy(t *testing.T) {
 		Capped json.RawMessage `json:"turn_marks_capped"`
 	}
 	decode(t, body, &page)
-	// Each felled turn's one run, and the turn that ended it (its id as
-	// the record names it).
+	// Each felled turn's one run, and the turn that ended it: its number,
+	// and the key of the turn the record's by_run names.
 	run := func(n int) string { return fmt.Sprintf("a11%029x", n) }
 	want := map[string]row{
-		run(4): {ID: run(4), EndedBy: "t:f6bba68d2051847d4ad1f06735a16cd6", EndedByTurn: 5, EndedKind: "interrupt"},
-		run(6): {ID: run(6), EndedBy: "t:dcf1c5c9c2d4ef33473304c19ab2b871", EndedByTurn: 7, EndedKind: "rollback"},
+		run(4): {ID: run(4), EndedBy: endedBy{Key: obsdb.TurnTrace(obsdb.SessionKey{ID: "s_busy"}, "t:f6bba68d2051847d4ad1f06735a16cd6"), Turn: 5, Policy: "interrupt"}},
+		run(6): {ID: run(6), EndedBy: endedBy{Key: obsdb.TurnTrace(obsdb.SessionKey{ID: "s_busy"}, "t:dcf1c5c9c2d4ef33473304c19ab2b871"), Turn: 7, Policy: "rollback"}},
 	}
 	seen := 0
 	for _, r := range page.Runs {
@@ -51,7 +48,7 @@ func TestRunsTurnMarksEndedBy(t *testing.T) {
 			if r != w {
 				t.Errorf("%s = %+v; want %+v", r.ID, r, w)
 			}
-		} else if r.EndedKind != "" {
+		} else if r.EndedBy != (endedBy{}) {
 			t.Errorf("%s carries an end it never had: %+v", r.ID, r)
 		}
 	}

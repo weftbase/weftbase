@@ -139,7 +139,7 @@ type statsGroup struct {
 	Denials    int64             `json:"denials"`
 	Series     []statsBucket     `json:"series"`
 	// Outcomes and OutcomeSeries are by=agent's (absent with a status
-	// filter): the group's runs by display status — succeeded, failed
+	// filter): the group's runs by status — succeeded, failed
 	// (cancelled runs are not failures here, unlike failed above, which
 	// is the trace store's status), cancelled, waiting, running,
 	// interrupted — with failure_rate = failed / (succeeded + failed),
@@ -236,9 +236,15 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 		query.ParentRunID = parentParam(q)
 	}
 	// /v1/runs' other filters, its words and its defaults — any status.
-	if query.Status, ok = statusParam(w, r, q); !ok {
+	word, ok := statusParam(w, r, q)
+	if !ok {
 		return
 	}
+	if word == statusQueued {
+		badRequest(w, r, "a queued run has no statistics yet: status is "+strings.Join(runStatuses[1:], ", "))
+		return
+	}
+	query.Status = traceStatus(word)
 	query.Until = time.Now().UTC()
 	if v := q.Get("until"); v != "" {
 		t, err := time.Parse(time.RFC3339, v)
@@ -266,7 +272,7 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 	out := statsBody{By: string(page.By), Since: page.Since, Until: page.Until, Buckets: page.Buckets,
 		BucketMS: page.Bucket.Milliseconds(), BucketStarts: bucketStarts(page.Since, page.Bucket, page.Buckets),
 		Groups: make([]statsGroup, 0, len(page.Groups)), GroupsCut: page.GroupsCut}
-	// by=agent: the runs by outcome (display status), for the group and
+	// by=agent: the runs by outcome (status), for the group and
 	// each bucket, read from the run rows.
 	var pass outcomePass
 	if page.By == obsdb.StatsByAgent && query.Status == "" {
@@ -439,7 +445,7 @@ func runsQueryOf(params url.Values, q obsdb.StatsQuery, by obsdb.StatsBy, key st
 		v.Set("public_id", p)
 	}
 	if q.Status != "" && by != obsdb.StatsByErrorType {
-		v.Set("status", string(q.Status))
+		v.Set("status", params.Get("status"))
 	}
 	v.Set("since", q.Since.UTC().Format(time.RFC3339Nano))
 	v.Set("until", q.Until.UTC().Format(time.RFC3339Nano))
@@ -462,7 +468,7 @@ func bucketStarts(since time.Time, width time.Duration, n int) []time.Time {
 // grouped form's has not: cost and the runs' own durations.
 //
 // A run is counted in the bucket it started in, under its
-// display_status — the ledger's word where it holds the run, as the
+// status — the ledger's word where it holds the run, as the
 // runs list shows it — and a queued run no trace names yet is counted
 // too, from the ledger (at its admission). Top-level runs only unless
 // parent says otherwise, and a parked run with its resume is one run,
@@ -520,24 +526,24 @@ func (b *statsTotalBucket) add(r runRow) {
 	// yet, as queued. Its tokens and cost count where they were spent.
 	if r.ResumedBy == "" || r.resumeQueued {
 		b.Runs++
-		status := r.DisplayStatus
+		status := r.Status
 		if r.resumeQueued {
-			status = displayQueued
+			status = statusQueued
 		}
 		switch status {
-		case displayQueued:
+		case statusQueued:
 			b.Queued++
-		case displaySucceeded:
+		case statusSucceeded:
 			b.Succeeded++
-		case displayFailed:
+		case statusFailed:
 			b.Failed++
-		case displayCancelled:
+		case statusCancelled:
 			b.Cancelled++
-		case displayWaiting:
+		case statusWaiting:
 			b.Waiting++
-		case displayRunning:
+		case statusRunning:
 			b.Running++
-		case displayInterrupted:
+		case statusInterrupted:
 			b.Interrupted++
 		}
 	}
@@ -554,7 +560,7 @@ func (b *statsTotalBucket) add(r runRow) {
 			b.CostKnown = false
 		}
 	}
-	if r.Finished != nil && r.ResumedBy == "" && r.DisplayStatus != displayWaiting {
+	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting {
 		b.durations = append(b.durations, float64(r.Finished.Sub(r.Started).Microseconds())/1000)
 	}
 }
@@ -655,7 +661,7 @@ type outcomePass struct {
 }
 
 // outcomes reads the window's run rows that query keeps (newest first,
-// at most statsTotalRows) and counts them by display status: the whole,
+// at most statsTotalRows) and counts them by status: the whole,
 // and per agent when byAgent.
 func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuery, since, until time.Time, buckets int, byAgent bool) (outcomePass, error) {
 	width := until.Sub(since) / time.Duration(buckets)

@@ -396,8 +396,8 @@ func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string
 	}
 	var recovered *firstError
 	ord := 0
-	last := min(r.Steps, explainStepCap-1)
-	for n := 0; n <= last; n++ {
+	for i := 0; i <= min(r.Steps, explainStepCap-1); i++ {
+		n := r.OwnFirstStep + i
 		sr := w.step(ctx, id, n)
 		if sr.status == http.StatusNotFound {
 			break // the in-flight step that never started
@@ -482,10 +482,10 @@ func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string
 	}
 	if r.Steps+1 > explainStepCap {
 		w.notes = append(w.notes, fmt.Sprintf("run %s: steps %d–%d not walked (at most %d per run): step {id:%q, n:…} or events {id:%q}",
-			id, explainStepCap, r.Steps, explainStepCap, id, id))
+			id, r.OwnFirstStep+explainStepCap, r.OwnFirstStep+r.Steps, explainStepCap, id, id))
 	}
-	if first == nil && (r.Status == "failed" || r.Status == "interrupted") && r.Err != "" {
-		n := r.Steps
+	if first == nil && badEnd(r.Status) && r.Err != "" {
+		n := r.OwnFirstStep + r.Steps
 		first = &firstError{Run: id, Agent: r.Agent, Step: &n, Error: r.Err, Via: via}
 	}
 	if first == nil {
@@ -518,7 +518,7 @@ func (w *walker) childLine(ctx context.Context, c childBrief, tool string, depth
 		s += " ← " + tool
 	}
 	s += ": " + orDash(c.Status)
-	if c.ErrorType != "" && c.Status == "failed" {
+	if c.ErrorType != "" && badEnd(c.Status) {
 		s += " (" + c.ErrorType + ")"
 	}
 	if c.Err != "" {
@@ -530,7 +530,7 @@ func (w *walker) childLine(ctx context.Context, c childBrief, tool string, depth
 	case c.Pending > 0:
 		s += fmt.Sprintf("; parked: %s awaiting a decision", count(c.Pending, "call", "calls"))
 	}
-	if c.Status == "succeeded" && (c.ToolErrors > 0 || c.ChildrenFailed > 0) && depth < explainChildDeep {
+	if !badEnd(c.Status) && (c.ToolErrors > 0 || c.ChildrenFailed > 0) && depth < explainChildDeep {
 		f, walked := w.childFirst(ctx, c, "", depth+1)
 		switch {
 		case !walked:
@@ -540,6 +540,11 @@ func (w *walker) childLine(ctx context.Context, c childBrief, tool string, depth
 		}
 	}
 	return s
+}
+
+// badEnd is whether a run of this status ended without its answer.
+func badEnd(status string) bool {
+	return status == "failed" || status == "cancelled" || status == "interrupted"
 }
 
 func joinVia(a, b string) string {
@@ -608,8 +613,9 @@ func (m *mcpReader) explainFailure(ctx context.Context, _ *sdk.CallToolRequest, 
 		sb, ex.Step, ex.StepRole = r.body, &n, role
 		return true
 	}
-	if !tryStep(h.Steps, "in_flight") {
-		tryStep(h.Steps-1, "last")
+	inFlight := h.OwnFirstStep + h.Steps
+	if !tryStep(inFlight, "in_flight") && h.Steps > 0 {
+		tryStep(inFlight-1, "last")
 	}
 	var sh stepHead
 	requestHidden := false
@@ -705,17 +711,18 @@ func (m *mcpReader) explainFailure(ctx context.Context, _ *sdk.CallToolRequest, 
 	if err != nil {
 		return nil, nil, err
 	}
-	return out(in.MaxBytes, explainLine(ex, sh, decided), b)
+	return out(in.MaxBytes, explainLine(ex, sh, decided, inFlight), b)
 }
 
-// explainLine is the answer in one sentence an agent can quote.
-func explainLine(ex explanation, sh stepHead, decided map[string]string) string {
+// explainLine is the answer in one sentence an agent can quote;
+// inFlight is the index of the step after the run's last.
+func explainLine(ex explanation, sh stepHead, decided map[string]string, inFlight int) string {
 	s := fmt.Sprintf("run %s (%s): %s", ex.RunID, agentLabel(ex.Agent), ex.Status)
 	if ex.Step != nil {
 		switch {
 		case ex.StepRole == "in_flight" || ex.StepStatus == "error":
 			s += fmt.Sprintf(" at step %d", *ex.Step)
-		case ex.Status == "failed" || ex.Status == "interrupted":
+		case badEnd(ex.Status):
 			s += fmt.Sprintf(" before step %d started (step %d, its last recorded step, finished)", *ex.Step+1, *ex.Step)
 		default:
 			s += fmt.Sprintf(", last step %d", *ex.Step)
@@ -755,7 +762,7 @@ func explainLine(ex explanation, sh stepHead, decided map[string]string) string 
 	}
 	// The first error, unless it is the run's own failure in the step
 	// it failed in (the line already says that).
-	if f := ex.FirstError; f != nil && (f.Run != ex.RunID || ex.Error == "" || f.Step == nil || *f.Step != ex.Steps) {
+	if f := ex.FirstError; f != nil && (f.Run != ex.RunID || ex.Error == "" || f.Step == nil || *f.Step != inFlight) {
 		s += "; first error: " + cutRunes(f.words(ex.RunID), 300)
 	}
 	if n := problemLines(ex.Digest); n > 0 {
@@ -774,7 +781,7 @@ func problemLines(lines []string) int {
 	n := 0
 	for _, l := range lines {
 		if strings.Contains(l, " error ") || strings.Contains(l, "pending") || strings.Contains(l, "denied") ||
-			strings.Contains(l, ": failed") || strings.Contains(l, ": interrupted") || strings.Contains(l, "parked") {
+			strings.Contains(l, ": failed") || strings.Contains(l, ": cancelled") || strings.Contains(l, ": interrupted") || strings.Contains(l, "parked") {
 			n++
 		}
 	}

@@ -3,8 +3,6 @@ package v1
 import (
 	"fmt"
 	"testing"
-
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // A conversation's runs page carries each session turn's marks (U16,
@@ -17,7 +15,7 @@ func TestRunsTurnMarks(t *testing.T) {
 		SessionCompactions int    `json:"session_compactions"`
 		DelegatedSessions  int    `json:"delegated_sessions"`
 	}
-	read := func(t testing.TB, fixture, path string) map[string]row {
+	read := func(t *testing.T, fixture, path string) map[string]row {
 		t.Helper()
 		srv := New(Open(t.TempDir() + "/marks.db"))
 		t.Cleanup(func() { _ = srv.Close() })
@@ -47,9 +45,7 @@ func TestRunsTurnMarks(t *testing.T) {
 	}
 	// helper_child: the lead's turn delegated one session, from the step
 	// its first run made.
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if got := read(t, "helper_child", "/v1/runs?session=s_lead"); got[run(1)].DelegatedSessions != 1 || got[run(2)].DelegatedSessions != 0 {
-			t.Errorf("helper_child marks = %+v; want one delegated session on the lead's first run", got)
-		}
-	})
+	if got := read(t, "helper_child", "/v1/runs?session=s_lead"); got[run(1)].DelegatedSessions != 1 || got[run(2)].DelegatedSessions != 0 {
+		t.Errorf("helper_child marks = %+v; want one delegated session on the lead's first run", got)
+	}
 }

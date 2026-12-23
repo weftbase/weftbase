@@ -23,13 +23,14 @@ import (
 // export at a time, never the file. The lines, in order:
 //
 //   - one "session" record, from the reads made before the first byte:
-//     the format (weft.session.export/1), the session's id, public id,
+//     the format (weft.session.export/2), the session's id, public id,
 //     agent, its turn count and its state-log marks (what the file can
 //     hold, before either cap);
-//   - every turn's run export, oldest turn first, exactly as
-//     GET /v1/runs/{id}/export?format=jsonl writes it (each turn's
-//     lines begin with its own "run" record, so a reader groups the
-//     lines after it under that turn) — at most sessionExportTurnCap
+//   - every turn, oldest first: a "session_turn" record (its key, number,
+//     status and the ids of its runs, none for a dropped message), then
+//     each of its runs' export, exactly as
+//     GET /v1/runs/{id}/export?format=jsonl writes it (each run's lines
+//     begin with its own "run" record) — at most sessionExportTurnCap
 //     turns;
 //   - the session's state log, one "session_mark" record per thread
 //     record or compaction marker ({"record":"session_mark","mark":…},
@@ -43,26 +44,24 @@ import (
 //     that would pass it is not written, nor anything of its kind
 //     after it); a
 //     plain truncated hole when a read failed after the first byte (the
-//     status was already sent: the lines before it are whole); the
-//     timeline's not_recorded / stripped when the turns ran to the end
-//     (stripped counted over the marks written), and when they stopped
-//     — no mark read — its not_recorded alone; and not_recorded
+//     status was already sent: the lines before it are whole);
+//     stripped, counted over the marks written; and not_recorded
 //     naming obsdb.SessionEventReader when the database cannot read
 //     the state log;
 //   - one "session_end" record, last: turns_exported, marks_exported
 //     and bytes (the lines before it). A file without it was cut in
 //     transit.
 //
-// The turns' rows come from the Session read and their children from
-// one obsdb.TreeReader.ChildRuns read for them all (the per-turn Run
-// read only without a TreeReader), priced on one coster; each turn's
+// The turns come from one Turns read and their runs' children from
+// one obsdb.TreeReader.ChildRuns read for them all (the per-run Run
+// read only without a TreeReader), priced on one coster; each run's
 // events, transcript, compactions, spans and requests are its own reads.
 //
 // jsonl is the only format: a session is many runs, and the per-run
 // json and otlp exports stay the run page's.
 
 // sessionExportVersion names the session export's line shape.
-const sessionExportVersion = "weft.session.export/1"
+const sessionExportVersion = "weft.session.export/2"
 
 // sessionExportTurnCap bounds the turns one session export reads.
 var sessionExportTurnCap = 200
@@ -135,7 +134,7 @@ func (st *sessionStream) fits(n int) bool { return st.bytes+n <= sessionExportBy
 func byteCapHole(what string, left int) stepHole {
 	return stepHole{Hole: string(obsdb.HoleTruncated), Cause: string(obsdb.CauseResponseCap),
 		Reason: fmt.Sprintf("the export reached its %d MiB cap: %d %s after it are not in this file — nothing was lost", sessionExportByteCap>>20, left, what),
-		Fix:    "export the later turns one by one: GET /v1/runs/{id}/export?format=jsonl; page the marks: GET /v1/sessions/{id}/entries",
+		Fix:    "list the later turns: GET /v1/sessions/{id}/turns, and export their runs one by one: GET /v1/runs/{id}/export?format=jsonl; page the marks: GET /v1/sessions/{id}/entries",
 		Count:  left}
 }
 
@@ -150,12 +149,17 @@ func readFailedHole(what string, err error) stepHole {
 // serveSessionExport answers GET /v1/sessions/{id}/export?format=jsonl.
 func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id string) {
 	if f := r.URL.Query().Get("format"); f != "" && f != "jsonl" {
-		badRequest(w, r, "format must be jsonl: a session exports as JSON lines — its turns' run exports in turn order, then its state log; a single turn's json, otlp or wefttest export is GET /v1/runs/{id}/export")
+		badRequest(w, r, "format must be jsonl: a session exports as JSON lines — its turns and their runs' exports, then its state log; a single run's json, otlp or wefttest export is GET /v1/runs/{id}/export")
 		return
 	}
 	ctx := r.Context()
 	key := sessionOf(r, id)
-	det, err := s.storedSession(ctx, key)
+	row, err := s.db.Session(ctx, key)
+	if err != nil {
+		dbError(w, r, "session", id, err)
+		return
+	}
+	page, err := s.db.Turns(ctx, obsdb.TurnQuery{Session: key, Limit: sessionExportTurnCap})
 	if err != nil {
 		dbError(w, r, "session", id, err)
 		return
@@ -163,15 +167,14 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	// The state log's count before the first byte: it is the head's,
 	// and a failure here is still an error status.
 	er, hasMarks := s.db.(obsdb.SessionEventReader)
-	var mb *markBuilder
-	var visible, all int
+	visible := 0
 	if hasMarks {
-		mb = s.newMarkBuilder(det)
-		if all, err = mb.count(r, er); err != nil {
+		first, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{Session: key, Limit: 1})
+		if err != nil {
 			dbError(w, r, "session events", id, err)
 			return
 		}
-		visible = all
+		visible = first.Total
 	}
 	st := &sessionStream{w: w, r: r, id: id}
 	head, err := sessionLine("session", struct {
@@ -182,7 +185,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 		Agent     string `json:"agent"`
 		Turns     int    `json:"turns"`
 		Marks     int    `json:"marks"`
-	}{sessionExportVersion, det.ID, det.Namespace, det.PublicID, det.Agent, len(det.runs), visible})
+	}{sessionExportVersion, row.ID, row.Namespace, row.PublicID, row.Agent, page.Total, visible})
 	if err != nil {
 		writeError(w, r, http.StatusInternalServerError, "internal", "export session "+id+": "+err.Error())
 		return
@@ -194,43 +197,31 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	st.write(head)
 
 	var holes []stepHole
-	turns := det.runs
-	if len(turns) > sessionExportTurnCap {
+	if left := page.Total - len(page.Turns); left > 0 {
 		holes = append(holes, stepHole{Hole: string(obsdb.HoleTruncated), Cause: string(obsdb.CauseResponseCap),
-			Reason: fmt.Sprintf("the session has %d turns; this export carries the first %d — nothing was lost", len(det.runs), sessionExportTurnCap),
-			Fix:    "export the later turns one by one: GET /v1/runs/{id}/export?format=jsonl",
-			Count:  len(det.runs) - sessionExportTurnCap})
-		turns = turns[:sessionExportTurnCap]
+			Reason: fmt.Sprintf("the session has %d turns; this export carries the first %d — nothing was lost", page.Total, len(page.Turns)),
+			Fix:    fmt.Sprintf("list the later turns: GET /v1/sessions/{id}/turns?offset=%d, and export their runs one by one: GET /v1/runs/{id}/export?format=jsonl", len(page.Turns)),
+			Count:  left})
 	}
 	c := s.coster(ctx)
-	kids, batched := exportTurnChildren(ctx, s.db, c, turns)
+	var runs []obsdb.RunRow
+	for _, t := range page.Turns {
+		runs = append(runs, t.Runs...)
+	}
+	kids, batched := exportTurnChildren(ctx, s.db, c, runs)
 	exported, failed := 0, false
-	for i, rr := range turns {
+	for i, t := range page.Turns {
+		b, err := s.exportTurn(ctx, c, t, kids, batched)
 		if st.err != nil {
 			return // the client went away
 		}
-		var x *runExport
-		if batched {
-			x, err = s.collectExportOf(ctx, c, obsdb.RunDetail{RunRow: rr, Children: kids[rr.ID]})
-		} else {
-			x, err = s.collectExport(ctx, rr.ID)
-		}
-		if errors.Is(err, obsdb.ErrNotFound) {
-			continue // deleted between the reads
-		}
 		if err != nil {
-			holes = append(holes, readFailedHole("turn "+rr.ID, err))
-			failed = true
-			break
-		}
-		b, err := x.jsonl()
-		if err != nil {
-			holes = append(holes, readFailedHole("turn "+rr.ID, err))
+			holes = append(holes, readFailedHole("turn "+t.Key, err))
 			failed = true
 			break
 		}
 		if !st.fits(len(b)) {
-			holes = append(holes, byteCapHole("turns", len(turns)-i))
+			holes = append(holes, byteCapHole("turns", len(page.Turns)-i))
 			if visible > 0 {
 				holes = append(holes, byteCapHole("marks", visible))
 			}
@@ -244,20 +235,18 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	switch {
 	case hasMarks && !failed:
 		read, stopped := 0, false
+		var written []sessionEntry
 	pages:
 		for read < timelineMarkCap && read < visible {
-			page, err := er.SessionEvents(ctx, mb.query(obsdb.SessionEventQuery{Session: key, Offset: read,
-				Limit: min(obsdb.MaxSessionEventLimit, timelineMarkCap-read)}))
+			page, err := er.SessionEvents(ctx, obsdb.SessionEventQuery{Session: key, Offset: read,
+				Limit: min(obsdb.MaxSessionEventLimit, timelineMarkCap-read)})
 			if err != nil {
 				holes = append(holes, readFailedHole("session events", err))
 				stopped = true
 				break
 			}
 			for j, e := range page.Events {
-				m, ok := mb.mark(e)
-				if !ok {
-					continue
-				}
+				m := markOf(e)
 				// Wrapped: a mark has a "record" field of its own (thread |
 				// compaction), the line's kind beside it.
 				b, err := sessionLine("session_mark", struct {
@@ -274,24 +263,19 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 					break pages
 				}
 				st.write(b)
-				marks++
+				written = append(written, m)
 			}
 			read += len(page.Events)
 			if len(page.Events) == 0 {
 				break
 			}
 		}
-		truncatedAt := 0
-		if visible > read && !stopped {
-			truncatedAt = read
+		total := visible
+		if stopped {
+			total = len(written) // said already
 		}
-		holes = append(holes, mb.holes(det.runs, all, truncatedAt, false)...)
-	case hasMarks:
-		// The turns stopped (a failed read, the byte cap): no mark line,
-		// but the timeline's holes still say what the file could not
-		// hold whatever it carries. No mark is read, so no stripped
-		// hole: not_recorded alone.
-		holes = append(holes, mb.holes(det.runs, all, 0, false)...)
+		marks = len(written)
+		holes = append(holes, markHoles(written, total)...)
 	case !hasMarks:
 		holes = append(holes, stepHole{Hole: string(obsdb.HoleNotRecorded),
 			Reason: "the session's state log is not in this export: " + offTimeline,
@@ -313,6 +297,43 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 	if st.err != nil {
 		slog.DebugContext(ctx, "weftbase: a session export's client went away", "session", id, "err", st.err)
 	}
+}
+
+// exportTurn is one turn's lines: its own, then its runs' exports.
+func (s *Server) exportTurn(ctx context.Context, c *coster, t obsdb.Turn, kids map[string][]obsdb.RunRow, batched bool) ([]byte, error) {
+	ids := make([]string, len(t.Runs))
+	for i, rr := range t.Runs {
+		ids[i] = rr.ID
+	}
+	out, err := sessionLine("session_turn", struct {
+		Key    string   `json:"key"`
+		Turn   int      `json:"turn"`
+		Status string   `json:"status"`
+		Runs   []string `json:"runs"`
+	}{t.Key, t.Number, string(t.Status), ids})
+	if err != nil {
+		return nil, err
+	}
+	for i, rr := range t.Runs {
+		var x *runExport
+		if batched {
+			x, err = s.collectExportOf(ctx, c, obsdb.RunDetail{RunRow: rr, Children: kids[rr.ID]}, i == len(t.Runs)-1)
+		} else {
+			x, err = s.collectExport(ctx, rr.ID)
+		}
+		if errors.Is(err, obsdb.ErrNotFound) {
+			continue // deleted between the reads
+		}
+		if err != nil {
+			return nil, err
+		}
+		b, err := x.jsonl()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b...)
+	}
+	return out, nil
 }
 
 // exportTurnChildren reads the turns' children in one

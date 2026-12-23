@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb/sqlite"
@@ -42,9 +41,7 @@ func TestDerivedRunSessionCollision(t *testing.T) {
 	var dev struct {
 		Turns   int      `json:"turns"`
 		CostUSD *float64 `json:"cost_usd"`
-		Runs    []struct {
-			ID string `json:"id"`
-		} `json:"runs"`
+		Runs    int      `json:"runs"`
 	}
 	code, out := b4Do(t, http.MethodGet, ts.URL+"/v1/sessions/conv_7f3a", serverTok, "")
 	if code != http.StatusOK {
@@ -55,7 +52,7 @@ func TestDerivedRunSessionCollision(t *testing.T) {
 	}
 	// r_mine's own cost: 1 input + 1 output token at $1000 per 1M.
 	const mine = 0.002
-	if dev.Turns != 3 || len(dev.Runs) != 3 || !strings.Contains(out, "otel-") {
+	if dev.Turns != 3 || dev.Runs != 3 {
 		t.Errorf("server GET /v1/sessions/conv_7f3a = %s, want the weft turn and both derived runs", out)
 	}
 	if dev.CostUSD == nil || *dev.CostUSD <= mine {

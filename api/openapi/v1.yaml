@@ -352,25 +352,24 @@ paths:
       x-weftbase-action: runs.read
       parameters:
         - { name: agent, in: query, schema: { type: string } }
-        - { name: status, in: query, schema: { $ref: "#/components/schemas/RunStatus" } }
-        - name: display_status
+        - name: status
           in: query
           description: >-
-            The one word a row reads (its display_status), from the
-            trace store and the run ledger: queued rows come from the
-            ledger alone (paged by created_at, counted exactly; a queued
-            resume reads as its chain's row). Not with status. Means the
-            same in the list and in the search (q, since, until, sort, …).
-            A page is filled: the store is read until limit rows are
-            kept. total counts the store's match before the fold (an
-            upper bound); total_exact says when it is the exact count.
-          schema: { type: string, enum: [queued, running, waiting, succeeded, failed, cancelled, interrupted] }
+            Only rows that read this word, from the trace store and the
+            run ledger: queued rows come from the ledger alone (paged by
+            created_at, counted exactly; a queued resume reads as its
+            chain's row). Means the same in the list and in the search
+            (q, since, until, sort, …). A page is filled: the store is
+            read until limit rows are kept. total counts the store's
+            match before the fold (an upper bound); total_exact says when
+            it is the exact count.
+          schema: { $ref: "#/components/schemas/RunStatus" }
         - name: chains
           in: query
           description: >-
             Logical runs or every run. 1 (the default): one row per
             logical run — a resume is folded into the run it continues,
-            whose row carries chain and the chain's display_status. 0:
+            whose row carries chain and the chain's status. 0:
             every run as it is, a resume a row of its own. An id_prefix
             lookup and a run's children (parent=<id>) default to 0.
           schema: { type: string, enum: ["0", "1", "false", "true"], default: "1" }
@@ -383,6 +382,7 @@ paths:
             approvals_outcome). Not with chains=0.
           schema: { type: string, enum: [pending, expired, denied, approved] }
         - { name: session, in: query, schema: { type: string } }
+        - { name: namespace, in: query, description: "With session: its namespace (absent: the empty one).", schema: { type: string } }
         - { name: public_id, in: query, schema: { type: string } }
         - name: parent
           in: query
@@ -668,7 +668,11 @@ paths:
           required: true
           schema: { type: integer, minimum: 0 }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The step.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Step" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/requests:
     get:
@@ -760,11 +764,27 @@ paths:
         - { name: public_id, in: query, schema: { type: string } }
         - { name: q, in: query, description: "Every term in the title, the first prompt, the session id, the public id or the agent.", schema: { type: string } }
         - { name: id_prefix, in: query, schema: { type: string } }
-        - { name: cancelled, in: query, description: "1: only sessions with a cancelled turn (held after the store pages).", schema: { type: string, enum: ["1"] } }
-        - { name: status, in: query, schema: { type: string } }
+        - { name: cancelled, in: query, description: Only sessions with a cancelled turn (held after the store pages)., schema: { type: boolean } }
+        - name: status
+          in: query
+          description: >-
+            Only sessions whose newest turn is in this state. The run
+            ledger is asked after the store pages: a session it says has a
+            newer turn drops out, so a page can be short (total is the
+            store's).
+          schema: { $ref: "#/components/schemas/StoredTurnStatus" }
+        - { name: awaiting, in: query, description: Only sessions a call of which waits for a person., schema: { type: boolean } }
+        - { name: failed, in: query, description: Only sessions with a failed turn., schema: { type: boolean } }
+        - { name: compacted, in: query, description: Only sessions compacted at least once., schema: { type: boolean } }
+        - { name: lineage, in: query, description: "child: started by another session's call; fork: forked from another session.", schema: { type: string, enum: [child, fork] } }
+        - name: namespace
+          in: query
+          description: "Only this namespace's sessions. Absent: every namespace's; blank: only those of the empty one."
+          schema: { type: string }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: before, in: query, schema: { type: string, format: date-time } }
-        - { name: before_id, in: query, schema: { type: string } }
+        - { name: before_id, in: query, description: "The last page's next_before_id, with before.", schema: { type: string } }
+        - { name: before_namespace, in: query, description: "The last page's next_before_namespace (absent: the empty one), with before_id.", schema: { type: string } }
         - $ref: "#/components/parameters/Limit"
       responses:
         "200":
@@ -777,9 +797,10 @@ paths:
   /v1/sessions/{id}:
     parameters:
       - $ref: "#/components/parameters/SessionID"
+      - $ref: "#/components/parameters/Namespace"
     get:
       operationId: getSession
-      summary: One session and its turns
+      summary: One session's totals (its turns are /turns)
       x-weftbase-action: sessions.read
       responses:
         "200":
@@ -809,6 +830,71 @@ paths:
               schema: { $ref: "#/components/schemas/DeleteResult" }
         "409": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/sessions/{id}/turns:
+    get:
+      operationId: listSessionTurns
+      summary: A session's turns, in the order they began, paged
+      description: >-
+        A turn is one message to the session and everything done to answer
+        it: one run per model step in a weft session, one run (and its
+        resumes) in any other. It is named by its key: turn numbers can
+        repeat (a session deleted and started again) or be missing.
+      x-weftbase-action: sessions.read
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/TurnOffset"
+        - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 500, default: 50 } }
+        - $ref: "#/components/parameters/Tail"
+      responses:
+        "200":
+          description: A page of turns.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TurnsPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/sessions/{id}/turns/{turn}:
+    get:
+      operationId: getSessionTurn
+      summary: One turn, its steps and the runs its tools started
+      x-weftbase-action: sessions.read
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/TurnKey"
+      responses:
+        "200":
+          description: The turn.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TurnDoc" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/sessions/{id}/turns/{turn}/steps/{n}:
+    get:
+      operationId: getTurnStep
+      summary: One step of a turn, whatever run it is in
+      description: >-
+        The step document of GET /v1/runs/{id}/steps/{n}, found by the
+        step's place in the turn. A step tried more than once answers its
+        last attempt; turn.attempts names them all.
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/TurnKey"
+        - { name: n, in: path, required: true, description: "The step's index in the turn, from 0.", schema: { type: integer, minimum: 0 } }
+        - { name: attempt, in: query, description: "Which attempt, from 1 (absent: the last).", schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: The step.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Step" }
+        "400": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/public_id:
     get:
       operationId: getSessionPublicID
@@ -816,18 +902,31 @@ paths:
       x-weftbase-action: sessions.read
       parameters:
         - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The public id.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionPublicID" }
         "404": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/timeline:
     get:
       operationId: getSessionTimeline
-      summary: A session's turns beside its state log
+      summary: A page of a session's turns beside its state log
       x-weftbase-action: sessions.read
       parameters:
         - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/TurnOffset"
+        - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 500, default: 50 } }
+        - $ref: "#/components/parameters/Tail"
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: A page of the timeline.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionTimeline" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/entries:
@@ -837,19 +936,30 @@ paths:
       x-weftbase-action: sessions.read
       parameters:
         - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - { name: turn, in: query, description: "Only the entries filed under this turn (its key).", schema: { type: string } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
-        - $ref: "#/components/parameters/Limit"
+        - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 1000, default: 100 } }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: A page of entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionEntries" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/export:
     get:
       operationId: exportSession
       summary: The whole conversation as JSON lines
+      description: >-
+        Format weft.session.export/2. Line by line, by record: the
+        session, then each turn (session_turn) followed by its runs, then
+        the state log (session_mark) and what is missing (session_hole).
       x-weftbase-action: runs.content
       parameters:
         - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
         - { name: format, in: query, schema: { type: string, enum: [jsonl] } }
       responses:
         "200":
@@ -866,6 +976,7 @@ paths:
       x-weftbase-events: *liveEvents
       parameters:
         - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
         - $ref: "#/components/parameters/Kinds"
         - $ref: "#/components/parameters/LastEventID"
       responses:
@@ -891,6 +1002,7 @@ paths:
                 required: [session_id]
                 properties:
                   session_id: { type: string }
+                  namespace: { type: string, description: Absent for the empty one. }
         "404": { $ref: "#/components/responses/Error" }
 
   /v1/traces:
@@ -1178,23 +1290,15 @@ paths:
       operationId: getSessionConversation
       summary: A session as a conversation, one entry per turn, paged
       description: >-
-        turns[{turn, run_id, runs[], input, input_known, reply|null,
-        display_status, stopped_by?, error_type?, cancel_cause?, err?,
-        ended_by?, ended_by_turn?, ended_kind?, started, finished|null,
-        duration_ms, waiting_ms, model_calls, tool_calls, usage,
-        cost_usd, cost_known, agent_version?, waits[], marks[],
-        compactions?, delegated_sessions?}], total_turns, offset,
-        next_offset, session_marks[], session (the session's row: its
-        totals, first_seen / last_seen, public_id, lineage), delegated[].
-        A turn carries off_path when it was rolled back. A turn that parked and was
-        resumed is one turn: runs lists its chain, waits the waits on a
-        person with their approvals. marks are the timeline's.
+        /turns with what was said: each turn's message, reply, waits and
+        the state-log marks filed under it.
       x-weftbase-action: runs.content
       parameters:
         - $ref: "#/components/parameters/SessionID"
-        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/TurnOffset"
         - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 100, default: 20 } }
-        - { name: tail, in: query, description: "1: the newest page (the last limit turns), whatever offset says.", schema: { type: string, enum: ["1"] } }
+        - $ref: "#/components/parameters/Tail"
       responses:
         "200":
           description: The conversation.
@@ -1237,6 +1341,27 @@ components:
       in: path
       required: true
       schema: { type: string }
+    Namespace:
+      name: namespace
+      in: query
+      description: "The session's namespace: with its id, which session this is. Absent or blank: the empty one."
+      schema: { type: string }
+    TurnKey:
+      name: turn
+      in: path
+      required: true
+      description: The turn's key, as every list of turns gives it (not its number, which can repeat).
+      schema: { type: string }
+    TurnOffset:
+      name: offset
+      in: query
+      description: How many turns to skip, from the session's first.
+      schema: { type: integer, minimum: 0, default: 0 }
+    Tail:
+      name: tail
+      in: query
+      description: "True: the newest page (the last limit turns), whatever offset says."
+      schema: { type: boolean }
     Limit:
       name: limit
       in: query
@@ -1455,7 +1580,7 @@ components:
           properties:
             code:
               type: string
-              description: not_found, bad_request, unauthorized, forbidden, conflict, method_not_allowed, unsupported, unavailable, internal, not_implemented.
+              description: not_found, bad_request, unauthorized, forbidden, conflict, method_not_allowed, unsupported, unavailable, shutting_down (503, any write but ingest while the server stops), internal, not_implemented.
             message: { type: string }
             request_id: { type: string, description: Present on a 5xx. }
     Health:
@@ -1504,6 +1629,18 @@ components:
           type: object
           properties:
             dropped: { type: array, items: { type: object } }
+            skipped:
+              type: array
+              description: The weft producers whose rows are of a record format this server does not read, most first.
+              items:
+                type: object
+                required: [service, weft_version, reason, rows, last_heard]
+                properties:
+                  service: { type: string }
+                  weft_version: { type: string }
+                  reason: { type: string, enum: [older format, newer format], description: "The producer's record format against the one this server reads: upgrade the producer, or this server." }
+                  rows: { type: integer, description: Spans and records not stored since the server started (a batch sent twice counts twice). }
+                  last_heard: { type: string, format: date-time }
             accepted: { type: integer }
             refused: { type: integer }
             last_error: { type: string }
@@ -1533,7 +1670,45 @@ components:
         pid: { type: integer }
     RunStatus:
       type: string
-      enum: [running, succeeded, failed, interrupted, parked, cancelled]
+      enum: [queued, running, waiting, succeeded, failed, cancelled, interrupted]
+      description: |
+        The state of a run, or of a logical run (a run and its resumes).
+        The one vocabulary of this API for runs, turns and sessions; the
+        run ledger's own document (LedgerRun) says parked for waiting.
+
+        queued: admitted, not started yet (only the run ledger knows it).
+        running: at work.
+        waiting: a call waits for a person's decision.
+        succeeded: it ended with its answer.
+        failed: it ended with an error.
+        cancelled: its context was cancelled; no failure of the agent.
+        interrupted: it went silent before it ended; what it was doing
+        may or may not have happened.
+    TurnStatus:
+      type: string
+      enum: [queued, running, waiting, succeeded, failed, cancelled, interrupted, ended, unknown, dropped]
+      description: |
+        The state of a turn; a session's is its newest turn's. RunStatus's
+        words, of the whole turn, and three a run never has:
+
+        queued: admitted, not started yet (only the run ledger knows it).
+        running: at work.
+        waiting: a call waits for a person's decision.
+        succeeded: it ended with its answer.
+        failed: it ended with an error.
+        cancelled: its context was cancelled; no failure of the agent.
+        interrupted: it went silent before it ended; what it was doing
+        may or may not have happened.
+        ended: a later message ended it, or a later turn began while it
+        was not over (ended_by names the message when it is stored).
+        unknown: its last step asked for calls and nothing came after; whether
+        they ran cannot be told.
+        dropped: its message was dropped before it started; the turn has
+        no run.
+    StoredTurnStatus:
+      type: string
+      enum: [running, waiting, succeeded, failed, cancelled, interrupted, ended, unknown, dropped]
+      description: TurnStatus without queued, which only the run ledger knows.
     Usage:
       type: object
       properties:
@@ -1543,19 +1718,19 @@ components:
     Chain:
       type: object
       description: One logical run across parks — the parked run, the run that resumed it, and so on — on its first run's row.
-      required: [runs, display_status, approvals_expired, approvals_denied, approvals_approved, approvals_pending, started, finished, duration_ms, waiting_ms, steps, usage, cost_usd, cost_known, waits]
+      required: [runs, status, approvals_expired, approvals_denied, approvals_approved, approvals_pending, started, finished, duration_ms, waiting_ms, steps, usage, cost_usd, cost_known, waits]
       properties:
         runs:
           type: array
           items:
             type: object
-            required: [id, display_status, started, finished]
+            required: [id, status, started, finished]
             properties:
               id: { type: string }
-              display_status: { $ref: "#/components/schemas/DisplayStatus" }
+              status: { $ref: "#/components/schemas/RunStatus" }
               started: { type: string, format: date-time }
               finished: { type: [string, "null"], format: date-time }
-        display_status: { $ref: "#/components/schemas/DisplayStatus" }
+        status: { $ref: "#/components/schemas/RunStatus" }
         approvals_outcome: { type: string, enum: [pending, expired, denied, approved] }
         approvals_expired: { type: integer }
         approvals_denied: { type: integer }
@@ -1593,28 +1768,22 @@ components:
             properties:
               kind: { type: string }
               id: { type: string }
-    DisplayStatus:
-      type: string
-      description: The one word a list draws for a run, a logical run or a session.
-      enum: [queued, running, waiting, succeeded, failed, cancelled, interrupted]
     RunRow:
       type: object
       additionalProperties: true
       description: >-
         One run (or, on a list of logical runs, one chain at its first
-        run). status is always the trace store's word and is absent on a
-        ledger_only row; display_status is the word to draw (the
-        ledger's where it holds the run). Under a caller without
+        run). status is the run ledger's where it holds the run, else the
+        trace store's. Under a caller without
         runs.content (restricted keys, later) prompt_preview and the
         meta key weft.session.title are left out.
-      required: [display_status, id, parent_run_id, agent, started, steps, usage, cost_known]
+      required: [status, id, parent_run_id, agent, started, steps, usage, cost_known]
       properties:
-        display_status: { $ref: "#/components/schemas/DisplayStatus" }
         agent_version: { $ref: "#/components/schemas/VersionRef" }
         resolved_via: { type: string, description: "label:<name> | latest | pin | migrate (a run the ledger admitted)" }
         placement: { type: string, enum: [embedded, local, remote], description: Where the run's version executes (a run the ledger admitted). }
         manifest_drift: { type: boolean, description: The manifest the run reported is not the one its AgentVersion registered. }
-        ledger_only: { type: boolean, description: "A run the trace store does not hold yet (queued): status is absent, the trace's fields empty." }
+        ledger_only: { type: boolean, description: "A run the trace store does not hold yet (queued): the trace's fields are empty." }
         chain: { $ref: "#/components/schemas/Chain" }
         approvals_outcome: { type: string, enum: [pending, expired, denied, approved], description: "With chain: what happened to the logical run's approvals, worst first." }
         usage_partial: { type: boolean, description: The run is running and usage is what its finished steps reported so far. }
@@ -1639,7 +1808,20 @@ components:
         service: { type: string }
         session_id: { type: string }
         public_id: { type: string }
-        turn: { type: integer }
+        namespace: { type: string, description: "With session_id, which session; absent for the empty one." }
+        turn: { type: integer, description: "Its turn's number; 0: none given." }
+        own_first_step:
+          type: integer
+          description: >-
+            The index the run's own events, requests and step route give
+            its first step: a weft session's run counts on from the run
+            before it. Absent: 0.
+        turn_key: { type: string, description: "On a run's page and a turn's nested runs: the turn it belongs to, absent for a run of no turn." }
+        first_step: { type: integer, description: "With turn_key: the place of its first step in the turn. It differs from own_first_step for a resume, which counts its own steps from 0. Absent for a run that named no step." }
+        parent_step: { type: integer, description: "On a run's page and a turn's nested runs: the step, in the turn, of the call that started it. Absent when that cannot be told." }
+        session_compactions: { type: integer, description: "The compactions made in its turn: on the turn's last run only." }
+        delegated_sessions: { type: integer, description: The sessions its calls started. }
+        ended_by: { $ref: "#/components/schemas/EndedBy" }
         forked_from: { type: string }
         meta: { type: object, additionalProperties: { type: string } }
         started: { type: string, format: date-time }
@@ -1658,8 +1840,17 @@ components:
         cost_badge: { type: string }
         cost_reason: { type: string }
         cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        own_usage: { $ref: "#/components/schemas/Usage" }
+        delegated_usage: { $ref: "#/components/schemas/Usage" }
+        delegated_cost_reason: { type: string }
+        delegated_unpriced_models: { type: array, items: { type: string } }
         delegated_cost_usd: { type: [number, "null"] }
         delegated_cost_known: { type: boolean }
+        caller_run_id: { type: string, description: "The run one of whose tool calls made this Generate; it is not a Subagent child." }
+        caller_call_id: { type: string }
+        events_emitted: { type: integer, description: How many events the run says it wrote. }
+        messages_emitted: { type: integer }
         event_count: { type: integer }
         message_count: { type: integer }
         delta_count: { type: integer }
@@ -1714,36 +1905,71 @@ components:
             holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
             compactions: { type: array, items: { $ref: "#/components/schemas/Loose" } }
             manifest_available: { type: boolean }
+            summarizer: { $ref: "#/components/schemas/Loose" }
+            caller_linked: { type: array, items: { $ref: "#/components/schemas/RunRow" }, description: "The Generates its tool calls made." }
+            caller_linked_more: { type: boolean }
+            caller_linked_unknown: { type: boolean }
+            decided: { $ref: "#/components/schemas/Loose" }
+            resumes: { $ref: "#/components/schemas/Loose" }
             log_warn: { type: integer }
             log_error: { type: integer }
+    Waiting:
+      type: object
+      description: The calls that wait for a person. Absent when none does.
+      required: [count, oldest]
+      properties:
+        count: { type: integer }
+        oldest: { type: string, format: date-time, description: Since when the oldest one waits. }
+        expires: { type: string, format: date-time, description: When the first of them expires; absent when none does. }
+    EndedBy:
+      type: object
+      description: The later turn whose message ended this one.
+      required: [key, turn, policy]
+      properties:
+        key: { type: string }
+        turn: { type: integer }
+        policy: { type: string, enum: [interrupt, rollback], description: "rollback: the session went on from before this turn." }
     SessionRow:
       type: object
       additionalProperties: true
       description: >-
-        One session. status is the trace store's word for its newest
-        turn (a turn outcome); display_status the word to draw — the
-        ledger's where it holds a turn the trace store does not show yet
-        (queued, waiting on a person, or cancelled before it ran), else
-        the outcome's (ended and dropped read cancelled, unknown
-        interrupted).
-      required: [id, public_id, agent, turns, runs, first_seen, last_seen, status, display_status, usage, cost_known]
+        One session, named by id and namespace together. status is its
+        newest turn's: the run ledger's where it holds a turn the trace
+        store does not show yet.
+      required: [id, public_id, agent, turns, runs, first_seen, last_seen, status, usage, cost_usd, cost_known, cache]
       properties:
         id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
         public_id: { type: string }
         agent: { type: string }
-        turns: { type: integer, description: Turns as a person counts them (a resume continues its turn). }
-        runs: { type: integer }
+        turns: { type: integer, description: How many turns are stored. }
+        runs: { type: integer, description: How many runs its turns have. }
         first_seen: { type: string, format: date-time }
         last_seen: { type: string, format: date-time }
-        status: { type: string, enum: [succeeded, failed, running, waiting, interrupted, cancelled, ended, dropped, unknown] }
-        display_status: { $ref: "#/components/schemas/DisplayStatus" }
-        parent_turn: { type: integer, description: The turn of the parent session whose call started this one. }
+        status: { $ref: "#/components/schemas/TurnStatus" }
+        waiting: { $ref: "#/components/schemas/Waiting" }
         usage: { $ref: "#/components/schemas/Usage" }
+        delegated_usage: { $ref: "#/components/schemas/Usage" }
+        summarizer_usage: { $ref: "#/components/schemas/Usage" }
         title: { type: string }
         first_prompt: { type: string }
-        outcomes: { type: array, items: { type: string }, description: Each turn's outcome, oldest first. }
+        content_off: { type: boolean, description: The session's text was not recorded. }
+        failed_turns: { type: integer }
+        ended_turns: { type: integer }
+        cancelled_turns: { type: integer }
+        outcomes: { type: array, items: { $ref: "#/components/schemas/StoredTurnStatus" }, description: "The newest turns' states, oldest first." }
+        forked_from_session: { type: string }
+        parent_session: { type: string, description: The session whose call started this one. }
+        parent_call: { type: string }
+        parent_turn: { type: integer }
+        derived: { type: boolean, description: "Read from another library's traces: no weft records." }
         cost_usd: { type: [number, "null"] }
         cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/Loose" }
     SessionsPage:
       type: object
       required: [total, sessions, next_before, next_before_id]
@@ -1752,82 +1978,295 @@ components:
         sessions: { type: array, items: { $ref: "#/components/schemas/SessionRow" } }
         next_before: { type: [string, "null"], format: date-time }
         next_before_id: { type: [string, "null"] }
+        next_before_namespace: { type: string, description: "With next_before_id; absent for the empty one. Pass the three on as before, before_id and before_namespace." }
     SessionDoc:
       allOf:
         - $ref: "#/components/schemas/SessionRow"
         - type: object
           additionalProperties: true
-          required: [runs, delegated, delegated_usage]
+          required: [delegated, delegated_sessions_usage, delegated_sessions_cost_usd, delegated_sessions_cost_known]
           properties:
-            runs: { type: array, items: { $ref: "#/components/schemas/RunRow" } }
-            delegated: { type: array, items: { $ref: "#/components/schemas/SessionRow" } }
-            delegated_usage: { $ref: "#/components/schemas/Usage" }
-    Conversation:
+            delegated: { type: array, items: { $ref: "#/components/schemas/SessionRow" }, description: The sessions its calls started. }
+            delegated_more: { type: boolean, description: There are more than delegated lists. }
+            delegated_unknown: { type: boolean, description: They could not be read. }
+            delegated_sessions_usage: { $ref: "#/components/schemas/Usage" }
+            delegated_sessions_cost_usd: { type: [number, "null"] }
+            delegated_sessions_cost_known: { type: boolean }
+            delegated_sessions_cost_reason: { type: string }
+            delegated_sessions_cache: { type: string }
+    SessionPublicID:
       type: object
-      additionalProperties: true
-      required: [session_id, agent, status, session, delegated, turns, skipped_turns, total_turns, offset, next_offset, session_marks]
+      required: [session_id, public_id]
       properties:
         session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
         public_id: { type: string }
-        agent: { type: string }
-        title: { type: string }
-        status: { type: string }
-        session: { $ref: "#/components/schemas/SessionRow" }
-        delegated: { type: array, items: { $ref: "#/components/schemas/SessionRow" } }
-        turns:
-          type: array
-          items: { $ref: "#/components/schemas/ConversationTurn" }
-        skipped_turns:
-          type: array
-          description: The turn numbers no turn of the page carries, each with why (a resume's, a steered or deferred message's, or none recorded).
-          items:
-            type: object
-            required: [turn, reason, note]
-            properties:
-              turn: { type: integer }
-              reason: { type: string, enum: [resumed, steered, deferred, dropped, not_recorded] }
-              into: { type: integer }
-              run_id: { type: string }
-              note: { type: string }
-        total_turns: { type: integer }
-        offset: { type: integer }
-        next_offset: { type: [integer, "null"] }
-        session_marks: { type: array, items: { $ref: "#/components/schemas/Loose" } }
-        marks_capped: { type: boolean }
-    ConversationTurn:
+        badge: { type: string }
+        reason: { type: string }
+        fix: { type: string }
+    TurnRun:
       type: object
-      additionalProperties: true
-      required: [index, turn, run_id, runs, input, input_known, reply, display_status, started, finished, duration_ms, waiting_ms, model_calls, tool_calls, usage, cost_usd, cost_known, waits, marks]
+      required: [id, status, steps, started, finished]
       properties:
-        index: { type: integer, description: "The turn's place in the conversation, from 1, without gaps (turn is weft's number)." }
-        turn: { type: integer }
-        run_id: { type: string }
-        runs: { type: array, items: { type: string }, description: The turn's chain (a park and its resumes are one turn). }
-        input: { type: string }
-        input_known: { type: boolean }
-        reply: { type: [string, "null"] }
-        display_status: { $ref: "#/components/schemas/DisplayStatus" }
-        approvals_outcome: { type: string, enum: [pending, expired, denied, approved] }
+        id: { type: string }
+        status: { $ref: "#/components/schemas/RunStatus" }
+        first_step: { type: integer, description: "The place of its first step in the turn; absent for a run that named no step." }
+        steps: { type: integer }
         stopped_by: { type: string }
+        resumed_from: { type: string }
+        started: { type: string, format: date-time }
+        finished: { type: [string, "null"], format: date-time }
+    TurnRow:
+      type: object
+      required: [key, turn, status, runs, steps, started, finished, last_seen, usage, cost_usd, cost_known, cache]
+      properties:
+        key: { type: string, description: "The turn's stable name: what every route takes as {turn}." }
+        turn: { type: integer, description: "Its number, which can repeat; 0: the session numbers none." }
+        status: { $ref: "#/components/schemas/TurnStatus" }
+        agent: { type: string }
+        runs: { type: array, items: { $ref: "#/components/schemas/TurnRun" }, description: "The turn's own runs in step order, every attempt of a step included; none for a dropped message." }
+        steps: { type: integer, description: "The turn's model steps." }
+        started: { type: string, format: date-time, description: "When it began (a dropped message's: when it was dropped)." }
+        finished: { type: [string, "null"], format: date-time, description: "Null until it is over, and when no end is stored." }
+        last_seen: { type: string, format: date-time }
+        waiting: { $ref: "#/components/schemas/Waiting" }
+        prompt_preview: { type: string }
+        model:
+          type: object
+          description: The last run's.
+          properties:
+            provider: { type: string }
+            name: { type: string }
+        stopped_by: { type: string, description: "The last run's, as error_type, cancel_cause and err are." }
         error_type: { type: string }
         cancel_cause: { type: string }
         err: { type: string }
-        ended_by: { type: string }
-        ended_by_turn: { type: integer }
-        ended_kind: { type: string, enum: [interrupt, rollback] }
-        off_path: { type: boolean }
+        session_compactions: { type: integer, description: The session compactions made in the turn. }
+        delegated_sessions: { type: integer, description: The sessions its calls started. }
+        ended_by: { $ref: "#/components/schemas/EndedBy" }
+        attempts_retried: { type: integer }
+        fallbacks: { type: integer }
+        tool_errors: { type: integer }
+        denied: { type: integer }
+        truncated: { type: integer }
+        repaired: { type: integer }
+        tap_panics: { type: integer }
+        usage: { $ref: "#/components/schemas/Usage" }
+        delegated_usage: { $ref: "#/components/schemas/Usage" }
+        cost_usd: { type: [number, "null"] }
+        cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/Loose" }
+        agent_version: { $ref: "#/components/schemas/VersionRef" }
+    TurnsPage:
+      type: object
+      required: [session_id, agent, status, total_turns, offset, next_offset, turns]
+      properties:
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        public_id: { type: string }
+        agent: { type: string }
+        title: { type: string }
+        status: { $ref: "#/components/schemas/TurnStatus" }
+        total_turns: { type: integer }
+        offset: { type: integer, description: "The offset of the page's first turn." }
+        next_offset: { type: [integer, "null"], description: "The next page's offset; null on the last." }
+        turns: { type: array, items: { $ref: "#/components/schemas/TurnRow" } }
+        marks_unknown: { type: boolean, description: "The session's records could not be read: no turn says its session_compactions, delegated_sessions or ended_by." }
+    TurnDoc:
+      type: object
+      required: [session_id, turn, steps, nested, compactions]
+      properties:
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        turn: { $ref: "#/components/schemas/TurnRow" }
+        steps:
+          type: array
+          description: The turn's model steps in order. An index that is not here is not stored.
+          items:
+            type: object
+            required: [step, run_id, attempts]
+            properties:
+              step: { type: integer }
+              run_id: { type: string, description: The run of its last attempt. }
+              attempts: { type: array, items: { type: string }, description: "Every run that tried the step, oldest first." }
+        nested: { type: array, items: { $ref: "#/components/schemas/RunRow" }, description: "The runs its tools started, at any depth, by start (at most 200); parent_step says under which step." }
+        nested_more: { type: boolean }
+        compactions: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+    Step:
+      type: object
+      additionalProperties: true
+      required: [run_id, step, status, model, attempts, messages_in, events, tool_calls, children, usage, holes]
+      properties:
+        run_id: { type: string }
+        step: { type: integer, description: "The index the run gives it: what /v1/runs/{id}/steps/{n} takes." }
+        turn:
+          type: object
+          description: The step's place in its turn; absent for a run of no turn.
+          required: [key, turn, step, attempts]
+          properties:
+            key: { type: string }
+            turn: { type: integer }
+            step: { type: integer, description: "Its index in the turn: what /v1/sessions/{id}/turns/{turn}/steps/{n} takes." }
+            attempts: { type: array, items: { type: string }, description: "Every run that tried it, oldest first." }
+        status: { type: string, enum: [ok, error, parked, running], description: "How the step itself went: parked is a step whose call waits for a person." }
+        reason: { type: string }
         started: { type: string, format: date-time }
-        finished: { type: [string, "null"], format: date-time }
-        duration_ms: { type: integer }
-        waiting_ms: { type: integer }
-        model_calls: { type: integer }
-        tool_calls: { type: integer }
+        finished: { type: string, format: date-time }
+        latency_ms: { type: integer }
+        ttft_ms: { type: integer }
+        model: { $ref: "#/components/schemas/Loose" }
+        request: {}
+        attempts: { type: array, items: { $ref: "#/components/schemas/Loose" }, description: The model calls made for the step. }
+        messages_in: { $ref: "#/components/schemas/Loose" }
+        events: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        tool_calls:
+          type: array
+          description: Every call the step's answer asked for, one that waits or that a rule refused included.
+          items:
+            type: object
+            additionalProperties: true
+            required: [call_id, name, args]
+            properties:
+              call_id: { type: string }
+              name: { type: string }
+              args: {}
+              result: { $ref: "#/components/schemas/Loose" }
+              seq: { type: integer }
+              span: { $ref: "#/components/schemas/Loose" }
+              child_run_id: { type: string }
+              pending: { type: boolean, description: The run parked on it. }
+              badge: { type: string }
+        children: { type: array, items: { $ref: "#/components/schemas/Loose" } }
         usage: { $ref: "#/components/schemas/Usage" }
         cost_usd: { type: [number, "null"] }
         cost_known: { type: boolean }
-        agent_version: { $ref: "#/components/schemas/VersionRef" }
-        waits: { type: array, items: { $ref: "#/components/schemas/Wait" } }
-        marks: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        compaction: { $ref: "#/components/schemas/Loose" }
+        holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+    SessionMark:
+      type: object
+      description: One record of the session's state log.
+      required: [at, record, kind, event, lane, turn_key, turn, content_mark, fields]
+      properties:
+        at: { type: string, format: date-time }
+        record: { type: string }
+        kind: { type: string }
+        event: { type: string }
+        lane: { type: string, enum: [approvals, grants, compaction, steer_queue, branch_fork, delegation, other] }
+        turn_key: { type: [string, "null"], description: "The turn it is filed under; null: the session's own." }
+        turn: { type: [integer, "null"] }
+        entry: { type: string }
+        content_mark: { type: string }
+        fact_at: { type: string, format: date-time, description: "When it happened, by the session's own record of it." }
+        fields: { type: object, additionalProperties: true }
+        content: { type: object, additionalProperties: true, description: Present when the record carried content. }
+    SessionEntries:
+      type: object
+      required: [session_id, entries, total, offset, next_offset, holes]
+      properties:
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        turn_key: { type: string, description: "The turn asked for (turn=): total and the offsets are its entries'." }
+        entries: { type: array, items: { $ref: "#/components/schemas/SessionMark" } }
+        total: { type: integer }
+        offset: { type: integer }
+        next_offset: { type: [integer, "null"] }
+        holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+    SessionTimeline:
+      type: object
+      required: [session_id, agent, status, total_turns, offset, next_offset, turns, marks, lanes, marks_total, holes]
+      properties:
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        public_id: { type: string }
+        agent: { type: string }
+        title: { type: string }
+        status: { $ref: "#/components/schemas/TurnStatus" }
+        total_turns: { type: integer }
+        offset: { type: integer, description: "The offset of the page's first turn." }
+        next_offset: { type: [integer, "null"], description: "The next page's offset; null on the last." }
+        turns:
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/TurnRow"
+              - type: object
+                required: [marks]
+                properties:
+                  marks: { type: integer, description: How many marks are filed under it. }
+                  summarizer: { $ref: "#/components/schemas/Loose" }
+        marks: { type: array, items: { $ref: "#/components/schemas/SessionMark" }, description: "The page's turns' marks and the session's own, in record order." }
+        marks_total: { type: integer }
+        lanes:
+          type: array
+          items:
+            type: object
+            required: [lane, marks]
+            properties:
+              lane: { type: string }
+              marks: { type: integer }
+        holes: { type: array, items: { $ref: "#/components/schemas/Loose" } }
+        forks:
+          type: array
+          items:
+            type: object
+            required: [session_id, turn_key, turns]
+            properties:
+              session_id: { type: string }
+              entry: { type: string }
+              turn_key: { type: [string, "null"], description: The turn it was forked in. }
+              turns: { type: integer }
+              status: { $ref: "#/components/schemas/TurnStatus" }
+              unknown: { type: boolean, description: The fork is not stored. }
+        summarizer: { $ref: "#/components/schemas/Loose" }
+    Conversation:
+      type: object
+      required: [session_id, agent, status, total_turns, offset, next_offset, turns, skipped_turns, session_marks]
+      properties:
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        public_id: { type: string }
+        agent: { type: string }
+        title: { type: string }
+        status: { $ref: "#/components/schemas/TurnStatus" }
+        total_turns: { type: integer }
+        offset: { type: integer, description: "The offset of the page's first turn." }
+        next_offset: { type: [integer, "null"], description: "The next page's offset; null on the last." }
+        turns: { type: array, items: { $ref: "#/components/schemas/ConversationTurn" } }
+        skipped_turns:
+          type: array
+          description: The ranges of turn numbers, turn to to, no stored turn has.
+          items:
+            type: object
+            required: [turn, to, reason, note]
+            properties:
+              turn: { type: integer }
+              to: { type: integer }
+              reason: { type: string, enum: [not_recorded] }
+              note: { type: string }
+        session_marks: { type: array, items: { $ref: "#/components/schemas/SessionMark" }, description: "The marks filed under no turn: the same on every page." }
+        marks_capped: { type: boolean, description: There are more marks than one answer reads. }
+    ConversationTurn:
+      allOf:
+        - $ref: "#/components/schemas/TurnRow"
+        - type: object
+          required: [input, input_known, reply, duration_ms, waiting_ms, tool_calls, waits, marks]
+          properties:
+            input: { type: string, description: The user's message. }
+            input_known: { type: boolean, description: "False when the message was not recorded: input is then the preview, or empty." }
+            reply: { type: [string, "null"], description: "The final assistant text; null while there is none." }
+            approvals_outcome: { type: string, enum: [pending, expired, denied, approved] }
+            duration_ms: { type: integer }
+            waiting_ms: { type: integer }
+            tool_calls: { type: integer }
+            waits: { type: array, items: { $ref: "#/components/schemas/Wait" } }
+            marks: { type: array, items: { $ref: "#/components/schemas/SessionMark" } }
     DeleteResult:
       type: object
       required: [deleted, note]
@@ -1835,6 +2274,7 @@ components:
         deleted: { type: string, enum: [run, session] }
         run_id: { type: string }
         session_id: { type: string }
+        namespace: { type: string, description: "The session's; absent for the empty one." }
         run_ids: { type: array, items: { type: string }, description: "The runs removed: the run's chain, or the session's runs." }
         ledger_runs: { type: integer, description: Ledger rows removed. }
         approvals: { type: integer, description: Approval records removed. }

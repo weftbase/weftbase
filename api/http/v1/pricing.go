@@ -268,10 +268,6 @@ type coster struct {
 	table *pricing.Table
 	kids  map[string][]obsdb.RunRow
 	memo  map[string]runCost
-	// partKids marks the runs whose children in kids are a part only:
-	// a set's (setCost) whose one-level read (primeChildren) failed —
-	// the row's children_count is then not known (children_unknown).
-	partKids map[string]bool
 	// capped marks the runs whose children primeTrees stopped short of
 	// (its primeChildCap, or ChildRuns' obsdb.ErrChildRunsCapped): their
 	// figures and counts read not known, never read one at a time.
@@ -297,7 +293,7 @@ func (rc runCost) total() (float64, bool) {
 }
 
 func (s *Server) coster(ctx context.Context) *coster {
-	return &coster{ctx: ctx, db: s.db, table: s.pricing, kids: map[string][]obsdb.RunRow{}, memo: map[string]runCost{}, partKids: map[string]bool{}, capped: map[string]bool{}}
+	return &coster{ctx: ctx, db: s.db, table: s.pricing, kids: map[string][]obsdb.RunRow{}, memo: map[string]runCost{}, capped: map[string]bool{}}
 }
 
 // under counts the runs under id at any depth, from the children
@@ -307,7 +303,7 @@ func (c *coster) under(id string, depth int) (n int, truncated bool) {
 	if depth > 32 {
 		return 0, true
 	}
-	truncated = c.capped[id] || c.partKids[id]
+	truncated = c.capped[id]
 	for _, k := range subagents(id, c.kids[id]) {
 		below, cut := c.under(k.ID, depth+1)
 		n += 1 + below
@@ -376,40 +372,6 @@ func (c *coster) primeTrees(recs []obsdb.RunRow) {
 			}
 		}
 		ids = next
-	}
-}
-
-// primeChildren reads the runs' children, one level, in one
-// obsdb.TreeReader.ChildRuns read, over what a set primed (setCost: a
-// session's runs only — a thread/pool child session's run or a nested
-// Generate carries another session id, so the set misses it). The
-// cost is unchanged (it reads the core Subagent children, which the
-// set holds); the rows' children_count / children_failed count every
-// parent-linked run, as the runs list's do. Without a TreeReader, or
-// when the read fails, each run's count is marked unknown.
-func (c *coster) primeChildren(recs []obsdb.RunRow) {
-	ids := make([]string, 0, len(recs))
-	for _, r := range recs {
-		ids = append(ids, r.ID)
-	}
-	if len(ids) == 0 {
-		return
-	}
-	tr, ok := c.db.(obsdb.TreeReader)
-	var kids map[string][]obsdb.RunRow
-	var err error
-	if ok {
-		kids, err = tr.ChildRuns(c.ctx, ids)
-	}
-	if !ok || err != nil {
-		slog.DebugContext(c.ctx, "weftbase: a set's child runs could not be read: their counts are unknown", "err", err)
-		for _, id := range ids {
-			c.partKids[id] = true
-		}
-		return
-	}
-	for _, id := range ids {
-		c.prime(id, kids[id])
 	}
 }
 
@@ -687,7 +649,7 @@ func (c *coster) fill(out *runRow, rec obsdb.RunRow) {
 	// not known: children_unknown, never an absent count that reads as
 	// "no subagents".
 	kids, read := c.kids[rec.ID]
-	if !read || c.partKids[rec.ID] {
+	if !read {
 		out.ChildrenUnknown = true
 	}
 	for _, k := range kids {
@@ -894,16 +856,22 @@ func (c *coster) setCost(runs []obsdb.RunRow, noun string) cost {
 			kids[r.ParentRunID] = append(kids[r.ParentRunID], r)
 		}
 	}
+	var roots []obsdb.RunRow
 	for _, r := range runs {
 		c.prime(r.ID, kids[r.ID])
+		if !inSet[r.ParentRunID] || !strings.HasPrefix(r.ID, r.ParentRunID+"/") {
+			roots = append(roots, r) // not a Subagent child: that is in its parent's delegated figure
+		}
 	}
+	return c.bill(roots, noun)
+}
+
+// bill is the roots' own + delegated, as one figure.
+func (c *coster) bill(roots []obsdb.RunRow, noun string) cost {
 	var usage core.Usage
 	var parts []runCost
 	allScripted := true
-	for _, r := range runs {
-		if inSet[r.ParentRunID] && strings.HasPrefix(r.ID, r.ParentRunID+"/") {
-			continue // a Subagent child: in its parent's delegated figure
-		}
+	for _, r := range roots {
 		usage = usage.Add(r.Usage)
 		rc := c.cost(r)
 		rc.id = r.ID

@@ -3,7 +3,7 @@
   "total_exact": true,
   "runs": [
     {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_sub/0/call_3",
       "parent_run_id": "r_sub",
       "parent_call_id": "call_3",
@@ -26,7 +26,6 @@
       "started": "2020-01-01T09:02:03.123Z",
       "finished": "2020-01-01T09:02:04.123Z",
       "last_seen": "2020-01-01T09:02:04.123Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,

@@ -3,7 +3,7 @@
   "total_exact": true,
   "runs": [
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_loop",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -24,7 +24,6 @@
       "started": "2020-01-01T09:00:00Z",
       "finished": "2020-01-01T09:00:01Z",
       "last_seen": "2020-01-01T09:00:01.01Z",
-      "status": "failed",
       "err": "weft: run failed at step 3: weft: the model repeated the same tool calls too many times: 3 identical steps in a row",
       "steps": 1,
       "pending": 0,
@@ -53,7 +52,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_6",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -74,7 +73,6 @@
       "started": "2020-01-01T07:00:00Z",
       "finished": "2020-01-01T07:00:02Z",
       "last_seen": "2020-01-01T07:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 0: weft: run exceeded its usage limit (input 266/250, output 46/0)",
       "steps": 1,
       "pending": 0,
@@ -103,7 +101,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_5",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -124,7 +122,6 @@
       "started": "2020-01-01T06:00:00Z",
       "finished": "2020-01-01T06:00:02Z",
       "last_seen": "2020-01-01T06:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 2: weft: run exceeded its usage limit (input 265/250, output 45/0)",
       "steps": 3,
       "pending": 0,
@@ -153,7 +150,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_4",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -174,7 +171,6 @@
       "started": "2020-01-01T05:00:00Z",
       "finished": "2020-01-01T05:00:02Z",
       "last_seen": "2020-01-01T05:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 1: weft: run exceeded its usage limit (input 264/250, output 44/0)",
       "steps": 2,
       "pending": 0,
@@ -203,7 +199,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_3",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -224,7 +220,6 @@
       "started": "2020-01-01T04:00:00Z",
       "finished": "2020-01-01T04:00:02Z",
       "last_seen": "2020-01-01T04:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 0: weft: run exceeded its usage limit (input 263/250, output 43/0)",
       "steps": 1,
       "pending": 0,
@@ -253,7 +248,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_2",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -274,7 +269,6 @@
       "started": "2020-01-01T03:00:00Z",
       "finished": "2020-01-01T03:00:02Z",
       "last_seen": "2020-01-01T03:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 2: weft: run exceeded its usage limit (input 262/250, output 42/0)",
       "steps": 3,
       "pending": 0,
@@ -303,7 +297,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_1",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -324,7 +318,6 @@
       "started": "2020-01-01T02:00:00Z",
       "finished": "2020-01-01T02:00:02Z",
       "last_seen": "2020-01-01T02:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 1: weft: run exceeded its usage limit (input 261/250, output 41/0)",
       "steps": 2,
       "pending": 0,
@@ -353,7 +346,7 @@
       "requests_badge": "not_recorded"
     },
     {
-      "display_status": "failed",
+      "status": "failed",
       "id": "ul_0",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -374,7 +367,6 @@
       "started": "2020-01-01T01:00:00Z",
       "finished": "2020-01-01T01:00:02Z",
       "last_seen": "2020-01-01T01:00:02Z",
-      "status": "failed",
       "err": "weft: run failed at step 0: weft: run exceeded its usage limit (input 260/250, output 40/0)",
       "steps": 1,
       "pending": 0,

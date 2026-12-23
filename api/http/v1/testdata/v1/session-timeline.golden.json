@@ -3,69 +3,129 @@
   "public_id": "pub_acme",
   "agent": "acme-support",
   "status": "succeeded",
+  "total_turns": 6,
+  "offset": 0,
+  "next_offset": null,
   "turns": [
     {
-      "run_id": "s_acme-t1",
+      "key": "3c28f84d65e78e1ef0eb3908ad7fe824",
       "turn": 1,
-      "agent": "acme-support",
       "status": "succeeded",
+      "agent": "acme-support",
+      "runs": [
+        {
+          "id": "s_acme-t1",
+          "status": "succeeded",
+          "steps": 1,
+          "started": "2020-01-01T09:00:10.123Z",
+          "finished": "2020-01-01T09:00:12.123Z"
+        }
+      ],
+      "steps": 1,
       "started": "2020-01-01T09:00:10.123Z",
       "finished": "2020-01-01T09:00:12.123Z",
       "last_seen": "2020-01-01T09:00:12.123Z",
-      "steps": 1,
       "prompt_preview": "Order A-1002 arrived cracked",
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
       },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unpriced",
+      "cost_reason": "1 of 1 runs unpriced",
+      "cache": "not_reported",
       "marks": 2
     },
     {
-      "run_id": "s_acme-t2",
+      "key": "b5df99ec9f3820e395208396f38dd0ec",
       "turn": 2,
-      "agent": "acme-support",
       "status": "succeeded",
+      "agent": "acme-support",
+      "runs": [
+        {
+          "id": "s_acme-t2",
+          "status": "succeeded",
+          "steps": 1,
+          "started": "2020-01-01T09:00:20.123Z",
+          "finished": "2020-01-01T09:00:22.123Z"
+        }
+      ],
+      "steps": 1,
       "started": "2020-01-01T09:00:20.123Z",
       "finished": "2020-01-01T09:00:22.123Z",
       "last_seen": "2020-01-01T09:00:22.123Z",
-      "steps": 1,
       "prompt_preview": "Here is the photo",
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
       },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unpriced",
+      "cost_reason": "1 of 1 runs unpriced",
+      "cache": "not_reported",
       "marks": 1
     },
     {
-      "run_id": "s_acme-t3",
+      "key": "7ec385458c3793351a32836a4e43dd89",
       "turn": 3,
-      "agent": "acme-support",
       "status": "succeeded",
+      "agent": "acme-support",
+      "runs": [
+        {
+          "id": "s_acme-t3",
+          "status": "succeeded",
+          "steps": 1,
+          "started": "2020-01-01T09:00:30.123Z",
+          "finished": "2020-01-01T09:00:32.123Z"
+        }
+      ],
+      "steps": 1,
       "started": "2020-01-01T09:00:30.123Z",
       "finished": "2020-01-01T09:00:32.123Z",
       "last_seen": "2020-01-01T09:00:32.123Z",
-      "steps": 1,
       "prompt_preview": "resume",
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
       },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unpriced",
+      "cost_reason": "1 of 1 runs unpriced",
+      "cache": "not_reported",
       "marks": 2
     },
     {
-      "run_id": "s_acme-t4",
+      "key": "800b42e4f06aa7e8a9ef6f69fdc430d8",
       "turn": 4,
-      "agent": "acme-support",
       "status": "succeeded",
+      "agent": "acme-support",
+      "runs": [
+        {
+          "id": "s_acme-t4",
+          "status": "succeeded",
+          "steps": 1,
+          "started": "2020-01-01T09:00:40.123Z",
+          "finished": "2020-01-01T09:00:42.123Z"
+        }
+      ],
+      "steps": 1,
       "started": "2020-01-01T09:00:40.123Z",
       "finished": "2020-01-01T09:00:42.123Z",
       "last_seen": "2020-01-01T09:00:42.123Z",
-      "steps": 1,
       "prompt_preview": "AUTUMN30 coupon",
+      "session_compactions": 1,
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
       },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unpriced",
+      "cost_reason": "1 of 1 runs unpriced",
+      "cache": "not_reported",
       "marks": 1,
       "summarizer": {
         "usage": {
@@ -79,35 +139,63 @@
       }
     },
     {
-      "run_id": "s_acme-t5",
+      "key": "d3b2987f3eed7dfb320cff6350de45b2",
       "turn": 5,
-      "agent": "acme-support",
       "status": "succeeded",
+      "agent": "acme-support",
+      "runs": [
+        {
+          "id": "s_acme-t5",
+          "status": "succeeded",
+          "steps": 1,
+          "started": "2020-01-01T09:00:50.123Z",
+          "finished": "2020-01-01T09:00:52.123Z"
+        }
+      ],
+      "steps": 1,
       "started": "2020-01-01T09:00:50.123Z",
       "finished": "2020-01-01T09:00:52.123Z",
       "last_seen": "2020-01-01T09:00:52.123Z",
-      "steps": 1,
       "prompt_preview": "email me a confirmation",
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
       },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unpriced",
+      "cost_reason": "1 of 1 runs unpriced",
+      "cache": "not_reported",
       "marks": 3
     },
     {
-      "run_id": "s_acme-t6",
+      "key": "922d8d05e9ff1c50f2e5b21983477db7",
       "turn": 6,
-      "agent": "acme-support",
       "status": "succeeded",
+      "agent": "acme-support",
+      "runs": [
+        {
+          "id": "s_acme-t6",
+          "status": "succeeded",
+          "steps": 1,
+          "started": "2020-01-01T09:01:00.123Z",
+          "finished": "2020-01-01T09:01:02.123Z"
+        }
+      ],
+      "steps": 1,
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",
       "last_seen": "2020-01-01T09:01:02.123Z",
-      "steps": 1,
       "prompt_preview": "summarise this case",
       "usage": {
         "input_tokens": 10,
         "output_tokens": 3
       },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unpriced",
+      "cost_reason": "1 of 1 runs unpriced",
+      "cache": "not_reported",
       "marks": 1
     }
   ],
@@ -119,7 +207,7 @@
       "kind": "approval.request",
       "event": "weft.thread.approval.request",
       "lane": "approvals",
-      "run_id": "s_acme-t1",
+      "turn_key": "3c28f84d65e78e1ef0eb3908ad7fe824",
       "turn": 1,
       "entry": "e5",
       "content_mark": "none",
@@ -136,7 +224,7 @@
       "kind": "approval.decision",
       "event": "weft.thread.approval.decision",
       "lane": "approvals",
-      "run_id": "s_acme-t1",
+      "turn_key": "3c28f84d65e78e1ef0eb3908ad7fe824",
       "turn": 1,
       "entry": "e7",
       "content_mark": "full",
@@ -158,7 +246,7 @@
       "kind": "receipt",
       "event": "weft.thread.receipt",
       "lane": "steer_queue",
-      "run_id": "s_acme-t2",
+      "turn_key": "b5df99ec9f3820e395208396f38dd0ec",
       "turn": 2,
       "entry": "e9",
       "content_mark": "stripped",
@@ -175,7 +263,7 @@
       "kind": "approval.request",
       "event": "weft.thread.approval.request",
       "lane": "approvals",
-      "run_id": "s_acme-t3",
+      "turn_key": "7ec385458c3793351a32836a4e43dd89",
       "turn": 3,
       "entry": "e16",
       "content_mark": "none",
@@ -192,7 +280,7 @@
       "kind": "approval.decision",
       "event": "weft.thread.approval.decision",
       "lane": "approvals",
-      "run_id": "s_acme-t3",
+      "turn_key": "7ec385458c3793351a32836a4e43dd89",
       "turn": 3,
       "entry": "e19",
       "content_mark": "full",
@@ -212,7 +300,7 @@
       "kind": "compaction",
       "event": "weft.compaction",
       "lane": "compaction",
-      "run_id": "s_acme-t4",
+      "turn_key": "800b42e4f06aa7e8a9ef6f69fdc430d8",
       "turn": 4,
       "entry": "e24",
       "content_mark": "none",
@@ -243,7 +331,7 @@
       "kind": "approval.request",
       "event": "weft.thread.approval.request",
       "lane": "approvals",
-      "run_id": "s_acme-t5",
+      "turn_key": "d3b2987f3eed7dfb320cff6350de45b2",
       "turn": 5,
       "entry": "e29",
       "content_mark": "none",
@@ -260,7 +348,7 @@
       "kind": "approval.decision",
       "event": "weft.thread.approval.decision",
       "lane": "approvals",
-      "run_id": "s_acme-t5",
+      "turn_key": "d3b2987f3eed7dfb320cff6350de45b2",
       "turn": 5,
       "entry": "e31",
       "content_mark": "full",
@@ -282,7 +370,7 @@
       "kind": "grant.mint",
       "event": "weft.thread.grant.mint",
       "lane": "grants",
-      "run_id": "s_acme-t5",
+      "turn_key": "d3b2987f3eed7dfb320cff6350de45b2",
       "turn": 5,
       "entry": "e32",
       "content_mark": "none",
@@ -302,7 +390,7 @@
       "kind": "label",
       "event": "weft.thread.label",
       "lane": "branch_fork",
-      "run_id": "s_acme-t6",
+      "turn_key": "922d8d05e9ff1c50f2e5b21983477db7",
       "turn": 6,
       "entry": "e38",
       "content_mark": "none",
@@ -318,7 +406,7 @@
       "kind": "pin",
       "event": "weft.thread.pin",
       "lane": "compaction",
-      "run_id": null,
+      "turn_key": null,
       "turn": null,
       "entry": "e39",
       "content_mark": "none",
@@ -333,7 +421,7 @@
       "kind": "grant.revoke",
       "event": "weft.thread.grant.revoke",
       "lane": "grants",
-      "run_id": null,
+      "turn_key": null,
       "turn": null,
       "entry": "e40",
       "content_mark": "none",
@@ -366,7 +454,7 @@
       "marks": 1
     },
     {
-      "lane": "pool",
+      "lane": "delegation",
       "marks": 0
     }
   ],

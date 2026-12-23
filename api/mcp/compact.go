@@ -34,13 +34,15 @@ import (
 //   - every cost reason (cost_reason, delegated_cost_reason, …) and
 //     unpriced-model list is lifted out of the rows into one
 //     cost_reasons list at the top of the answer, each reason once with
-//     the ids of the rows that gave it — never one per row;
+//     the ids of the rows that gave it (none when every turn of a
+//     session did) —
+//     never one per row;
 //   - a session row's outcomes strip is counted (outcome_counts), its
 //     first_prompt cut to 80 runes;
-//   - in a session answer, a turn's agent, session_id and public_id
-//     are omitted when they are the session's, its prompt_preview is
-//     cut to 80 runes, and its model, cost_badge, stop_reason and
-//     stopped_by are omitted when equal to turn_defaults (said once at
+//   - in a session answer, a turn's agent is omitted when it is the
+//     session's, its runs are their ids (a run that did not succeed as
+//     "id status"), its prompt_preview is cut to 80 runes, and its
+//     model, cost_badge and stopped_by are omitted when equal to turn_defaults (said once at
 //     the top: per key the value most turns share, a tie to the
 //     earlier turn's, and only a value two turns or more share — a key
 //     no two turns agree on stays on each turn; a turn that has none
@@ -56,7 +58,7 @@ var rowDrop = map[string]bool{
 
 // turnDefaultKeys are the fields a session's turns share as a rule:
 // said once in turn_defaults, omitted on a turn that has the same.
-var turnDefaultKeys = []string{"model", "cost_badge", "stop_reason", "stopped_by"}
+var turnDefaultKeys = []string{"model", "cost_badge", "stopped_by"}
 
 const (
 	rowErrRunes    = 200 // a compact row's err
@@ -69,8 +71,7 @@ const (
 // run or session row) compacted, the rest pruned, the cost reasons
 // lifted to one cost_reasons list. A body that is not a JSON object
 // comes back as it came. sameAs, set on a session answer, names
-// top-level fields a turn omits when equal (the session's agent,
-// id → session_id, public_id) and turns the session rules on.
+// top-level fields a turn omits when equal (the session's agent) and turns the session rules on.
 func compactList(b []byte, list string, sameAs map[string]string) []byte {
 	var doc map[string]any
 	d := json.NewDecoder(bytes.NewReader(b))
@@ -87,6 +88,7 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 		}
 	}
 	var defaults map[string]any
+	turnCount := 0
 	if rows, ok := doc[list].([]any); ok {
 		var turns []map[string]any
 		for i, r := range rows {
@@ -96,6 +98,7 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 			}
 			c := compactRow(m, same, reasons)
 			if session {
+				c["runs"] = runRefs(m["runs"])
 				if p, ok := c["prompt_preview"].(string); ok {
 					c["prompt_preview"] = cutRunes(p, promptRunes)
 				}
@@ -103,6 +106,7 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 			}
 			rows[i] = c
 		}
+		turnCount = len(turns)
 		defaults = turnDefaults(turns)
 		for _, c := range turns {
 			for _, k := range turnDefaultKeys {
@@ -118,8 +122,7 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 		}
 	}
 	compactSessionFields(doc)
-	owner, _ := doc["id"].(string)
-	out := prune(doc, reasons, orDash(owner))
+	out := prune(doc, reasons, "session")
 	m, _ := out.(map[string]any)
 	if m == nil {
 		m = map[string]any{}
@@ -131,7 +134,7 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 		m["turn_defaults"] = defaults
 	}
 	if len(reasons.order) > 0 {
-		m["cost_reasons"] = reasons.list()
+		m["cost_reasons"] = reasons.list(turnCount)
 	}
 	return marshalCompact(m)
 }
@@ -213,12 +216,31 @@ func compactRow(m map[string]any, same map[string]any, reasons *costReasons) map
 		m["err"] = cutRunes(e, rowErrRunes)
 	}
 	compactSessionFields(m)
-	id, _ := m["id"].(string)
+	id, ok := m["id"].(string)
+	if !ok {
+		id, _ = m["key"].(string) // a turn
+	}
 	pruned, _ := prune(m, reasons, orDash(id)).(map[string]any)
 	if pruned == nil {
 		return map[string]any{}
 	}
 	return pruned
+}
+
+// runRefs is a turn's runs as their ids, with the status of one that did
+// not succeed.
+func runRefs(v any) []string {
+	runs, _ := v.([]any)
+	out := make([]string, 0, len(runs))
+	for _, r := range runs {
+		m, _ := r.(map[string]any)
+		ref, _ := m["id"].(string)
+		if st, _ := m["status"].(string); st != "succeeded" {
+			ref += " " + st
+		}
+		out = append(out, ref)
+	}
+	return out
 }
 
 // compactSessionFields cuts a session row's first_prompt and counts
@@ -358,19 +380,25 @@ func (c *costReasons) add(s, owner string) {
 }
 
 // costReason is one lifted reason and the rows that gave it: their ids
-// (the first reasonIDsShown; More counts the rest).
+// (the first reasonIDsShown; More counts the rest), none when it is
+// every turn's of a session answer.
 type costReason struct {
 	Reason string   `json:"reason"`
-	Rows   []string `json:"rows"`
+	Rows   []string `json:"rows,omitempty"`
 	More   int      `json:"more,omitempty"`
 }
 
-func (c *costReasons) list() []costReason {
+// list is the reasons; turns is how many turns a session answer has, 0
+// for any other.
+func (c *costReasons) list(turns int) []costReason {
 	out := make([]costReason, 0, len(c.order))
 	for _, s := range c.order {
 		ids := c.ids[s]
 		r := costReason{Reason: s, Rows: ids}
-		if len(ids) > reasonIDsShown {
+		switch {
+		case turns > 1 && len(ids) == turns:
+			r.Rows = nil
+		case len(ids) > reasonIDsShown:
 			r.Rows, r.More = ids[:reasonIDsShown], len(ids)-reasonIDsShown
 		}
 		out = append(out, r)

@@ -7,7 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
@@ -31,9 +30,9 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	type row struct {
-		ID       string   `json:"id"`
-		Status   string   `json:"status"`
-		Pending  int      `json:"pending"`
+		ID       string `json:"id"`
+		Status   string `json:"status"`
+		Waiting  struct{ Count int }
 		Outcomes []string `json:"outcomes"`
 	}
 	list := func(path string) []row {
@@ -55,16 +54,16 @@ func TestSessionStatesAndFilters(t *testing.T) {
 		byID[r.ID] = r
 	}
 	// The row's status is the newest turn's outcome — ?status='s rule,
-	// so a parked newest turn reads parked, never succeeded, and
+	// so a parked newest turn reads waiting, never succeeded, and
 	// ?status=succeeded (below) leaves it out (P9-pre-web-fix2 11).
-	if p := byID["s_park"]; p.Status != "waiting" || p.Pending != 1 || !slices.Equal(p.Outcomes, []string{"waiting"}) {
-		t.Errorf("s_park = %+v; want waiting, pending 1, outcomes [waiting]", p)
+	if p := byID["s_park"]; p.Status != "waiting" || p.Waiting.Count != 1 || !slices.Equal(p.Outcomes, []string{"waiting"}) {
+		t.Errorf("s_park = %+v; want waiting, one call, outcomes [waiting]", p)
 	}
 	if p := byID["s_plain"]; p.Status != "succeeded" {
 		t.Errorf("s_plain status = %q; want succeeded", p.Status)
 	}
-	if p := byID["s_plain"]; p.Pending != 0 || !slices.Equal(p.Outcomes, []string{"succeeded"}) {
-		t.Errorf("s_plain = %+v; want no pending, outcomes [succeeded]", p)
+	if p := byID["s_plain"]; p.Waiting.Count != 0 || !slices.Equal(p.Outcomes, []string{"succeeded"}) {
+		t.Errorf("s_plain = %+v; want none waiting, outcomes [succeeded]", p)
 	}
 	if got := list("/v1/sessions?awaiting=1"); len(got) != 1 || got[0].ID != "s_park" {
 		t.Errorf("awaiting=1 = %+v; want s_park alone", got)
@@ -94,22 +93,7 @@ func TestSessionStatesAndFilters(t *testing.T) {
 	// The session document carries the same facts.
 	code, out := b4Do(t, http.MethodGet, ts.URL+"/v1/sessions/s_park", serverTok, "")
 	var doc row
-	if code != http.StatusOK || json.Unmarshal([]byte(out), &doc) != nil || doc.Pending != 1 {
-		t.Errorf("GET /v1/sessions/s_park = %d %s; want pending 1", code, out)
-	}
-}
-
-// TestSessionRowStatus: a session row's status is its newest turn's,
-// the word SessionQuery.Status filters by, and display_status the word a
-// list draws for it.
-func TestSessionRowStatus(t *testing.T) {
-	for st, display := range map[obsdb.TurnStatus]string{
-		obsdb.TurnSucceeded: "succeeded", obsdb.TurnFailed: "failed", obsdb.TurnRunning: "running",
-		obsdb.TurnInterrupted: "interrupted", obsdb.TurnCancelled: "cancelled", obsdb.TurnWaiting: "waiting",
-		obsdb.TurnEnded: "cancelled", obsdb.TurnDropped: "cancelled", obsdb.TurnUnknown: "interrupted",
-	} {
-		if r := sessRow(obsdb.SessionRow{Status: st}); r.Status != string(st) || r.DisplayStatus != display {
-			t.Errorf("%s: status %q, display %q, want display %q", st, r.Status, r.DisplayStatus, display)
-		}
+	if code != http.StatusOK || json.Unmarshal([]byte(out), &doc) != nil || doc.Waiting.Count != 1 {
+		t.Errorf("GET /v1/sessions/s_park = %d %s; want one call waiting", code, out)
 	}
 }

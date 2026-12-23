@@ -465,36 +465,36 @@ func TestQueuedRunIsListed(t *testing.T) {
 		t.Fatalf("admit: %d %v", code, run)
 	}
 	id := run["id"].(string)
-	for _, path := range []string{"/v1/runs", "/v1/runs?display_status=queued", "/v1/runs?chains=1&agent=support"} {
+	for _, path := range []string{"/v1/runs", "/v1/runs?status=queued", "/v1/runs?chains=1&agent=support"} {
 		code, page := getJSON(t, ts.URL+path)
 		rows, _ := page["runs"].([]any)
 		if code != 200 || len(rows) != 1 || page["total"].(float64) != 1 {
 			t.Fatalf("GET %s: %d %v", path, code, page)
 		}
 		row := rows[0].(map[string]any)
-		if row["id"] != id || row["display_status"] != "queued" || row["ledger_only"] != true || row["prompt_preview"] != "are you there?" ||
+		if row["id"] != id || row["status"] != "queued" || row["ledger_only"] != true || row["prompt_preview"] != "are you there?" ||
 			row["resolved_via"] != registry.ViaLatest || row["placement"] != wire.PlacementEmbedded ||
 			row["agent_version"].(map[string]any)["number"].(float64) != 1 {
 			t.Errorf("GET %s row = %v", path, row)
 		}
 	}
-	if code, page := getJSON(t, ts.URL+"/v1/runs?display_status=running"); code != 200 || len(page["runs"].([]any)) != 0 {
-		t.Errorf("display_status=running: %d %v", code, page)
+	if code, page := getJSON(t, ts.URL+"/v1/runs?status=running"); code != 200 || len(page["runs"].([]any)) != 0 {
+		t.Errorf("status=running: %d %v", code, page)
 	}
-	if code, doc := getJSON(t, ts.URL+"/v1/runs/"+id); code != 200 || doc["display_status"] != "queued" || doc["children"] == nil {
+	if code, doc := getJSON(t, ts.URL+"/v1/runs/"+id); code != 200 || doc["status"] != "queued" || doc["children"] == nil {
 		t.Errorf("GET the queued run: %d %v", code, doc)
 	}
 	if code, _ := postJSON(t, ts.URL+"/v1/runs/"+id+"/cancel", map[string]any{}); code != 202 {
 		t.Fatalf("cancel: %d", code)
 	}
-	if code, page := getJSON(t, ts.URL+"/v1/runs?display_status=queued"); code != 200 || len(page["runs"].([]any)) != 0 {
+	if code, page := getJSON(t, ts.URL+"/v1/runs?status=queued"); code != 200 || len(page["runs"].([]any)) != 0 {
 		t.Errorf("after the cancel, queued: %d %v", code, page)
 	}
-	if code, doc := getJSON(t, ts.URL+"/v1/runs/"+id); code != 200 || doc["display_status"] != "cancelled" {
+	if code, doc := getJSON(t, ts.URL+"/v1/runs/"+id); code != 200 || doc["status"] != "cancelled" {
 		t.Errorf("GET the cancelled run: %d %v", code, doc)
 	}
-	if code, page := getJSON(t, ts.URL+"/v1/runs?display_status=bogus"); code != 400 {
-		t.Errorf("a bogus display_status: %d %v", code, page)
+	if code, page := getJSON(t, ts.URL+"/v1/runs?status=bogus"); code != 400 {
+		t.Errorf("a bogus status: %d %v", code, page)
 	}
 }
 
@@ -517,7 +517,7 @@ func TestApprovalRoutes(t *testing.T) {
 	// The ledger knows of the park before the trace store has the
 	// run's end (here it never gets one): the run still reads waiting,
 	// with the wait and what the ack reported, never an empty chain.
-	if code, doc := getJSON(t, ts.URL+"/v1/runs/"+run["id"].(string)); code != 200 || doc["display_status"] != "waiting" {
+	if code, doc := getJSON(t, ts.URL+"/v1/runs/"+run["id"].(string)); code != 200 || doc["status"] != "waiting" {
 		t.Errorf("the parked run: %d %v", code, doc)
 	} else {
 		chain, _ := doc["chain"].(map[string]any)
@@ -631,7 +631,7 @@ func TestChainWithTwoWaits(t *testing.T) {
 		chain, _ := doc["chain"].(map[string]any)
 		runs, _ := chain["runs"].([]any)
 		waits, _ := chain["waits"].([]any)
-		if code != 200 || len(runs) != 3 || len(waits) != 2 || chain["display_status"] != "succeeded" || runs[0].(map[string]any)["id"] != run["id"] {
+		if code != 200 || len(runs) != 3 || len(waits) != 2 || chain["status"] != "succeeded" || runs[0].(map[string]any)["id"] != run["id"] {
 			t.Fatalf("chain of %s: %d %v", of, code, chain)
 		}
 		for i, tool := range []string{"refund", "close"} {
@@ -675,7 +675,7 @@ func TestChainWithTwoWaits(t *testing.T) {
 	}
 	row := rows[0].(map[string]any)
 	chain, _ := row["chain"].(map[string]any)
-	if row["id"] != run["id"] || len(chain["runs"].([]any)) != 3 || row["display_status"] != "succeeded" {
+	if row["id"] != run["id"] || len(chain["runs"].([]any)) != 3 || row["status"] != "succeeded" {
 		t.Errorf("the chain's row = %v", row)
 	}
 	if _, raw := getJSON(t, ts.URL+"/v1/runs?chains=0"); len(raw["runs"].([]any)) != 3 {
@@ -738,7 +738,7 @@ func TestSessionTurnsAndDeleteOfQueuedRuns(t *testing.T) {
 	if code, _ := getJSON(t, ts.URL+"/v1/runs/"+ids[0]+"/status"); code != 404 {
 		t.Errorf("a deleted run's status: %d", code)
 	}
-	if code, page := getJSON(t, ts.URL+"/v1/runs?display_status=queued"); code != 200 || len(page["runs"].([]any)) != 1 {
+	if code, page := getJSON(t, ts.URL+"/v1/runs?status=queued"); code != 200 || len(page["runs"].([]any)) != 1 {
 		t.Errorf("the other session's run should still wait: %d %v", code, page)
 	}
 	if code, _ := call(t, "DELETE", ts.URL+"/v1/sessions/ses_nope", bootstrap, "", nil); code != 404 {
@@ -817,7 +817,7 @@ func TestQueuedListIsPaged(t *testing.T) {
 			t.Fatal(code)
 		}
 	}
-	for _, path := range []string{"/v1/runs?display_status=queued&limit=10", "/v1/runs?limit=10", "/v1/runs?limit=10&oldest=1"} {
+	for _, path := range []string{"/v1/runs?status=queued&limit=10", "/v1/runs?limit=10", "/v1/runs?limit=10&oldest=1"} {
 		_, page := getJSON(t, ts.URL+path)
 		if rows := page["runs"].([]any); len(rows) != 10 || page["total"] != float64(150) || page["next_before"] == nil {
 			t.Errorf("GET %s: %d rows, total %v, next_before %v; want 10 of 150 and a cursor", path, len(rows), page["total"], page["next_before"])

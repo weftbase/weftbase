@@ -28,7 +28,6 @@ import (
 	"github.com/weftbase/weftbase/client/discovery"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/client/rest"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // mcpServer is setup B's server under httptest (the token wall on,
@@ -120,7 +119,7 @@ func mcpSeed(t *testing.T) *seededServer {
 	}
 	c := rest.New(ts.URL, tok)
 	for id, status := range map[string]string{"r_ok": `"status":"succeeded"`, "r_fail": `"status":"failed"`, "r_max": `"status":"failed"`,
-		"r_park": `"status":"succeeded"`, derivedFailID: `"status":"failed"`} {
+		"r_park": `"status":"waiting"`, derivedFailID: `"status":"failed"`} {
 		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			b, err := c.Get(ctx, rest.RunPath(id), nil)
 			if err == nil && strings.Contains(string(b), status) {
@@ -267,14 +266,12 @@ func rowsOf(list string, same map[string]string) func([]byte) []byte {
 	return func(b []byte) []byte { return compactList(b, list, same) }
 }
 
-var sessionSame = map[string]string{"agent": "agent", "session_id": "id", "public_id": "public_id"}
-
 // mcpCalls is every registered tool called once against mcpSeedServer.
 func mcpCalls() []mcpCall {
 	return []mcpCall{
 		{tool: "meta", route: "/v1/meta"},
 		// I3: a read-time status word is the API's filter, as the tool documents.
-		{tool: "runs", args: map[string]any{"agent": "orders", "status": "parked"}, route: "/v1/runs?agent=orders&status=parked&chains=0", shape: rowsOf("runs", nil)},
+		{tool: "runs", args: map[string]any{"agent": "orders", "status": "waiting"}, route: "/v1/runs?agent=orders&status=waiting&chains=0", shape: rowsOf("runs", nil)},
 		{tool: "runs", args: map[string]any{"agent": "orders", "full": true}, route: "/v1/runs?agent=orders&chains=0"},
 		{tool: "search", args: map[string]any{"q": "order", "status": "succeeded"}, route: "/v1/runs?q=order&sort=started&status=succeeded&chains=0", shape: rowsOf("runs", nil)},
 		// U33.1: error_class on search and runs, the route's filter.
@@ -293,8 +290,8 @@ func mcpCalls() []mcpCall {
 		{tool: "diff", args: map[string]any{"a": "r_ok", "b": "r_max"}, route: "/v1/diff?a=r_ok&b=r_max"},
 		{tool: "export", args: map[string]any{"id": "r_ok", "format": "jsonl", "max_bytes": mcpMaxBytes}, route: "/v1/runs/r_ok/export?format=jsonl"},
 		{tool: "sessions", route: "/v1/sessions", shape: rowsOf("sessions", nil)},
-		{tool: "session", args: map[string]any{"id": "s_mcp"}, route: "/v1/sessions/s_mcp", shape: rowsOf("runs", sessionSame)},
-		{tool: "session", args: map[string]any{"id": "s_mcp", "full": true}, route: "/v1/sessions/s_mcp"},
+		{tool: "session", args: map[string]any{"id": "s_mcp"}, route: "/v1/sessions/s_mcp/turns?tail=1", shape: rowsOf("turns", turnSameAs)},
+		{tool: "session", args: map[string]any{"id": "s_mcp", "full": true, "offset": 0, "limit": 1}, route: "/v1/sessions/s_mcp/turns?offset=0&limit=1"},
 		{tool: "logs", args: map[string]any{"id": "r_ok", "severity": "info"}, route: "/v1/runs/r_ok/logs?severity=info"},
 		{tool: "spans", args: map[string]any{"id": "r_ok"}, route: "/v1/runs/r_ok/spans",
 			shape: func(b []byte) []byte { return compactSpans(b, "r_ok") }},
@@ -480,11 +477,9 @@ func TestMCPStdio(t *testing.T) {
 		t.Errorf("explain_failure r_max = %q\n%+v\ncalls %+v", line, ex, calls)
 	}
 	line, ex = explain("r_park")
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if ex.Pending != 1 || ex.StepStatus != "parked" || !strings.Contains(line, "; parked: 1 call awaiting a decision (refund)") {
-			t.Errorf("explain_failure r_park = %q\n%+v", line, ex)
-		}
-	})
+	if ex.Pending != 1 || ex.StepStatus != "parked" || !strings.Contains(line, "; parked: 1 call awaiting a decision (refund)") {
+		t.Errorf("explain_failure r_park = %q\n%+v", line, ex)
+	}
 	line, ex = explain(derivedFailID)
 	if ex.Status != "failed" || ex.StepStatus != "error" || ex.Step == nil || !strings.Contains(line, "failed at step ") ||
 		strings.Contains(line, "after step") {
@@ -981,10 +976,10 @@ func TestMCPErrorClassAndStats(t *testing.T) {
 // cursor and whether the run is terminal — the route's done renamed
 // run_terminal.
 func TestMCPWordingAndEvents(t *testing.T) {
-	if got := (runHead{ID: "r", Status: "succeeded", Steps: 1, Pending: 1}).line("L"); got != "run r (unnamed agent): succeeded, 1 step; 1 call awaiting a decision — L" {
+	if got := (runHead{ID: "r", Status: "waiting", Steps: 1, Pending: 1}).line("L"); got != "run r (unnamed agent): waiting, 1 step; 1 call awaiting a decision — L" {
 		t.Errorf("runHead line %q", got)
 	}
-	if got := sessionSummary("s", []byte(`{"agent":"","status":"ok","runs":[{}]}`)); got != "session s (unnamed agent): ok, 1 turn" {
+	if got := sessionSummary("s", []byte(`{"agent":"","status":"failed","total_turns":9,"offset":4,"turns":[{},{}]}`)); got != "session s (unnamed agent): failed, 9 turns; these are 2 from offset 4" {
 		t.Errorf("session summary %q", got)
 	}
 	if got := pageSummary("search", []byte(`{"runs":[{}],"total":1}`), "runs"); got != "search: 1 run of 1" {
@@ -1014,29 +1009,29 @@ func TestMCPWordingAndEvents(t *testing.T) {
 // the value most turns share — not the first turn's — and leaves out a
 // key no two turns agree on, so an odd first turn is said on itself.
 func TestMCPTurnDefaultsMostCommon(t *testing.T) {
-	doc := `{"id":"s","agent":"a","runs":[
-		{"id":"t1","agent":"a","model":{"provider":"p","name":"m"},"cost_badge":"unpriced","stop_reason":"stop","stopped_by":"x1","started":"2026-01-01T00:00:00Z"},
-		{"id":"t2","agent":"a","model":{"provider":"p","name":"m"},"stop_reason":"tool_calls","stopped_by":"x2","started":"2026-01-01T00:01:00Z"},
-		{"id":"t3","agent":"a","model":{"provider":"p","name":"m"},"stop_reason":"tool_calls","stopped_by":"x3","started":"2026-01-01T00:02:00Z"},
-		{"id":"t4","agent":"a","model":{"provider":"q","name":"n"},"stop_reason":"tool_calls","started":"2026-01-01T00:03:00Z"}]}`
+	doc := `{"session_id":"s","agent":"a","turns":[
+		{"key":"t1","agent":"a","model":{"provider":"p","name":"m"},"cost_badge":"unpriced","stopped_by":"max_steps","started":"2026-01-01T00:00:00Z"},
+		{"key":"t2","agent":"a","model":{"provider":"p","name":"m"},"stopped_by":"final","started":"2026-01-01T00:01:00Z"},
+		{"key":"t3","agent":"a","model":{"provider":"p","name":"m"},"stopped_by":"final","started":"2026-01-01T00:02:00Z"},
+		{"key":"t4","agent":"a","model":{"provider":"q","name":"n"},"stopped_by":"final","started":"2026-01-01T00:03:00Z"}]}`
 	var got struct {
-		TurnDefaults map[string]string   `json:"turn_defaults"`
-		Runs         []map[string]string `json:"runs"`
+		TurnDefaults map[string]string `json:"turn_defaults"`
+		Turns        []map[string]any  `json:"turns"`
 	}
-	if err := json.Unmarshal(compactList([]byte(doc), "runs", sessionSame), &got); err != nil {
+	if err := json.Unmarshal(compactList([]byte(doc), "turns", turnSameAs), &got); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"model": "p/m", "stop_reason": "tool_calls"}
+	want := map[string]string{"model": "p/m", "stopped_by": "final"}
 	if !maps.Equal(got.TurnDefaults, want) {
-		t.Errorf("turn_defaults %v, want %v (cost_badge and stopped_by: no two turns agree)", got.TurnDefaults, want)
+		t.Errorf("turn_defaults %v, want %v (cost_badge: no two turns agree)", got.TurnDefaults, want)
 	}
-	for i, w := range []map[string]string{
-		{"stop_reason": "stop", "cost_badge": "unpriced", "stopped_by": "x1"},
-		{"stopped_by": "x2"},
-		{"stopped_by": "x3"},
+	for i, w := range []map[string]any{
+		{"stopped_by": "max_steps", "cost_badge": "unpriced"},
+		{},
+		{},
 		{"model": "q/n"},
 	} {
-		r := got.Runs[i]
+		r := got.Turns[i]
 		for _, k := range turnDefaultKeys {
 			if r[k] != w[k] {
 				t.Errorf("turn %d %s = %q, want %q (%v)", i+1, k, r[k], w[k], r)
@@ -1044,8 +1039,8 @@ func TestMCPTurnDefaultsMostCommon(t *testing.T) {
 		}
 	}
 	// One turn: nothing is shared, no turn_defaults.
-	one := `{"id":"s","runs":[{"id":"t1","model":{"provider":"p","name":"m"},"stop_reason":"stop","started":"2026-01-01T00:00:00Z"}]}`
-	if b := compactList([]byte(one), "runs", sessionSame); strings.Contains(string(b), "turn_defaults") || !strings.Contains(string(b), `"model":"p/m"`) {
+	one := `{"session_id":"s","turns":[{"key":"t1","model":{"provider":"p","name":"m"},"stopped_by":"final","started":"2026-01-01T00:00:00Z"}]}`
+	if b := compactList([]byte(one), "turns", turnSameAs); strings.Contains(string(b), "turn_defaults") || !strings.Contains(string(b), `"model":"p/m"`) {
 		t.Errorf("a one-turn session: %s", b)
 	}
 }

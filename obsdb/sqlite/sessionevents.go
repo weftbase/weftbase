@@ -25,7 +25,7 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 	where := `namespace = ? AND session_id = ? AND (? = '' OR public_id = ?)`
 	args := []any{q.Session.Namespace, q.Session.ID, q.PublicID, q.PublicID}
 	if len(q.TurnKeys) > 0 {
-		where += ` AND turn_key IN (` + marks(len(q.TurnKeys)) + `) AND turn_key <> ''`
+		where += ` AND turn_key IN (` + marks(len(q.TurnKeys)) + `)`
 		args = append(args, anys(q.TurnKeys)...)
 	}
 	if len(q.Kinds) > 0 {

@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -57,8 +58,15 @@ const maxStepCountedCalls = maxRequestsLimit
 // on the block (request, attempts_badge, messages_in, compaction) and
 // in holes, deduplicated, in ADR 0028 §11's order.
 type stepDoc struct {
-	RunID    string     `json:"run_id"`
-	Step     int        `json:"step"`
+	// RunID and Step are the step's address by run
+	// (/v1/runs/{run_id}/steps/{step}): Step is the run's own index,
+	// which goes on from the run before it in a weft session and starts
+	// at 0 in every other run.
+	RunID string `json:"run_id"`
+	Step  int    `json:"step"`
+	// Turn is the step's place in its session's turn; absent for a run
+	// of no session, and one whose turn is not stored.
+	Turn     *stepTurn  `json:"turn,omitempty"`
 	Status   string     `json:"status"`
 	Reason   string     `json:"reason,omitempty"` // step_finish's stop reason
 	Started  *time.Time `json:"started,omitempty"`
@@ -109,6 +117,15 @@ type stepDoc struct {
 // (gen_ai.response.model, A4: the last successful attempt's model);
 // answered is absent when the step did not finish or the run predates
 // A4.
+type stepTurn struct {
+	Key  string `json:"key"`
+	Turn int    `json:"turn"`
+	Step int    `json:"step"` // of the turn: /v1/sessions/{id}/turns/{key}/steps/{step}
+	// Attempts are the runs that tried the step, oldest first: the last
+	// is the step's run, those before it were cut off and started again.
+	Attempts []string `json:"attempts"`
+}
+
 type stepModel struct {
 	Provider  string `json:"provider,omitempty"`
 	Requested string `json:"requested"`
@@ -313,22 +330,27 @@ type stepEvents struct {
 	start        *obsdb.PosEvent
 	finish       *obsdb.PosEvent
 	finishBody   core.StepFinish
-	pendingCalls map[string]bool // run_finish's pending call ids, when the walk reached it
+	pendingCalls map[string]bool // the calls run_finish says wait for a person, when the walk reached it
 	gaps         []int64
 }
 
 // eventHead is the fields of a stored event body the step reads.
 type eventHead struct {
-	Type    string              `json:"type"`
-	Index   int                 `json:"index"`
-	Step    int                 `json:"step"`
-	Pending []core.ToolCallPart `json:"pending"`
-	CallID  string              `json:"call_id"`
-	Name    string              `json:"name"`
-	Seq     int64               `json:"seq"`
-	Args    json.RawMessage     `json:"args"`
-	Content string              `json:"content"`
-	IsError bool                `json:"is_error"`
+	Type  string `json:"type"`
+	Index int    `json:"index"`
+	Step  int    `json:"step"`
+	// Approvals are run_finish's calls that wait for a person; Call the
+	// one a tool_approval_requested is about.
+	Approvals []struct {
+		Call core.ToolCallPart `json:"call"`
+	} `json:"tool_approvals"`
+	Call    *core.ToolCallPart `json:"call"`
+	CallID  string             `json:"call_id"`
+	Name    string             `json:"name"`
+	Seq     int64              `json:"seq"`
+	Args    json.RawMessage    `json:"args"`
+	Content string             `json:"content"`
+	IsError bool               `json:"is_error"`
 }
 
 // stepRun is what assembling any step of one run reads once: the run
@@ -345,6 +367,11 @@ type stepRun struct {
 	pages   []obsdb.EventPage
 	batches []obsdb.TranscriptBatch
 	batched bool
+	// turn is the turn the run is one of the own runs of, nil for any
+	// other run (turned: it was looked for).
+	turn   *obsdb.TurnDetail
+	turned bool
+	turnOf func() (*obsdb.TurnDetail, error)
 	// resume is where the last walk stopped: the first event that was
 	// not its step's. A walk for the next step starts there, never at
 	// page 0 — every event before it belongs to a step it has passed.
@@ -381,7 +408,47 @@ func (s *Server) loadStepRun(ctx context.Context, id string) (*stepRun, error) {
 	if sr.comps, err = s.db.Compactions(ctx, id); err != nil {
 		return nil, &stepReadError{"compactions of run", err}
 	}
+	sr.turnOf = func() (*obsdb.TurnDetail, error) {
+		turn, err := s.turnOf(ctx, sr.det.RunRow)
+		if err != nil || turn == nil {
+			return nil, err
+		}
+		return turn, s.triedSteps(ctx, turn)
+	}
 	return sr, nil
+}
+
+// place is the run in its turn: the turn, and the run's first step's
+// place in it. nil for a run that is none of a stored turn's own.
+func (sr *stepRun) place() (*obsdb.TurnDetail, int, error) {
+	if !sr.turned {
+		sr.turned = true
+		if sr.turn == nil {
+			var err error
+			if sr.turn, err = sr.turnOf(); err != nil {
+				return nil, 0, &stepReadError{"turn of run", err}
+			}
+		}
+	}
+	if sr.turn != nil {
+		for _, r := range sr.turn.Runs {
+			if r.ID == sr.id {
+				return sr.turn, max(r.FirstStep, 0), nil
+			}
+		}
+	}
+	return nil, 0, nil
+}
+
+// first is the index the run gives its first step: a weft session's run
+// counts on from the one before it, any other from 0.
+func (sr *stepRun) first() int { return ownFirstStep(sr.det.RunRow) }
+
+func ownFirstStep(rec obsdb.RunRow) int {
+	if rec.SessionID == "" {
+		return 0
+	}
+	return max(rec.FirstStep, 0)
 }
 
 // eventPage is the run's i-th events page of stepEventsPage events,
@@ -425,14 +492,12 @@ func (sr *stepRun) answers(n int, calls map[string]*stepToolCall) error {
 	if len(calls) == 0 || sr.det.SessionID == "" {
 		return nil
 	}
-	turn, err := sr.db.Turn(sr.ctx, sr.det.Session(), sr.det.TurnKey())
-	if errors.Is(err, obsdb.ErrNotFound) {
-		return nil
+	turn, first, err := sr.place()
+	if err != nil || turn == nil {
+		return err
 	}
-	if err != nil {
-		return &stepReadError{"turn of run", err}
-	}
-	i := slices.IndexFunc(turn.Runs, func(r obsdb.RunRow) bool { return r.FirstStep == n+1 })
+	next := first + n - sr.first() + 1
+	i := slices.IndexFunc(turn.Runs, func(r obsdb.RunRow) bool { return r.FirstStep == next })
 	if i < 0 {
 		return nil
 	}
@@ -526,8 +591,8 @@ walk:
 				}
 			case "run_finish":
 				out.pendingCalls = map[string]bool{}
-				for _, c := range h.Pending {
-					out.pendingCalls[c.ID] = true
+				for _, a := range h.Approvals {
+					out.pendingCalls[a.Call.ID] = true
 				}
 				if out.found {
 					endPos = pe.Pos
@@ -577,9 +642,8 @@ walk:
 
 // serveRunStep answers /v1/runs/{id}/steps/{n}.
 func (s *Server) serveRunStep(w http.ResponseWriter, r *http.Request, id, item string) {
-	n, err := strconv.Atoi(item)
-	if err != nil || n < 0 || strconv.Itoa(n) != item {
-		badRequest(w, r, "the step must be a non-negative integer ordinal")
+	n, ok := stepOrdinal(w, r, item)
+	if !ok {
 		return
 	}
 	sr, err := s.loadStepRun(r.Context(), id)
@@ -587,9 +651,28 @@ func (s *Server) serveRunStep(w http.ResponseWriter, r *http.Request, id, item s
 		writeStepError(w, r, id, n, err)
 		return
 	}
+	s.writeStep(w, r, sr, n)
+}
+
+// stepOrdinal reads a step's path segment; false when it is none (400
+// sent).
+func stepOrdinal(w http.ResponseWriter, r *http.Request, item string) (int, bool) {
+	n, err := strconv.Atoi(item)
+	if err != nil || n < 0 || strconv.Itoa(n) != item {
+		badRequest(w, r, "the step must be a non-negative integer ordinal")
+		return 0, false
+	}
+	return n, true
+}
+
+// writeStep answers with step n of sr's run, in the run's own index.
+func (s *Server) writeStep(w http.ResponseWriter, r *http.Request, sr *stepRun, n int) {
 	doc, err := sr.assembleStep(n)
+	if err == nil {
+		doc.Turn, err = sr.stepTurn(n)
+	}
 	if err != nil {
-		writeStepError(w, r, id, n, err)
+		writeStepError(w, r, sr.id, n, err)
 		return
 	}
 	s.priceStep(r.Context(), &doc, sr.det)
@@ -631,6 +714,21 @@ func (s *Server) priceStep(ctx context.Context, doc *stepDoc, det obsdb.RunDetai
 	}
 }
 
+// stepTurn is the place of the run's step n in its turn.
+func (sr *stepRun) stepTurn(n int) (*stepTurn, error) {
+	turn, first, err := sr.place()
+	if err != nil || turn == nil {
+		return nil, err
+	}
+	out := &stepTurn{Key: turn.Key, Turn: turn.Number, Step: first + n - sr.first(), Attempts: []string{sr.id}}
+	for _, st := range turn.Steps {
+		if st.Index == out.Step {
+			out.Attempts = st.Runs
+		}
+	}
+	return out, nil
+}
+
 // assembleStep is step n of sr's run as the step route serves it.
 // errNoStep for a step nothing records; a *stepReadError for a failed
 // read.
@@ -649,10 +747,11 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		}
 	}
 	// The step exists when something records it: its step_start, a
-	// request record, or the run row's step count (a run whose events
-	// were lost). A step past all three is 404, a running run's next
-	// step included.
-	if !evs.found && len(reqs) == 0 && n >= det.Steps {
+	// request record, a span of it, or the run row's step count (a run
+	// whose events were lost). A step past all of them is 404, a running
+	// run's next step included.
+	counted := n >= sr.first() && n < sr.first()+det.Steps
+	if !evs.found && len(reqs) == 0 && !counted && !slices.ContainsFunc(allSpans, func(sp obsdb.Span) bool { return spanStep(sp) == n }) {
 		return stepDoc{}, errNoStep
 	}
 
@@ -782,8 +881,21 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			if len(h.Args) > 0 {
 				c.Args = h.Args
 			}
+		case "tool_approval_requested":
+			if h.Call == nil {
+				continue
+			}
+			c := callOf(h.Call.ID, h.Call.Name)
+			c.Pending, c.Seq = true, h.Seq
+			if len(h.Call.Args) > 0 {
+				c.Args = h.Call.Args
+			}
+			if pe.Content == "stripped" || pe.Content == "none" {
+				callStripped[h.Call.ID] = true
+			}
 		case "tool_finish":
 			c := callOf(h.CallID, h.Name)
+			c.Pending = false
 			c.Result = &stepToolResult{
 				Content: h.Content, IsError: h.IsError, Bytes: int64(len(h.Content)),
 				Truncated: truncatedMarker.MatchString(h.Content),
@@ -801,7 +913,19 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	// the run) has no tool events either: its messages name the calls,
 	// the turn's next step was sent their results.
 	handedBack := len(order) == 0 && det.StoppedBy == stoppedCallsReturned
-	if maxTokens || handedBack {
+	// A call a rule refused never ran: weft sends its span alone.
+	var refused []obsdb.Span
+	if !derived && !handedBack {
+		for cid, sp := range toolSpans {
+			if calls[cid] == nil {
+				refused = append(refused, sp)
+			}
+		}
+		slices.SortFunc(refused, func(a, b obsdb.Span) int {
+			return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.SpanID, b.SpanID))
+		})
+	}
+	if maxTokens || handedBack || len(refused) > 0 {
 		if batches, err = sr.transcript(); err != nil {
 			return stepDoc{}, err
 		}
@@ -838,6 +962,12 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 				}
 			}
 		}
+	}
+	for _, sp := range refused {
+		// Content off: the messages did not name it, its span does.
+		cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
+		name, _ := sp.Attrs["gen_ai.tool.name"].(string)
+		callOf(cid, name)
 	}
 	if handedBack {
 		if err := sr.answers(n, calls); err != nil {
@@ -951,7 +1081,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			c.ChildRunID = kid.ID
 		}
 		doc.Children = append(doc.Children, stepChild{
-			ID: kid.ID, CallID: kid.ParentCallID, Agent: kid.Agent, Status: string(kid.Status), Usage: kid.Usage, rec: kid,
+			ID: kid.ID, CallID: kid.ParentCallID, Agent: kid.Agent, Status: runWord(kid), Usage: kid.Usage, rec: kid,
 		})
 	}
 	for _, cid := range order {
@@ -978,7 +1108,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		// No event of a derived run exists: the chat span's status is
 		// the step's, the run's failure its last step's.
 		doc.Status = stepOK
-		if (chat != nil && chat.StatusCode == 2) || (det.Status == obsdb.StatusFailed && n == det.Steps-1) {
+		if (chat != nil && chat.StatusCode == 2) || (det.Status == obsdb.StatusFailed && n == sr.first()+det.Steps-1) {
 			doc.Status = stepError
 		}
 	case !evs.found:
@@ -996,7 +1126,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			holes.add(obsdb.HoleGap, "the run counts this step, but no event of it was stored: a destination dropped its records", holeFix(obsdb.HoleGap))
 		}
 		doc.Status = stepOK
-		if det.Status == obsdb.StatusFailed && n == det.Steps-1 {
+		if det.Status == obsdb.StatusFailed && n == sr.first()+det.Steps-1 {
 			doc.Status = stepError
 		}
 
@@ -1023,7 +1153,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			// A failed run's last step stays an error: the counted gap
 			// (events_lost) reads failed runs too, and their root says
 			// how it ended.
-			if det.Status != obsdb.StatusFailed || n != det.Steps-1 {
+			if det.Status != obsdb.StatusFailed || n != sr.first()+det.Steps-1 {
 				doc.Status = stepOK
 			}
 		}

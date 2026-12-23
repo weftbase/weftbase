@@ -143,7 +143,7 @@ func compactStats(b []byte) []byte {
 		outDoc["groups"] = []any{} // no group is said, never omitted
 	}
 	if len(reasons.order) > 0 {
-		outDoc["cost_reasons"] = reasons.list()
+		outDoc["cost_reasons"] = reasons.list(0)
 	}
 	return marshalCompact(outDoc)
 }

@@ -32,7 +32,6 @@ import (
 	"github.com/weftbase/weft/core/seam"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/mcp"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // cardStatusErr is a provider error carrying an HTTP status the way the
@@ -417,7 +416,7 @@ func runCardsGolden(t *testing.T, skew bool) {
 	ts, _ := requestsServer(t)
 	recordCardRuns(t, ts.URL, skew)
 	finished := func(b string) bool {
-		return strings.Contains(b, `"status":"succeeded"`) || strings.Contains(b, `"status":"failed"`)
+		return strings.Contains(b, `"status":"succeeded"`) || strings.Contains(b, `"status":"failed"`) || strings.Contains(b, `"status":"waiting"`)
 	}
 
 	out := map[string]shapeDoc{}
@@ -539,13 +538,11 @@ func runCardsGolden(t *testing.T, skew bool) {
 	if !strings.Contains(string(out["mw.retry-giveup"].Steps[0]), `"giveup_reason":"budget"`) {
 		t.Errorf("mw.retry-giveup step 0 attempts lack the give-up:\n%s", out["mw.retry-giveup"].Steps[0])
 	}
-	// weft sends no tool event for a call its rule refuses, only the span;
-	// the step must still list it (the golden has no row for it yet).
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if !strings.Contains(string(out["mw.allow"].Steps[0]), `"call_id":"a1"`) {
-			t.Errorf("mw.allow step 0 does not list the refused call:\n%s", out["mw.allow"].Steps[0])
-		}
-	})
+	// weft sends no tool event for a call its rule refuses, only the span:
+	// the step lists it all the same.
+	if !strings.Contains(string(out["mw.allow"].Steps[0]), `"call_id":"a1"`) {
+		t.Errorf("mw.allow step 0 does not list the refused call:\n%s", out["mw.allow"].Steps[0])
+	}
 	if !strings.Contains(string(out["conc.parallelism"].Requests), `"parallelism":2`) {
 		t.Errorf("conc.parallelism's request records lack parallelism 2:\n%s", out["conc.parallelism"].Requests)
 	}
@@ -555,9 +552,7 @@ func runCardsGolden(t *testing.T, skew bool) {
 		t.Fatal(err)
 	}
 	stable := normCards(pretty(t, string(b)))
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		wefttest.Golden(t, "testdata/v1/cards.golden.json", []byte(stable))
-	})
+	wefttest.Golden(t, "testdata/v1/cards.golden.json", []byte(stable))
 }
 
 // normParallel makes a shape's record independent of how its parallel

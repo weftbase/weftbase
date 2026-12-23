@@ -23,7 +23,6 @@ import (
 	"github.com/weftbase/weft/otel"
 	"github.com/weftbase/weftbase/client/exporter"
 	"github.com/weftbase/weftbase/obsdb"
-	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
 // namedModel is a scripted model with a name of its own, so a fallback
@@ -250,11 +249,7 @@ func TestStepRoute(t *testing.T) {
 	for n := range docs {
 		path := "/v1/runs/r_steps/steps/" + string(rune('0'+n))
 		body := fetchJSON(t, ts, path, nil)
-		if n == 2 {
-			obsdbtest.Pending(t, "S2b", func(t testing.TB) { stepGolden(t, "step-2.golden.json", body) })
-		} else {
-			stepGolden(t, "step-"+string(rune('0'+n))+".golden.json", body)
-		}
+		stepGolden(t, "step-"+string(rune('0'+n))+".golden.json", body)
 		decode(t, body, &docs[n])
 		checkHoles(t, path, docs[n])
 	}
@@ -309,11 +304,9 @@ func TestStepRoute(t *testing.T) {
 
 	// Step 2: the compaction view, and the parked call.
 	s2 := docs[2]
-	obsdbtest.Pending(t, "S2b", func(t testing.TB) {
-		if s2.Status != "parked" || len(s2.ToolCalls) != 1 || !s2.ToolCalls[0].Pending || s2.ToolCalls[0].Result != nil {
-			t.Errorf("step 2 = status %q calls %+v, want parked with the refund pending", s2.Status, s2.ToolCalls)
-		}
-	})
+	if s2.Status != "parked" || len(s2.ToolCalls) != 1 || !s2.ToolCalls[0].Pending || s2.ToolCalls[0].Result != nil {
+		t.Errorf("step 2 = status %q calls %+v, want parked with the refund pending", s2.Status, s2.ToolCalls)
+	}
 	if s2.Compaction == nil || s2.Compaction.Scope != "run" || s2.Compaction.Badge != "compacted" || s2.Compaction.Hash == "" || s2.Compaction.Replaced != 2 {
 		t.Errorf("step 2 compaction = %+v, want the run-scope view, badged", s2.Compaction)
 	}

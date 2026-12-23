@@ -1,17 +1,17 @@
 {
   "appr.breakpoint-own": {
     "run": {
-      "display_status": "waiting",
+      "status": "waiting",
       "chain": {
         "runs": [
           {
             "id": "r_bp_own",
-            "display_status": "waiting",
+            "status": "waiting",
             "started": "2026-10-01T09:00:00Z",
             "finished": "2026-10-01T09:00:00Z"
           }
         ],
-        "display_status": "waiting",
+        "status": "waiting",
         "approvals_expired": 0,
         "approvals_denied": 0,
         "approvals_approved": 0,
@@ -58,7 +58,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 1,
@@ -544,17 +543,17 @@
   },
   "appr.breakpoint-replay": {
     "run": {
-      "display_status": "waiting",
+      "status": "waiting",
       "chain": {
         "runs": [
           {
             "id": "r_bp_pg",
-            "display_status": "waiting",
+            "status": "waiting",
             "started": "2026-10-01T09:00:00Z",
             "finished": "2026-10-01T09:00:00Z"
           }
         ],
-        "display_status": "waiting",
+        "status": "waiting",
         "approvals_expired": 0,
         "approvals_denied": 0,
         "approvals_approved": 0,
@@ -604,7 +603,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 1,
@@ -1098,17 +1096,17 @@
   },
   "appr.park": {
     "run": {
-      "display_status": "waiting",
+      "status": "waiting",
       "chain": {
         "runs": [
           {
             "id": "r_park",
-            "display_status": "waiting",
+            "status": "waiting",
             "started": "2026-10-01T09:00:00Z",
             "finished": "2026-10-01T09:00:00Z"
           }
         ],
-        "display_status": "waiting",
+        "status": "waiting",
         "approvals_expired": 0,
         "approvals_denied": 0,
         "approvals_approved": 0,
@@ -1155,7 +1153,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 1,
@@ -1641,7 +1638,7 @@
   },
   "conc.parallelism": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_par",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -1662,7 +1659,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -2942,7 +2938,7 @@
   },
   "loop.max-tokens-tools": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_maxtok",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -2963,7 +2959,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 3,
       "pending": 0,
@@ -4077,7 +4072,7 @@
   },
   "msg.parts": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_parts",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -4098,7 +4093,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,
@@ -4448,7 +4442,7 @@
   },
   "mw.allow": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_allow",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -4469,7 +4463,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -5261,6 +5254,24 @@
               "finished": "2026-10-01T09:00:00Z",
               "status": "ok"
             }
+          },
+          {
+            "call_id": "a1",
+            "name": "delete_path",
+            "args": {
+              "path": "/var/lib/postgresql"
+            },
+            "result": {
+              "content": "DENIED: the ops shell never deletes",
+              "is_error": true,
+              "bytes": 35
+            },
+            "span": {
+              "id": "5ba0000000000021",
+              "started": "2026-10-01T09:00:00Z",
+              "finished": "2026-10-01T09:00:00Z",
+              "status": "error"
+            }
           }
         ],
         "children": [],
@@ -5432,7 +5443,7 @@
   },
   "mw.repairjson": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_repair",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -5453,7 +5464,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -6278,7 +6288,7 @@
   },
   "mw.retry": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_retry",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -6299,7 +6309,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,
@@ -6812,7 +6821,7 @@
   },
   "mw.retry-giveup": {
     "run": {
-      "display_status": "failed",
+      "status": "failed",
       "id": "r_giveup",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -6833,7 +6842,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "failed",
       "err": "weft: run failed at step 0: model stream: mw: giving up after 1 retries: 429 Service Unavailable: overloaded",
       "steps": 0,
       "pending": 0,
@@ -7220,7 +7228,7 @@
   },
   "opt.prepare-step": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_prepare",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -7241,7 +7249,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -8047,7 +8054,7 @@
   },
   "out.invalid-repaired": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_output",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -8068,7 +8075,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -9033,7 +9039,7 @@
   },
   "out.no-output": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_nooutput",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -9054,7 +9060,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,
@@ -9500,7 +9505,7 @@
   },
   "runtimelab.option-lab": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_lab",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -9523,7 +9528,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 1,
       "pending": 0,
@@ -10046,7 +10050,7 @@
   },
   "rw.mcp-mesh": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_mesh",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -10067,7 +10071,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -11859,7 +11862,7 @@
   },
   "sub.failed": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_subfail",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -11880,7 +11883,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,
@@ -11919,7 +11921,7 @@
       },
       "children": [
         {
-          "display_status": "failed",
+          "status": "failed",
           "id": "r_subfail/0/w1",
           "parent_run_id": "r_subfail",
           "parent_call_id": "w1",
@@ -11935,12 +11937,12 @@
           "session_id": "",
           "public_id": "",
           "turn": 0,
+          "parent_step": 0,
           "forked_from": "",
           "meta": {},
           "started": "2026-10-01T09:00:00Z",
           "finished": "2026-10-01T09:00:00Z",
           "last_seen": "2026-10-01T09:00:00Z",
-          "status": "failed",
           "err": "weft: run failed at step 0: model stream: child model outage",
           "steps": 0,
           "pending": 0,
@@ -12778,7 +12780,7 @@
     ],
     "children": {
       "r_subfail/0/w1": {
-        "display_status": "failed",
+        "status": "failed",
         "id": "r_subfail/0/w1",
         "parent_run_id": "r_subfail",
         "parent_call_id": "w1",
@@ -12794,12 +12796,12 @@
         "session_id": "",
         "public_id": "",
         "turn": 0,
+        "parent_step": 0,
         "forked_from": "",
         "meta": {},
         "started": "2026-10-01T09:00:00Z",
         "finished": "2026-10-01T09:00:00Z",
         "last_seen": "2026-10-01T09:00:00Z",
-        "status": "failed",
         "err": "weft: run failed at step 0: model stream: child model outage",
         "steps": 0,
         "pending": 0,
@@ -12834,7 +12836,7 @@
   },
   "tools.timeout": {
     "run": {
-      "display_status": "succeeded",
+      "status": "succeeded",
       "id": "r_timeout",
       "parent_run_id": "",
       "parent_call_id": "",
@@ -12855,7 +12857,6 @@
       "started": "2026-10-01T09:00:00Z",
       "finished": "2026-10-01T09:00:00Z",
       "last_seen": "2026-10-01T09:00:00Z",
-      "status": "succeeded",
       "err": "",
       "steps": 2,
       "pending": 0,

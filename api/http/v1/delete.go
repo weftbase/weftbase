@@ -136,14 +136,22 @@ func deleteRefused(w http.ResponseWriter, r *http.Request, err error) bool {
 func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id string) {
 	key := sessionOf(r, id)
 	ctl := s.control(r)
-	det, err := s.storedSession(r.Context(), key)
-	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
-		deleteError(w, r, "session", id, err)
-		return
-	}
+	// The turns' own runs: what their tools started goes with them.
 	var ids []string
-	for _, rr := range det.runs {
-		ids = append(ids, rr.ID)
+	for q := (obsdb.TurnQuery{Session: key, Limit: 500}); ; {
+		page, err := s.db.Turns(r.Context(), q)
+		if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
+			deleteError(w, r, "session", id, err)
+			return
+		}
+		for _, t := range page.Turns {
+			for _, rr := range t.Runs {
+				ids = append(ids, rr.ID)
+			}
+		}
+		if q.Offset += len(page.Turns); len(page.Turns) == 0 || q.Offset >= page.Total {
+			break
+		}
 	}
 	if !s.owns(w, r, ctl, ids) {
 		return

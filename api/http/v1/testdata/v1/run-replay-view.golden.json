@@ -1,5 +1,5 @@
 {
-  "display_status": "succeeded",
+  "status": "succeeded",
   "id": "r_unknown",
   "parent_run_id": "",
   "parent_call_id": "",
@@ -24,7 +24,6 @@
   "started": "2020-01-01T09:00:00.123Z",
   "finished": "2020-01-01T09:00:02.123Z",
   "last_seen": "(norm)",
-  "status": "succeeded",
   "err": "",
   "steps": 1,
   "pending": 0,

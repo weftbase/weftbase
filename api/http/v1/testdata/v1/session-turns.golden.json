@@ -1,0 +1,113 @@
+{
+  "session_id": "s_orders",
+  "public_id": "pub_orders",
+  "agent": "orders",
+  "status": "interrupted",
+  "total_turns": 3,
+  "offset": 0,
+  "next_offset": null,
+  "turns": [
+    {
+      "key": "r_ok",
+      "turn": 1,
+      "status": "succeeded",
+      "agent": "orders",
+      "runs": [
+        {
+          "id": "r_ok",
+          "status": "succeeded",
+          "first_step": 0,
+          "steps": 1,
+          "started": "2020-01-01T09:00:00.123Z",
+          "finished": "2020-01-01T09:00:02.123Z"
+        }
+      ],
+      "steps": 1,
+      "started": "2020-01-01T09:00:00.123Z",
+      "finished": "2020-01-01T09:00:02.123Z",
+      "last_seen": "2020-01-01T09:00:02.123Z",
+      "prompt_preview": "Where is order 42?",
+      "model": {
+        "provider": "wefttest",
+        "name": "script"
+      },
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 4
+      },
+      "cost_usd": 0,
+      "cost_known": true,
+      "cost_badge": "scripted",
+      "cost_reason": "a scripted model: nothing bills it, an exact $0",
+      "cache": "exact"
+    },
+    {
+      "key": "r_fail",
+      "turn": 2,
+      "status": "failed",
+      "agent": "orders",
+      "runs": [
+        {
+          "id": "r_fail",
+          "status": "failed",
+          "first_step": 0,
+          "steps": 1,
+          "started": "2020-01-01T09:01:00.123Z",
+          "finished": "2020-01-01T09:01:02.123Z"
+        }
+      ],
+      "steps": 1,
+      "started": "2020-01-01T09:01:00.123Z",
+      "finished": "2020-01-01T09:01:02.123Z",
+      "last_seen": "2020-01-01T09:01:02.123Z",
+      "prompt_preview": "Where is order 43?",
+      "model": {
+        "provider": "wefttest",
+        "name": "script"
+      },
+      "err": "wefttest: injected provider 500",
+      "usage": {
+        "input_tokens": 8,
+        "output_tokens": 2
+      },
+      "cost_usd": 0,
+      "cost_known": true,
+      "cost_badge": "scripted",
+      "cost_reason": "a scripted model: nothing bills it, an exact $0",
+      "cache": "exact"
+    },
+    {
+      "key": "r_stale",
+      "turn": 3,
+      "status": "interrupted",
+      "agent": "orders",
+      "runs": [
+        {
+          "id": "r_stale",
+          "status": "interrupted",
+          "steps": 0,
+          "started": "2020-01-01T09:03:00.123Z",
+          "finished": null
+        }
+      ],
+      "steps": 0,
+      "started": "2020-01-01T09:03:00.123Z",
+      "finished": null,
+      "last_seen": "2020-01-01T09:03:00.323Z",
+      "model": {
+        "provider": "wefttest",
+        "name": "script"
+      },
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unknown",
+      "cost_reason": "1 of 1 runs' cost not known yet (the run's end (run_finish or its invoke_agent span) never arrived: its usage is not recorded)",
+      "cache": "exact"
+    }
+  ]
+}
+

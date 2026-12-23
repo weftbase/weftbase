@@ -14,107 +14,71 @@ import (
 // TestTimelineSummarizerCost (U15.1, UX-B-13): the session timeline
 // prices thread's summarizer calls — never in a turn's usage — each
 // mark's at its summarizer_model's rates when recorded, else at its
-// turn's model's — an estimate, said so; the session's figure adds what of SummarizerUsage no mark read names
-// (a marker past the cap) at each marker model's rates (the newest
-// turn's, an estimate, when the markers named none); an unpriced part makes the figure not known, its reason and
-// model kept.
+// turn's model's — an estimate, said so; the session's figure is each
+// marker model's part at its own rates (the newest turn's, an estimate,
+// for the part whose markers named none); an unpriced part makes the
+// figure not known, its reason and model kept.
 func TestTimelineSummarizerCost(t *testing.T) {
 	s := New(DB(fixtureDB(t)))
 	t.Cleanup(func() { _ = s.Close() })
-	run := func(id, provider, model string) obsdb.RunRow {
-		return obsdb.RunRow{ID: id, Provider: provider, Model: model}
+	turn := func(key, model string) obsdb.Turn {
+		return obsdb.Turn{Key: key, Runs: []obsdb.RunRow{{ID: key, Provider: "openai", Model: model}}}
 	}
-	str := func(v string) *string { return &v }
-	mark := func(runID *string, fields map[string]any) sessionEntry {
-		return sessionEntry{Kind: "compaction", RunID: runID, Fields: fields}
+	mark := func(turn string, fields map[string]any) sessionEntry {
+		return sessionEntry{Kind: "compaction", TurnKey: &turn, Fields: fields}
+	}
+	read := func(turns []obsdb.Turn, marks ...sessionEntry) []timelineTurn {
+		doc := timelineDoc{Turns: make([]timelineTurn, len(turns)), Marks: marks}
+		s.countMarks(&doc, turns)
+		return doc.Turns
 	}
 	usage := map[string]any{"input_tokens": float64(1_000_000), "output_tokens": float64(0)}
-	det := storedSession{
-		SessionRow: obsdb.SessionRow{ID: "s", SummarizerUsage: core.Usage{InputTokens: 3_000_000},
-			SummarizerModels: []obsdb.ModelUsage{{Usage: core.Usage{InputTokens: 3_000_000}}}},
-		runs: []obsdb.RunRow{run("s-t1", "openai", "gpt-4o-mini"), run("s-t2", "openai", "gpt-4o")},
+	in := func(n int64) core.Usage { return core.Usage{InputTokens: n} }
+	turns := []obsdb.Turn{turn("t1", "gpt-4o-mini"), turn("t2", "gpt-4o")}
+	got := read(turns,
+		// t1's at its own recorded summarizer model (gpt-4o-mini: $0.15 / 1M in).
+		mark("t1", map[string]any{"summarizer_usage": usage,
+			"summarizer_model": map[string]any{"provider": "openai", "name": "gpt-4o-mini"}}),
+		// t2's names no model: the turn's (gpt-4o: $2.50 / 1M in).
+		mark("t2", map[string]any{"summarizer_usage": usage}),
+		// A mark without a summarizer call is no part of it.
+		mark("t2", map[string]any{"replaced": float64(3)}))
+	if got[0].Marks != 1 || got[1].Marks != 2 || got[0].Summarizer == nil || got[1].Summarizer == nil {
+		t.Fatalf("turns = %+v", got)
 	}
-	doc := timelineDoc{
-		Turns: []timelineTurn{{RunID: "s-t1"}, {RunID: "s-t2"}},
-		Marks: []sessionEntry{
-			// t1's at its own recorded summarizer model (gpt-4o-mini: $0.15 / 1M in).
-			mark(str("s-t1"), map[string]any{"summarizer_usage": usage,
-				"summarizer_model": map[string]any{"provider": "openai", "name": "gpt-4o-mini"}}),
-			// t2's names no model: the turn's (gpt-4o: $2.50 / 1M in).
-			mark(str("s-t2"), map[string]any{"summarizer_usage": usage}),
-			// A mark without a summarizer call is no part of it.
-			mark(str("s-t2"), map[string]any{"replaced": float64(3)}),
-		},
-	}
-	s.priceSummarizer(&doc, det)
-	if doc.Turns[0].Summarizer == nil || doc.Turns[1].Summarizer == nil {
-		t.Fatalf("turn figures = %+v, %+v", doc.Turns[0].Summarizer, doc.Turns[1].Summarizer)
-	}
-	if got := *doc.Turns[0].Summarizer.CostUSD; got != 0.15 {
-		t.Errorf("t1's summarizer = %v, want 0.15 (its recorded model)", got)
-	}
-	if got := *doc.Turns[1].Summarizer.CostUSD; got != 2.5 {
-		t.Errorf("t2's summarizer = %v, want 2.5 (the turn's model)", got)
+	if f := got[0].Summarizer; *f.CostUSD != 0.15 || f.CostBadge != "" {
+		t.Errorf("t1's summarizer = %+v, want 0.15 (its recorded model), no badge", f)
 	}
 	// The turn's model is a stand-in: the figure is known, an estimate,
 	// and says why (U15.1-fix).
-	if f := doc.Turns[1].Summarizer; !f.CostKnown || f.CostBadge != costEstimate || f.CostReason != estimateReason {
-		t.Errorf("t2's summarizer = %+v, want a known estimate", f)
+	if f := got[1].Summarizer; *f.CostUSD != 2.5 || !f.CostKnown || f.CostBadge != costEstimate || f.CostReason != estimateReason {
+		t.Errorf("t2's summarizer = %+v, want 2.5 (the turn's model), a known estimate", f)
 	}
-	if f := doc.Turns[0].Summarizer; f.CostBadge != "" {
-		t.Errorf("t1's summarizer (its recorded model) = %+v, want no badge", f)
+	gpt4o := core.ModelInfo{Provider: "openai", Name: "gpt-4o"}
+	// The whole: 1M at gpt-4o-mini and 2M no marker names a model for.
+	f := s.summarizerFigure([]obsdb.ModelUsage{{Provider: "openai", Model: "gpt-4o-mini", Usage: in(1_000_000)}, {Usage: in(2_000_000)}}, gpt4o)
+	if f == nil || f.Usage.InputTokens != 3_000_000 || *f.CostUSD != 0.15+5 || f.CostBadge != costEstimate || f.CostReason != estimateReason {
+		t.Errorf("session summarizer = %+v, want 5.15, an estimate (a part at a stand-in model)", f)
 	}
-	// The whole: both marks plus the 1M input no mark names, at the
-	// newest turn's model (gpt-4o).
-	if doc.Summarizer == nil || doc.Summarizer.Usage.InputTokens != 3_000_000 {
-		t.Fatalf("session figure = %+v", doc.Summarizer)
-	}
-	if got := *doc.Summarizer.CostUSD; got != 0.15+2.5+2.5 {
-		t.Errorf("session summarizer = %v, want 5.15", got)
-	}
-	if doc.Summarizer.CostBadge != costEstimate || doc.Summarizer.CostReason != estimateReason {
-		t.Errorf("session summarizer = %+v, want an estimate (parts at a stand-in model)", doc.Summarizer)
-	}
-
-	// The markers carry the model (obsdb.SessionRow.SummarizerModels): the
-	// rest no mark read names is priced at each one's own rates.
-	markers := det
-	// Two models: an unmarked remainder priced per model — 1M at
-	// gpt-4o-mini (0.15) and 2M at gpt-4o (5.00) beside t1's marked 1M.
-	markers.SummarizerModels = []obsdb.ModelUsage{
-		{Provider: "openai", Model: "gpt-4o", Usage: core.Usage{InputTokens: 2_000_000}},
-		{Provider: "openai", Model: "gpt-4o-mini", Usage: core.Usage{InputTokens: 2_000_000}},
-	}
-	markers.SummarizerUsage = core.Usage{InputTokens: 4_000_000}
-	doc = timelineDoc{
-		Turns: []timelineTurn{{RunID: "s-t1"}, {RunID: "s-t2"}},
-		Marks: []sessionEntry{mark(str("s-t1"), map[string]any{"summarizer_usage": usage,
-			"summarizer_model": map[string]any{"provider": "openai", "name": "gpt-4o-mini"}})},
-	}
-	s.priceSummarizer(&doc, markers)
-	if f := doc.Summarizer; f == nil || f.Usage.InputTokens != 4_000_000 || *f.CostUSD != 0.15+0.15+5 || f.CostBadge != "" {
+	// Two models: each part at its own rates, exact.
+	f = s.summarizerFigure([]obsdb.ModelUsage{{Provider: "openai", Model: "gpt-4o", Usage: in(2_000_000)},
+		{Provider: "openai", Model: "gpt-4o-mini", Usage: in(2_000_000)}}, gpt4o)
+	if f == nil || f.Usage.InputTokens != 4_000_000 || *f.CostUSD != 5+0.3 || f.CostBadge != "" {
 		t.Errorf("session summarizer per marker model = %+v, want 5.30 exact", f)
 	}
-
 	// An unpriced summarizer model: the turn's and the session's figure
 	// are not known, the model named.
-	doc = timelineDoc{
-		Turns: []timelineTurn{{RunID: "s-t1"}},
-		Marks: []sessionEntry{mark(str("s-t1"), map[string]any{"summarizer_usage": usage,
-			"summarizer_model": map[string]any{"provider": "acme", "name": "x"}})},
-	}
-	s.priceSummarizer(&doc, storedSession{runs: det.runs[:1]})
-	for _, f := range []*summarizerCost{doc.Turns[0].Summarizer, doc.Summarizer} {
+	got = read(turns[:1], mark("t1", map[string]any{"summarizer_usage": usage,
+		"summarizer_model": map[string]any{"provider": "acme", "name": "x"}}))
+	for _, f := range []*summarizerCost{got[0].Summarizer,
+		s.summarizerFigure([]obsdb.ModelUsage{{Provider: "acme", Model: "x", Usage: in(1_000_000)}}, gpt4o)} {
 		if f == nil || f.CostKnown || f.CostUSD != nil || f.CostBadge != costUnpriced || len(f.UnpricedModels) != 1 || f.UnpricedModels[0] != "acme/x" {
 			t.Errorf("unpriced figure = %+v", f)
 		}
 	}
-
 	// Nothing summarized: no figure at all.
-	doc = timelineDoc{Turns: []timelineTurn{{RunID: "s-t1"}}}
-	s.priceSummarizer(&doc, storedSession{runs: det.runs[:1]})
-	if doc.Summarizer != nil || doc.Turns[0].Summarizer != nil {
-		t.Errorf("no summarizer call, figures = %+v, %+v", doc.Summarizer, doc.Turns[0].Summarizer)
+	if got, f := read(turns[:1]), s.summarizerFigure(nil, gpt4o); f != nil || got[0].Summarizer != nil {
+		t.Errorf("no summarizer call, figures = %+v, %+v", f, got[0].Summarizer)
 	}
 }
 

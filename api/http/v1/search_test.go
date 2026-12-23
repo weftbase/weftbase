@@ -113,7 +113,7 @@ func TestSearchRoute(t *testing.T) {
 		{"min_cost=-1", "bad_request", "min_cost must be a non-negative number of USD"},
 		{"min_cost=NaN", "bad_request", "min_cost must be a non-negative number of USD"},
 		{"sort=price", "bad_request", "sort must be started, duration, tokens or cost"},
-		{"status=done", "bad_request", "status must be"},
+		{"status=done", "bad_request", "status is queued"},
 		{"since=yesterday", "bad_request", "since must be RFC 3339"},
 		{"until=1700000000000", "bad_request", "until must be RFC 3339"},
 		{"min_tokens=-1", "bad_request", "min_tokens must be a non-negative integer"},
