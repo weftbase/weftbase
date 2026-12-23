@@ -387,7 +387,7 @@ func exportTurnChildren(ctx context.Context, db obsdb.DB, c *coster, turns []obs
 	var all []obsdb.RunRow
 	for _, id := range ids {
 		c.prime(id, kids[id])
-		all = append(all, subagents(id, c.kids[id])...)
+		all = append(all, c.kids[id]...)
 	}
 	c.primeTrees(all)
 	return kids, true

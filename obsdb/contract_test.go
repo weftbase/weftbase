@@ -110,11 +110,8 @@ type expectDoc struct {
 	Case        string `json:"case"`
 	Description string `json:"description"`
 	// Comment says why an answer that is not obvious is right.
-	Comment string `json:"comment,omitempty"`
-	// Pending names, per section below (runs, sessions, turns, waits,
-	// traces, events), the plan item that makes the stores answer it.
-	Pending map[string]string `json:"pending,omitempty"`
-	Runs    []contractRun     `json:"runs"`
+	Comment string        `json:"comment,omitempty"`
+	Runs    []contractRun `json:"runs"`
 	// Sessions, Turns and Waits are the case's sessions (by namespace and
 	// id), their turns (in the order they began) and the calls that waited
 	// for a person (in the order they were asked). Omitted for a case with
@@ -428,33 +425,24 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 		t.Run(d.Name(), func(t *testing.T) {
 			want := readExpect(t, dir)
 			db := open(t)
-			ingestCase(t, db, dir) // a pending case's input must still be valid OTLP
+			ingestCase(t, db, dir)
 			if want.Case != d.Name() {
 				t.Fatalf("expect.json names case %q, directory is %q", want.Case, d.Name())
 			}
-			section := func(name string, check func(t testing.TB)) {
-				t.Run(name, func(t *testing.T) {
-					if item := want.Pending[name]; item != "" {
-						obsdbtest.Pending(t, item, check)
-						return
-					}
-					check(t)
-				})
-			}
-			section("runs", func(t testing.TB) { diffJSON(t, backend, dir, observeRuns(t, db), want.Runs) })
-			section("sessions", func(t testing.TB) { diffJSON(t, backend, dir, observeSessions(t, db), want.Sessions) })
+			t.Run("runs", func(t *testing.T) { diffJSON(t, backend, dir, observeRuns(t, db), want.Runs) })
+			t.Run("sessions", func(t *testing.T) { diffJSON(t, backend, dir, observeSessions(t, db), want.Sessions) })
 			if want.Sessions != nil {
-				section("turns", func(t testing.TB) { diffJSON(t, backend, dir, observeTurns(t, db), want.Turns) })
-				section("waits", func(t testing.TB) { diffJSON(t, backend, dir, observeWaits(t, db), want.Waits) })
+				t.Run("turns", func(t *testing.T) { diffJSON(t, backend, dir, observeTurns(t, db), want.Turns) })
+				t.Run("waits", func(t *testing.T) { diffJSON(t, backend, dir, observeWaits(t, db), want.Waits) })
 			}
 			if want.Traces != nil {
-				section("traces", func(t testing.TB) { diffJSON(t, backend, dir, observeTraces(t, db), want.Traces) })
+				t.Run("traces", func(t *testing.T) { diffJSON(t, backend, dir, observeTraces(t, db), want.Traces) })
 			}
 			// The session records as the backend stored them, read back per
 			// session (U12.2's index): what the case's logs.json carries.
-			section("events", func(t testing.TB) { checkSessionEvents(t, backend, dir, db, threadRecordsOf(t, dir)) })
+			t.Run("events", func(t *testing.T) { checkSessionEvents(t, backend, dir, db, threadRecordsOf(t, dir)) })
 			// Every read of a session against its turns.
-			section("filters", func(t testing.TB) { obsdbtest.CheckTurnFactFilters(t, db) })
+			t.Run("filters", func(t *testing.T) { obsdbtest.CheckTurnFactFilters(t, db) })
 		})
 	}
 	if n < 10 {

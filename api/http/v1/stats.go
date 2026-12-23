@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -57,16 +55,23 @@ import (
 // a replay from step 3 counts under step 0.
 //
 // A run is in the window when it started in [since, until); its spans
-// count with it, in its bucket. The series has statsBuckets buckets of
-// bucket_ms each (the window cut in 24 equal parts: an hour over a day,
-// seven over a week). What each number counts per by is
-// obsdb.StatsGroup's table; on the wire:
+// count with it, in its bucket; a turn likewise. The series has
+// statsBuckets buckets of bucket_ms each (the window cut in 24 equal
+// parts: an hour over a day, seven over a week). What each number counts
+// per by is obsdb.StatsGroup's table; on the wire:
 //
-//	runs, failed        the group's runs, those that failed
+//	runs, failed,       the group's runs — a session's step is one — those
+//	cancelled           that failed and, apart, those canceled
 //	failure_rate        failed / runs for agent and error_type,
 //	                    failed_calls / calls for model, tool and step;
 //	                    null with nothing to divide
+//	turns               by=agent: the sessions' turns by status, their
+//	                    failure_rate and their own duration_ms (without
+//	                    the time a person had them); null when a filter
+//	                    only a run can pass is set (parent, status)
 //	calls, failed_calls model calls (tool calls for by=tool)
+//	summaries           the compactions a model summarized, which are no
+//	                    calls; their tokens and cost are in the group's
 //	input_tokens,
 //	output_tokens       the model calls' own usage (never a run's
 //	                    rolled-up total: a subagent's tokens are its own)
@@ -80,9 +85,10 @@ import (
 //	                    null when none
 //	retry_rate          retried / calls (model calls that took more
 //	                    than one attempt); null for by=tool or no calls
-//	denials             refused tool calls (problems.denied's rule)
-//	series[]            {runs, failed, calls, failed_calls, input_tokens,
-//	                    output_tokens} per bucket, oldest first
+//	denials             refused tool calls: problems.denied's rule, and a
+//	                    session's denied approvals
+//	series[]            {runs, failed, cancelled, calls, failed_calls,
+//	                    input_tokens, output_tokens} per bucket, oldest first
 //	delegated           by=agent alone: {runs, input_tokens,
 //	                    output_tokens, cost block} — the model calls of the
 //	                    runs below the agent's runs in their Subagent
@@ -119,18 +125,24 @@ type statsBody struct {
 	// OutcomesCapped: the outcomes (by=agent) were read from the
 	// window's newest statsTotalRows runs only.
 	OutcomesCapped bool `json:"outcomes_capped,omitempty"`
-	GroupsCut      int  `json:"groups_cut,omitempty"`
+	// TurnsCapped: the window holds more sessions than one answer reads;
+	// turns, summaries and denied approvals are the newest sessions'.
+	TurnsCapped bool `json:"turns_capped,omitempty"`
+	GroupsCut   int  `json:"groups_cut,omitempty"`
 }
 
 type statsGroup struct {
-	Key          string   `json:"key"`
-	Runs         int64    `json:"runs"`
-	Failed       int64    `json:"failed"`
-	FailureRate  *float64 `json:"failure_rate"`
-	Calls        int64    `json:"calls"`
-	FailedCalls  int64    `json:"failed_calls"`
-	InputTokens  int64    `json:"input_tokens"`
-	OutputTokens int64    `json:"output_tokens"`
+	Key          string      `json:"key"`
+	Runs         int64       `json:"runs"`
+	Failed       int64       `json:"failed"`
+	Cancelled    int64       `json:"cancelled"`
+	FailureRate  *float64    `json:"failure_rate"`
+	Turns        *statsTurns `json:"turns"`
+	Calls        int64       `json:"calls"`
+	FailedCalls  int64       `json:"failed_calls"`
+	Summaries    int64       `json:"summaries,omitempty"`
+	InputTokens  int64       `json:"input_tokens"`
+	OutputTokens int64       `json:"output_tokens"`
 	costFields
 	DurationMS *statsPercentiles `json:"duration_ms"`
 	TTFTMS     *statsPercentiles `json:"ttft_ms"`
@@ -139,12 +151,10 @@ type statsGroup struct {
 	Denials    int64             `json:"denials"`
 	Series     []statsBucket     `json:"series"`
 	// Outcomes and OutcomeSeries are by=agent's (absent with a status
-	// filter): the group's runs by status — succeeded, failed
-	// (cancelled runs are not failures here, unlike failed above, which
-	// is the trace store's status), cancelled, waiting, running,
-	// interrupted — with failure_rate = failed / (succeeded + failed),
-	// cost and the runs' durations; over the window, and per bucket
-	// (series order). A parked run and its resume are one run.
+	// filter): the group's runs and turns by status, the runs' as the
+	// ledger has them, with the tokens and the cost of its own calls;
+	// over the window, and per bucket (series order). A parked run and
+	// its resume are one run.
 	Outcomes      *statsTotalBucket  `json:"outcomes,omitempty"`
 	OutcomeSeries []statsTotalBucket `json:"outcome_series,omitempty"`
 	// Delegated is by=agent's: what the agent's subagents spent for it
@@ -171,9 +181,37 @@ type statsPercentiles struct {
 	N   int64   `json:"n"`
 }
 
+// statsTurns is the turns that began, by how they stand
+// (obsdb.TurnStatus).
+type statsTurns struct {
+	Count       int64 `json:"count"`
+	Queued      int64 `json:"queued"`
+	Running     int64 `json:"running"`
+	Waiting     int64 `json:"waiting"`
+	Succeeded   int64 `json:"succeeded"`
+	Failed      int64 `json:"failed"`
+	Cancelled   int64 `json:"cancelled"`
+	Interrupted int64 `json:"interrupted"`
+	Ended       int64 `json:"ended"`
+	Unknown     int64 `json:"unknown"`
+	Dropped     int64 `json:"dropped"`
+	// FailureRate is failed / (succeeded + failed).
+	FailureRate *float64 `json:"failure_rate"`
+	// DurationMS is the finished turns' own time: start to end without
+	// what they waited for a person.
+	DurationMS *statsPercentiles `json:"duration_ms"`
+}
+
+func turnsOf(c obsdb.TurnCounts, took obsdb.Percentiles) *statsTurns {
+	return &statsTurns{Count: c.Turns, Queued: c.Queued, Running: c.Running, Waiting: c.Waiting, Succeeded: c.Succeeded, Failed: c.Failed,
+		Cancelled: c.Cancelled, Interrupted: c.Interrupted, Ended: c.Ended, Unknown: c.Unknown, Dropped: c.Dropped,
+		FailureRate: ratio(c.Failed, c.Succeeded+c.Failed), DurationMS: percentilesOf(took)}
+}
+
 type statsBucket struct {
 	Runs         int64 `json:"runs"`
 	Failed       int64 `json:"failed"`
+	Cancelled    int64 `json:"cancelled"`
 	Calls        int64 `json:"calls"`
 	FailedCalls  int64 `json:"failed_calls"`
 	InputTokens  int64 `json:"input_tokens"`
@@ -271,7 +309,7 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 	}
 	out := statsBody{By: string(page.By), Since: page.Since, Until: page.Until, Buckets: page.Buckets,
 		BucketMS: page.Bucket.Milliseconds(), BucketStarts: bucketStarts(page.Since, page.Bucket, page.Buckets),
-		Groups: make([]statsGroup, 0, len(page.Groups)), GroupsCut: page.GroupsCut}
+		Groups: make([]statsGroup, 0, len(page.Groups)), GroupsCut: page.GroupsCut, TurnsCapped: page.TurnsCapped}
 	// by=agent: the runs by outcome (status), for the group and
 	// each bucket, read from the run rows.
 	var pass outcomePass
@@ -290,7 +328,11 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 	for _, g := range page.Groups {
 		sg := s.statsGroupOf(page.By, g)
 		sg.RunsQuery = runsQueryOf(q, query, page.By, g.Key)
+		if page.By == obsdb.StatsByAgent && query.CountsTurns() {
+			sg.Turns = turnsOf(g.Turns, g.TurnTime)
+		}
 		if o := pass.byAgent[g.Key]; o != nil {
+			s.spend(o, g, query)
 			sg.Outcomes = &o.total
 			sg.OutcomeSeries = o.series
 		}
@@ -316,7 +358,7 @@ func percentilesOf(p obsdb.Percentiles) *statsPercentiles {
 }
 
 func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
-	out := statsGroup{Key: g.Key, Runs: g.Runs, Failed: g.Failed, Calls: g.Calls, FailedCalls: g.FailedCalls,
+	out := statsGroup{Key: g.Key, Runs: g.Runs, Failed: g.Failed, Cancelled: g.Cancelled, Calls: g.Calls, FailedCalls: g.FailedCalls, Summaries: g.Summaries,
 		InputTokens: g.Usage.InputTokens, OutputTokens: g.Usage.OutputTokens,
 		costFields: s.statsCost(by, g).fields(),
 		DurationMS: percentilesOf(g.Duration), TTFTMS: percentilesOf(g.TTFT),
@@ -339,8 +381,8 @@ func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
 		out.Delegated = d
 	}
 	for i, b := range g.Series {
-		out.Series[i] = statsBucket{Runs: b.Runs, Failed: b.Failed, Calls: b.Calls, FailedCalls: b.FailedCalls,
-			InputTokens: b.InputTokens, OutputTokens: b.OutputTokens}
+		out.Series[i] = statsBucket{Runs: b.Runs, Failed: b.Failed, Cancelled: b.Cancelled, Calls: b.Calls, FailedCalls: b.FailedCalls,
+			InputTokens: b.Usage.InputTokens, OutputTokens: b.Usage.OutputTokens}
 	}
 	return out
 }
@@ -391,6 +433,7 @@ func (s *Server) priceModels(models []obsdb.ModelUsage, usage core.Usage) cost {
 		}
 		out.usd += c.usd
 	}
+	out.floor, out.priced, out.runs = out.usd, parts-unpriced, parts
 	switch {
 	case parts == 0 && scriptedIdle > 0 && otherIdle == 0:
 		// Every call was scripted (zero usage by design): an exact $0,
@@ -460,21 +503,22 @@ func bucketStarts(since time.Time, width time.Duration, n int) []time.Time {
 	return out
 }
 
-// statsTotal is GET /v1/stats?by=total: the window's top-level runs as
-// one series, no grouping — what a runs-over-time chart and the
-// overview's tiles read. It is computed from the run rows (newest
-// first, at most statsTotalRows of them: Capped says the window held
-// more and the oldest buckets are short), so a bucket also has what the
-// grouped form's has not: cost and the runs' own durations.
+// statsTotal is GET /v1/stats?by=total: the window as one series, no
+// grouping — what a runs-over-time chart and the overview's tiles read.
 //
-// A run is counted in the bucket it started in, under its
+// The runs are counted from their rows (newest first, at most
+// statsTotalRows of them: Capped says the window held more and the
+// oldest buckets are short), each in the bucket it started in, under its
 // status — the ledger's word where it holds the run, as the
 // runs list shows it — and a queued run no trace names yet is counted
 // too, from the ledger (at its admission). Top-level runs only unless
 // parent says otherwise, and a parked run with its resume is one run,
 // counted at the resume (at the parked run while its resume is still
-// queued, as queued). Tokens and cost are the whole run's, its
-// subagents' included.
+// queued, as queued).
+//
+// The turns, the tokens and the cost are the store's (obsdb.StatsByTotal):
+// each model call of every run, subagents' included, and each summary,
+// once, at its own model.
 type statsTotal struct {
 	By           string             `json:"by"`
 	Since        time.Time          `json:"since"`
@@ -485,6 +529,7 @@ type statsTotal struct {
 	Total        statsTotalBucket   `json:"total"`
 	Series       []statsTotalBucket `json:"series"`
 	Capped       bool               `json:"capped,omitempty"`
+	TurnsCapped  bool               `json:"turns_capped,omitempty"`
 }
 
 type statsTotalBucket struct {
@@ -508,10 +553,11 @@ type statsTotalBucket struct {
 	// that happened (by=total only; 0 elsewhere).
 	ApprovalsExpired int64 `json:"approvals_expired"`
 	ApprovalsDenied  int64 `json:"approvals_denied"`
-	// CostUSD sums the runs' known costs; CostKnown is false when some
-	// run's cost is not known (an unpriced model).
-	CostUSD   float64 `json:"cost_usd"`
-	CostKnown bool    `json:"cost_known"`
+	// What the tokens come to.
+	costFields
+	// Turns are the turns that began; null when a filter only a run can
+	// pass is set (parent).
+	Turns *statsTurns `json:"turns"`
 	// DurationMS is over the bucket's finished runs, start to end; null
 	// when none finished.
 	DurationMS *statsPercentiles `json:"duration_ms"`
@@ -523,7 +569,7 @@ func (b *statsTotalBucket) add(r runRow) {
 	// A parked run that was resumed is not a run of its own here: its
 	// chain is counted once, at the run that ended it (or still goes
 	// on) — at the parked run while its resume is queued with no trace
-	// yet, as queued. Its tokens and cost count where they were spent.
+	// yet, as queued.
 	if r.ResumedBy == "" || r.resumeQueued {
 		b.Runs++
 		status := r.Status
@@ -547,31 +593,35 @@ func (b *statsTotalBucket) add(r runRow) {
 			b.Interrupted++
 		}
 	}
-	b.InputTokens += r.Usage.InputTokens
-	b.OutputTokens += r.Usage.OutputTokens
-	for _, c := range []struct {
-		usd   *float64
-		known bool
-	}{{r.CostUSD, r.CostKnown}, {r.DelegatedCostUSD, r.DelegatedCostKnown || r.DelegatedCostUSD == nil && r.ChildrenCount == 0}} {
-		if c.usd != nil {
-			b.CostUSD += *c.usd
-		}
-		if !c.known {
-			b.CostKnown = false
-		}
-	}
 	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting {
 		b.durations = append(b.durations, float64(r.Finished.Sub(r.Started).Microseconds())/1000)
 	}
 }
 
 func (b *statsTotalBucket) finish() {
-	b.CostUSD = round6(b.CostUSD)
 	b.FailureRate = ratio(b.Failed, b.Succeeded+b.Failed)
-	if n := len(b.durations); n > 0 {
-		sort.Float64s(b.durations)
-		rank := func(p float64) float64 { return b.durations[min(int(math.Ceil(p*float64(n)))-1, n-1)] }
-		b.DurationMS = &statsPercentiles{P50: round6(rank(0.50)), P95: round6(rank(0.95)), N: int64(n)}
+	b.DurationMS = percentilesOf(obsdb.PercentilesOf(b.durations))
+}
+
+// spend sets what the store counted of a group beside its runs: the
+// tokens, their cost and the turns, over the window and by bucket.
+func (s *Server) spend(o *outcomeSeries, g obsdb.StatsGroup, q obsdb.StatsQuery) {
+	set := func(b *statsTotalBucket, models []obsdb.ModelUsage, u core.Usage, turns obsdb.TurnCounts, took obsdb.Percentiles) {
+		b.InputTokens, b.OutputTokens = u.InputTokens, u.OutputTokens
+		if b.costFields = (cost{known: true, cache: cacheExact}).fields(); len(models) > 0 { // no call: an exact $0
+			b.costFields = s.priceModels(models, u).fields()
+		}
+		if q.CountsTurns() {
+			b.Turns = turnsOf(turns, took)
+		}
+	}
+	set(&o.total, g.Models, g.Usage, g.Turns, g.TurnTime)
+	for i := range o.series {
+		b := obsdb.StatsBucket{}
+		if i < len(g.Series) {
+			b = g.Series[i]
+		}
+		set(&o.series[i], b.Models, b.Usage, b.Turns, b.TurnTime)
 	}
 }
 
@@ -604,7 +654,11 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 		badRequest(w, r, "the window is too short for that many buckets")
 		return
 	}
-	query := obsdb.RunQuery{Agent: q.Get("agent"), Meta: tagParams(q)}
+	if q.Get("status") != "" {
+		badRequest(w, r, "by=total counts the runs of every status, each under its own: it takes no status")
+		return
+	}
+	query := obsdb.RunQuery{Agent: q.Get("agent"), PublicID: q.Get("public_id"), Meta: tagParams(q)}
 	if _, set := q["parent"]; set {
 		query.ParentRunID = parentParam(q)
 	}
@@ -617,11 +671,35 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 		dbError(w, r, "stats", "", err)
 		return
 	}
+	// Every run's calls, each once: a subagent's is on no top-level run.
+	calls := obsdb.StatsQuery{RunQuery: query, By: obsdb.StatsByTotal, Since: since, Until: until, Buckets: buckets}
+	if calls.ParentRunID == "" {
+		calls.ParentRunID = "*"
+	}
+	page, err := s.db.(obsdb.Aggregator).Stats(r.Context(), calls)
+	if errors.Is(err, obsdb.ErrInvalidStats) {
+		badRequest(w, r, err.Error())
+		return
+	}
+	if err != nil {
+		dbError(w, r, "stats", "", err)
+		return
+	}
+	var all obsdb.StatsGroup // none: nothing in the window
+	if len(page.Groups) > 0 {
+		all = page.Groups[0]
+	}
+	s.spend(&pass.total, all, calls)
 	out := statsTotal{By: "total", Since: since, Until: until, Buckets: buckets, BucketMS: width.Milliseconds(),
-		BucketStarts: bucketStarts(since, width, buckets), Total: pass.total.total, Series: pass.total.series, Capped: pass.capped}
+		BucketStarts: bucketStarts(since, width, buckets), Total: pass.total.total, Series: pass.total.series, Capped: pass.capped, TurnsCapped: page.TurnsCapped}
 	// The approvals that lapsed or were refused in the window (by when
-	// they were decided), from the ledger: a run whose call was never
+	// they were decided): the sessions' from their records, a parked run's
+	// from the ledger: a run whose call was never
 	// made can still end succeeded, and this is where that shows.
+	out.Total.ApprovalsDenied, out.Total.ApprovalsExpired = all.ApprovalsDenied, all.ApprovalsExpired
+	for i, b := range all.Series {
+		out.Series[i].ApprovalsDenied, out.Series[i].ApprovalsExpired = b.ApprovalsDenied, b.ApprovalsExpired
+	}
 	if s.ledger != nil {
 		if _, sc, _ := authz.From(r.Context()); !sc.IsZero() {
 			ds, err := s.ledger.ApprovalDecisions(r.Context(), sc, since, until, q.Get("agent"))
@@ -667,15 +745,14 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 	width := until.Sub(since) / time.Duration(buckets)
 	starts := bucketStarts(since, width, buckets)
 	fresh := func() *outcomeSeries {
-		o := &outcomeSeries{total: statsTotalBucket{T: since, CostKnown: true}, series: make([]statsTotalBucket, buckets)}
+		o := &outcomeSeries{total: statsTotalBucket{T: since}, series: make([]statsTotalBucket, buckets)}
 		for i := range o.series {
-			o.series[i] = statsTotalBucket{T: starts[i], CostKnown: true}
+			o.series[i] = statsTotalBucket{T: starts[i]}
 		}
 		return o
 	}
 	pass := outcomePass{total: *fresh(), byAgent: map[string]*outcomeSeries{}}
 	query.Before, query.Limit = until, 500
-	c := s.coster(ctx)
 	read := 0
 	deadline := s.now().Add(statsBudget)
 pages:
@@ -684,12 +761,11 @@ pages:
 		if err != nil {
 			return pass, err
 		}
-		c.primeTrees(page.Runs)
 		// The rows as the list shows them: the ledger's word where the
 		// run has a ledger row, so the counts and the list agree.
 		rows := make([]runRow, 0, len(page.Runs))
 		for _, rec := range page.Runs {
-			rows = append(rows, c.row(rec))
+			rows = append(rows, row(rec))
 		}
 		if ctl != nil {
 			ctl.decorate(rows)
@@ -704,18 +780,18 @@ pages:
 			if !rec.Started.Before(until) {
 				continue
 			}
-			row := rows[k]
+			shown := rows[k]
 			i := min(int(rec.Started.Sub(since)/width), buckets-1)
-			pass.total.series[i].add(row)
-			pass.total.total.add(row)
+			pass.total.series[i].add(shown)
+			pass.total.total.add(shown)
 			if byAgent {
 				o := pass.byAgent[rec.Agent]
 				if o == nil {
 					o = fresh()
 					pass.byAgent[rec.Agent] = o
 				}
-				o.series[i].add(row)
-				o.total.add(row)
+				o.series[i].add(shown)
+				o.total.add(shown)
 			}
 			read++
 		}

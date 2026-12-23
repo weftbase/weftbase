@@ -700,8 +700,10 @@ type SessionRow struct {
 	Waiting *Waiting
 	// Usage and DelegatedUsage are the turns' (Turn.Usage): a Subagent
 	// child is counted once, a helper's child session apart, a Generate
-	// inside a tool in neither.
-	Usage, DelegatedUsage core.Usage
+	// inside a tool in neither. Bill and DelegatedBill are the two by
+	// model, GeneratedBill the Generates.
+	Usage, DelegatedUsage              core.Usage
+	Bill, DelegatedBill, GeneratedBill Bill
 	// SummarizerUsage is what the session's summaries cost: the summed
 	// summarizer_usage of its compaction markers (record contract §4).
 	// A separate, labelled figure, never part of Usage (the turns' own)
@@ -729,6 +731,9 @@ type SessionRow struct {
 	// (SessionContentOff). The list says "(content not captured)" for it
 	// instead of the id.
 	ContentOff bool
+	// Derived marks a session every run of which was built from stock
+	// spans.
+	Derived bool
 	// ParentSession, ParentCall, ParentTurn and ParentTurnKey are a child
 	// session's lineage: the session that started it, in the same
 	// namespace (weft.session.parent), that session's step that did

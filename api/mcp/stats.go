@@ -14,20 +14,20 @@ import (
 
 // The stats tool (U33.1, carried from P10a-pre-go 9): numbers across
 // runs — GET /v1/stats, one GET, nothing computed here. Its answer is
-// compact rows, the list tools' rule (mcp_compact.go): each group's
-// 24-bucket series is left out (full=true keeps it), empty and zero
+// compact rows, the list tools' rule (mcp_compact.go): the series over
+// the window is left out (full=true keeps it), empty and zero
 // figures are omitted, cost reasons lifted to one cost_reasons list
 // naming the group keys.
 
 type mcpStatsIn struct {
-	By       string            `json:"by" jsonschema:"group by: agent, model, tool, error_type or step"`
+	By       string            `json:"by" jsonschema:"group by: agent, model, tool, error_type, step, or total for one row"`
 	Since    string            `json:"since,omitempty" jsonschema:"the window's start: RFC 3339, or a duration back from until (90m, 24h, 7d); default 24h"`
 	Until    string            `json:"until,omitempty" jsonschema:"the window's end (RFC 3339); default now"`
 	Agent    string            `json:"agent,omitempty" jsonschema:"only this agent's runs (exact)"`
 	Tag      map[string]string `json:"tag,omitempty" jsonschema:"run metadata matches, key → value (tag.<k>=<v> on the route)"`
 	PublicID string            `json:"public_id,omitempty" jsonschema:"only this public id's runs"`
-	Parent   *string           `json:"parent,omitempty" jsonschema:"* (default: every run, subagent children included), empty: top-level runs only, or a run id: its children"`
-	Status   string            `json:"status,omitempty" jsonschema:"only runs in this status (the runs tool's words)"`
+	Parent   *string           `json:"parent,omitempty" jsonschema:"which runs count: * every run, subagent children included (the default for model, tool and step); empty: top-level runs only (the default for agent, error_type and total); a run id: its children"`
+	Status   string            `json:"status,omitempty" jsonschema:"only runs in this status (the runs tool's words); not with by=total"`
 	mcpFull
 	mcpBound
 }
@@ -60,6 +60,18 @@ func (m *mcpReader) stats(ctx context.Context, _ *sdk.CallToolRequest, in mcpSta
 	return out(in.MaxBytes, statsSummary(b), body)
 }
 
+type turnCount struct {
+	Count  int64 `json:"count"`
+	Failed int64 `json:"failed"`
+}
+
+func (t *turnCount) String() string {
+	if t == nil || t.Count == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %s, %d failed", count(int(t.Count), "turn", "turns"), t.Failed)
+}
+
 // statsSummary names the window, the groups and the busiest few.
 func statsSummary(b []byte) string {
 	var d struct {
@@ -67,15 +79,24 @@ func statsSummary(b []byte) string {
 		Since  string `json:"since"`
 		Until  string `json:"until"`
 		Groups []struct {
-			Key    string `json:"key"`
-			Runs   int64  `json:"runs"`
-			Failed int64  `json:"failed"`
-			Calls  int64  `json:"calls"`
+			Key    string     `json:"key"`
+			Runs   int64      `json:"runs"`
+			Failed int64      `json:"failed"`
+			Calls  int64      `json:"calls"`
+			Turns  *turnCount `json:"turns"`
 		} `json:"groups"`
+		Total *struct {
+			Runs   int64      `json:"runs"`
+			Failed int64      `json:"failed"`
+			Turns  *turnCount `json:"turns"`
+		} `json:"total"`
 		GroupsCut int `json:"groups_cut"`
 	}
 	if json.Unmarshal(b, &d) != nil {
 		return "stats"
+	}
+	if t := d.Total; t != nil {
+		return fmt.Sprintf("stats, %s – %s: %s, %d failed%s", d.Since, d.Until, count(int(t.Runs), "run", "runs"), t.Failed, t.Turns)
 	}
 	s := fmt.Sprintf("stats by %s, %s – %s: %s", d.By, d.Since, d.Until, count(len(d.Groups), "group", "groups"))
 	if d.GroupsCut > 0 {
@@ -91,7 +112,7 @@ func statsSummary(b []byte) string {
 			key = "(none)"
 		}
 		if d.By == "agent" || d.By == "error_type" {
-			top = append(top, fmt.Sprintf("%s %s, %d failed", key, count(int(g.Runs), "run", "runs"), g.Failed))
+			top = append(top, fmt.Sprintf("%s %s, %d failed%s", key, count(int(g.Runs), "run", "runs"), g.Failed, g.Turns))
 		} else {
 			top = append(top, fmt.Sprintf("%s %s", key, count(int(g.Calls), "call", "calls")))
 		}
@@ -102,8 +123,8 @@ func statsSummary(b []byte) string {
 	return s
 }
 
-// compactStats is a stats answer projected: each group without its
-// series, pruned (prune's rules), cost reasons lifted once naming the
+// compactStats is a stats answer projected: the total or each group
+// without its series, pruned (prune's rules), cost reasons lifted once naming the
 // group keys; a body that does not decode as it came.
 func compactStats(b []byte) []byte {
 	var doc map[string]any
@@ -120,6 +141,7 @@ func compactStats(b []byte) []byte {
 				continue
 			}
 			delete(m, "series")
+			delete(m, "outcome_series")
 			key, _ := m["key"].(string)
 			if key == "" {
 				key = "(none)"
@@ -131,15 +153,17 @@ func compactStats(b []byte) []byte {
 			groups[i] = p
 		}
 	}
-	groups := doc["groups"]
+	groups, grouped := doc["groups"]
 	delete(doc, "groups")
+	delete(doc, "series")
+	delete(doc, "bucket_starts")
 	outDoc, _ := prune(doc, reasons, "-").(map[string]any)
 	if outDoc == nil {
 		outDoc = map[string]any{}
 	}
 	if gs, ok := groups.([]any); ok && len(gs) > 0 {
 		outDoc["groups"] = gs
-	} else {
+	} else if grouped {
 		outDoc["groups"] = []any{} // no group is said, never omitted
 	}
 	if len(reasons.order) > 0 {

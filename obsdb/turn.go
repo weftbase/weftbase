@@ -70,11 +70,19 @@ type Turn struct {
 	// that order, and after them the open ones of the helper sessions its
 	// calls started. Empty for a turn the ledger holds.
 	Approvals []Approval
+	// Took is the turn's own time, from its first run's start to its
+	// last's end without Waited: how long it waited for a person, as far
+	// as its records and its resumes say, its helpers' waits included.
+	// Took is nil until the turn is over, and when its end is not stored.
+	Took   *time.Duration
+	Waited time.Duration
 	// Usage is what the turn's steps and their Subagent children spent,
 	// a canceled attempt included; DelegatedUsage, apart, what the
 	// helper sessions the turn started spent. A Generate inside a tool
-	// is in neither.
-	Usage, DelegatedUsage core.Usage
+	// is in neither: GeneratedBill has it. Bill and DelegatedBill are
+	// the two by model.
+	Usage, DelegatedUsage              core.Usage
+	Bill, DelegatedBill, GeneratedBill Bill
 }
 
 // Waiting is the calls of a turn that wait for a person: how many,

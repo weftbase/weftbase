@@ -35,7 +35,23 @@
       "key": "researcher",
       "runs": 5,
       "failed": 3,
+      "cancelled": 0,
       "failure_rate": 0.6,
+      "turns": {
+        "count": 0,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": null,
+        "duration_ms": null
+      },
       "calls": 11,
       "failed_calls": 0,
       "input_tokens": 176,
@@ -65,6 +81,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -73,6 +90,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -81,6 +99,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -89,6 +108,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -97,6 +117,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -105,6 +126,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -113,6 +135,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -121,6 +144,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -129,6 +153,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -137,6 +162,7 @@
         {
           "runs": 2,
           "failed": 0,
+          "cancelled": 0,
           "calls": 3,
           "failed_calls": 0,
           "input_tokens": 90,
@@ -145,6 +171,7 @@
         {
           "runs": 1,
           "failed": 1,
+          "cancelled": 0,
           "calls": 3,
           "failed_calls": 0,
           "input_tokens": 30,
@@ -153,6 +180,7 @@
         {
           "runs": 1,
           "failed": 1,
+          "cancelled": 0,
           "calls": 2,
           "failed_calls": 0,
           "input_tokens": 41,
@@ -161,6 +189,7 @@
         {
           "runs": 1,
           "failed": 1,
+          "cancelled": 0,
           "calls": 3,
           "failed_calls": 0,
           "input_tokens": 15,
@@ -169,6 +198,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -177,6 +207,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -185,6 +216,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -193,6 +225,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -201,6 +234,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -209,6 +243,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -217,6 +252,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -225,6 +261,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -233,6 +270,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -241,6 +279,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -249,6 +288,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -266,12 +306,33 @@
         "running": 0,
         "interrupted": 0,
         "failure_rate": 0.6,
-        "input_tokens": 0,
-        "output_tokens": 0,
+        "input_tokens": 176,
+        "output_tokens": 58,
         "approvals_expired": 0,
         "approvals_denied": 0,
-        "cost_usd": 0,
+        "cost_usd": null,
         "cost_known": false,
+        "cost_badge": "unpriced",
+        "cost_reason": "1 of 1 models unpriced: no price for zai/glm-5.3-flash",
+        "cache": "not_reported",
+        "unpriced_models": [
+          "zai/glm-5.3-flash"
+        ],
+        "turns": {
+          "count": 0,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": null,
+          "duration_ms": null
+        },
         "duration_ms": {
           "p50": 3000,
           "p95": 5000,
@@ -296,6 +357,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -315,6 +392,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -334,6 +427,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -353,6 +462,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -372,6 +497,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -391,6 +532,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -410,6 +567,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -429,6 +602,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -448,6 +637,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -461,12 +666,33 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 0,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 90,
+          "output_tokens": 30,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
+          "cost_usd": null,
           "cost_known": false,
+          "cost_badge": "unpriced",
+          "cost_reason": "1 of 1 models unpriced: no price for zai/glm-5.3-flash",
+          "cache": "not_reported",
+          "unpriced_models": [
+            "zai/glm-5.3-flash"
+          ],
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 1000,
             "p95": 4000,
@@ -484,12 +710,33 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 1,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 30,
+          "output_tokens": 15,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
+          "cost_usd": null,
           "cost_known": false,
+          "cost_badge": "unpriced",
+          "cost_reason": "1 of 1 models unpriced: no price for zai/glm-5.3-flash",
+          "cache": "not_reported",
+          "unpriced_models": [
+            "zai/glm-5.3-flash"
+          ],
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 3000,
             "p95": 3000,
@@ -507,12 +754,33 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 1,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 41,
+          "output_tokens": 7,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
+          "cost_usd": null,
           "cost_known": false,
+          "cost_badge": "unpriced",
+          "cost_reason": "1 of 1 models unpriced: no price for zai/glm-5.3-flash",
+          "cache": "not_reported",
+          "unpriced_models": [
+            "zai/glm-5.3-flash"
+          ],
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 2000,
             "p95": 2000,
@@ -530,12 +798,33 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 1,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 15,
+          "output_tokens": 6,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
+          "cost_usd": null,
           "cost_known": false,
+          "cost_badge": "unpriced",
+          "cost_reason": "1 of 1 models unpriced: no price for zai/glm-5.3-flash",
+          "cache": "not_reported",
+          "unpriced_models": [
+            "zai/glm-5.3-flash"
+          ],
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 5000,
             "p95": 5000,
@@ -559,6 +848,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -578,6 +883,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -597,6 +918,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -616,6 +953,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -635,6 +988,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -654,6 +1023,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -673,6 +1058,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -692,6 +1093,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -711,6 +1128,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -730,6 +1163,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -749,6 +1198,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         }
       ],
@@ -766,7 +1231,23 @@
       "key": "director",
       "runs": 3,
       "failed": 2,
+      "cancelled": 0,
       "failure_rate": 0.666667,
+      "turns": {
+        "count": 0,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": null,
+        "duration_ms": null
+      },
       "calls": 3,
       "failed_calls": 2,
       "input_tokens": 1000,
@@ -792,6 +1273,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -800,6 +1282,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -808,6 +1291,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -816,6 +1300,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -824,6 +1309,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -832,6 +1318,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -840,6 +1327,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -848,6 +1336,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -856,6 +1345,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -864,6 +1354,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 0,
           "input_tokens": 1000,
@@ -872,6 +1363,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -880,6 +1372,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -888,6 +1381,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -896,6 +1390,7 @@
         {
           "runs": 1,
           "failed": 1,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 1,
           "input_tokens": 0,
@@ -904,6 +1399,7 @@
         {
           "runs": 1,
           "failed": 1,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 1,
           "input_tokens": 0,
@@ -912,6 +1408,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -920,6 +1417,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -928,6 +1426,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -936,6 +1435,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -944,6 +1444,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -952,6 +1453,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -960,6 +1462,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -968,6 +1471,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -976,6 +1480,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -993,12 +1498,29 @@
         "running": 0,
         "interrupted": 0,
         "failure_rate": 0.666667,
-        "input_tokens": 0,
-        "output_tokens": 0,
+        "input_tokens": 1000,
+        "output_tokens": 200,
         "approvals_expired": 0,
         "approvals_denied": 0,
-        "cost_usd": 0,
-        "cost_known": false,
+        "cost_usd": 0.002,
+        "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "turns": {
+          "count": 0,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": null,
+          "duration_ms": null
+        },
         "duration_ms": {
           "p50": 2000,
           "p95": 7000,
@@ -1023,6 +1545,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1042,6 +1580,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1061,6 +1615,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1080,6 +1650,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1099,6 +1685,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1118,6 +1720,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1137,6 +1755,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1156,6 +1790,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1175,6 +1825,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1188,12 +1854,29 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 0,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 1000,
+          "output_tokens": 200,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
-          "cost_known": false,
+          "cost_usd": 0.002,
+          "cost_known": true,
+          "cost_reason": "no cache split reported; a cached prompt may be overstated",
+          "cache": "not_reported",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 2000,
             "p95": 2000,
@@ -1217,6 +1900,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1236,6 +1935,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1255,6 +1970,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1272,8 +2003,26 @@
           "output_tokens": 0,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
-          "cost_known": true,
+          "cost_usd": null,
+          "cost_known": false,
+          "cost_badge": "unknown",
+          "cost_reason": "no model usage recorded",
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 7000,
             "p95": 7000,
@@ -1295,8 +2044,26 @@
           "output_tokens": 0,
           "approvals_expired": 0,
           "approvals_denied": 0,
-          "cost_usd": 0,
-          "cost_known": true,
+          "cost_usd": null,
+          "cost_known": false,
+          "cost_badge": "unknown",
+          "cost_reason": "no model usage recorded",
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 500,
             "p95": 500,
@@ -1320,6 +2087,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1339,6 +2122,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1358,6 +2157,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1377,6 +2192,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1396,6 +2227,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1415,6 +2262,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1434,6 +2297,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1453,6 +2332,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1472,6 +2367,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         }
       ],
@@ -1494,7 +2405,23 @@
       "key": "orders",
       "runs": 2,
       "failed": 0,
+      "cancelled": 0,
       "failure_rate": 0,
+      "turns": {
+        "count": 0,
+        "queued": 0,
+        "running": 0,
+        "waiting": 0,
+        "succeeded": 0,
+        "failed": 0,
+        "cancelled": 0,
+        "interrupted": 0,
+        "ended": 0,
+        "unknown": 0,
+        "dropped": 0,
+        "failure_rate": null,
+        "duration_ms": null
+      },
       "calls": 3,
       "failed_calls": 0,
       "input_tokens": 30,
@@ -1521,6 +2448,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1529,6 +2457,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1537,6 +2466,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1545,6 +2475,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1553,6 +2484,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1561,6 +2493,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1569,6 +2502,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1577,6 +2511,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1585,6 +2520,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1593,6 +2529,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1601,6 +2538,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1609,6 +2547,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1617,6 +2556,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1625,6 +2565,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1633,6 +2574,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1641,6 +2583,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 2,
           "failed_calls": 0,
           "input_tokens": 20,
@@ -1649,6 +2592,7 @@
         {
           "runs": 1,
           "failed": 0,
+          "cancelled": 0,
           "calls": 1,
           "failed_calls": 0,
           "input_tokens": 10,
@@ -1657,6 +2601,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1665,6 +2610,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1673,6 +2619,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1681,6 +2628,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1689,6 +2637,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1697,6 +2646,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1705,6 +2655,7 @@
         {
           "runs": 0,
           "failed": 0,
+          "cancelled": 0,
           "calls": 0,
           "failed_calls": 0,
           "input_tokens": 0,
@@ -1722,12 +2673,30 @@
         "running": 0,
         "interrupted": 0,
         "failure_rate": 0,
-        "input_tokens": 0,
-        "output_tokens": 0,
+        "input_tokens": 30,
+        "output_tokens": 15,
         "approvals_expired": 0,
         "approvals_denied": 0,
         "cost_usd": 0,
         "cost_known": true,
+        "cost_badge": "scripted",
+        "cost_reason": "a scripted model: nothing bills it, an exact $0",
+        "cache": "exact",
+        "turns": {
+          "count": 0,
+          "queued": 0,
+          "running": 0,
+          "waiting": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "interrupted": 0,
+          "ended": 0,
+          "unknown": 0,
+          "dropped": 0,
+          "failure_rate": null,
+          "duration_ms": null
+        },
         "duration_ms": {
           "p50": 1000,
           "p95": 1000,
@@ -1752,6 +2721,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1771,6 +2756,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1790,6 +2791,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1809,6 +2826,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1828,6 +2861,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1847,6 +2896,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1866,6 +2931,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1885,6 +2966,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1904,6 +3001,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1923,6 +3036,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1942,6 +3071,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1961,6 +3106,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1980,6 +3141,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -1999,6 +3176,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2018,6 +3211,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2031,12 +3240,30 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 0,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 20,
+          "output_tokens": 10,
           "approvals_expired": 0,
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cost_badge": "scripted",
+          "cost_reason": "a scripted model: nothing bills it, an exact $0",
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 1000,
             "p95": 1000,
@@ -2054,12 +3281,30 @@
           "running": 0,
           "interrupted": 0,
           "failure_rate": 0,
-          "input_tokens": 0,
-          "output_tokens": 0,
+          "input_tokens": 10,
+          "output_tokens": 5,
           "approvals_expired": 0,
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cost_badge": "scripted",
+          "cost_reason": "a scripted model: nothing bills it, an exact $0",
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": {
             "p50": 1000,
             "p95": 1000,
@@ -2083,6 +3328,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2102,6 +3363,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2121,6 +3398,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2140,6 +3433,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2159,6 +3468,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2178,6 +3503,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         },
         {
@@ -2197,6 +3538,22 @@
           "approvals_denied": 0,
           "cost_usd": 0,
           "cost_known": true,
+          "cache": "exact",
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
           "duration_ms": null
         }
       ],

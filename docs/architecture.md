@@ -206,8 +206,13 @@ derives a run's state itself (`api/http/v1/runview.go`):
   (`api/http/v1/agentview.go`): `GET /v1/agents?include=summary`,
   `GET /v1/agents/{name}`, `GET /v1/agents/{name}/versions/{a}/diff/{b}`
   and `GET /v1/tools`.
-- `GET /v1/stats?by=total` is one series by outcome with bucket
-  timestamps, cost and durations; `GET /v1/sessions/{id}/conversation`
+- `GET /v1/stats` counts runs, turns and calls, and says which: a
+  weft session makes a run per model step, so its turns are counted by
+  the fold every session route reads (`obsdb/internal/turns`), its runs
+  and calls by the store. A session's and a turn's cost is the price of
+  the bill that fold returns (`obsdb.Bill`), each run's own usage once;
+  no route walks a session's runs to price it. `by=total` is one series
+  by outcome with bucket timestamps, cost and durations; `GET /v1/sessions/{id}/conversation`
   is a session turn by turn (a park and its resume are one turn).
 
 Deleting a run (`DELETE /v1/runs/{id}`) removes the whole logical run

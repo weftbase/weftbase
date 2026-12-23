@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 )
 
@@ -56,10 +55,13 @@ type Facts struct {
 
 	// What read adds. Answered are the runs one of whose calls was the
 	// turn's answer; Ledger the sessions' runs as the ledger has them;
-	// Children the helper sessions whose answer a turn has not got.
-	Answered map[string]bool
-	Ledger   []obsdb.LedgerRun
-	Children map[obsdb.SessionKey]*session
+	// Children the helper sessions whose answer a turn has not got;
+	// HelperEvents the approvals of every session these started, at any
+	// depth, and the calls that started them.
+	Answered     map[string]bool
+	Ledger       []obsdb.LedgerRun
+	Children     map[obsdb.SessionKey]*session
+	HelperEvents map[obsdb.SessionKey][]obsdb.SessionEvent
 }
 
 // Parents are the sessions that started the ones runs are of.
@@ -102,7 +104,8 @@ func (s scope) keeps(r obsdb.RunRow) bool {
 type session struct {
 	row   obsdb.SessionRow
 	turns []*turn
-	first *obsdb.RunRow // the first stored run
+	first *obsdb.RunRow        // the first stored run
+	loose []obsdb.SessionEvent // the compactions filed under no turn there is
 	// The run whose prompt titles the session: first's, unless a turn
 	// only the ledger holds came before it.
 	opened string
@@ -110,10 +113,11 @@ type session struct {
 
 type turn struct {
 	obsdb.Turn
-	nested   []obsdb.NestedRun
-	events   []obsdb.SessionEvent
-	answered bool              // its last step's calls hold its answer
-	ledger   []obsdb.LedgerRun // its runs in the ledger, oldest first
+	bill, generated []obsdb.BillPart
+	nested          []obsdb.NestedRun
+	events          []obsdb.SessionEvent
+	answered        bool              // its last step's calls hold its answer
+	ledger          []obsdb.LedgerRun // its runs in the ledger, oldest first
 }
 
 // fold makes the sessions of keys, in their order; nil for one no turn
@@ -198,9 +202,11 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 	for id := range at {
 		stored[id] = true
 	}
-	l := newLinker(stored, f.Calls, rows)
+	l, runs := newLinker(stored, f.Calls, rows), treeOf(rows)
 	for i := range rows {
 		if Own(rows[i]) {
+			t := turnOf[rows[i].ID]
+			t.bill = runs.bill(t.bill, i)
 			continue
 		}
 		r := rows[i]
@@ -216,17 +222,19 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 			continue // no run of its turn is stored
 		}
 		t.nested = append(t.nested, obsdb.NestedRun{RunRow: r, Step: stepOf(t, top, l)})
-		if p := rows[i].ParentRunID; p != "" && !stored[p] {
-			// A Subagent child a session's step asked for: its usage is in
-			// no run of the turn. A stored parent's usage holds it.
-			t.Usage = t.Usage.Add(r.Usage)
+		switch p := rows[i].ParentRunID; {
+		case p == "":
+			t.generated = runs.bill(t.generated, i)
+		case !stored[p]: // a Subagent child a session's step asked for
+			t.bill = runs.bill(t.bill, i)
 		}
 	}
 
 	out := make([]*turn, 0, len(groups))
 	for _, t := range groups {
+		t.Bill, t.GeneratedBill = obsdb.SumBill(t.bill), obsdb.SumBill(t.generated)
+		t.Usage = t.Bill.Usage()
 		for i, r := range t.Runs {
-			t.Usage = t.Usage.Add(r.Usage)
 			if i == 0 || r.Started.Before(t.Started) {
 				t.Started = r.Started
 			}
@@ -269,6 +277,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 		if t.Status == "" {
 			t.Approvals = approvals(key, t.events, grants)
 			t.stand(i < len(out)-1, f.Children, now)
+			t.time(f.HelperEvents)
 		}
 	}
 	return out
@@ -544,25 +553,26 @@ func (s *session) delegate(runs []obsdb.RunRow, events []obsdb.SessionEvent, sc 
 			}
 		}
 	}
+	var all []obsdb.BillPart
 	for child, rows := range groupBy(runs, obsdb.RunRow.Session) {
-		var u core.Usage
-		ids := map[string]bool{}
-		for _, r := range rows {
-			ids[r.ID] = true
-		}
-		for _, r := range rows {
-			if Own(r) || r.ParentRunID != "" && !ids[r.ParentRunID] {
-				u = u.Add(r.Usage)
+		var bill []obsdb.BillPart
+		tree := treeOf(rows)
+		for i, r := range rows {
+			if _, held := tree.at[r.ParentRunID]; Own(r) || r.ParentRunID != "" && !held {
+				bill = tree.bill(bill, i)
 			}
 		}
 		t := starter[child.ID]
 		if t != nil {
-			t.DelegatedUsage = t.DelegatedUsage.Add(u)
+			t.DelegatedBill = obsdb.SumBill(append(t.DelegatedBill, bill...))
+			t.DelegatedUsage = t.DelegatedBill.Usage()
 		}
 		if !sc.set() || t != nil && t.in(sc) {
-			s.row.DelegatedUsage = s.row.DelegatedUsage.Add(u)
+			all = append(all, bill...)
 		}
 	}
+	s.row.DelegatedBill = obsdb.SumBill(all)
+	s.row.DelegatedUsage = s.row.DelegatedBill.Usage()
 }
 
 func (t *turn) in(sc scope) bool {
@@ -582,22 +592,25 @@ func (s scope) holds(r obsdb.LedgerRun) bool { return s.keeps(asRun(r)) }
 // only a turn in it can say.
 func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 	row := &s.row
-	inScope := map[string]bool{}
+	inScope, known := map[string]bool{}, map[string]bool{}
 	seen := func(from, to time.Time) {
 		if row.FirstSeen.IsZero() || from.Before(row.FirstSeen) {
 			row.FirstSeen = from
 		}
 		row.LastSeen = latest(row.LastSeen, to)
 	}
+	var bill, generated []obsdb.BillPart
+	stock := true
 	unseenAgent := "" // the first turn's nothing is stored of
 	for _, t := range s.turns {
+		known[t.Key] = true
 		if !t.in(sc) {
 			continue
 		}
 		row.Turns++
 		row.Runs += len(t.Runs)
 		row.Status, row.Waiting = t.Status, t.Waiting
-		row.Usage = row.Usage.Add(t.Usage)
+		bill, generated = append(bill, t.Bill...), append(generated, t.GeneratedBill...)
 		switch t.Status {
 		case obsdb.TurnFailed:
 			row.FailedTurns++
@@ -620,6 +633,7 @@ func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 		}
 		for i := range t.Runs {
 			r := &t.Runs[i]
+			stock = stock && r.Derived
 			if s.first == nil {
 				s.first, s.opened = r, cmp.Or(s.opened, r.ID)
 			}
@@ -637,6 +651,8 @@ func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 		}
 		inScope[t.Key] = true
 	}
+	row.Bill, row.GeneratedBill = obsdb.SumBill(bill), obsdb.SumBill(generated)
+	row.Usage, row.Derived = row.Bill.Usage(), stock && row.Runs > 0
 	row.Agent = cmp.Or(row.Agent, unseenAgent)
 	if row.LastSeen.IsZero() { // every turn was dropped
 		for _, t := range s.turns {
@@ -645,7 +661,13 @@ func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 	}
 	var models []obsdb.ModelUsage
 	for _, e := range events {
-		if e.Kind != obsdb.RecordCompaction || sc.set() && !inScope[e.TurnKey] {
+		if e.Kind != obsdb.RecordCompaction {
+			continue
+		}
+		if !known[e.TurnKey] {
+			s.loose = append(s.loose, e)
+		}
+		if sc.set() && !inScope[e.TurnKey] {
 			continue
 		}
 		if u, ok := obsdb.MarkerUsage(e.Body); ok {

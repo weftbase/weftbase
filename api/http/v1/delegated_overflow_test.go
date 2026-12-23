@@ -127,190 +127,16 @@ func (c countRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, e
 	return c.DB.Runs(ctx, q)
 }
 
-// TestDelegatedReadsPerLevel (P9-pre-go-fix): a session document prices
-// its delegated tree with one Runs read per level (RunQuery.Sessions),
-// never one per delegated session — a hundred and five sessions and a
-// grandchild cost a handful of reads, the figures what they were.
-func TestDelegatedReadsPerLevel(t *testing.T) {
-	db, err := sqlite.Open(t.TempDir() + "/levels.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	seedRun(t, db, "s_lead-t1", "", "s_lead", "", nil)
-	const n = delegatedCap + 5
-	for i := range n {
-		id := fmt.Sprintf("s_c%03d", i)
-		seedRun(t, db, id+"-t1", "", id, "", map[string]any{"weft.session.parent": "s_lead"})
-	}
-	seedRun(t, db, "s_g-t1", "", "s_g", "", map[string]any{"weft.session.parent": "s_c000"})
-	var reads atomic.Int64
-	srv := New(DB(countRuns{DB: db, n: &reads}))
-	t.Cleanup(func() { _ = srv.Close() })
-	ts := httptest.NewServer(srv.Handler())
-	t.Cleanup(ts.Close)
-	var doc struct {
-		TreeUsage core.Usage `json:"delegated_sessions_usage"`
-		CostKnown bool       `json:"delegated_sessions_cost_known"`
-	}
-	reads.Store(0)
-	getUntil(t, ts, "/v1/sessions/s_lead", &doc, func() bool { return true })
-	if doc.TreeUsage.InputTokens != n+1 || !doc.CostKnown {
-		t.Errorf("delegated figures = %+v known %v, want %d in, known", doc.TreeUsage, doc.CostKnown, n+1)
-	}
-	if got := reads.Load(); got > 10 {
-		t.Errorf("GET /v1/sessions/s_lead made %d Runs reads; want a few per tree level, not one per delegated session (%d)", got, n+1)
-	}
-	// P9-pre-go-fix2: a level past one batch's budget. 400 sessions × 30
-	// turns, 12,000 runs: 8 batches of 50 × 1,500 runs, 4 pages each
-	// (33 reads with the lead's own walk). 50 × 210, 10,500 runs in one
-	// batch: past the bound on its first page's Total, then two halves
-	// of 5,250 (11 pages each) — 23 reads of the level's budget of 40.
-	t.Run("a level past one batch", func(t *testing.T) { delegatedWide(t, 400, 30, 40) })
-	t.Run("an overflowing batch halves", func(t *testing.T) { delegatedWide(t, 50, 210, 50) })
-	// P9-pre-go-fix3: a session of exactly 10,000 runs is whole, never
-	// "more than 10000" (its 20th page reads the count out: no 21st);
-	// the lead's walk, the level read, 20 pages.
-	t.Run("exactly 10,000 runs is known", func(t *testing.T) { delegatedWide(t, 1, sessionCostPages*500, 25) })
-	// P9-pre-go-fix3: every session past the bound. The reads stay in
-	// sessionCosts' budget — 20 pages a batch and 20 for the halvings,
-	// not 20 a session — and every session answers unknown.
-	t.Run("every session past the bound", func(t *testing.T) {
-		for _, n := range []int{50, 500} {
-			delegatedHuge(t, n, int64(sessionCostReads(n)))
-		}
-	})
-}
-
-// hugeRuns answers every RunQuery.Sessions read as if each session
-// held sessionCostPages × 500 + 1 runs: a Total past the bound, a full
-// page of 500 and a cursor on every page.
-type hugeRuns struct {
-	obsdb.DB
-	n *atomic.Int64
-}
-
-func (h hugeRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, error) {
-	h.n.Add(1)
-	if len(q.Sessions) == 0 {
-		return h.DB.Runs(ctx, q)
-	}
-	at := time.Now().Add(-time.Hour)
-	page := obsdb.RunPage{Total: len(q.Sessions) * (sessionCostPages*500 + 1), NextBefore: &at, NextBeforeID: "x"}
-	for i := range 500 {
-		key := q.Sessions[i%len(q.Sessions)]
-		page.Runs = append(page.Runs, obsdb.RunRow{ID: fmt.Sprintf("%s-t%d", key.ID, i), SessionID: key.ID, Started: at, LastSeen: at})
-	}
-	return page, nil
-}
-
-// delegatedHuge prices n delegated sessions every one past the bound:
-// at most maxReads Runs reads, every session unknown.
-func delegatedHuge(t *testing.T, n int, maxReads int64) {
-	t.Helper()
-	db, err := sqlite.Open(t.TempDir() + "/huge.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	var reads atomic.Int64
-	srv := New(DB(hugeRuns{DB: db, n: &reads}))
-	t.Cleanup(func() { _ = srv.Close() })
-	keys := make([]obsdb.SessionKey, n)
-	for i := range keys {
-		keys[i] = obsdb.SessionKey{ID: fmt.Sprintf("s_h%03d", i)}
-	}
-	out := srv.sessionCosts(context.Background(), keys)
-	if got := reads.Load(); got > maxReads {
-		t.Errorf("%d sessions past the bound: %d Runs reads, want at most %d (the call's budget)", n, got, maxReads)
-	}
-	if len(out) != n {
-		t.Fatalf("%d sessions priced, want every one of %d", len(out), n)
-	}
-	// P9-pre-go-fix4: the budget's reason names the pages the budget
-	// read — 20 per batch and 20 more — never "more than 20".
-	wantBudget := fmt.Sprintf("(%d pages of 500 read)", sessionCostReads(n))
-	for _, id := range keys {
-		c, ok := out[id]
-		if !ok || c.known || c.badge != costUnknown || c.reason == "" {
-			t.Errorf("session %s: %+v; want unknown with a reason", id, c)
-		}
-		if strings.Contains(c.reason, "pages of 500") && !strings.Contains(c.reason, wantBudget) {
-			t.Errorf("session %s: reason %q, want the budget's figure %q", id, c.reason, wantBudget)
-		}
+// TestSessionCostReadsNoRuns: a session, its delegated tree and a list
+// are priced from the store's own count of each session, however many
+// runs they hold: no page of runs is read for it.
+func TestSessionCostReadsNoRuns(t *testing.T) {
+	for _, c := range []struct{ sessions, turns int }{{400, 30}, {1, 10_001}} {
+		t.Run(fmt.Sprintf("%d of %d turns", c.sessions, c.turns), func(t *testing.T) { delegatedWide(t, c.sessions, c.turns) })
 	}
 }
 
-// shrinkingRuns answers a session's runs as a store that held 1,500
-// runs when the first page was read and lost 500 of the runs that page
-// returned before the second (a concurrent delete): pages of 500 under
-// a cursor, the first counting 1,500, every later one 1,000 — so after
-// two pages the runs read (1,000) reach the fresh count while a third
-// page of 500 is still unread.
-type shrinkingRuns struct {
-	obsdb.DB
-	n *atomic.Int64
-}
-
-func (s shrinkingRuns) Runs(ctx context.Context, q obsdb.RunQuery) (obsdb.RunPage, error) {
-	s.n.Add(1)
-	key := q.Session
-	if len(q.Sessions) > 0 {
-		key = q.Sessions[0]
-	}
-	page := 0
-	if !q.Before.IsZero() {
-		_, _ = fmt.Sscanf(q.BeforeID, "p%d", &page)
-	}
-	out := obsdb.RunPage{Total: 1000}
-	if page == 0 {
-		out.Total = 1500
-	}
-	if page >= 3 {
-		return out, nil
-	}
-	at := time.Now().Add(-time.Duration(page+1) * time.Hour)
-	for i := range 500 {
-		out.Runs = append(out.Runs, obsdb.RunRow{ID: fmt.Sprintf("%s-p%d-%d", key.ID, page, i), SessionID: key.ID, Started: at, LastSeen: at})
-	}
-	cursor := fmt.Sprintf("p%d", page+1)
-	out.NextBefore, out.NextBeforeID = &at, cursor
-	return out, nil
-}
-
-// TestSessionCostSurvivesADeleteBetweenPages (P9-pre-go-fix4): the walk
-// ends on the cursor or an empty page, never on a count that fell
-// between pages: sessionCost reads all three pages (1,500 runs, then
-// the empty fourth) and sessionCosts' batch reads them too, where a
-// "read ≥ Total" end would have stopped after two and priced the
-// session as known without its last 500 runs. The count only decides
-// at the bound (exactly 10,000 runs known: TestDelegatedReadsPerLevel).
-func TestSessionCostSurvivesADeleteBetweenPages(t *testing.T) {
-	db, err := sqlite.Open(t.TempDir() + "/shrink.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	var reads atomic.Int64
-	srv := New(DB(shrinkingRuns{DB: db, n: &reads}))
-	t.Cleanup(func() { _ = srv.Close() })
-	_, _, runs := srv.sessionCost(context.Background(), obsdb.SessionKey{ID: "s_shrink"})
-	if len(runs) != 1500 || reads.Load() != 4 {
-		t.Errorf("sessionCost read %d runs in %d reads; want 1,500 in 4 (three pages, then the empty one)", len(runs), reads.Load())
-	}
-	reads.Store(0)
-	out := srv.sessionCosts(context.Background(), []obsdb.SessionKey{{ID: "s_shrink"}})
-	if _, ok := out[obsdb.SessionKey{ID: "s_shrink"}]; !ok || reads.Load() != 4 {
-		t.Errorf("sessionCosts: %v in %d reads; want an answer after 4 reads", out, reads.Load())
-	}
-}
-
-// delegatedWide (P9-pre-go-fix2): a level of sessions delegated
-// sessions of turns turns each prices every session known — the level
-// read in batches (sessionCostBatch), each within sessionCostPages × 500
-// runs, a batch past it halved — and the Runs reads stay at most
-// maxReads: a few per batch, never one per session.
-func delegatedWide(t *testing.T, sessions, turns int, maxReads int64) {
+func delegatedWide(t *testing.T, sessions, turns int) {
 	db, err := sqlite.Open(t.TempDir() + "/wide.db")
 	if err != nil {
 		t.Fatal(err)
@@ -344,30 +170,35 @@ func delegatedWide(t *testing.T, sessions, turns int, maxReads int64) {
 	t.Cleanup(func() { _ = srv.Close() })
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	var doc struct {
-		Delegated []struct {
-			ID        string `json:"id"`
-			CostKnown bool   `json:"cost_known"`
-		} `json:"delegated"`
-		TreeUsage  core.Usage `json:"delegated_sessions_usage"`
-		CostKnown  bool       `json:"delegated_sessions_cost_known"`
-		CostReason string     `json:"delegated_sessions_cost_reason"`
+	type row struct {
+		ID        string `json:"session_id"`
+		CostKnown bool   `json:"cost_known"`
 	}
-	reads.Store(0)
+	var doc struct {
+		Delegated []row      `json:"delegated"`
+		TreeUsage core.Usage `json:"delegated_sessions_usage"`
+		CostKnown bool       `json:"delegated_sessions_cost_known"`
+	}
 	getUntil(t, ts, "/v1/sessions/s_lead", &doc, func() bool { return true })
 	if !doc.CostKnown || doc.TreeUsage.InputTokens != int64(sessions*turns) {
-		t.Errorf("delegated figures = usage %+v known %v reason %q; want %d in, known", doc.TreeUsage, doc.CostKnown, doc.CostReason, sessions*turns)
+		t.Errorf("delegated figures = usage %+v known %v; want %d in, known", doc.TreeUsage, doc.CostKnown, sessions*turns)
 	}
-	if len(doc.Delegated) == 0 {
-		t.Fatal("no delegated rows")
+	var list struct {
+		Sessions []row `json:"sessions"`
 	}
-	for _, d := range doc.Delegated {
-		if !d.CostKnown {
-			t.Errorf("delegated session %s: cost unknown; want every session of the level priced", d.ID)
+	getUntil(t, ts, "/v1/sessions", &list, func() bool { return true })
+	for _, rows := range [][]row{doc.Delegated, list.Sessions} {
+		if len(rows) < min(sessions, 50) {
+			t.Fatalf("%d rows, want %d", len(rows), min(sessions, 50))
+		}
+		for _, d := range rows {
+			if !d.CostKnown {
+				t.Errorf("session %s: cost unknown", d.ID)
+			}
 		}
 	}
-	if got := reads.Load(); got > maxReads {
-		t.Errorf("GET /v1/sessions/s_lead made %d Runs reads; want a few per batch, not one per session (%d)", got, sessions)
+	if got := reads.Load(); got != 0 {
+		t.Errorf("%d pages of runs read", got)
 	}
 }
 

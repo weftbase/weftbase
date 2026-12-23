@@ -649,9 +649,9 @@ func TestCostRunningChildIsUnknown(t *testing.T) {
 	}
 	// An unknown figure says it is not known yet, never "not priced":
 	// the running child has a price, its usage has not arrived.
-	// The session's reason names no run id (UX-B-27): its turns are the
-	// rows beside it; the run's delegated reason names the child.
-	if want := "1 of 1 turns' cost not known yet (running: "; !strings.HasPrefix(sess.CostReason, want) {
+	// The session's reason counts its runs and names none (UX-B-27); the
+	// run's delegated reason names the child.
+	if want := "1 of 2 runs' cost not known yet (running: "; !strings.HasPrefix(sess.CostReason, want) {
 		t.Errorf("session cost reason = %q, want prefix %q", sess.CostReason, want)
 	}
 	_, _, body = get(t, h, "/weftbase/v1/runs/p")
@@ -735,10 +735,9 @@ func TestCostUnpricedOneLine(t *testing.T) {
 	var r costRow
 	decode(t, body, &r)
 	if r.CostKnown || r.CostBadge != costUnpriced ||
-		r.CostReason != "3 of 4 turns unpriced: no price for acme/mystery-1, openai/kimi-k2.7-code" &&
-			r.CostReason != "3 of 4 turns unpriced: no price for openai/kimi-k2.7-code, acme/mystery-1" ||
+		r.CostReason != "3 of 4 runs unpriced: no price for acme/mystery-1, openai/kimi-k2.7-code" ||
 		len(r.UnpricedModels) != 2 {
-		t.Errorf("a mixed session: %s; want one line, 3 of 4 turns, two models", body)
+		t.Errorf("a mixed session: %s; want one line, 3 of 4 runs, two models", body)
 	}
 }
 
@@ -757,10 +756,10 @@ func TestCostScriptedEngineSet(t *testing.T) {
 	if usd(sess.CostUSD) != "0" || !sess.CostKnown || sess.CostBadge != costScripted || sess.Cache != cacheExact {
 		t.Errorf("a session of scripted-engine turns: %s; want an exact $0, badge scripted", body)
 	}
-	// Directly over setCost: no run at all stays a plain exact $0.
+	// No run at all stays a plain exact $0.
 	s := New(DB(db))
 	defer func() { _ = s.Close() }()
-	if c := s.coster(context.Background()).setCost(nil, "run"); c.badge != "" || !c.known || c.cache != cacheExact {
+	if c := s.billCost(nil); c.badge != "" || !c.known || c.cache != cacheExact {
 		t.Errorf("an empty set: %+v; want a known $0 with no badge", c)
 	}
 }
@@ -803,42 +802,41 @@ func TestCostModelsCapped(t *testing.T) {
 	}
 }
 
-// A set whose unknown turn is a derived run with no usage is "not
-// known", never "not known yet" (UX-H-07: it never becomes known), and
-// an unknown set figure carries its known part — what the Console's
-// header draws from its turns ("≥ $x · k of n turns priced").
-func TestTallyDerivedNeverAndPartial(t *testing.T) {
-	derived := runCost{id: "otel-x", own: cost{badge: costUnknown, reason: derivedUsageUnknown}, delegated: cost{known: true}}
-	priced := runCost{id: "r1", own: cost{known: true, usd: 0.00003}, delegated: cost{known: true}}
-	running := runCost{id: "r2", own: cost{badge: costUnknown, reason: "running: usage arrives at run end"}, delegated: cost{known: true}}
-
-	got := tally([]runCost{priced, derived}, "turn", false)
-	if want := "1 of 2 turns' cost not known (the stock spans"; got.known || !strings.HasPrefix(got.reason, want) {
-		t.Errorf("reason = %q, want prefix %q", got.reason, want)
+// TestBillCost: a set's figure counts its runs. What may still arrive is
+// "not known yet", what never will "not known"; an unpriced model is
+// named; an unknown figure carries its known part.
+func TestBillCost(t *testing.T) {
+	srv := New(DB(costDB(t)), Pricing(pricing.Table{Models: []pricing.ModelPrice{{Provider: "p", ModelGlob: "a", Input: 1, Output: 1}}}))
+	defer func() { _ = srv.Close() }()
+	part := func(model string, in int64, runs, open, unreported int) obsdb.BillPart {
+		return obsdb.BillPart{ModelUsage: obsdb.ModelUsage{Provider: "p", Model: model, Usage: core.Usage{InputTokens: in}}, Runs: runs, Open: open, Unreported: unreported}
 	}
-	f := got.fields()
-	if f.CostUSD != nil || f.CostPartial == nil || *f.CostPartial != (costPartial{USD: 0.00003, Priced: 1, Of: 2}) {
-		t.Errorf("fields = %+v (partial %+v), want cost_usd null and the partial 0.00003, 1 of 2", f, f.CostPartial)
-	}
-
-	// A running turn may still be priced: "yet" stays.
-	got = tally([]runCost{priced, derived, running}, "turn", false)
-	if want := "2 of 3 turns' cost not known yet ("; !strings.HasPrefix(got.reason, want) {
-		t.Errorf("reason = %q, want prefix %q", got.reason, want)
-	}
-	// A part whose delegated cost is unknown is not priced and adds
-	// nothing to the floor, its own figure included (U33.2-fix).
-	halfKnown := runCost{id: "r3", own: cost{known: true, usd: 0.5}, delegated: cost{badge: costUnknown, reason: "running: usage arrives at run end"}}
-	f = tally([]runCost{priced, halfKnown}, "turn", false).fields()
-	if f.CostPartial == nil || *f.CostPartial != (costPartial{USD: 0.00003, Priced: 1, Of: 2}) {
-		t.Errorf("half-known part: partial %+v, want 0.00003, 1 of 2", f.CostPartial)
-	}
-	// No part priced: no partial; a known figure: none either.
-	if f := tally([]runCost{derived}, "turn", false).fields(); f.CostPartial != nil {
-		t.Errorf("no part priced: partial = %+v, want none", f.CostPartial)
-	}
-	if f := tally([]runCost{priced}, "turn", false).fields(); f.CostPartial != nil || !f.CostKnown {
-		t.Errorf("all priced: %+v, want known and no partial", f)
+	for _, c := range []struct {
+		name    string
+		bill    obsdb.Bill
+		usd     string
+		badge   string
+		reason  string
+		partial *costPartial
+	}{
+		{name: "known", bill: obsdb.Bill{part("a", 2_000_000, 3, 0, 0)}, usd: "2"},
+		{name: "one never reported", bill: obsdb.Bill{part("a", 30, 2, 0, 1)}, usd: "null", badge: costUnknown,
+			reason: "1 of 2 runs' cost not known (the run's end never arrived, or its spans report no usage)", partial: &costPartial{USD: 0.00003, Priced: 1, Of: 2}},
+		{name: "one still runs", bill: obsdb.Bill{part("a", 30, 3, 1, 1)}, usd: "null", badge: costUnknown,
+			reason: "2 of 3 runs' cost not known yet (running: usage arrives at run end)", partial: &costPartial{USD: 0.00003, Priced: 1, Of: 3}},
+		{name: "one without a price", bill: obsdb.Bill{part("a", 30, 2, 0, 0), part("b", 5, 1, 0, 0)}, usd: "null", badge: costUnpriced,
+			reason: "1 of 3 runs unpriced: no price for p/b", partial: &costPartial{USD: 0.00003, Priced: 2, Of: 3}},
+		{name: "none priced", bill: obsdb.Bill{part("b", 5, 1, 0, 0)}, usd: "null", badge: costUnpriced, reason: "1 of 1 runs unpriced: no price for p/b"},
+	} {
+		f := srv.billCost(c.bill).fields()
+		reason := f.CostReason
+		if f.CostKnown {
+			reason = ""
+		}
+		if usd(f.CostUSD) != c.usd || f.CostBadge != c.badge || reason != c.reason || (f.CostPartial == nil) != (c.partial == nil) ||
+			c.partial != nil && *f.CostPartial != *c.partial {
+			t.Errorf("%s: %+v (partial %+v)", c.name, f, f.CostPartial)
+		}
 	}
 }
 

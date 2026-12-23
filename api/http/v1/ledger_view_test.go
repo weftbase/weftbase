@@ -122,18 +122,23 @@ type ledgerFixture struct {
 
 func newLedgerFixture(t *testing.T) *ledgerFixture {
 	t.Helper()
-	ctx := context.Background()
-	dir := t.TempDir()
-	db, err := sqlite.Open(ctx, filepath.Join(dir, "control.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	tdb, err := obsqlite.Open(filepath.Join(dir, "traces.db"))
+	tdb, err := obsqlite.Open(filepath.Join(t.TempDir(), "traces.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tdb.Close() })
+	return ledgerOver(t, tdb)
+}
+
+// ledgerOver is a fresh ledger beside the trace store tdb.
+func ledgerOver(t testing.TB, tdb obsdb.DB) *ledgerFixture {
+	t.Helper()
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "control.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
 	f := &ledgerFixture{control: &countingRunner{Runner: db}, traces: &runCountingDB{DB: tdb}, s: tenant.Default(),
 		at: time.Now().Add(-time.Hour).Truncate(time.Second)}
 	log := events.New(f.control)

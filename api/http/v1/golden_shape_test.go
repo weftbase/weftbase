@@ -218,10 +218,10 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		// sessions carry no failed_turns (U16; obsdbtest's
 		// SessionTurnFacts pins the counts on every backend).
 		// cost_partial (U33.2): only on an unknown set figure with a priced part; the real run is priced.
-		{"sessions.golden.json", "/v1/sessions", []string{".sessions[].cost_usd=<nil>", ".sessions[].summarizer_usage", ".sessions[].failed_turns", ".sessions[].cost_partial"}},
-		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".cost_usd=<nil>", ".summarizer_usage", ".failed_turns", ".cost_partial"}},
+		{"sessions.golden.json", "/v1/sessions", []string{".sessions[].cost_usd=<nil>", ".sessions[].summarizer_usage", ".sessions[].summarizer_cost", ".sessions[].failed_turns", ".sessions[].cost_partial"}},
+		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".cost_usd=<nil>", ".summarizer_usage", ".summarizer_cost", ".failed_turns", ".cost_partial"}},
 		// The real session's one turn answered.
-		{"session-turns.golden.json", "/v1/sessions/s_x/turns", []string{".turns[].finished=<nil>", ".turns[].runs[].finished=<nil>", ".turns[].cost_usd=<nil>", ".turns[].err"}},
+		{"session-turns.golden.json", "/v1/sessions/s_x/turns", []string{".turns[].finished=<nil>", ".turns[].runs[].finished=<nil>", ".turns[].cost_usd=<nil>", ".turns[].duration_ms=<nil>", ".turns[].err"}},
 		{"public.golden.json", "/v1/public/pub_x", nil},
 		{"session-public-id.golden.json", "/v1/sessions/s_x/public_id", nil},
 		// The step goldens are recorded from TestStepRoute's real run;
@@ -238,11 +238,12 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		// The aggregates (A4): the real run is one scripted run of orders
 		// — priced an exact $0, its tool succeeded; the fixture's
 		// unpriced, unknown and failed groups carry what it does not.
-		{"stats-agent.golden.json", "/v1/stats?by=agent", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>", ".groups[].delegated.cost_", ".groups[].delegated.unpriced_models[]"}}, // the real run delegates nothing
+		{"stats-agent.golden.json", "/v1/stats?by=agent", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>", ".groups[].delegated.cost_", ".groups[].delegated.unpriced_models[]",
+			".groups[].outcome", ".groups[].turns."}}, // the real run delegates nothing; its one run is a turn, the fixture's are none
 		{"stats-model.golden.json", "/v1/stats?by=model", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>"}},
 		{"stats-tool.golden.json", "/v1/stats?by=tool", nil},
 		{"stats-error-type.golden.json", "/v1/stats?by=error_type", []string{".groups[]"}},
-		{"stats-step.golden.json", "/v1/stats?by=step", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>"}},
+		{"stats-step.golden.json", "/v1/stats?by=step", []string{".groups[].cost_partial", ".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>"}},
 		// This server has no manifest (manifest_check is null).
 		{"meta.golden.json", "/v1/meta", []string{".manifest_check"}},
 	} {

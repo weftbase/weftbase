@@ -108,6 +108,7 @@ func Run(t *testing.T, open func(t *testing.T) obsdb.DB) {
 	t.Run("StatsAttemptSpelling", statsAttemptSpelling(open))
 	t.Run("StatsSpanBeforeRun", statsSpanBeforeRun(open))
 	t.Run("StatsDelegated", statsDelegated(open))
+	t.Run("StatsCancelled", statsCancelled(open))
 }
 
 func ctx() context.Context { return context.Background() }

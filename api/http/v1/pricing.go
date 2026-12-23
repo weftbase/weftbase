@@ -56,7 +56,7 @@ import (
 // Run rows (lists, documents, children, search hits, live frames,
 // the export) and a step's children[] add
 // delegated_cost_usd / delegated_cost_known / delegated_cost_reason. A
-// run's usage includes its core Subagent children's (rule 13: the core
+// core run's usage includes its Subagent children's (rule 13: the core
 // rolls them up) — the runs whose id is <run id>/<step>/<call> — so
 // cost_usd is the run's own model calls: its usage minus those direct
 // children's, priced at the run's model (a step that a Fallback or
@@ -64,20 +64,19 @@ import (
 // this figure; the step route prices it at the answering model), and
 // delegated_cost_usd is the sum of its Subagent descendants' own costs —
 // two numbers, never folded (null and known false when any is unpriced
-// or running). The runs linked to it by weft.caller.run.id (O11) — a
-// thread/pool child session's run, another agent's Generate inside a
-// tool handler; before weft 0.18 linked by weft.parent.run.id too —
-// were never rolled up: they are neither subtracted nor delegated, and
-// carry their own figures on their own rows.
+// or running). A weft session's step runs its calls after its run ended,
+// so that run's usage never held the children's: nothing is subtracted,
+// and they are delegated all the same. The runs linked to it by
+// weft.caller.run.id — a Generate inside a tool handler — are neither:
+// they carry their own figures on their own rows.
 //
-// A session row's cost_usd is its turns' own + delegated (sessionCost:
-// every run of the session that is not a Subagent child of another of
-// its runs — a pool child session's run is a turn of the child
-// session). The pool child's cost is on its own session, never folded
-// into the parent session's row; the parent's session document carries
-// its delegated sessions' figures beside its own
-// (delegated_sessions_cost_usd, U14 — thread's Usage().Delegated, read
-// from obsdb's sessions). A step's cost_usd prices its own model call
+// A session's and a turn's figures come from the store, which counted
+// each run's own usage once (obsdb.Bill): cost_usd prices exactly what
+// usage counts, the turns' runs and their Subagent children. Apart, each
+// with a cost of its own and in no other figure: delegated_* (the
+// sessions the turns started, whose own rows price the same calls),
+// generated_* (a Generate inside a handler) and summarizer_* (the
+// session's compactions). A step's cost_usd prices its own model call
 // (step_finish's usage) at the model that answered it, else the model
 // it requested, else the run's.
 
@@ -148,10 +147,10 @@ type costFields struct {
 	// UnpricedModels are the provider/model pairs without a price
 	// behind the figure, deduped in order (absent when none).
 	UnpricedModels []string `json:"unpriced_models,omitempty"`
-	// CostPartial is an unknown set figure's known part (a session's;
-	// UX-H-07): the parts priced, of how many, and their sum — "≥ $x · k
-	// of n turns priced". Absent on a known figure, on a single run's, and
-	// when no part is priced.
+	// CostPartial is an unknown set figure's known part: how many of its
+	// runs are priced (statistics: of its models), of how many, and their
+	// sum — "≥ $x · k of n runs priced". Absent on a known figure, on a
+	// single run's, and when no part is priced.
 	CostPartial *costPartial `json:"cost_partial,omitempty"`
 }
 
@@ -179,19 +178,15 @@ type cost struct {
 	badge, reason string
 	cache         string
 	// models are the unpriced models behind the figure (deduped). A
-	// tally's figure also counts its runs, those not known yet and
-	// those without a price; why is its first unknown part's reason
-	// ("<run id>: running: …"), cause the same without the run id.
+	// set's figure also counts its runs, those not known yet and those
+	// without a price; why is a tally's first unknown part's reason
+	// ("<run id>: running: …").
 	models                  []string
 	runs, unknown, unpriced int
-	why, cause              string
-	// A tally's known part (UX-H-07): floor sums, and priced counts,
-	// the parts whose whole bill (own + delegated) is known; never counts
-	// the unknown parts that will never be known (a derived run whose
-	// stock spans report no usage), so "not known yet" is not said of
-	// them.
-	floor         float64
-	priced, never int
+	why                     string
+	// floor is what the priced parts of an unknown set come to.
+	floor  float64
+	priced int
 }
 
 // addModels adds ms to the deduped list, kept sorted: a set's (or a
@@ -246,18 +241,6 @@ func price(t *pricing.Table, provider, model string, u core.Usage) cost {
 	return cost{usd: q.USD, known: q.Known, badge: q.Badge, reason: q.Reason, cache: q.Cache, models: q.Models}
 }
 
-// sub is u − o field by field, never below zero: a parent's own usage
-// once its children's (rolled up into it by the core) are taken out.
-func sub(u, o core.Usage) core.Usage {
-	return core.Usage{
-		InputTokens:       max(u.InputTokens-o.InputTokens, 0),
-		OutputTokens:      max(u.OutputTokens-o.OutputTokens, 0),
-		CachedInputTokens: max(u.CachedInputTokens-o.CachedInputTokens, 0),
-		CacheWriteTokens:  max(u.CacheWriteTokens-o.CacheWriteTokens, 0),
-		ReasoningTokens:   max(u.ReasoningTokens-o.ReasoningTokens, 0),
-	}
-}
-
 // coster prices run rows for one request: it reads each run's subagent
 // children once (obsdb's Runs with the run as parent) and memoizes each
 // run's split, so a page of rows and their trees costs one children
@@ -280,9 +263,9 @@ type runCost struct {
 	own, delegated cost
 	id             string // the run's, named in a tally's reason
 	// split says the usage below is known: the children were read and
-	// the run has a core Subagent child; ownUsage
-	// is the run's usage less theirs, delUsage its Subagent
-	// children's summed (each already its whole subtree's, rule 13).
+	// the run has a Subagent child; ownUsage is the run's usage without
+	// theirs, delUsage its Subagent children's summed (each already its
+	// whole subtree's, rule 13).
 	split              bool
 	ownUsage, delUsage core.Usage
 }
@@ -304,7 +287,7 @@ func (c *coster) under(id string, depth int) (n int, truncated bool) {
 		return 0, true
 	}
 	truncated = c.capped[id]
-	for _, k := range subagents(id, c.kids[id]) {
+	for _, k := range c.kids[id] {
 		below, cut := c.under(k.ID, depth+1)
 		n += 1 + below
 		truncated = truncated || cut
@@ -365,7 +348,7 @@ func (c *coster) primeTrees(recs []obsdb.RunRow) {
 		var next []string
 		for _, id := range ids {
 			c.prime(id, kids[id])
-			for _, k := range subagents(id, c.kids[id]) { // the scope's: a hidden child is never walked
+			for _, k := range c.kids[id] { // the scope's: a hidden child is never walked
 				if _, done := c.kids[k.ID]; !done {
 					next = append(next, k.ID)
 				}
@@ -435,15 +418,16 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 		}
 		return runCost{
 			own:       cost{badge: costUnknown, reason: why, cache: cacheOf(rec.Usage)},
-			delegated: cost{badge: costUnknown, reason: why, why: rec.ID + ": " + why, cause: why},
+			delegated: cost{badge: costUnknown, reason: why, why: rec.ID + ": " + why},
 		}
 	}
 	own := rec.Usage
 	var parts []runCost
 	var delUsage core.Usage
-	subs := subagents(rec.ID, all)
-	for _, k := range subs {
-		own = sub(own, k.Usage)
+	for _, k := range all {
+		if strings.HasPrefix(k.ID, rec.ID+"/") { // else a session's step asked for it: its usage never held the child's
+			own = obsdb.LessUsage(own, k.Usage)
+		}
 		delUsage = delUsage.Add(k.Usage)
 		kc := c.cost(k)
 		kc.id = k.ID
@@ -452,8 +436,8 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 	// The cause is carried: one child whose figure is unknown (running,
 	// its end never arrived, its children unreadable) makes the
 	// delegated figure unknown, not unpriced.
-	del := tally(parts, "child run", true)
-	split := len(subs) > 0
+	del := tally(parts)
+	split := len(all) > 0
 	if why := usagePending(rec); why != "" {
 		// A running run carries no usage yet: no split to show.
 		return runCost{own: cost{badge: costUnknown, reason: why, cache: cacheOf(own)}, delegated: del}
@@ -461,105 +445,119 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 	return runCost{own: price(c.table, rec.Provider, rec.Model, own), delegated: del, split: split, ownUsage: own, delUsage: delUsage}
 }
 
-// tally sums a set of runs' whole bills (each part's own + delegated)
-// into one figure, known when every part is. Otherwise its badge is
-// "unknown" when any part is not known yet (a run still running, its
+// tally sums a run's Subagent children's whole bills (each one's own +
+// delegated) into one figure, known when every part is. Otherwise its
+// badge is "unknown" when any run is not known yet (still running, its
 // end never arrived: it has a price, its usage has not arrived), else
-// "unpriced"; and its reason is one line counting the runs — never one
-// clause per run: "2 of 3 child runs unpriced: no price for
-// openai/x, acme/y", "1 of 3 child runs' cost not known yet (p/0/c:
-// running: …)". noun names a run of the set ("child run", "turn",
-// "run"). nested counts each part's own subagents as runs of the set (a
-// run's delegated figure covers every descendant); without it a part is
-// one run, unknown or unpriced by its whole bill (a session's turn, an
-// set's run).
-func tally(parts []runCost, noun string, nested bool) cost {
+// "unpriced"; and its reason is one line counting the runs — every
+// descendant, never one clause per run: "2 of 3 child runs unpriced: no
+// price for openai/x, acme/y", "1 of 3 child runs' cost not known yet
+// (p/0/c: running: …)".
+func tally(parts []runCost) cost {
 	out := cost{known: true}
 	for _, p := range parts {
 		out.usd += p.own.usd + p.delegated.usd
-		// The floor is the k priced parts' sum (U33.2-fix): a part whose
-		// delegated cost is unknown adds nothing, its own figure included.
-		if p.own.known && p.delegated.known {
-			out.floor += p.own.usd + p.delegated.usd
-			out.priced++
-		}
-		if p.own.reason == derivedUsageUnknown {
-			out.never++
-		}
 		out.models = addModels(out.models, p.own.models...)
 		out.models = addModels(out.models, p.delegated.models...)
-		out.runs++
+		out.runs += 1 + p.delegated.runs
+		out.unknown += p.delegated.unknown
+		out.unpriced += p.delegated.unpriced
 		if p.own.badge == costUnknown && out.why == "" {
-			out.why, out.cause = p.id+": "+p.own.reason, p.own.reason
+			out.why = p.id + ": " + p.own.reason
 		}
 		if out.why == "" {
-			out.why, out.cause = p.delegated.why, p.delegated.cause
+			out.why = p.delegated.why
 		}
 		switch {
-		case p.own.badge == costUnknown, !nested && !p.delegated.known && p.delegated.badge == costUnknown:
+		case p.own.badge == costUnknown:
 			out.unknown++
-		case !p.own.known, !nested && !p.delegated.known:
+		case !p.own.known:
 			out.unpriced++
 		}
-		if nested {
-			out.runs += p.delegated.runs
-			out.unknown += p.delegated.unknown
-			out.unpriced += p.delegated.unpriced
-			if !p.delegated.known && p.delegated.unknown+p.delegated.unpriced == 0 {
-				out.unknown++ // its children could not be read: none counted
-			}
+		if !p.delegated.known && p.delegated.unknown+p.delegated.unpriced == 0 {
+			out.unknown++ // its children could not be read: none counted
 		}
 	}
-	if out.unknown+out.unpriced == 0 {
-		return out
+	return out.settle("child run", true)
+}
+
+// settle makes a sum that counted its runs a figure: known when every
+// run is, else why it is not, in runs. yet is whether what is not known
+// may still arrive.
+func (c cost) settle(noun string, yet bool) cost {
+	if c.unknown+c.unpriced == 0 {
+		return c
 	}
-	out.known, out.usd = false, 0
-	if out.unknown > 0 {
-		out.badge = costUnknown
-		// A subagent's reason names the child (one run of a tree the
-		// page does not list); a session's names
-		// none — its turns are the rows beside it (UX-B-27).
-		why := out.cause
-		if nested {
-			why = out.why
+	c.known, c.usd = false, 0
+	if c.unknown > 0 {
+		c.badge = costUnknown
+		word := ""
+		if yet {
+			word = " yet"
 		}
-		// A derived run whose spans report no usage is never known
-		// (the run row's own words, README's rule): "not known", not
-		// "not known yet", when every unknown part is one.
-		yet := " yet"
-		if out.never >= out.unknown {
-			yet = ""
-		}
-		out.reason = fmt.Sprintf("%d of %d %ss' cost not known%s (%s)", out.unknown, out.runs, noun, yet, why)
-		if out.unpriced > 0 {
-			out.reason += fmt.Sprintf("; %d unpriced", out.unpriced)
+		c.reason = fmt.Sprintf("%d of %d %ss' cost not known%s (%s)", c.unknown, c.runs, noun, word, c.why)
+		if c.unpriced > 0 {
+			c.reason += fmt.Sprintf("; %d unpriced", c.unpriced)
 		}
 	} else {
-		out.badge = costUnpriced
-		out.reason = fmt.Sprintf("%d of %d %ss unpriced", out.unpriced, out.runs, noun)
+		c.badge = costUnpriced
+		c.reason = fmt.Sprintf("%d of %d %ss unpriced", c.unpriced, c.runs, noun)
 	}
-	if len(out.models) > 0 {
-		out.reason += ": no price for " + strings.Join(capModels(out.models), ", ")
+	if len(c.models) > 0 {
+		c.reason += ": no price for " + strings.Join(capModels(c.models), ", ")
+	}
+	return c
+}
+
+// billCost prices a bill, each model's part at its own rates: known when
+// every run's usage is and every model has a price. A bill of scripted
+// models alone is the scripted badge's exact $0.
+func (s *Server) billCost(b obsdb.Bill) cost {
+	out := cost{known: true}
+	open, scripted := 0, len(b) > 0
+	for _, p := range b {
+		q := price(s.pricing, p.Provider, p.Model, p.Usage)
+		pending := p.Open + p.Unreported
+		out.runs += p.Runs
+		out.unknown += pending
+		open += p.Open
+		if q.known {
+			out.usd += q.usd
+			out.floor += q.usd
+			out.priced += p.Runs - pending
+		} else {
+			out.unpriced += p.Runs - pending
+			out.models = addModels(out.models, q.models...)
+		}
+		scripted = scripted && q.badge == costScripted
+	}
+	if out.why = unreported; open > 0 {
+		out.why = runningUsage
+	}
+	out = out.settle("run", open > 0)
+	usage := b.Usage()
+	if out.cache = cacheOf(usage); usage == (core.Usage{}) {
+		out.cache = cacheExact // a $0 that nothing can have overstated
+	}
+	if out.known && scripted {
+		out.badge, out.reason, out.cache = costScripted, scriptedReason, cacheExact
 	}
 	return out
 }
 
-// subagents is the core Subagent children among a run's parent-linked
-// runs: those whose id is <parent>/<step>/<call> (core's childRunID) —
-// the only ones whose usage the core rolled into the parent's (rule
-// 13). Since O11 the core links nothing else by weft.parent.run.id; a
-// thread/pool child session's run or a nested Generate recorded before
-// weft 0.18 is linked so too but was never rolled up: neither
-// subtracted nor counted as delegated — the id rule keeps old records
-// right.
-func subagents(id string, kids []obsdb.RunRow) []obsdb.RunRow {
-	var out []obsdb.RunRow
-	for _, k := range kids {
-		if strings.HasPrefix(k.ID, id+"/") {
-			out = append(out, k)
-		}
+// runningUsage and unreported are why a run's usage is not known.
+const (
+	runningUsage = "running: usage arrives at run end"
+	unreported   = "the run's end never arrived, or its spans report no usage"
+)
+
+// billFields is a bill's cost on the wire, nil for the bill of no run.
+func (s *Server) billFields(b obsdb.Bill) *costFields {
+	if len(b) == 0 {
+		return nil
 	}
-	return out
+	f := s.billCost(b).fields()
+	return &f
 }
 
 // usagePending says why a run's usage is not its bill yet: the core
@@ -571,7 +569,7 @@ func subagents(id string, kids []obsdb.RunRow) []obsdb.RunRow {
 func usagePending(rec obsdb.RunRow) string {
 	switch {
 	case rec.Status == obsdb.StatusRunning:
-		return "running: usage arrives at run end"
+		return runningUsage
 	case rec.Finished == nil:
 		return "the run's end (run_finish or its invoke_agent span) never arrived: its usage is not recorded"
 	case rec.Derived && rec.Usage == (core.Usage{}):
@@ -665,231 +663,6 @@ func (c cost) delegatedFields() delegatedFields {
 	if c.known {
 		v := round6(c.usd)
 		out.DelegatedCostUSD = &v
-	}
-	return out
-}
-
-// sessionCostPages bounds a session's runs walk: 20 pages of 500.
-const sessionCostPages = 20
-
-// tooManyRuns is the cost of a session past sessionCostPages × 500 runs.
-func tooManyRuns() cost {
-	return cost{badge: costUnknown, reason: fmt.Sprintf("the session holds more than %d runs: too many to price at read time", sessionCostPages*500)}
-}
-
-// sessionCost is a session's cost: its turns' own + delegated, from
-// one walk of every run carrying the session id (Subagent children
-// inherit it), so the tree costs no children reads. A turn is every run
-// of the set that is not a core Subagent child of another run in it: a
-// top-level turn, a thread/pool child session's run (its parent run is
-// in the parent's session), and another agent's Generate inside a tool
-// handler (linked but never rolled up, so no other figure carries it).
-// The coster it returns is primed with that tree for the turn rows. The
-// runs it read come back too: nil when the walk failed or passed its
-// bound, non-nil and maybe empty when it read the whole set.
-func (s *Server) sessionCost(ctx context.Context, key obsdb.SessionKey) (cost, *coster, []obsdb.RunRow) {
-	c := s.coster(ctx)
-	q := obsdb.RunQuery{Session: key, ParentRunID: "*", Limit: 500}
-	runs := []obsdb.RunRow{} // non-nil: a whole walk, even of no run
-	total := 0
-	for pages := 0; ; pages++ {
-		if pages == sessionCostPages {
-			// The bound: whole only when the last count says every run
-			// was read (a set of exactly 10,000 runs is whole, never
-			// "more"). Only here: below it a count that fell between
-			// pages (a concurrent delete) would end the walk early.
-			if len(runs) >= total {
-				break
-			}
-			return tooManyRuns(), c, nil
-		}
-		page, err := s.db.Runs(ctx, q)
-		if err != nil {
-			slog.DebugContext(ctx, "weftbase: a session's runs could not be read to price it", "session", key.String(), "err", err)
-			return cost{badge: costUnknown, reason: "the session's runs could not be read"}, c, nil
-		}
-		if pages == 0 && page.Total > sessionCostPages*500 {
-			return tooManyRuns(), c, nil // the count says so: no 19 reads more
-		}
-		total = page.Total
-		runs = append(runs, page.Runs...)
-		// The last page: no cursor, or an empty page.
-		if page.NextBefore == nil || len(page.Runs) == 0 {
-			break
-		}
-		q.Before, q.BeforeID = *page.NextBefore, page.NextBeforeID
-	}
-	return c.setCost(runs, "turn"), c, runs
-}
-
-// sessionCostBatch is how many sessions one batched runs read of
-// sessionCosts starts with.
-const sessionCostBatch = 50
-
-// sessionCosts is sessionCost for several sessions at once: their runs
-// in batched paged reads (RunQuery.Sessions), each session's set priced by setCost on a coster of
-// its own — what sessionCost answers per session, a read per page of a
-// batch rather than per session. A batch holds sessionCostBatch
-// sessions; one whose runs pass sessionCostPages × 500 (its first
-// page's Total says so) is halved and each half read again, down to one
-// session, so a session is priced whole up to sessionCost's own bound
-// and a level of many small sessions prices every one. The whole call
-// reads at most sessionCostPages Runs pages per batch it starts with,
-// and sessionCostPages more for the halvings (sessionCostReads: 40 for
-// 50 sessions, 220 for 500), so a level of sessions every one past the
-// bound costs that budget, never O(sessions × 20). Every id gets an answer: a session
-// alone past the bound, or one whose read fails, is unknown with
-// sessionCost's reason; once the budget is spent the sessions not yet
-// priced are unknown with costReadBudget's.
-func (s *Server) sessionCosts(ctx context.Context, keys []obsdb.SessionKey) map[obsdb.SessionKey]cost {
-	out := make(map[obsdb.SessionKey]cost, len(keys))
-	n := sessionCostReads(len(keys))
-	budget := &readBudget{left: n, total: n}
-	for len(keys) > 0 {
-		n := min(sessionCostBatch, len(keys))
-		s.priceSessionBatch(ctx, keys[:n], out, budget)
-		keys = keys[n:]
-	}
-	return out
-}
-
-// readBudget is sessionCosts' read budget: the Runs pages left to read,
-// of total.
-type readBudget struct{ left, total int }
-
-// sessionCostReads is sessionCosts' read budget for n sessions:
-// sessionCostPages Runs pages per batch of sessionCostBatch, and one
-// batch's more for the halvings (a batch of 10,500 runs reads 23).
-func sessionCostReads(n int) int {
-	return sessionCostPages * ((n+sessionCostBatch-1)/sessionCostBatch + 1)
-}
-
-// costReadBudget is the cost of a session sessionCosts' read budget —
-// reads Runs pages of 500, sessionCostReads' figure — left unpriced.
-func costReadBudget(reads int) cost {
-	return cost{badge: costUnknown, reason: fmt.Sprintf("the delegated sessions hold too many runs to price at read time (%d pages of 500 read)", reads)}
-}
-
-// priceSessionBatch prices one batch of sessionCosts into out, halving
-// it when its runs pass sessionCost's bound, each read taken from
-// budget; with the budget spent the batch's sessions are unknown.
-func (s *Server) priceSessionBatch(ctx context.Context, keys []obsdb.SessionKey, out map[obsdb.SessionKey]cost, budget *readBudget) {
-	q := obsdb.RunQuery{Sessions: keys, ParentRunID: "*", Limit: 500}
-	bySession := make(map[obsdb.SessionKey][]obsdb.RunRow, len(keys))
-	read, total := 0, 0
-	for pages := 0; ; pages++ {
-		if pages == sessionCostPages {
-			// The bound: whole only when the last count says every run
-			// was read (exactly 10,000 runs are whole, never "more");
-			// else the count grew past it while the batch was read.
-			// Only here: below it a count that fell between pages (a
-			// concurrent delete) would end the walk early.
-			if read >= total {
-				break
-			}
-			s.splitSessionBatch(ctx, keys, out, budget)
-			return
-		}
-		if budget.left <= 0 {
-			for _, k := range keys {
-				out[k] = costReadBudget(budget.total)
-			}
-			return
-		}
-		budget.left--
-		page, err := s.db.Runs(ctx, q)
-		if err != nil {
-			slog.DebugContext(ctx, "weftbase: delegated sessions' runs could not be read to price them", "sessions", len(keys), "err", err)
-			for _, k := range keys {
-				out[k] = cost{badge: costUnknown, reason: "the session's runs could not be read"}
-			}
-			return
-		}
-		if pages == 0 && page.Total > sessionCostPages*500 {
-			s.splitSessionBatch(ctx, keys, out, budget)
-			return
-		}
-		for _, r := range page.Runs {
-			bySession[r.Session()] = append(bySession[r.Session()], r)
-		}
-		read, total = read+len(page.Runs), page.Total
-		// The last page: no cursor, or an empty page.
-		if page.NextBefore == nil || len(page.Runs) == 0 {
-			break
-		}
-		q.Before, q.BeforeID = *page.NextBefore, page.NextBeforeID
-	}
-	for _, k := range keys {
-		runs := bySession[k]
-		if runs == nil {
-			runs = []obsdb.RunRow{}
-		}
-		out[k] = s.coster(ctx).setCost(runs, "turn")
-	}
-}
-
-// splitSessionBatch is priceSessionBatch past the bound: two halves
-// read again, or one session's tooManyRuns.
-func (s *Server) splitSessionBatch(ctx context.Context, keys []obsdb.SessionKey, out map[obsdb.SessionKey]cost, budget *readBudget) {
-	if len(keys) == 1 {
-		out[keys[0]] = tooManyRuns()
-		return
-	}
-	half := len(keys) / 2
-	s.priceSessionBatch(ctx, keys[:half], out, budget)
-	s.priceSessionBatch(ctx, keys[half:], out, budget)
-}
-
-// setCost is the bill of a set of runs read whole — a session's, an
-// set's — with their subagent children among them: each root's
-// own + delegated, where a root is every run of the set that is not a
-// core Subagent child of another run in it. It primes c with the tree,
-// so pricing the roots costs no children reads. noun names a root in
-// the reason ("turn", "run": tally's words). A set whose every root is
-// a scripted model's, its subagents $0, is the scripted badge's exact $0.
-func (c *coster) setCost(runs []obsdb.RunRow, noun string) cost {
-	kids := map[string][]obsdb.RunRow{}
-	inSet := map[string]bool{}
-	for _, r := range runs {
-		inSet[r.ID] = true
-		if r.ParentRunID != "" {
-			kids[r.ParentRunID] = append(kids[r.ParentRunID], r)
-		}
-	}
-	var roots []obsdb.RunRow
-	for _, r := range runs {
-		c.prime(r.ID, kids[r.ID])
-		if !inSet[r.ParentRunID] || !strings.HasPrefix(r.ID, r.ParentRunID+"/") {
-			roots = append(roots, r) // not a Subagent child: that is in its parent's delegated figure
-		}
-	}
-	return c.bill(roots, noun)
-}
-
-// bill is the roots' own + delegated, as one figure.
-func (c *coster) bill(roots []obsdb.RunRow, noun string) cost {
-	var usage core.Usage
-	var parts []runCost
-	allScripted := true
-	for _, r := range roots {
-		usage = usage.Add(r.Usage)
-		rc := c.cost(r)
-		rc.id = r.ID
-		parts = append(parts, rc)
-		allScripted = allScripted && rc.own.badge == costScripted && rc.delegated.known && rc.delegated.usd == 0
-	}
-	out := tally(parts, noun, false)
-	out.cache = cacheOf(usage)
-	switch {
-	case len(parts) > 0 && allScripted:
-		// Every root a scripted model's — the scripted
-		// engine reports zero usage, so this precedes the zero case:
-		// the set's $0 is exact too.
-		out.badge, out.reason, out.cache = costScripted, scriptedReason, cacheExact
-	case usage == (core.Usage{}):
-		// No usage at all (a run-less set): a $0 that nothing
-		// can have overstated, so no cache note.
-		out.cache = cacheExact
 	}
 	return out
 }

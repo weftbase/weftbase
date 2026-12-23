@@ -1431,7 +1431,8 @@ func (l *Ledger) RunsOf(ctx context.Context, s tenant.Scope, sessionIDs []string
 			for _, id := range ids {
 				args = append(args, id)
 			}
-			rows, err := store.Query(tx, selectRun+` WHERE `+where+` AND session_id IN (`+placeholders(len(ids))+`) ORDER BY created_at, id`, args...)
+			// <> '' is what lets it read runs_session, a partial index.
+			rows, err := store.Query(tx, selectRun+` WHERE `+where+` AND session_id <> '' AND session_id IN (`+placeholders(len(ids))+`) ORDER BY created_at, id`, args...)
 			if err != nil {
 				return err
 			}

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 )
 
@@ -80,14 +81,14 @@ func TestBuildStats(t *testing.T) {
 	page := obsdb.BuildStats(q, []obsdb.StatsCell{
 		{Key: "10", Bucket: 0, Runs: 1, Calls: 1},
 		{Key: "2", Bucket: 9, Runs: 1, Calls: 2},
-		{Key: "2", Bucket: 3, Runs: 1, Calls: 1, InputTokens: 5},
-	}, []obsdb.StatsModelPart{{Key: "2", ModelUsage: obsdb.ModelUsage{Provider: "p", Model: "m"}}},
-		[]obsdb.StatsPercentiles{{Key: "3", Duration: obsdb.Percentiles{P50: 1, P95: 2, N: 2}}})
+		{Key: "2", Bucket: 3, Runs: 1, Calls: 1},
+	}, []obsdb.StatsModelPart{{Key: "2", Bucket: 3, ModelUsage: obsdb.ModelUsage{Provider: "p", Model: "m", Usage: core.Usage{InputTokens: 5}}}},
+		[]obsdb.StatsPercentiles{{Key: "3", Duration: obsdb.Percentiles{P50: 1, P95: 2, N: 2}}}, obsdb.StatsTurns{})
 	if page.Bucket != time.Hour || len(page.Groups) != 3 || page.Groups[0].Key != "2" || page.Groups[1].Key != "3" || page.Groups[2].Key != "10" {
 		t.Fatalf("BuildStats = %+v", page)
 	}
 	g := page.Groups[0]
-	if g.Runs != 2 || g.Calls != 3 || g.Series[3].Runs != 2 || g.Series[3].InputTokens != 5 || len(g.Models) != 1 {
+	if g.Runs != 2 || g.Calls != 3 || g.Series[3].Runs != 2 || g.Usage.InputTokens != 5 || g.Series[3].Usage.InputTokens != 5 || len(g.Models) != 1 {
 		t.Errorf("group 2 = %+v", g)
 	}
 	q.By = obsdb.StatsByTool
@@ -95,7 +96,7 @@ func TestBuildStats(t *testing.T) {
 	for i := range obsdb.MaxStatsGroups + 3 {
 		cells = append(cells, obsdb.StatsCell{Key: string(rune('a'+i%26)) + strings.Repeat("x", i/26), Runs: int64(i)})
 	}
-	if page := obsdb.BuildStats(q, cells, nil, nil); len(page.Groups) != obsdb.MaxStatsGroups || page.GroupsCut != 3 || page.Groups[0].Runs != int64(obsdb.MaxStatsGroups+2) {
+	if page := obsdb.BuildStats(q, cells, nil, nil, obsdb.StatsTurns{}); len(page.Groups) != obsdb.MaxStatsGroups || page.GroupsCut != 3 || page.Groups[0].Runs != int64(obsdb.MaxStatsGroups+2) {
 		t.Errorf("cut = %d groups, %d cut, first %d runs", len(page.Groups), page.GroupsCut, page.Groups[0].Runs)
 	}
 	if obsdb.PercentileRank(50, 1) != 1 || obsdb.PercentileRank(50, 4) != 2 || obsdb.PercentileRank(95, 4) != 4 || obsdb.PercentileRank(95, 20) != 19 {

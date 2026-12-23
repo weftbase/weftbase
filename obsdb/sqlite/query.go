@@ -159,6 +159,10 @@ func (d *DB) runFilter(ctx context.Context, q obsdb.RunQuery, now time.Time) (st
 	return where, args, nil
 }
 
+// openPark is a run that waits: calls pending, and no run resumed it.
+const openPark = `pending > 0 AND NOT EXISTS (SELECT 1 FROM runs AS rb
+	WHERE rb.resumed_from = runs.run_id AND rb.resumed_from <> '')`
+
 // runWhere builds the Runs WHERE fragment with its bind arguments, in
 // text order. The status filter's condition carries statusExpr, whose
 // own cutoff parameter binds first, so it is added before everything
@@ -193,8 +197,7 @@ func runWhere(q obsdb.RunQuery, now time.Time, parent, caller turns.Names) (stri
 			// An open park: pending calls and no resumer — resumed_by's
 			// rule (resumedByColumn) as an anti-join over the partial
 			// index runs_resumed_from.
-			conds = append(conds, `pending > 0 AND NOT EXISTS (SELECT 1 FROM runs AS rb
-	WHERE rb.resumed_from = runs.run_id AND rb.resumed_from <> '')`)
+			conds = append(conds, openPark)
 		}
 	}
 	conds = append(conds, "1=1")

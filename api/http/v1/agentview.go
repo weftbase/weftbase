@@ -285,29 +285,36 @@ func diffManifests(a, b loaded) versionDiff {
 	return d
 }
 
-// windowStats are an agent's runs in the stats window.
+// windowStats are an agent's runs in the stats window, and its
+// sessions' turns (null when the database cannot aggregate).
 type windowStats struct {
-	Since       time.Time  `json:"since"`
-	Until       time.Time  `json:"until"`
-	Runs        int64      `json:"runs"`
-	Succeeded   int64      `json:"succeeded"`
-	Failed      int64      `json:"failed"`
-	Cancelled   int64      `json:"cancelled"`
-	Waiting     int64      `json:"waiting"`
-	FailureRate *float64   `json:"failure_rate"` // failed / (succeeded + failed)
-	LastRunID   string     `json:"last_run_id,omitempty"`
-	LastRunAt   *time.Time `json:"last_run_at"`
+	Since       time.Time   `json:"since"`
+	Until       time.Time   `json:"until"`
+	Runs        int64       `json:"runs"`
+	Succeeded   int64       `json:"succeeded"`
+	Failed      int64       `json:"failed"`
+	Cancelled   int64       `json:"cancelled"`
+	Waiting     int64       `json:"waiting"`
+	FailureRate *float64    `json:"failure_rate"` // failed / (succeeded + failed)
+	Turns       *statsTurns `json:"turns"`
+	LastRunID   string      `json:"last_run_id,omitempty"`
+	LastRunAt   *time.Time  `json:"last_run_at"`
+}
+
+func (ws *windowStats) count(t statsTotalBucket) {
+	ws.Runs, ws.Succeeded, ws.Failed, ws.Cancelled, ws.Waiting, ws.FailureRate = t.Runs, t.Succeeded, t.Failed, t.Cancelled, t.Waiting, t.FailureRate
 }
 
 // agentStats reads the window's runs and failures per agent, and each
 // agent's newest run. since (RFC 3339, or 1h / 24h / 7d back from now;
 // default 24h) is the window; false when it does not parse (400 sent).
-func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, names []string) (map[string]*windowStats, bool) {
+// others are the agents the window names that names does not.
+func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, names []string) (_ map[string]*windowStats, others []obsdb.StatsGroup, ok bool) {
 	until := s.now().UTC()
 	since, err := windowSince(r.URL.Query().Get("since"), until)
 	if err != nil {
 		badRequest(w, r, err.Error())
-		return nil, false
+		return nil, nil, false
 	}
 	out := map[string]*windowStats{}
 	for _, n := range names {
@@ -320,15 +327,44 @@ func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, names []stri
 	// The runs by status, as GET /v1/stats?by=agent's outcomes
 	// count them: top-level runs, a parked run and its resume one run,
 	// a cancelled run not a failure.
-	if pass, err := s.outcomes(r.Context(), s.control(r), obsdb.RunQuery{}, since, until, 1, true); err == nil {
-		for name, o := range pass.byAgent {
-			if ws := out[name]; ws != nil {
-				t := o.total
-				ws.Runs, ws.Succeeded, ws.Failed, ws.Cancelled, ws.Waiting, ws.FailureRate = t.Runs, t.Succeeded, t.Failed, t.Cancelled, t.Waiting, t.FailureRate
-			}
+	ctl := s.control(r)
+	pass, err := s.outcomes(r.Context(), ctl, obsdb.RunQuery{}, since, until, 1, true)
+	if ctl.unavailable(w, r) {
+		return nil, nil, false
+	}
+	if err != nil {
+		dbError(w, r, "stats", "", err)
+		return nil, nil, false
+	}
+	for name, o := range pass.byAgent {
+		if ws := out[name]; ws != nil {
+			ws.count(o.total)
 		}
 	}
-	return out, true
+	groups, err := s.agentGroups(r.Context(), since, until)
+	if err != nil {
+		dbError(w, r, "stats", "", err)
+		return nil, nil, false
+	}
+	for _, g := range groups {
+		if ws := out[g.Key]; ws != nil {
+			ws.Turns = turnsOf(g.Turns, g.TurnTime)
+		} else if g.Key != "" {
+			others = append(others, g)
+		}
+	}
+	return out, others, true
+}
+
+// agentGroups are the agents the window's runs and turns name, children
+// included; none when the database cannot aggregate.
+func (s *Server) agentGroups(ctx context.Context, since, until time.Time) ([]obsdb.StatsGroup, error) {
+	agg, ok := s.db.(obsdb.Aggregator)
+	if !ok {
+		return nil, nil
+	}
+	page, err := agg.Stats(ctx, obsdb.StatsQuery{By: obsdb.StatsByAgent, Since: since, Until: until, Buckets: 1, RunQuery: obsdb.RunQuery{ParentRunID: "*"}})
+	return page.Groups, err
 }
 
 // agentSummary is an agent's row with include=summary: its newest
@@ -430,7 +466,7 @@ func (s *Server) serveAgentsSummary(w http.ResponseWriter, r *http.Request, agen
 	for i, a := range agents {
 		names[i] = a.Name
 	}
-	stats, ok := s.agentStats(w, r, names)
+	stats, others, ok := s.agentStats(w, r, names)
 	if !ok {
 		return
 	}
@@ -459,24 +495,31 @@ func (s *Server) serveAgentsSummary(w http.ResponseWriter, r *http.Request, agen
 		}
 		rows = append(rows, row)
 	}
-	// The agents the window's runs name that the registry does not.
-	if agg, ok := s.db.(obsdb.Aggregator); ok {
-		until := s.now().UTC()
-		since, _ := windowSince(r.URL.Query().Get("since"), until)
-		if page, err := agg.Stats(r.Context(), obsdb.StatsQuery{By: obsdb.StatsByAgent, Since: since, Until: until,
-			RunQuery: obsdb.RunQuery{ParentRunID: "*"}}); err == nil {
-			for _, g := range page.Groups {
-				if g.Key == "" || slices.Contains(names, g.Key) {
-					continue
-				}
-				ws := &windowStats{Since: since, Until: until, Runs: g.Runs, Failed: g.Failed, FailureRate: ratio(g.Failed, g.Runs)}
-				if p, err := s.db.Runs(r.Context(), obsdb.RunQuery{Agent: g.Key, ParentRunID: "*", Limit: 1}); err == nil && len(p.Runs) > 0 {
-					started := p.Runs[0].Started
-					ws.LastRunID, ws.LastRunAt = p.Runs[0].ID, &started
-				}
-				rows = append(rows, agentListRow{Agent: registry.Agent{Name: g.Key, Labels: map[string]string{}}, LabelVersions: map[string]labelRef{},
-					Summary: &agentSummary{Stats: ws}})
+	// The agents the window's runs name that the registry does not: a
+	// subagent's runs count too.
+	until := s.now().UTC()
+	since, _ := windowSince(r.URL.Query().Get("since"), until)
+	if len(others) > 0 {
+		ctl := s.control(r)
+		pass, err := s.outcomes(r.Context(), ctl, obsdb.RunQuery{ParentRunID: "*"}, since, until, 1, true)
+		if ctl.unavailable(w, r) {
+			return
+		}
+		if err != nil {
+			dbError(w, r, "stats", "", err)
+			return
+		}
+		for _, g := range others {
+			ws := &windowStats{Since: since, Until: until, Turns: turnsOf(g.Turns, g.TurnTime)}
+			if o := pass.byAgent[g.Key]; o != nil {
+				ws.count(o.total)
 			}
+			if p, err := s.db.Runs(r.Context(), obsdb.RunQuery{Agent: g.Key, ParentRunID: "*", Limit: 1}); err == nil && len(p.Runs) > 0 {
+				started := p.Runs[0].Started
+				ws.LastRunID, ws.LastRunAt = p.Runs[0].ID, &started
+			}
+			rows = append(rows, agentListRow{Agent: registry.Agent{Name: g.Key, Labels: map[string]string{}}, LabelVersions: map[string]labelRef{},
+				Summary: &agentSummary{Stats: ws}})
 		}
 	}
 	totals.Tools = len(tools)
@@ -522,7 +565,7 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request, name string)
 		controlError(w, r, err)
 		return
 	}
-	stats, ok := s.agentStats(w, r, []string{name})
+	stats, _, ok := s.agentStats(w, r, []string{name})
 	if !ok {
 		return
 	}
@@ -612,6 +655,7 @@ type toolStats struct {
 	Calls       int64             `json:"calls"`
 	FailedCalls int64             `json:"failed_calls"`
 	FailureRate *float64          `json:"failure_rate"`
+	Denied      int64             `json:"denied"` // the calls refused, those that never ran included
 	DurationMS  *statsPercentiles `json:"duration_ms"`
 }
 
@@ -665,10 +709,10 @@ func (s *Server) serveTools(w http.ResponseWriter, r *http.Request) {
 			RunQuery: obsdb.RunQuery{ParentRunID: "*"}}); err == nil {
 			for _, g := range page.Groups {
 				td := byName[g.Key]
-				if td == nil || g.Calls == 0 {
+				if td == nil || g.Calls+g.Denials == 0 {
 					continue
 				}
-				td.Stats = &toolStats{Calls: g.Calls, FailedCalls: g.FailedCalls, FailureRate: ratio(g.FailedCalls, g.Calls)}
+				td.Stats = &toolStats{Calls: g.Calls, FailedCalls: g.FailedCalls, FailureRate: ratio(g.FailedCalls, g.Calls), Denied: g.Denials}
 				td.Stats.DurationMS = percentilesOf(g.Duration)
 			}
 		}

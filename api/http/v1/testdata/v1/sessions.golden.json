@@ -18,6 +18,16 @@
         "input_tokens": 120,
         "output_tokens": 7
       },
+      "summarizer_cost": {
+        "cost_usd": null,
+        "cost_known": false,
+        "cost_badge": "unpriced",
+        "cost_reason": "xai/summary-mini has no price",
+        "cache": "not_reported",
+        "unpriced_models": [
+          "xai/summary-mini"
+        ]
+      },
       "first_prompt": "Where is order 42?",
       "failed_turns": 1,
       "outcomes": [
@@ -28,7 +38,7 @@
       "cost_usd": null,
       "cost_known": false,
       "cost_badge": "unknown",
-      "cost_reason": "1 of 3 turns' cost not known yet (the run's end (run_finish or its invoke_agent span) never arrived: its usage is not recorded)",
+      "cost_reason": "1 of 3 runs' cost not known (the run's end never arrived, or its spans report no usage)",
       "cache": "not_reported",
       "cost_partial": {
         "usd": 0,

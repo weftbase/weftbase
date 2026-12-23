@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // The aggregates (obsdb.Aggregator; UX plan D7, A4, A2) over the
@@ -169,9 +171,12 @@ func (w *spanStatWriter) close() {
 	}
 }
 
-// statsRuns is the runs CTE every Stats statement starts from: the
-// runs q keeps (runWhere), started in the window, each
-// with its bucket b; error_type keeps the failed runs alone.
+// statsRuns is the CTEs every Stats statement starts from. r is the runs
+// q keeps (runWhere), started in the window, each with its bucket b;
+// error_type keeps the failed runs alone. asked is the ids their Subagent
+// children and their calls name: the run's own and, for a session's step
+// that asked for calls (turns.NamesOf), those calls' step ids, each good
+// in the run's trace alone.
 func (d *DB) statsRuns(ctx context.Context, q obsdb.StatsQuery, buckets int, width time.Duration, now time.Time) (string, []any, error) {
 	rq := q.RunQuery
 	rq.Before, rq.BeforeID = time.Time{}, ""
@@ -180,15 +185,28 @@ func (d *DB) statsRuns(ctx context.Context, q obsdb.StatsQuery, buckets int, wid
 		return "", nil, err
 	}
 	extra := ""
-	if q.By == obsdb.StatsByErrorType {
-		extra = " AND failed = 1"
+	if q.By == obsdb.StatsByErrorType || q.Status == obsdb.StatusFailed {
+		extra = " AND failed = 1 AND error_type <> '" + obsdb.ErrorTypeCancelled + "'"
+	}
+	if q.Status == obsdb.StatusSucceeded {
+		extra = " AND NOT (" + openPark + ")"
 	}
 	args := []any{buckets - 1, q.Since.UnixNano(), int64(width)}
 	args = append(args, wargs...)
 	args = append(args, q.Since.UnixNano(), q.Until.UnixNano())
-	return `WITH r AS (SELECT run_id, agent, error_type, failed, started_ns, finished_ns,
+	return `WITH r AS (SELECT run_id, agent, error_type, started_ns, finished_ns, trace_id, first_step, namespace, session_id,
+		session_id <> '' AND turn > 0 AND trace_id <> '' AND first_step >= 0 AND parent_run_id = '' AND caller_run_id = '' AS is_step, steps > 0 AS answered,
+		failed = 1 AND error_type <> '` + obsdb.ErrorTypeCancelled + `' AS failed, failed = 1 AND error_type = '` + obsdb.ErrorTypeCancelled + `' AS cancelled,
+		derived, provider, model, input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 		MIN(?, (started_ns - ?) / ?) AS b FROM runs
-		WHERE ` + where + ` AND started_ns >= ? AND started_ns < ?` + extra + `) `, args, nil
+		WHERE ` + where + ` AND started_ns >= ? AND started_ns < ?` + extra + `),
+	asked AS (SELECT run_id, agent, b, failed, cancelled, run_id AS id, '' AS trace_id FROM r
+		UNION ALL SELECT DISTINCT r.run_id, r.agent, r.b, r.failed, r.cancelled, c.run_id, r.trace_id
+		FROM r CROSS JOIN span_stats AS c INDEXED BY span_stats_key ON c.trace_id = r.trace_id AND c.step = r.first_step AND c.op = 'execute_tool'
+		WHERE r.is_step AND NOT EXISTS (SELECT 1 FROM runs AS o WHERE o.run_id = c.run_id)
+			AND NOT EXISTS (SELECT 1 FROM runs AS o INDEXED BY runs_trace WHERE o.trace_id = r.trace_id AND o.first_step = r.first_step
+				AND o.namespace = r.namespace AND o.session_id = r.session_id AND o.turn > 0 AND o.parent_run_id = '' AND o.caller_run_id = ''
+				AND (o.steps > 0, o.started_ns, o.run_id) > (r.answered, r.started_ns, r.run_id))) `, args, nil
 }
 
 // statsKey is the group key's SQL and the span op a span-level query
@@ -199,6 +217,8 @@ func statsKey(by obsdb.StatsBy) (key, op string) {
 		return "r.agent", ""
 	case obsdb.StatsByErrorType:
 		return "r.error_type", ""
+	case obsdb.StatsByTotal:
+		return "''", ""
 	case obsdb.StatsByModel:
 		return "s.model", "chat"
 	case obsdb.StatsByTool:
@@ -208,14 +228,23 @@ func statsKey(by obsdb.StatsBy) (key, op string) {
 	}
 }
 
-// statsBelowSQL is by=agent's delegated calls over the r CTE (Stats'
+// statsSpans joins the runs to the spans of their work: their own, for a
+// tool also the calls a session's step asked for.
+func statsSpans(op string) string {
+	if op != "execute_tool" {
+		return `r JOIN span_stats AS s ON s.run_id = r.run_id`
+	}
+	return `asked AS r CROSS JOIN span_stats AS s INDEXED BY span_stats_run ON s.run_id = r.id AND (r.trace_id = '' OR s.trace_id = r.trace_id)`
+}
+
+// statsBelowSQL is by=agent's delegated calls over the asked CTE (Stats'
 // comment above its use); scope is the public id and tag filters' condition, if any.
 func statsBelowSQL(scope string) string {
 	return `SELECT DISTINCT r.agent AS k, s.trace_id, s.span_id, s.run_id, s.provider, s.model,
 			s.input_tokens, s.output_tokens, s.cached_input_tokens, s.cache_write_tokens, s.reasoning_tokens
-			FROM r CROSS JOIN span_stats AS s INDEXED BY span_stats_run ON s.run_id > r.run_id || '/' AND s.run_id < r.run_id || '0'
+			FROM asked AS r CROSS JOIN span_stats AS s INDEXED BY span_stats_run ON s.run_id > r.id || '/' AND s.run_id < r.id || '0'
 			JOIN runs AS c ON c.run_id = s.run_id
-			WHERE s.op = 'chat' AND s.start_ns >= ? AND c.agent <> r.agent` + scope
+			WHERE s.op = 'chat' AND s.start_ns >= ? AND c.agent <> r.agent AND (r.trace_id = '' OR s.trace_id = r.trace_id)` + scope
 }
 
 // percentileSQL wraps a (k, v) value query in obsdb.PercentileRank's
@@ -268,10 +297,10 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		return rows.Scan(append([]any{&c.Key, &c.Bucket}, rest...)...)
 	}
 	if op == "" {
-		// The runs side: the runs and the failed among them.
-		if err := query(`SELECT `+key+`, r.b, COUNT(*), SUM(r.failed) FROM r GROUP BY 1, 2`, nil, func(rows *sql.Rows) error {
+		// The runs side: the runs, the failed and the cancelled among them.
+		if err := query(`SELECT `+key+`, r.b, COUNT(*), SUM(r.failed), SUM(r.cancelled) FROM r GROUP BY 1, 2`, nil, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
-			if err := cell(rows, &c, &c.Runs, &c.Failed); err != nil {
+			if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled); err != nil {
 				return err
 			}
 			cells = append(cells, c)
@@ -279,14 +308,12 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}); err != nil {
 			return obsdb.StatsPage{}, err
 		}
-		// The spans side: the runs' model calls, retries, denials, usage.
+		// The spans side: the runs' model calls, retries, denials.
 		if err := query(`SELECT `+key+`, r.b, SUM(s.op = 'chat'), SUM(s.op = 'chat' AND s.failed = 1),
-			SUM(s.op = 'chat' AND s.attempts > 1), SUM(s.denied),
-			SUM(s.input_tokens), SUM(s.output_tokens), SUM(s.cached_input_tokens), SUM(s.cache_write_tokens), SUM(s.reasoning_tokens)
+			SUM(s.op = 'chat' AND s.attempts > 1), SUM(s.denied)
 			FROM r JOIN span_stats AS s ON s.run_id = r.run_id WHERE s.start_ns >= ? GROUP BY 1, 2`, []any{since}, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
-			if err := cell(rows, &c, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials,
-				&c.InputTokens, &c.OutputTokens, &c.CachedInputTokens, &c.CacheWriteTokens, &c.ReasoningTokens); err != nil {
+			if err := cell(rows, &c, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials); err != nil {
 				return err
 			}
 			cells = append(cells, c)
@@ -295,14 +322,12 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return obsdb.StatsPage{}, err
 		}
 	} else {
-		if err := query(`SELECT `+key+`, r.b, COUNT(DISTINCT s.run_id), COUNT(DISTINCT CASE WHEN r.failed = 1 THEN s.run_id END),
-			COUNT(*), SUM(s.failed), SUM(s.attempts > 1), SUM(s.denied),
-			SUM(s.input_tokens), SUM(s.output_tokens), SUM(s.cached_input_tokens), SUM(s.cache_write_tokens), SUM(s.reasoning_tokens)
-			FROM r JOIN span_stats AS s ON s.run_id = r.run_id WHERE s.op = ? AND s.start_ns >= ? GROUP BY 1, 2`,
+		if err := query(`SELECT `+key+`, r.b, COUNT(DISTINCT r.run_id), COUNT(DISTINCT CASE WHEN r.failed THEN r.run_id END),
+			COUNT(DISTINCT CASE WHEN r.cancelled THEN r.run_id END), COUNT(*), SUM(s.failed), SUM(s.attempts > 1), SUM(s.denied)
+			FROM `+statsSpans(op)+` WHERE s.op = ? AND s.start_ns >= ? GROUP BY 1, 2`,
 			[]any{op, since}, func(rows *sql.Rows) error {
 				var c obsdb.StatsCell
-				if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials,
-					&c.InputTokens, &c.OutputTokens, &c.CachedInputTokens, &c.CacheWriteTokens, &c.ReasoningTokens); err != nil {
+				if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials); err != nil {
 					return err
 				}
 				cells = append(cells, c)
@@ -311,27 +336,37 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return obsdb.StatsPage{}, err
 		}
 	}
-	// The usage by model, for pricing.
-	if q.By != obsdb.StatsByTool {
-		if err := query(`SELECT `+key+`, s.provider, s.model, SUM(s.input_tokens), SUM(s.output_tokens),
-			SUM(s.cached_input_tokens), SUM(s.cache_write_tokens), SUM(s.reasoning_tokens)
-			FROM r JOIN span_stats AS s ON s.run_id = r.run_id WHERE s.op = 'chat' AND s.start_ns >= ? GROUP BY 1, 2, 3`, []any{since}, func(rows *sql.Rows) error {
+	// The usage, by model: the calls', and a derived run's own.
+	usage := func(stmt string, args ...any) error {
+		return query(stmt, args, func(rows *sql.Rows) error {
 			var m obsdb.StatsModelPart
 			u := &m.Usage
-			if err := rows.Scan(&m.Key, &m.Provider, &m.Model, &u.InputTokens, &u.OutputTokens,
+			if err := rows.Scan(&m.Key, &m.Bucket, &m.Provider, &m.Model, &u.InputTokens, &u.OutputTokens,
 				&u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
 				return err
 			}
 			models = append(models, m)
 			return nil
-		}); err != nil {
+		})
+	}
+	const tokens = `SUM(%[1]s.input_tokens), SUM(%[1]s.output_tokens), SUM(%[1]s.cached_input_tokens), SUM(%[1]s.cache_write_tokens), SUM(%[1]s.reasoning_tokens)`
+	if q.By != obsdb.StatsByTool {
+		if err := usage(`SELECT `+key+`, r.b, s.provider, s.model, `+fmt.Sprintf(tokens, "s")+`
+			FROM r JOIN span_stats AS s ON s.run_id = r.run_id WHERE s.op = 'chat' AND s.start_ns >= ? GROUP BY 1, 2, 3, 4`, since); err != nil {
+			return obsdb.StatsPage{}, err
+		}
+	}
+	if op == "" || q.By == obsdb.StatsByModel {
+		if err := usage(`SELECT ` + strings.Replace(key, "s.", "r.", 1) + `, r.b, r.provider, r.model, ` + fmt.Sprintf(tokens, "r") + `
+			FROM r WHERE r.derived = 1 GROUP BY 1, 2, 3, 4`); err != nil {
 			return obsdb.StatsPage{}, err
 		}
 	}
 	// Delegated (by=agent): the model calls below the group's runs in
 	// their Subagent trees — ids <run>/<step>/<call>, at any depth: the
 	// range (run || '/', run || '0') — whose run is another agent's,
-	// each call once per agent (DISTINCT). CROSS JOIN keeps r driving
+	// each call once per agent (DISTINCT), below a session's step under
+	// the ids of its calls (asked). CROSS JOIN keeps r driving
 	// and INDEXED BY span_stats_run makes each run's range one index
 	// seek: left to itself the planner drove from span_stats_op and
 	// re-scanned r per chat span (15.5 s at 4,000 runs;
@@ -366,7 +401,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 				in += " AND EXISTS (SELECT 1 FROM json_each(a.meta) AS aj WHERE aj.key = ? AND aj.value = ?)"
 				iargs = append(iargs, k, q.Meta[k])
 			}
-			scope += ` AND NOT EXISTS (SELECT 1 FROM runs AS a WHERE a.run_id > r.run_id || '/' AND a.run_id < r.run_id || '0'
+			scope += ` AND NOT EXISTS (SELECT 1 FROM runs AS a WHERE a.run_id > r.id || '/' AND a.run_id < r.id || '0'
 				AND s.run_id > a.run_id || '/' AND s.run_id < a.run_id || '0' AND NOT (` + in + `))`
 			sargs = append(sargs, iargs...)
 		}
@@ -399,7 +434,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	// Durations: the runs' for a run-level group, the calls' otherwise.
 	durations, dargs := `SELECT `+key+` AS k, (r.finished_ns - r.started_ns) / 1e6 AS v FROM r WHERE r.finished_ns IS NOT NULL`, []any(nil)
 	if op != "" {
-		durations = `SELECT ` + key + ` AS k, s.dur_ms AS v FROM r JOIN span_stats AS s ON s.run_id = r.run_id WHERE s.op = ? AND s.start_ns >= ?`
+		durations = `SELECT ` + key + ` AS k, s.dur_ms AS v FROM ` + statsSpans(op) + ` WHERE s.op = ? AND s.start_ns >= ?`
 		dargs = []any{op, since}
 	}
 	scanPct := func(set func(*obsdb.StatsPercentiles, obsdb.Percentiles)) func(*sql.Rows) error {
@@ -427,7 +462,12 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	for _, p := range pcts {
 		list = append(list, *p)
 	}
-	return obsdb.BuildStats(q, cells, models, list), nil
+	src := d.sessions()
+	counted, err := turns.Stats(ctx, src, q, src.now)
+	if err != nil {
+		return obsdb.StatsPage{}, err
+	}
+	return obsdb.BuildStats(q, cells, models, list, counted), nil
 }
 
 // ErrorCounts answers obsdb.Aggregator over the search match.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,7 +48,8 @@ const (
 	// for an unnamed agent).
 	StatsByAgent StatsBy = "agent"
 	// StatsByErrorType groups the failed runs by RunRow.ErrorType (""
-	// for a failure whose root carried none).
+	// for a failure whose root carried none). A cancelled run failed at
+	// nothing: it is in no group.
 	StatsByErrorType StatsBy = "error_type"
 	// StatsByModel groups model calls (chat spans) by the model they
 	// asked for (gen_ai.request.model). The key is the model name alone:
@@ -62,6 +64,8 @@ const (
 	// 0 — not the source's step it re-asks (a diff's aligned step): a
 	// replay from step 3 adds to step 0's group.
 	StatsByStep StatsBy = "step"
+	// StatsByTotal is one group, keyed "": everything the query keeps.
+	StatsByTotal StatsBy = "total"
 )
 
 // Stats bounds.
@@ -91,16 +95,19 @@ var ErrInvalidStats = errors.New("obsdb: invalid stats query")
 // StatsQuery selects what Stats aggregates. Its RunQuery carries the
 // filters a runs list reads — agent, public id, metadata (tag.<k>),
 // parent ("*" every run, children included; "" the top-level runs
-// only), status — with the same meaning; RunQuery's Before,
+// only), status — with the same meaning, but that StatusSucceeded and
+// StatusFailed keep neither a run that waits nor a cancelled one:
+// those have words of their own; RunQuery's Before,
 // BeforeID, Limit and Oldest are not read.
 // A derived run (RunRow.Derived: built from stock spans) counts as a
 // run — so a group's Runs is the runs list's count under the same
-// filters — with no calls: it has no weft spans to aggregate.
+// filters — with its usage and no calls: it has no weft spans.
 //
 // The window is the runs' start: a run is in when Since ≤ Started <
 // Until, and every span of a run in the window is counted with it, in
 // its run's bucket — so a run's model calls are never split across
-// buckets and Runs sums over the series.
+// buckets and Runs sums over the series. A turn is in when it started
+// in the window, and what is counted of it (StatsGroup) with it.
 type StatsQuery struct {
 	RunQuery
 	By           StatsBy
@@ -114,9 +121,9 @@ type StatsQuery struct {
 // nanosecond so the last bucket ends at or after Until.
 func CheckStats(q StatsQuery) (buckets int, width time.Duration, err error) {
 	switch q.By {
-	case StatsByAgent, StatsByErrorType, StatsByModel, StatsByTool, StatsByStep:
+	case StatsByAgent, StatsByErrorType, StatsByModel, StatsByTool, StatsByStep, StatsByTotal:
 	default:
-		return 0, 0, fmt.Errorf("%w: by must be agent, model, tool, error_type or step", ErrInvalidStats)
+		return 0, 0, fmt.Errorf("%w: by must be agent, model, tool, error_type, step or total", ErrInvalidStats)
 	}
 	if q.Since.IsZero() || q.Until.IsZero() || !q.Since.Before(q.Until) {
 		return 0, 0, fmt.Errorf("%w: the window needs since before until", ErrInvalidStats)
@@ -140,9 +147,24 @@ func CheckStats(q StatsQuery) (buckets int, width time.Duration, err error) {
 	return buckets, max(width, 1), nil
 }
 
-// RunLevel says the groups of by are runs (agent, error_type) rather
-// than spans (model, tool, step).
-func (by StatsBy) RunLevel() bool { return by == StatsByAgent || by == StatsByErrorType }
+// RunLevel says the groups of by are runs (agent, error_type, total)
+// rather than spans (model, tool, step).
+func (by StatsBy) RunLevel() bool {
+	return by == StatsByAgent || by == StatsByErrorType || by == StatsByTotal
+}
+
+// CountsTurns says a query's groups count more than runs and their
+// spans: the turns (agent, total), and what of a turn is on no span —
+// its denied calls (agent, tool, total) and its summaries (agent, model,
+// total). A filter only a run can pass — its parent, its status — leaves
+// them out.
+func (q StatsQuery) CountsTurns() bool {
+	run := q.RunQuery
+	run.Agent, run.PublicID, run.Meta, run.ParentRunID, run.Limit = "", "", nil, "", 0
+	run.Before, run.BeforeID, run.Oldest = time.Time{}, "", false
+	return q.By != StatsByErrorType && q.By != StatsByStep && (q.ParentRunID == "" || q.ParentRunID == "*") &&
+		reflect.ValueOf(run).IsZero()
+}
 
 // StatsPage is one Stats answer: the window and its buckets as read,
 // the groups — most runs first, then most calls, then by key (by=step:
@@ -154,16 +176,57 @@ type StatsPage struct {
 	Bucket       time.Duration // each bucket's width
 	Groups       []StatsGroup
 	GroupsCut    int
+	// TurnsCapped: the window holds more sessions than one answer reads;
+	// what is counted of turns is of those last heard of.
+	TurnsCapped bool
+}
+
+// TurnCounts is how many turns began, and how each stands (TurnStatus).
+type TurnCounts struct {
+	Turns                                int64
+	Queued, Running, Waiting             int64
+	Succeeded, Failed, Cancelled         int64
+	Interrupted, Ended, Unknown, Dropped int64
+}
+
+// Count adds one turn.
+func (c *TurnCounts) Count(s TurnStatus) {
+	c.Turns++
+	for of, n := range map[TurnStatus]*int64{TurnQueued: &c.Queued, TurnRunning: &c.Running, TurnWaiting: &c.Waiting,
+		TurnSucceeded: &c.Succeeded, TurnFailed: &c.Failed, TurnCancelled: &c.Cancelled, TurnInterrupted: &c.Interrupted,
+		TurnEnded: &c.Ended, TurnUnknown: &c.Unknown, TurnDropped: &c.Dropped} {
+		if of == s {
+			*n++
+		}
+	}
+}
+
+func (c *TurnCounts) add(o TurnCounts) {
+	c.Turns += o.Turns
+	c.Queued += o.Queued
+	c.Running += o.Running
+	c.Waiting += o.Waiting
+	c.Succeeded += o.Succeeded
+	c.Failed += o.Failed
+	c.Cancelled += o.Cancelled
+	c.Interrupted += o.Interrupted
+	c.Ended += o.Ended
+	c.Unknown += o.Unknown
+	c.Dropped += o.Dropped
 }
 
 // StatsGroup is one key's numbers over the window. What a field
 // counts depends on the query's By:
 //
-//   - Runs: the runs in the group (agent, error_type: the runs; model,
-//     tool, step: the distinct runs that made a call in it). Failed:
-//     those of them whose run failed (RunRow.Status failed).
-//   - Calls: model calls (chat spans) — the group's runs' for agent and
-//     error_type, the group's own for model and step — or tool calls
+//   - Runs: the runs in the group (agent, error_type, total: the runs;
+//     model, tool, step: the distinct runs that made a call in it; a
+//     session's step is a run, and the run its calls are counted for).
+//     Failed: those of them that failed; Cancelled, apart, those whose
+//     context was canceled.
+//   - Turns (agent, total): the sessions' turns, by how they stand, a
+//     turn's agent its last run's. TurnTime: their own time (Turn.Took).
+//   - Calls: model calls (chat spans) — the group's runs' for agent,
+//     error_type and total, the group's own for model and step — or tool calls
 //     (execute_tool spans) for tool; a call a resume denied
 //     (weft.tool.denied, never run) is none.
 //     FailedCalls: those that failed — status Error; for a tool call
@@ -173,13 +236,20 @@ type StatsPage struct {
 //     attempt spans' highest weft.attempt.index above 1); 0 for tool.
 //   - Denials: the record contract's problems.denied rule over the
 //     group's spans — execute_tool spans with error.type DENIED plus
-//     each invoke_agent span's weft.run.denied (agent, error_type, tool;
-//     0 for model and step, whose spans carry no denial).
+//     each invoke_agent span's weft.run.denied — and the approvals of
+//     the group's turns that were denied, whose calls have no span
+//     (agent, tool, total; the spans' alone for error_type; 0 for model
+//     and step).
 //   - Usage and Models: the model calls' own usage (chat spans'
 //     gen_ai.usage.*), split by the provider and model each call asked
 //     for, sorted by provider then model — never a run's rolled-up
 //     total, so a subagent's tokens are its own agent's, not its
-//     parent's too. Zero for tool.
+//     parent's too — a derived run's own, and the Summaries' (agent,
+//     model, total): the session compactions a model wrote, which have
+//     no span and are no Calls, counted with the turn they are filed
+//     under. Zero for tool.
+//   - ApprovalsDenied, ApprovalsExpired (total): the approvals of
+//     sessions that were closed so in the window.
 //   - Duration: run durations (Finished − Started, the runs that
 //     finished) for agent and error_type; the calls' span durations for
 //     model, tool and step. TTFT: the model calls' weft.ttft_ms (none
@@ -203,16 +273,20 @@ type StatsPage struct {
 //   - Series: the same sums per bucket of the window, Buckets of them.
 type StatsGroup struct {
 	Key                         string
-	Runs, Failed                int64
+	Runs, Failed, Cancelled     int64
+	Turns                       TurnCounts
 	Calls, FailedCalls, Retried int64
-	Denials                     int64
-	Usage                       core.Usage
-	Models                      []ModelUsage
-	Delegated                   core.Usage
-	DelegatedModels             []ModelUsage
-	DelegatedRuns               int64
-	Duration, TTFT              Percentiles
-	Series                      []StatsBucket
+	Denials, Summaries          int64
+
+	ApprovalsDenied, ApprovalsExpired int64
+
+	Usage                    core.Usage
+	Models                   []ModelUsage
+	Delegated                core.Usage
+	DelegatedModels          []ModelUsage
+	DelegatedRuns            int64
+	Duration, TTFT, TurnTime Percentiles
+	Series                   []StatsBucket
 }
 
 // Percentiles are nearest-rank percentiles over N values (the value at
@@ -224,11 +298,26 @@ type Percentiles struct {
 	N        int64
 }
 
+// PercentilesOf are values' percentiles; it sorts them.
+func PercentilesOf(values []float64) Percentiles {
+	n := int64(len(values))
+	if n == 0 {
+		return Percentiles{}
+	}
+	slices.Sort(values)
+	return Percentiles{P50: values[PercentileRank(50, n)-1], P95: values[PercentileRank(95, n)-1], N: n}
+}
+
 // StatsBucket is one bucket of a group's series: the sums StatsGroup
 // names, over the runs that started in the bucket.
 type StatsBucket struct {
-	Runs, Failed, Calls, FailedCalls int64
-	InputTokens, OutputTokens        int64
+	Runs, Failed, Cancelled, Calls, FailedCalls int64
+	Turns                                       TurnCounts
+	TurnTime                                    Percentiles
+	Usage                                       core.Usage
+	Models                                      []ModelUsage
+
+	ApprovalsDenied, ApprovalsExpired int64
 }
 
 // StatsCell is one group's sums in one bucket, as a backend's GROUP BY
@@ -236,21 +325,22 @@ type StatsBucket struct {
 // (a run-side cell and a span-side cell, say). Bucket is clamped into
 // the series.
 type StatsCell struct {
-	Key                                       string
-	Bucket                                    int
-	Runs, Failed, Calls, FailedCalls, Retried int64
-	Denials                                   int64
-	InputTokens, OutputTokens                 int64
-	CachedInputTokens, CacheWriteTokens       int64
-	ReasoningTokens                           int64
+	Key                                                  string
+	Bucket                                               int
+	Runs, Failed, Cancelled, Calls, FailedCalls, Retried int64
+	Turns                                                TurnCounts
+	Denials, Summaries                                   int64
+	ApprovalsDenied, ApprovalsExpired                    int64
 	// DelegatedRuns is summed into the group, never into a bucket.
 	DelegatedRuns int64
 }
 
-// StatsModelPart is one group's usage on one provider/model; with
-// Delegated, its subagents' (StatsGroup.DelegatedModels).
+// StatsModelPart is one group's usage on one provider/model in one
+// bucket; with Delegated, its subagents' over the window
+// (StatsGroup.DelegatedModels).
 type StatsModelPart struct {
 	Key       string
+	Bucket    int
 	Delegated bool
 	ModelUsage
 }
@@ -259,6 +349,23 @@ type StatsModelPart struct {
 type StatsPercentiles struct {
 	Key            string
 	Duration, TTFT Percentiles
+}
+
+// StatsTurns is what a query counts that no span carries (CountsTurns):
+// the cells, the summaries' usage, and the finished turns' own times in
+// milliseconds.
+type StatsTurns struct {
+	Cells  []StatsCell
+	Models []StatsModelPart
+	Took   []StatsTook
+	Capped bool
+}
+
+// StatsTook is one turn's own time.
+type StatsTook struct {
+	Key    string
+	Bucket int
+	MS     float64
 }
 
 // AttemptIndex is an attempt span's weft.attempt.index as every
@@ -296,9 +403,9 @@ func PercentileRank(p, n int64) int64 { return (n*p + 99) / 100 }
 // attached, the groups sorted and cut at MaxStatsGroups. A key present
 // in models or pcts alone still gets its group. One rule for every
 // backend, so their pages differ only where their rows do.
-func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts []StatsPercentiles) StatsPage {
+func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts []StatsPercentiles, turns StatsTurns) StatsPage {
 	buckets, width, _ := CheckStats(q)
-	page := StatsPage{By: q.By, Since: q.Since, Until: q.Until, Buckets: buckets, Bucket: width}
+	page := StatsPage{By: q.By, Since: q.Since, Until: q.Until, Buckets: buckets, Bucket: width, TurnsCapped: turns.Capped}
 	byKey := map[string]*StatsGroup{}
 	group := func(k string) *StatsGroup {
 		g := byKey[k]
@@ -308,42 +415,62 @@ func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts [
 		}
 		return g
 	}
-	for _, c := range cells {
+	at := func(g *StatsGroup, bucket int) *StatsBucket { return &g.Series[min(max(bucket, 0), buckets-1)] }
+	for _, c := range slices.Concat(cells, turns.Cells) {
 		g := group(c.Key)
 		g.Runs += c.Runs
 		g.Failed += c.Failed
+		g.Cancelled += c.Cancelled
+		g.Turns.add(c.Turns)
 		g.Calls += c.Calls
 		g.FailedCalls += c.FailedCalls
 		g.Retried += c.Retried
 		g.Denials += c.Denials
-		g.Usage.InputTokens += c.InputTokens
-		g.Usage.OutputTokens += c.OutputTokens
-		g.Usage.CachedInputTokens += c.CachedInputTokens
-		g.Usage.CacheWriteTokens += c.CacheWriteTokens
-		g.Usage.ReasoningTokens += c.ReasoningTokens
+		g.Summaries += c.Summaries
+		g.ApprovalsDenied += c.ApprovalsDenied
+		g.ApprovalsExpired += c.ApprovalsExpired
 		g.DelegatedRuns += c.DelegatedRuns
-		b := &g.Series[min(max(c.Bucket, 0), buckets-1)]
+		b := at(g, c.Bucket)
 		b.Runs += c.Runs
 		b.Failed += c.Failed
+		b.Cancelled += c.Cancelled
+		b.Turns.add(c.Turns)
 		b.Calls += c.Calls
 		b.FailedCalls += c.FailedCalls
-		b.InputTokens += c.InputTokens
-		b.OutputTokens += c.OutputTokens
+		b.ApprovalsDenied += c.ApprovalsDenied
+		b.ApprovalsExpired += c.ApprovalsExpired
 	}
-	for _, m := range models {
+	for _, m := range slices.Concat(models, turns.Models) {
 		g := group(m.Key)
 		if m.Delegated {
 			g.DelegatedModels = append(g.DelegatedModels, m.ModelUsage)
 			continue
 		}
 		g.Models = append(g.Models, m.ModelUsage)
+		b := at(g, m.Bucket)
+		b.Models = append(b.Models, m.ModelUsage)
+	}
+	took, tookAt := map[string][]float64{}, map[*StatsBucket][]float64{}
+	for _, t := range turns.Took {
+		b := at(group(t.Key), t.Bucket)
+		took[t.Key], tookAt[b] = append(took[t.Key], t.MS), append(tookAt[b], t.MS)
+	}
+	for k, ms := range took {
+		group(k).TurnTime = PercentilesOf(ms)
+	}
+	for b, ms := range tookAt {
+		b.TurnTime = PercentilesOf(ms)
 	}
 	for _, p := range pcts {
 		g := group(p.Key)
 		g.Duration, g.TTFT = p.Duration, p.TTFT
 	}
 	for _, g := range byKey {
-		_, g.Models = SumModelUsage(g.Models)
+		g.Usage, g.Models = SumModelUsage(g.Models)
+		for i := range g.Series {
+			b := &g.Series[i]
+			b.Usage, b.Models = SumModelUsage(b.Models)
+		}
 		g.Delegated, g.DelegatedModels = SumModelUsage(g.DelegatedModels)
 		page.Groups = append(page.Groups, *g)
 	}

@@ -591,10 +591,13 @@ func estimate(c cost) cost {
 
 // markCost is one summarizer call's figure: at its recorded model's
 // rates (mi), else at the stand-in turn model's (at) — an estimate,
-// badged so, its reason the words a reader shows.
+// badged so, its reason the words a reader shows; unknown with neither.
 func (s *Server) markCost(u core.Usage, mi, at core.ModelInfo) cost {
 	if mi != (core.ModelInfo{}) {
 		return price(s.pricing, mi.Provider, mi.Name, u)
+	}
+	if at == (core.ModelInfo{}) {
+		return cost{badge: costUnknown, reason: "the summarizer's model was not recorded", cache: cacheOf(u)}
 	}
 	return estimate(price(s.pricing, at.Provider, at.Name, u))
 }

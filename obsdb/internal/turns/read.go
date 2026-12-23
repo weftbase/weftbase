@@ -25,6 +25,10 @@ type Source interface {
 	OutputRuns(ctx context.Context, ids []string) ([]string, error)
 	// Facts are the rows the sessions are folded from.
 	Facts(ctx context.Context, keys []obsdb.SessionKey) (Facts, error)
+	// Events are the sessions' events of the kinds.
+	Events(ctx context.Context, keys []obsdb.SessionKey, kinds []string) ([]obsdb.SessionEvent, error)
+	// SessionsWith are the sessions with an event of one of the kinds.
+	SessionsWith(ctx context.Context, kinds []string) ([]obsdb.SessionKey, error)
 	// Prompts are the whole prompts of the runs that have one.
 	Prompts(ctx context.Context, runs []string) (map[string]string, error)
 	// Transcripts is DB.Transcripts.
@@ -254,8 +258,40 @@ func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, no
 			f.Children[s.row.Key()] = s
 		}
 	}
+	if f.HelperEvents, err = helperEvents(ctx, src, f.Events); err != nil {
+		return nil, err
+	}
 	return readFacts(ctx, src, keys, f, sc, now)
 }
+
+// helperEvents reads the approvals and the helper calls of the sessions
+// events started, level by level.
+func helperEvents(ctx context.Context, src Source, events []obsdb.SessionEvent) (map[obsdb.SessionKey][]obsdb.SessionEvent, error) {
+	out := map[obsdb.SessionKey][]obsdb.SessionEvent{}
+	for {
+		var next []obsdb.SessionKey
+		for _, k := range startedBy(events, nil) {
+			if _, ok := out[k]; !ok {
+				next, out[k] = append(next, k), nil
+			}
+		}
+		if len(next) == 0 {
+			return out, nil
+		}
+		var err error
+		if events, err = src.Events(ctx, next, waitKinds); err != nil {
+			return nil, err
+		}
+		slices.SortStableFunc(events, func(a, b obsdb.SessionEvent) int { return a.Time.Compare(b.Time) })
+		for _, e := range events {
+			out[e.Session] = append(out[e.Session], e)
+		}
+	}
+}
+
+// waitKinds say when a session waited for a person, and which sessions
+// it started.
+var waitKinds = []string{"approval.request", "approval.decision", helperCall}
 
 func readFacts(ctx context.Context, src Source, keys []obsdb.SessionKey, f Facts, sc scope, now time.Time) (_ []*session, err error) {
 	if f.Answered, err = answered(ctx, src, f.Runs); err != nil {

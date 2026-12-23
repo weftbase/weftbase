@@ -2,10 +2,7 @@ package obsdbtest
 
 import (
 	"context"
-	"flag"
 	"fmt"
-	"runtime"
-	"sync"
 	"testing"
 	"time"
 
@@ -160,54 +157,3 @@ func (h *Threads) Must(err error) {
 		h.t.Fatal(err)
 	}
 }
-
-// Pending runs an assertion this port has not reached yet: item names
-// the plan item that makes it hold. fn reports through the TB it is
-// given. The test fails when fn passes, so no marker outlives its item.
-func Pending(t *testing.T, item string, fn func(t testing.TB)) {
-	t.Helper()
-	if f := flag.Lookup("update"); f != nil && f.Value.String() == "true" {
-		return // -update writes what the code answers: never into a pending golden
-	}
-	p := &pendingTB{TB: t}
-	done := make(chan struct{})
-	go func() { // its own goroutine: a Fatal ends it alone
-		defer close(done)
-		fn(p)
-	}()
-	<-done
-	if p.Failed() {
-		t.Logf("pending %s: %s", item, p.first)
-		return
-	}
-	t.Errorf("pending %s now passes: remove the marker", item)
-}
-
-// pendingTB records the failures of a Pending body in place of the test's.
-type pendingTB struct {
-	testing.TB
-	mu    sync.Mutex
-	bad   bool
-	first string
-}
-
-func (p *pendingTB) note(msg string) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if !p.bad {
-		p.bad, p.first = true, msg
-	}
-}
-
-func (p *pendingTB) Failed() bool {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.bad
-}
-
-func (p *pendingTB) Fail()                     { p.note("failed") }
-func (p *pendingTB) FailNow()                  { p.note("failed"); runtime.Goexit() }
-func (p *pendingTB) Error(a ...any)            { p.note(fmt.Sprintln(a...)) }
-func (p *pendingTB) Errorf(f string, a ...any) { p.note(fmt.Sprintf(f, a...)) }
-func (p *pendingTB) Fatal(a ...any)            { p.note(fmt.Sprintln(a...)); runtime.Goexit() }
-func (p *pendingTB) Fatalf(f string, a ...any) { p.note(fmt.Sprintf(f, a...)); runtime.Goexit() }

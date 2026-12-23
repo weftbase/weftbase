@@ -291,8 +291,8 @@ func (c *contract) walk(h http.Handler) {
 }
 
 // TestAnswersMatchTheContract asks every JSON route of sessions, turns,
-// steps and runs about every stored fixture, and about runs of the
-// ledger, and holds each answer to v1.yaml.
+// steps and runs, and the statistics, about every stored fixture, and
+// about runs of the ledger, and holds each answer to v1.yaml.
 func TestAnswersMatchTheContract(t *testing.T) {
 	c := newContract(t)
 	fixtures, err := filepath.Glob("../../../obsdb/testdata/contract/*/logs.json")
@@ -307,6 +307,9 @@ func TestAnswersMatchTheContract(t *testing.T) {
 		h := contractServer(t, db, filepath.Base(filepath.Dir(f)))
 		c.walk(h)
 		c.get(h, "/v1/runs", "/v1/runs?limit=200&sort=started", nil) // a search
+		for _, by := range []string{"total", "agent", "model", "tool", "error_type", "step"} {
+			c.get(h, "/v1/stats", "/v1/stats?since=2020-01-01T00:00:00Z&by="+by, nil)
+		}
 		_ = db.Close()
 	}
 	led := newLedgerFixture(t)
@@ -320,7 +323,7 @@ func TestAnswersMatchTheContract(t *testing.T) {
 	}
 	// The routes walk asks are the contract's: a new one is asked too.
 	for path := range at(c.doc, "paths").(map[string]any) {
-		of := strings.HasPrefix(path, "/v1/sessions") || strings.HasPrefix(path, "/v1/runs")
+		of := strings.HasPrefix(path, "/v1/sessions") || strings.HasPrefix(path, "/v1/runs") || path == "/v1/stats"
 		if of && at(c.doc, "paths", path, "get", "responses", "200", "content", "application/json") != nil && !c.asked[path] {
 			t.Errorf("GET %s was not asked", path)
 		}

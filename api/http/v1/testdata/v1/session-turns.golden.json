@@ -32,6 +32,8 @@
         "provider": "wefttest",
         "name": "script"
       },
+      "duration_ms": 2000,
+      "waited_ms": 0,
       "usage": {
         "input_tokens": 10,
         "output_tokens": 4
@@ -68,6 +70,8 @@
         "name": "script"
       },
       "err": "wefttest: injected provider 500",
+      "duration_ms": 2000,
+      "waited_ms": 0,
       "usage": {
         "input_tokens": 8,
         "output_tokens": 2
@@ -101,6 +105,8 @@
         "provider": "wefttest",
         "name": "script"
       },
+      "duration_ms": null,
+      "waited_ms": 0,
       "usage": {
         "input_tokens": 0,
         "output_tokens": 0
@@ -108,7 +114,7 @@
       "cost_usd": null,
       "cost_known": false,
       "cost_badge": "unknown",
-      "cost_reason": "1 of 1 runs' cost not known yet (the run's end (run_finish or its invoke_agent span) never arrived: its usage is not recorded)",
+      "cost_reason": "1 of 1 runs' cost not known (the run's end never arrived, or its spans report no usage)",
       "cache": "exact"
     }
   ]

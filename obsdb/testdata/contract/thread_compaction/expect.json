@@ -1,9 +1,6 @@
 {
   "case": "thread_compaction",
   "description": "a pin, a compaction whose summary is a model call (its spend is in the marker's body, on no span), an uncompact, a branch and a label",
-  "pending": {
-    "sessions": "S4"
-  },
   "runs": [
     {
       "id": "a1100000000000000000000000000001",
@@ -265,6 +262,7 @@
   "sessions": [
     {
       "id": "s_compact",
+      "public_id": "pub_compact",
       "agent": "research",
       "turns": 3,
       "runs": 5,

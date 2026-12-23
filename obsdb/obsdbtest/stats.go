@@ -227,7 +227,7 @@ func statsLines(p obsdb.StatsPage) []string {
 			models = append(models, fmt.Sprintf("%s/%s %d/%d", m.Provider, m.Model, m.Usage.InputTokens, m.Usage.OutputTokens))
 		}
 		for _, b := range g.Series {
-			series = append(series, fmt.Sprintf("%d/%d %d/%d %d/%d", b.Runs, b.Failed, b.Calls, b.FailedCalls, b.InputTokens, b.OutputTokens))
+			series = append(series, fmt.Sprintf("%d/%d %d/%d %d/%d", b.Runs, b.Failed, b.Calls, b.FailedCalls, b.Usage.InputTokens, b.Usage.OutputTokens))
 		}
 		out = append(out, fmt.Sprintf("%s runs=%d/%d calls=%d/%d retried=%d denied=%d tok=%d/%d dur=%g/%g/%d ttft=%g/%g/%d models=[%s] series=[%s]",
 			g.Key, g.Runs, g.Failed, g.Calls, g.FailedCalls, g.Retried, g.Denials, g.Usage.InputTokens, g.Usage.OutputTokens,
@@ -610,6 +610,51 @@ func statsDelegated(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		for _, g := range page.Groups {
 			if g.DelegatedRuns != 0 || g.Delegated.InputTokens != 0 {
 				t.Errorf("by=model %s carries delegated %+v", g.Key, g.Delegated)
+			}
+		}
+	}
+}
+
+// statsCancelled: a cancelled run is counted apart from the failed ones,
+// is no error type, and is in neither status.
+func statsCancelled(open func(t *testing.T) obsdb.DB) func(*testing.T) {
+	return func(t *testing.T) {
+		db := open(t)
+		for id, errType := range map[string]string{"sc-ok": "", "sc-bad": "tool_error", "sc-cut": obsdb.ErrorTypeCancelled} {
+			r := statRun{id: id, agent: "a", start: -10 * time.Minute, dur: time.Second, errType: errType}
+			if errType != "" {
+				r.err = "ended: " + errType
+			}
+			if err := db.Write(ctx(), obsdb.Batch{Spans: []obsdb.Span{r.tool("t", "x", 0, time.Second, "", nil), r.root()}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		counts := func(by obsdb.StatsBy, status obsdb.Status) string {
+			q := statsQ(by)
+			q.Status = status
+			page, err := aggregator(t, db).Stats(ctx(), q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out []string
+			for _, g := range page.Groups {
+				b := g.Series[0]
+				if b.Runs != g.Runs || b.Failed != g.Failed || b.Cancelled != g.Cancelled {
+					t.Errorf("by %s: the bucket %+v is not the group's %d/%d/%d", by, b, g.Runs, g.Failed, g.Cancelled)
+				}
+				out = append(out, fmt.Sprintf("%s %d/%d/%d", g.Key, g.Runs, g.Failed, g.Cancelled))
+			}
+			return strings.Join(out, ", ")
+		}
+		for _, c := range []struct {
+			by     obsdb.StatsBy
+			status obsdb.Status
+			want   string
+		}{{obsdb.StatsByAgent, "", "a 3/1/1"}, {obsdb.StatsByTotal, "", " 3/1/1"}, {obsdb.StatsByTool, "", "x 3/1/1"},
+			{obsdb.StatsByErrorType, "", "tool_error 1/1/0"}, {obsdb.StatsByAgent, obsdb.StatusFailed, "a 1/1/0"},
+			{obsdb.StatsByAgent, obsdb.StatusSucceeded, "a 1/0/0"}, {obsdb.StatsByAgent, obsdb.StatusCancelled, "a 1/0/1"}} {
+			if got := counts(c.by, c.status); got != c.want {
+				t.Errorf("by %s, status %q: runs/failed/cancelled = %q, want %q", c.by, c.status, got, c.want)
 			}
 		}
 	}

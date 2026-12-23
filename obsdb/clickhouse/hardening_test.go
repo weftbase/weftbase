@@ -67,7 +67,7 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 		eventRec("kid", "run_finish", 2, base.Add(3*time.Second),
 			`{"type":"run_finish","run_id":"kid","usage":{"input_tokens":7,"output_tokens":3},"steps":1}`, session),
 		eventRec("parent", "run_finish", 1, base.Add(4*time.Second),
-			`{"type":"run_finish","run_id":"parent","usage":{"input_tokens":10,"output_tokens":2},"steps":1}`, session),
+			`{"type":"run_finish","run_id":"parent","usage":{"input_tokens":10,"output_tokens":5},"steps":1}`, session),
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -107,8 +107,8 @@ func TestFiltersReadMergedRunsAcrossBatches(t *testing.T) {
 	if sess.Total != 1 || len(sess.Sessions) != 1 {
 		t.Fatalf("sessions = %d, want 1", sess.Total)
 	}
-	if s := sess.Sessions[0]; s.Turns != 1 || s.Usage.InputTokens != 10 || s.Usage.OutputTokens != 2 {
-		t.Errorf("session = %d turns, usage %+v — want 1 turn, 10/2 (the subagent run is not a turn; its usage is already in the parent's)",
+	if s := sess.Sessions[0]; s.Turns != 1 || s.Usage.InputTokens != 10 || s.Usage.OutputTokens != 5 {
+		t.Errorf("session = %d turns, usage %+v — want 1 turn, 10/5 (the subagent run is not a turn; its usage is already in the parent's)",
 			s.Turns, s.Usage)
 	}
 	det, err := db.Session(ctx(), obsdb.SessionKey{ID: "s_1"})

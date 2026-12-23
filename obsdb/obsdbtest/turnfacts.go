@@ -279,6 +279,10 @@ func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 		for _, tn := range turns {
 			sum.Runs += len(tn.Runs)
 			sum.Usage = sum.Usage.Add(tn.Usage)
+			sum.Bill, sum.GeneratedBill = append(sum.Bill, tn.Bill...), append(sum.GeneratedBill, tn.GeneratedBill...)
+			if tn.Bill.Usage() != tn.Usage || tn.DelegatedBill.Usage() != tn.DelegatedUsage {
+				t.Errorf("session %s turn %s: bills %+v and %+v, usage %+v and %+v", key, tn.Key, tn.Bill, tn.DelegatedBill, tn.Usage, tn.DelegatedUsage)
+			}
 			sum.Status, sum.Waiting = tn.Status, tn.Waiting
 			sum.Outcomes = append(sum.Outcomes, tn.Status)
 			switch tn.Status {
@@ -291,7 +295,8 @@ func CheckTurnFactFilters(t testing.TB, db obsdb.DB) {
 			}
 		}
 		sum.Outcomes = sum.Outcomes[max(len(sum.Outcomes)-obsdb.MaxOutcomes, 0):]
-		got := obsdb.SessionRow{Turns: r.Turns, Runs: r.Runs, Usage: r.Usage, Status: r.Status, Waiting: r.Waiting,
+		sum.Bill, sum.GeneratedBill = obsdb.SumBill(sum.Bill), obsdb.SumBill(sum.GeneratedBill)
+		got := obsdb.SessionRow{Turns: r.Turns, Runs: r.Runs, Usage: r.Usage, Bill: r.Bill, GeneratedBill: r.GeneratedBill, Status: r.Status, Waiting: r.Waiting,
 			Outcomes: r.Outcomes, FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns, CancelledTurns: r.CancelledTurns}
 		if !reflect.DeepEqual(got, sum) {
 			t.Errorf("session %s: the row says %+v, its turns %+v", key, got, sum)

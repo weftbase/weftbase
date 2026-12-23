@@ -712,15 +712,13 @@ type sessionRow struct {
 	LastSeen  time.Time   `json:"last_seen"`
 	Status    string      `json:"status"`
 	Waiting   *waitingDoc `json:"waiting,omitempty"`
-	// Usage is what the turns and their Subagent children spent;
-	// DelegatedUsage, apart, what the helper sessions the turns started
-	// did.
-	Usage          core.Usage  `json:"usage"`
-	DelegatedUsage *core.Usage `json:"delegated_usage,omitempty"`
-	// SummarizerUsage is what the session's summarizer calls cost it
+	// Usage is what the turns' runs and their Subagent children spent.
+	Usage core.Usage `json:"usage"`
+	// SummarizerUsage is what the session's summarizer calls spent
 	// (obsdb.SessionRow.SummarizerUsage): apart from usage. Absent when
 	// the session summarized nothing.
 	SummarizerUsage *core.Usage `json:"summarizer_usage,omitempty"`
+	SummarizerCost  *costFields `json:"summarizer_cost,omitempty"`
 	// Title is the newest turn's weft.session.title (a label that
 	// survives content-off), absent when none was set. FirstPrompt is the
 	// first turn's prompt_preview, absent when that turn stored no
@@ -748,31 +746,27 @@ type sessionRow struct {
 	ParentTurn    int    `json:"parent_turn,omitempty"`
 	ParentTurnKey string `json:"parent_turn_key,omitempty"`
 	// Derived marks a session every turn of which the reader built from
-	// stock OTel GenAI spans (docs/record-contract.md §9). Read off the
-	// runs the cost walk read (sessionCost), absent when false or when
-	// that walk failed.
+	// stock OTel GenAI spans (docs/record-contract.md §9).
 	Derived bool `json:"derived,omitempty"`
-	// The session's cost (plan A5): its turns' own + delegated. A helper
-	// session's is on its own row, never folded in here.
+	// The session's cost: what usage comes to.
 	costFields
+	apartFields
 }
 
-func sessRow(r obsdb.SessionRow) sessionRow {
-	some := func(u core.Usage) *core.Usage {
-		if u == (core.Usage{}) {
-			return nil
-		}
-		return &u
-	}
-	return sessionRow{
+func (s *Server) sessRow(r obsdb.SessionRow) sessionRow {
+	out := sessionRow{
 		ID: r.ID, Namespace: r.Namespace, PublicID: r.PublicID, Agent: r.Agent, Turns: r.Turns, Runs: r.Runs,
 		FirstSeen: r.FirstSeen, LastSeen: r.LastSeen, Status: string(r.Status), Waiting: waitingOf(r.Waiting),
-		Usage: r.Usage, DelegatedUsage: some(r.DelegatedUsage), SummarizerUsage: some(r.SummarizerUsage),
+		Usage: r.Usage, Derived: r.Derived, costFields: s.billCost(r.Bill).fields(), apartFields: s.apart(r.DelegatedBill, r.GeneratedBill),
 		Title: r.Title, FirstPrompt: r.FirstPrompt, ContentOff: r.ContentOff,
 		ParentSession: r.ParentSession, ParentCall: r.ParentCall, ParentTurn: r.ParentTurn, ParentTurnKey: r.ParentTurnKey,
 		FailedTurns: r.FailedTurns, EndedTurns: r.EndedTurns,
 		Cancelled: r.CancelledTurns, Outcomes: outcomeWords(r.Outcomes), ForkedFrom: r.ForkedFrom,
 	}
+	if f := s.summarizerFigure(r.SummarizerModels, core.ModelInfo{}); f != nil {
+		out.SummarizerUsage, out.SummarizerCost = &f.Usage, &f.costFields
+	}
+	return out
 }
 
 // outcomeWords is a session row's strip as JSON strings.
@@ -2113,11 +2107,7 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	out := sessionsPage{Total: page.Total, Sessions: make([]sessionRow, 0, len(page.Sessions))}
 	for _, sr := range page.Sessions {
-		sc, _, runs := s.sessionCost(r.Context(), sr.Key())
-		srow := sessRow(sr)
-		srow.costFields = sc.fields()
-		srow.Derived = allDerived(runs)
-		out.Sessions = append(out.Sessions, srow)
+		out.Sessions = append(out.Sessions, s.sessRow(sr))
 	}
 	if page.NextBefore != nil { // the database's own cursor, as in serveRuns
 		next := *page.NextBefore
@@ -2127,17 +2117,6 @@ func (s *Server) serveSessions(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, r, http.StatusOK, out)
-}
-
-// allDerived says every run of a session's cost walk is a derived run
-// (sessionRow.Derived); false for none read or a failed walk (nil).
-func allDerived(runs []obsdb.RunRow) bool {
-	for _, r := range runs {
-		if !r.Derived {
-			return false
-		}
-	}
-	return len(runs) > 0
 }
 
 // turnStatuses are the words of a turn and of a session.
@@ -2152,10 +2131,7 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 	if !ok {
 		return
 	}
-	doc := sessionDoc{sessionRow: sessRow(row)}
-	sc, _, runs := s.sessionCost(r.Context(), key)
-	doc.costFields = sc.fields()
-	doc.Derived = allDerived(runs)
+	doc := sessionDoc{sessionRow: s.sessRow(row)}
 	s.delegatedSessions(r.Context(), key, &doc)
 	writeJSON(w, r, http.StatusOK, doc)
 }
@@ -2165,9 +2141,7 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 // the first delegatedCap of them, and the usage and cost of every
 // session delegated under it, walked breadth first — one paged
 // Sessions read per tree level (Parents IN the level), never one per
-// session, and one paged Runs read per level for the level's costs
-// (RunQuery.Sessions, sessionCosts) — up to delegatedTreeCap
-// sessions: past it, or when a read fails, the delegated cost is not
+// session — up to delegatedTreeCap sessions: past it, or when a read fails, the delegated cost is not
 // known and the reason says why (the usage then a floor, said in the
 // same reason). The direct level is paged whole, so a session
 // delegating more than delegatedCap still has every one of them in its
@@ -2176,37 +2150,22 @@ func (s *Server) delegatedSessions(ctx context.Context, key obsdb.SessionKey, do
 	doc.Delegated = []sessionRow{}
 	seen := map[obsdb.SessionKey]bool{key: true}
 	level := []obsdb.SessionKey{key}
-	var parts []runCost
+	var bill []obsdb.BillPart
 	var why string
 	walked := 0
 	allExact := true // every visited session's own cost reported its cache split exact
-	// price costs one level's sessions in one batched read and folds
-	// them into the figures, in the order the level listed them.
-	price := func(depth int, rows []obsdb.SessionRow) {
-		if len(rows) == 0 {
-			return
-		}
-		keys := make([]obsdb.SessionKey, len(rows))
-		for i, sr := range rows {
-			keys[i] = sr.Key()
-		}
-		costs := s.sessionCosts(ctx, keys)
-		for _, sr := range rows {
-			sc := costs[sr.Key()]
-			doc.TreeUsage = doc.TreeUsage.Add(sr.Usage)
-			allExact = allExact && sc.cache == cacheExact
-			parts = append(parts, runCost{id: sr.ID, own: sc, delegated: cost{known: true}})
-			if depth == 0 && len(doc.Delegated) < delegatedCap {
-				row := sessRow(sr)
-				row.costFields = sc.fields()
-				doc.Delegated = append(doc.Delegated, row)
-			}
+	add := func(depth int, sr obsdb.SessionRow) {
+		row := s.sessRow(sr)
+		doc.TreeUsage = doc.TreeUsage.Add(sr.Usage)
+		allExact = allExact && row.Cache == cacheExact
+		bill = append(bill, sr.Bill...)
+		if depth == 0 && len(doc.Delegated) < delegatedCap {
+			doc.Delegated = append(doc.Delegated, row)
 		}
 	}
 walk:
 	for depth := 0; len(level) > 0; depth++ {
 		var next []obsdb.SessionKey
-		var rows []obsdb.SessionRow
 		q := obsdb.SessionQuery{Parents: level, Limit: 500}
 		for {
 			page, err := s.db.Sessions(ctx, q)
@@ -2216,7 +2175,6 @@ walk:
 					doc.DelegatedUnknown = true
 				}
 				why = fmt.Sprintf("the sessions delegated %d level(s) under this one could not be read; delegated_sessions_usage stops at the levels read", depth+1)
-				price(depth, rows)
 				break walk
 			}
 			if depth == 0 {
@@ -2229,11 +2187,10 @@ walk:
 				seen[sr.Key()] = true
 				if walked == delegatedTreeCap {
 					why = fmt.Sprintf("more than %d sessions are delegated under this one: too many to price at read time; delegated_sessions_usage counts the first %d sessions", delegatedTreeCap, delegatedTreeCap)
-					price(depth, rows)
 					break walk
 				}
 				walked++
-				rows = append(rows, sr)
+				add(depth, sr)
 				next = append(next, sr.Key())
 			}
 			if page.NextBefore == nil || len(page.Sessions) == 0 {
@@ -2241,15 +2198,14 @@ walk:
 			}
 			q.Before, q.BeforeKey = *page.NextBefore, page.NextBeforeKey
 		}
-		price(depth, rows)
 		level = next
 	}
-	if len(parts) == 0 && why == "" {
+	if walked == 0 && why == "" {
 		zero := 0.0
 		doc.delegatedSessionsFields = delegatedSessionsFields{CostUSD: &zero, CostKnown: true}
 		return
 	}
-	total := tally(parts, "delegated session", false)
+	total := s.billCost(obsdb.SumBill(bill))
 	if why != "" {
 		total.known, total.usd = false, 0
 		if total.reason != "" {

@@ -1055,14 +1055,18 @@ paths:
       operationId: getStats
       summary: Aggregates over a window, grouped
       description: >-
-        Every answer carries bucket_starts (each bucket's start).
-        by=total is one series with no grouping, read from the run
-        rows: total and series[] of {t, runs, succeeded, failed,
-        cancelled, waiting, running, interrupted, failure_rate,
-        input_tokens, output_tokens, cost_usd, cost_known,
-        duration_ms{p50, p95, n}|null}; a parked run and its resume are
-        one run; failure_rate is failed / (succeeded + failed).
-        by=agent groups carry the same as outcomes and outcome_series.
+        Three things are counted, and every number says which. A run is
+        one program run: a weft session makes one per model step. A turn
+        is one message of a session and all it took. A call is one model
+        call (by=tool: one tool call). All are counted in the bucket
+        their run or turn started in, a call in its run's. by=total is
+        one series with no grouping. Tokens and cost count each model
+        call once, at the model that was asked, and the summaries of the
+        sessions' compactions; a model with no price makes the cost null.
+        A denied tool call that never ran counts in denials and in no
+        calls.
+        A call that started a helper session counts in no tool's calls:
+        its records do not name the tool.
       x-weftbase-action: runs.read
       parameters:
         - name: by
@@ -1073,8 +1077,7 @@ paths:
         - { name: buckets, in: query, schema: { type: integer, minimum: 1, maximum: 366, default: 24 } }
         - { name: agent, in: query, schema: { type: string } }
         - { name: public_id, in: query, schema: { type: string } }
-        - { name: status, in: query, schema: { $ref: "#/components/schemas/RunStatus" } }
-        - { name: flow, in: query, schema: { type: string } }
+        - { name: status, in: query, description: "Only runs in this status; not with by=total.", schema: { $ref: "#/components/schemas/RunStatus" } }
         - $ref: "#/components/parameters/Tag"
         - name: parent
           in: query
@@ -1082,9 +1085,18 @@ paths:
             Which runs count: empty is top-level runs, * every run, an id
             that run's children. Default: top-level for by=agent,
             error_type and total; every run for model, tool and step.
+            by=total's tokens and cost are every run's unless an id is
+            given. Turns are counted whatever it is, but for an id.
           schema: { type: string }
       responses:
-        "200": { $ref: "#/components/responses/Loose" }
+        "200":
+          description: The statistics.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Stats"
+                  - $ref: "#/components/schemas/StatsTotal"
         "400": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
   /v1/diff:
@@ -1179,7 +1191,9 @@ paths:
         length}, tools[{name, description, needs_approval, subagent?,
         timeout?}], subagents[], limits{...}}; changes compares it with
         the version before it (the shape of the versions diff). stats
-        are the window's runs (since, default 24h).
+        are the window's runs by status and, as turns, its sessions' turns
+        (StatsTurns), null when the database cannot aggregate (since,
+        default 24h).
       x-weftbase-action: agents.read
       parameters:
         - { name: since, in: query, description: "RFC 3339, a Go duration or Nd back from now.", schema: { type: string } }
@@ -1212,8 +1226,10 @@ paths:
       description: >-
         tools[{name, description, needs_approval, subagent?,
         agents[{agent, versions[{id, number, labels, needs_approval}]}],
-        stats{calls, failed_calls, failure_rate, duration_ms{p50, p95,
-        n}}|null}], since, until. stats is GET /v1/stats?by=tool's
+        stats{calls, failed_calls, failure_rate, denied, duration_ms{p50,
+        p95, n}}|null}], since, until. calls are the calls that ran,
+        denied those refused. A call that started a helper session is in
+        neither: its records do not name the tool. stats is GET /v1/stats?by=tool's
         group of the same key.
       x-weftbase-action: agents.read
       parameters:
@@ -1869,8 +1885,8 @@ components:
         cost_reason: { type: string }
         cache: { type: string }
         unpriced_models: { type: array, items: { type: string } }
-        own_usage: { $ref: "#/components/schemas/Usage", description: "With delegated_usage, on a run that started Subagents: usage is the two together." }
-        delegated_usage: { $ref: "#/components/schemas/Usage", description: "What its Subagents spent, part of usage." }
+        own_usage: { $ref: "#/components/schemas/Usage", description: "On a run that started Subagents: what its own model calls spent, what cost_usd prices." }
+        delegated_usage: { $ref: "#/components/schemas/Usage", description: "What its Subagents spent, what delegated_cost_usd prices. Part of usage, except on a session's run: its calls run after it ended." }
         delegated_cost_reason: { type: string }
         delegated_unpriced_models: { type: array, items: { type: string } }
         delegated_cost_usd: { type: [number, "null"] }
@@ -2033,6 +2049,166 @@ components:
         key: { type: string }
         turn: { type: integer }
         policy: { type: string, enum: [interrupt, rollback], description: "rollback: the session went on from before this turn." }
+    CostPartial:
+      type: object
+      description: "The known part of an unknown cost: usd is what priced of the of runs come to; in statistics, of the of models."
+      required: [usd, priced, of]
+      properties:
+        usd: { type: number }
+        priced: { type: integer }
+        of: { type: integer }
+    Cost:
+      type: object
+      description: "A price at read time. cost_usd is null, never 0, when it is not known: a model with no price (unpriced_models), or a run whose usage has not arrived."
+      required: [cost_usd, cost_known, cache]
+      properties:
+        cost_usd: { type: [number, "null"] }
+        cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+    StatsPercentiles:
+      type: [object, "null"]
+      description: Nearest-rank percentiles over n values; null for none.
+      required: [p50, p95, n]
+      properties:
+        p50: { type: number }
+        p95: { type: number }
+        n: { type: integer }
+    StatsTurns:
+      type: [object, "null"]
+      description: "Sessions' turns by status (TurnStatus), counted when they started; null when a filter only a run can pass is set."
+      required: [count, queued, running, waiting, succeeded, failed, cancelled, interrupted, ended, unknown, dropped, failure_rate, duration_ms]
+      properties:
+        count: { type: integer }
+        queued: { type: integer }
+        running: { type: integer }
+        waiting: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        cancelled: { type: integer }
+        interrupted: { type: integer }
+        ended: { type: integer }
+        unknown: { type: integer }
+        dropped: { type: integer }
+        failure_rate: { type: [number, "null"], description: failed / (succeeded + failed). }
+        duration_ms: { $ref: "#/components/schemas/StatsPercentiles", description: "The finished turns' own time, without what they waited for a person." }
+    StatsOutcomes:
+      type: object
+      description: "The runs and the turns that started in the bucket, by status, and what the calls spent. A parked run and its resume are one run. by=agent: the calls of the agent's own runs."
+      required: [t, runs, succeeded, failed, cancelled, waiting, queued, running, interrupted, failure_rate, turns, input_tokens, output_tokens, approvals_expired, approvals_denied, cost_usd, cost_known, cache, duration_ms]
+      properties:
+        t: { type: string, format: date-time }
+        runs: { type: integer }
+        succeeded: { type: integer }
+        failed: { type: integer }
+        cancelled: { type: integer }
+        waiting: { type: integer }
+        queued: { type: integer }
+        running: { type: integer }
+        interrupted: { type: integer }
+        failure_rate: { type: [number, "null"], description: "Of the runs: failed / (succeeded + failed)." }
+        turns: { $ref: "#/components/schemas/StatsTurns" }
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        approvals_expired: { type: integer, description: "Approvals that lapsed in the bucket, a session's and a parked run's; by=total only, else 0." }
+        approvals_denied: { type: integer, description: "Approvals a person refused in the bucket; by=total only, else 0." }
+        cost_usd: { type: [number, "null"] }
+        cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        duration_ms: { $ref: "#/components/schemas/StatsPercentiles", description: "The finished runs', start to end." }
+    StatsGroup:
+      type: object
+      required: [key, runs, failed, cancelled, failure_rate, turns, calls, failed_calls, input_tokens, output_tokens, cost_usd, cost_known, cache, duration_ms, ttft_ms, retried, retry_rate, denials, series]
+      properties:
+        key: { type: string }
+        runs: { type: integer, description: "Its runs; for model, tool and step, the runs that made a call in it." }
+        failed: { type: integer, description: "The runs that failed, cancelled ones not among them." }
+        cancelled: { type: integer }
+        failure_rate: { type: [number, "null"], description: "failed / runs for agent and error_type, failed_calls / calls for model, tool and step." }
+        turns: { $ref: "#/components/schemas/StatsTurns", description: "by=agent: the turns it answered; null otherwise." }
+        calls: { type: integer, description: "Model calls; by=tool, the tool calls that ran." }
+        failed_calls: { type: integer }
+        summaries: { type: integer, description: "Compactions a model summarized: no calls, but in the tokens and the cost." }
+        input_tokens: { type: integer }
+        output_tokens: { type: integer }
+        cost_usd: { type: [number, "null"] }
+        cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        duration_ms: { $ref: "#/components/schemas/StatsPercentiles", description: "Of the runs for agent and error_type, of the calls otherwise." }
+        ttft_ms: { $ref: "#/components/schemas/StatsPercentiles" }
+        retried: { type: integer, description: Model calls that took more than one try. }
+        retry_rate: { type: [number, "null"], description: retried / calls. }
+        denials: { type: integer, description: "Tool calls a person or a rule refused, those that never ran included." }
+        series:
+          type: array
+          items:
+            type: object
+            required: [runs, failed, cancelled, calls, failed_calls, input_tokens, output_tokens]
+            properties:
+              runs: { type: integer }
+              failed: { type: integer }
+              cancelled: { type: integer }
+              calls: { type: integer }
+              failed_calls: { type: integer }
+              input_tokens: { type: integer }
+              output_tokens: { type: integer }
+        outcomes: { $ref: "#/components/schemas/StatsOutcomes" }
+        outcome_series: { type: array, items: { $ref: "#/components/schemas/StatsOutcomes" } }
+        delegated:
+          type: object
+          description: "by=agent: the calls of the Subagents below its runs, never in its own figures; a call can be below several agents, so never add delegated over groups."
+          required: [runs, input_tokens, output_tokens, cost_usd, cost_known, cache]
+          properties:
+            runs: { type: integer }
+            input_tokens: { type: integer }
+            output_tokens: { type: integer }
+            cost_usd: { type: [number, "null"] }
+            cost_known: { type: boolean }
+            cost_badge: { type: string }
+            cost_reason: { type: string }
+            cache: { type: string }
+            unpriced_models: { type: array, items: { type: string } }
+            cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        runs_query: { type: string, description: "The /v1/runs?q= query string that lists its runs." }
+    Stats:
+      type: object
+      required: [by, since, until, buckets, bucket_ms, bucket_starts, groups]
+      properties:
+        by: { type: string, enum: [agent, model, tool, error_type, step] }
+        since: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        buckets: { type: integer }
+        bucket_ms: { type: integer }
+        bucket_starts: { type: array, items: { type: string, format: date-time } }
+        groups: { type: array, items: { $ref: "#/components/schemas/StatsGroup" } }
+        groups_cut: { type: integer, description: The groups past the most one answer holds. }
+        outcomes_capped: { type: boolean, description: The outcomes count only the newest runs of the window. }
+        turns_capped: { type: boolean, description: "The turns, the summaries and a session's denied calls are of the newest sessions of the window only." }
+    StatsTotal:
+      type: object
+      required: [by, since, until, buckets, bucket_ms, bucket_starts, total, series]
+      properties:
+        by: { type: string, enum: [total] }
+        since: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        buckets: { type: integer }
+        bucket_ms: { type: integer }
+        bucket_starts: { type: array, items: { type: string, format: date-time } }
+        total: { $ref: "#/components/schemas/StatsOutcomes" }
+        series: { type: array, items: { $ref: "#/components/schemas/StatsOutcomes" } }
+        capped: { type: boolean, description: The runs are only the newest of the window. }
+        turns_capped: { type: boolean, description: "As on Stats." }
     SessionRow:
       type: object
       additionalProperties: true
@@ -2048,16 +2224,20 @@ components:
         public_id: { type: string }
         agent: { type: string }
         turns: { type: integer, description: How many turns are stored. }
-        runs: { type: integer, description: How many runs its turns have. }
+        runs: { type: integer, description: "How many runs its turns have: one per model step, a try that was started again included." }
         first_seen: { type: string, format: date-time }
         last_seen: { type: string, format: date-time }
         status: { $ref: "#/components/schemas/TurnStatus" }
         waiting: { $ref: "#/components/schemas/Waiting" }
-        usage: { $ref: "#/components/schemas/Usage" }
+        usage: { $ref: "#/components/schemas/Usage", description: "What its turns' runs and their Subagents spent, each model call once; what cost_usd prices." }
         delegated_usage:
           $ref: "#/components/schemas/Usage"
-          description: What the sessions its own calls started spent, one level down, never part of usage. GET /v1/sessions/{id} has the whole tree's as delegated_sessions_usage.
-        summarizer_usage: { $ref: "#/components/schemas/Usage" }
+          description: What the sessions its own calls started spent, one level down, never part of usage; their own rows have the same calls, so never add the two. GET /v1/sessions/{id} has the whole tree's as delegated_sessions_usage.
+        delegated_cost: { $ref: "#/components/schemas/Cost" }
+        generated_usage: { $ref: "#/components/schemas/Usage", description: "What a Generate inside its tool handlers spent, never part of usage." }
+        generated_cost: { $ref: "#/components/schemas/Cost" }
+        summarizer_usage: { $ref: "#/components/schemas/Usage", description: "What the summaries of its compactions spent, never part of usage." }
+        summarizer_cost: { $ref: "#/components/schemas/Cost" }
         title: { type: string }
         first_prompt: { type: string }
         content_off: { type: boolean, description: The session's text was not recorded. }
@@ -2077,7 +2257,7 @@ components:
         cost_reason: { type: string }
         cache: { type: string }
         unpriced_models: { type: array, items: { type: string } }
-        cost_partial: { $ref: "#/components/schemas/Loose" }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
     SessionsPage:
       type: object
       required: [total, sessions, next_before, next_before_id]
@@ -2128,7 +2308,7 @@ components:
         finished: { type: [string, "null"], format: date-time }
     TurnRow:
       type: object
-      required: [key, turn, status, runs, steps, started, finished, last_seen, waits, usage, cost_usd, cost_known, cache]
+      required: [key, turn, status, runs, steps, started, finished, last_seen, waits, duration_ms, waited_ms, usage, cost_usd, cost_known, cache]
       properties:
         key: { type: string, description: "The turn's stable name: what every route takes as {turn}." }
         turn: { type: integer, description: "Its number, which can repeat; 0: the session numbers none." }
@@ -2163,14 +2343,19 @@ components:
         repaired: { type: integer, description: Calls whose arguments the library repaired. }
         tap_panics: { type: integer }
         usage: { $ref: "#/components/schemas/Usage" }
+        duration_ms: { type: [integer, "null"], description: "Its own time: start to end without waited_ms. Null until it is over." }
+        waited_ms: { type: integer, description: "How long a person had it: while a call of it, or of a session it started, waited for a decision. 0 for no wait." }
         delegated_usage: { $ref: "#/components/schemas/Usage", description: "What the sessions its calls started spent, one level down, never part of usage." }
+        delegated_cost: { $ref: "#/components/schemas/Cost" }
+        generated_usage: { $ref: "#/components/schemas/Usage", description: "What a Generate inside its tool handlers spent, never part of usage." }
+        generated_cost: { $ref: "#/components/schemas/Cost" }
         cost_usd: { type: [number, "null"] }
         cost_known: { type: boolean }
         cost_badge: { type: string }
         cost_reason: { type: string }
         cache: { type: string }
         unpriced_models: { type: array, items: { type: string } }
-        cost_partial: { $ref: "#/components/schemas/Loose" }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
         agent_version: { $ref: "#/components/schemas/VersionRef" }
     TurnsPage:
       type: object

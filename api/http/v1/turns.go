@@ -75,12 +75,39 @@ type turnRow struct {
 	Err         string `json:"err,omitempty"`
 	turnMarks
 	problemFields
-	Usage          core.Usage  `json:"usage"`
-	DelegatedUsage *core.Usage `json:"delegated_usage,omitempty"`
+	// DurationMS is the turn's own time, start to end without WaitedMS:
+	// how long it waited for a person. Null until it is over.
+	DurationMS *int64     `json:"duration_ms"`
+	WaitedMS   int64      `json:"waited_ms"`
+	Usage      core.Usage `json:"usage"`
 	// The turn's own runs and their Subagent children, priced: what
 	// usage is the tokens of.
 	costFields
+	apartFields
 	AgentVersion *versionRef `json:"agent_version,omitempty"`
+}
+
+// apartFields is what a turn's or a session's calls started and usage
+// leaves out, each priced as cost_usd is: the helper sessions' runs
+// (their own rows have the same calls) and the runs of a Generate inside
+// a handler, each with its Subagent children. Absent when none ran.
+type apartFields struct {
+	DelegatedUsage *core.Usage `json:"delegated_usage,omitempty"`
+	DelegatedCost  *costFields `json:"delegated_cost,omitempty"`
+	GeneratedUsage *core.Usage `json:"generated_usage,omitempty"`
+	GeneratedCost  *costFields `json:"generated_cost,omitempty"`
+}
+
+func (s *Server) apart(delegated, generated obsdb.Bill) apartFields {
+	usage := func(b obsdb.Bill) *core.Usage {
+		if len(b) == 0 {
+			return nil
+		}
+		u := b.Usage()
+		return &u
+	}
+	return apartFields{DelegatedUsage: usage(delegated), DelegatedCost: s.billFields(delegated),
+		GeneratedUsage: usage(generated), GeneratedCost: s.billFields(generated)}
 }
 
 // turnRun is one of a turn's own runs. FirstStep is its first step's
@@ -285,7 +312,6 @@ func (s *Server) turnRows(p *turnPage) error {
 	}
 	p.ctl.lookup(held)
 	p.cost.primeTrees(own)
-	children := s.sessionChildren(p.cost, own)
 	flat := make([]runRow, len(own))
 	for i, rec := range own {
 		flat[i] = p.cost.row(rec)
@@ -302,11 +328,9 @@ func (s *Server) turnRows(p *turnPage) error {
 	}
 	p.ctl.chainsOf(p.cost, heads)
 	for i, t := range p.turns {
-		roots := slices.Clone(t.Runs)
-		for _, rec := range t.Runs {
-			roots = append(roots, children[rec.ID]...)
-		}
-		p.rows[i] = turnRowOf(p.ctl, t, p.runs[i], p.cost.bill(roots, "run").fields())
+		p.rows[i] = turnRowOf(p.ctl, t, p.runs[i])
+		p.rows[i].costFields = s.billCost(t.Bill).fields()
+		p.rows[i].apartFields = s.apart(t.DelegatedBill, t.GeneratedBill)
 		var err error
 		if p.rows[i].Waits, err = s.turnWaits(p.ctl, p.cost, t, p.runs[i]); err != nil {
 			return err
@@ -330,24 +354,6 @@ func (s *Server) turnRows(p *turnPage) error {
 	return nil
 }
 
-// sessionChildren are the Subagent children the steps of weft sessions
-// among runs asked for: each is a run beside its parent, whose usage no
-// run of the turn holds.
-func (s *Server) sessionChildren(c *coster, runs []obsdb.RunRow) map[string][]obsdb.RunRow {
-	out := map[string][]obsdb.RunRow{}
-	var all []obsdb.RunRow
-	for _, r := range runs {
-		for _, k := range c.kids[r.ID] {
-			if k.ParentRunID == r.ID && !strings.HasPrefix(k.ID, r.ID+"/") {
-				out[r.ID] = append(out[r.ID], k)
-				all = append(all, k)
-			}
-		}
-	}
-	c.primeTrees(all)
-	return out
-}
-
 // eachEvent reads the events q selects, page after page, up to most of
 // them, and says how many there are.
 func eachEvent(ctx context.Context, er obsdb.SessionEventReader, q obsdb.SessionEventQuery, most int, each func(obsdb.SessionEvent)) (total int, err error) {
@@ -367,12 +373,12 @@ func eachEvent(ctx context.Context, er obsdb.SessionEventReader, q obsdb.Session
 	}
 }
 
-func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow, cost costFields) turnRow {
+func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
 	row := turnRow{Key: t.Key, Turn: t.Number, Status: string(t.Status), Runs: make([]turnRun, len(runs)), Steps: t.Steps,
-		Started: t.Started, LastSeen: t.LastSeen, Waiting: waitingOf(t.Waiting), Usage: t.Usage, costFields: cost}
-	if t.DelegatedUsage != (core.Usage{}) {
-		u := t.DelegatedUsage
-		row.DelegatedUsage = &u
+		Started: t.Started, LastSeen: t.LastSeen, Waiting: waitingOf(t.Waiting), Usage: t.Usage, WaitedMS: t.Waited.Milliseconds()}
+	if t.Took != nil {
+		ms := t.Took.Milliseconds()
+		row.DurationMS = &ms
 	}
 	lr, held := ctl.ledger[t.LedgerRun]
 	if len(runs) == 0 {

@@ -205,7 +205,7 @@ func TestStatsGoldens(t *testing.T) {
 	// The numbers the Agents page reads, spot-checked.
 	_, _, body := get(t, h, "/weftbase/v1/stats?by=agent&parent=*&"+statsWindow)
 	for _, want := range []string{
-		`"key":"researcher","runs":5,"failed":3,"failure_rate":0.6`,
+		`"key":"researcher","runs":5,"failed":3,"cancelled":0,"failure_rate":0.6`,
 		`"unpriced_models":["zai/glm-5.3-flash"]`,
 		`"key":"director","runs":3,"failed":2`,
 		`"retried":2,"retry_rate":0.666667`,
@@ -230,7 +230,7 @@ func TestStatsRoute(t *testing.T) {
 		code int
 		want string
 	}{
-		{"", http.StatusBadRequest, "by must be agent, model, tool, error_type or step"},
+		{"", http.StatusBadRequest, "by must be agent, model, tool, error_type, step or total"},
 		{"by=nope", http.StatusBadRequest, "by must be"},
 		{"by=agent&since=yesterday", http.StatusBadRequest, "since must be RFC 3339 or a positive duration"},
 		{"by=agent&until=soon", http.StatusBadRequest, "until must be RFC 3339"},
@@ -239,7 +239,7 @@ func TestStatsRoute(t *testing.T) {
 		{"by=agent&since=24h&until=2020-01-02T00:00:00Z", http.StatusOK, `"key":"researcher"`},
 		{"by=agent&agent=director&" + statsWindow, http.StatusOK, `"groups":[{"key":"director"`},
 		{"by=agent&public_id=pub_other&" + statsWindow, http.StatusOK, `"groups":[{"key":"orders","runs":1,`},
-		{"by=tool&agent=orders&" + statsWindow, http.StatusOK, `"key":"lookup_order","runs":1,"failed":0,"failure_rate":0,"calls":1`},
+		{"by=tool&agent=orders&" + statsWindow, http.StatusOK, `"key":"lookup_order","runs":1,"failed":0,"cancelled":0,"failure_rate":0,"turns":null,"calls":1`},
 		{"by=agent&parent=&" + statsWindow, http.StatusOK, `"key":"researcher"`},
 		{"by=agent&status=nope", http.StatusBadRequest, "status"},
 		{"by=agent&since=1000-01-01T00:00:00Z&until=2020-01-02T00:00:00Z", http.StatusBadRequest, "years 1678..2262"},
@@ -255,7 +255,7 @@ func TestStatsRoute(t *testing.T) {
 	// A tool group has no model usage: no cost, said so; DENIED is a
 	// denial, not a failure.
 	_, _, body := get(t, h, "/weftbase/v1/stats?by=tool&"+statsWindow)
-	for _, want := range []string{`"key":"refund","runs":1,"failed":0,"failure_rate":0,"calls":1,"failed_calls":0`,
+	for _, want := range []string{`"key":"refund","runs":1,"failed":0,"cancelled":0,"failure_rate":0,"turns":null,"calls":1,"failed_calls":0`,
 		`"cost_usd":null,"cost_known":false,"cost_badge":"unknown","cost_reason":"tool calls carry no model usage to price"`,
 		`"retry_rate":null,"denials":1`} {
 		if !strings.Contains(body, want) {
@@ -440,10 +440,9 @@ func TestStatsScriptedBesideIdleModel(t *testing.T) {
 	}
 	h := Handler(DB(db))
 	_, _, body := get(t, h, "/weftbase/v1/stats?by=agent&"+statsWindow)
-	if strings.Contains(body, `"cost_badge":"scripted"`) {
-		t.Errorf("a real model's idle part beside scripted ones read the scripted $0:\n%s", body)
-	}
-	if !strings.Contains(body, `"cost_known":false,"cost_badge":"unknown","cost_reason":"no model usage recorded"`) {
-		t.Errorf("want the unknown cost, no usage recorded:\n%s", body)
+	var page struct{ Groups []costRow }
+	decode(t, body, &page)
+	if g := page.Groups[0]; g.CostKnown || g.CostBadge != costUnknown || g.CostReason != "no model usage recorded" {
+		t.Errorf("a real model's idle part beside scripted ones: %+v, want unknown, no usage recorded", g)
 	}
 }

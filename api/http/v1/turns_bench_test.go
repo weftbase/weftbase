@@ -4,13 +4,18 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/weftbase/weftbase/client/wire"
+	"github.com/weftbase/weftbase/events"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
+	"github.com/weftbase/weftbase/sessions"
+	"github.com/weftbase/weftbase/store"
 )
 
 // BenchmarkSessionPage: a page of 50 turns out of 50 and out of 2,000,
@@ -63,6 +68,128 @@ func BenchmarkSessionPage(b *testing.B) {
 				}
 			})
 		})
+	}
+}
+
+// BenchmarkSessionCost: what the priced session reads cost, on both
+// stores: a session of 2,000 turns, a page of 50 sessions of 1,000 runs
+// each, and a page out of 100,000 sessions the ledger holds too, plain
+// and with a status filter, and the statistics over them. The files go
+// under TMPDIR.
+//
+//	TMPDIR=$HOME/.cache WEFT_CLICKHOUSE_DSN=… go test ./api/http/v1 -run '^$' -bench SessionCost -benchtime 5x -timeout 30m
+func BenchmarkSessionCost(b *testing.B) {
+	for _, name := range []string{"sqlite", "clickhouse"} {
+		b.Run(name, func(b *testing.B) {
+			var db obsdb.DB
+			if name == "sqlite" {
+				f, err := sqlite.Open(b.TempDir() + "/bench.db")
+				if err != nil {
+					b.Fatal(err)
+				}
+				b.Cleanup(func() { _ = f.Close() })
+				db = f
+			} else if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {
+				b.Skip("WEFT_CLICKHOUSE_DSN not set")
+			} else {
+				db = freshClickHouse(b)
+			}
+			f := ledgerOver(b, db)
+			read := func(name, path, has string, n int) {
+				b.Run(name, func(b *testing.B) {
+					for b.Loop() {
+						rec := httptest.NewRecorder()
+						f.h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+						if got := strings.Count(rec.Body.String(), has); rec.Code != http.StatusOK || got != n {
+							b.Fatalf("%d, %d of %d: %.300s", rec.Code, got, n, rec.Body)
+						}
+					}
+				})
+			}
+			at := time.Now().UTC().Add(-time.Hour)
+			shortTurns(b, db, at, 2000, func(i int) (string, int) { return "s_long", i + 1 })
+			read("session of 2000 turns", "/v1/sessions/s_long", `"turns":2000,`, 1)
+			manySessions(b, f, at, 100_000)
+			read("list 50 of 100000", "/v1/sessions?limit=50", `"session_id"`, 50)
+			read("list 50 succeeded of 100000", "/v1/sessions?limit=50&status=succeeded", `"session_id"`, 50)
+			for _, by := range []string{"total", "agent", "tool"} {
+				read("stats by "+by+" of 100000", "/v1/stats?since=24h&by="+by, `"by":"`+by, 1)
+			}
+			shortTurns(b, db, at.Add(30*time.Minute), 25_000, func(i int) (string, int) { return fmt.Sprintf("s_wide%02d", i%50), i/50 + 1 })
+			read("list 50 of 1000 runs each", "/v1/sessions?limit=50", `"session_id":"s_wide`, 50)
+		})
+	}
+}
+
+// manySessions writes n sessions of one turn, each held by the ledger
+// too.
+func manySessions(b *testing.B, f *ledgerFixture, at time.Time, n int) {
+	b.Helper()
+	shortTurns(b, f.traces.DB, at, n, func(i int) (string, int) { return fmt.Sprintf("s_%06d", i+1), 1 })
+	run, err := f.ledger.Admit(context.Background(), f.s, events.System,
+		sessions.AdmitRequest{Agent: "support", SessionID: "s_000000", TraceTurn: 1, Input: wire.Input{Prompt: "hi"}})
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := f.control.InTx(context.Background(), func(tx store.Tx) error {
+		if _, err := store.Exec(tx, `CREATE TEMP TABLE one AS SELECT * FROM runs WHERE id = ?`, run.ID); err != nil {
+			return err
+		}
+		rows, err := store.Query(tx, `SELECT name FROM pragma_table_info('one')`)
+		if err != nil {
+			return err
+		}
+		var from []string
+		for rows.Next() {
+			var c string
+			if err := rows.Scan(&c); err != nil {
+				return err
+			}
+			switch c {
+			case "id", "chain_id":
+				c = `printf('run_%06d', n)`
+			case "session_id":
+				c = `printf('s_%06d', n)`
+			case "status":
+				c = `'succeeded'`
+			case "updated_at": // the traces are heard of later
+				c = `'2026-01-01T00:00:00.000000000Z'`
+			}
+			from = append(from, c)
+		}
+		_ = rows.Close()
+		if _, err = store.Exec(tx, `WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < ?)
+			INSERT INTO runs SELECT `+strings.Join(from, ", ")+` FROM k, one`, n); err != nil {
+			return err
+		}
+		_, err = store.Exec(tx, `UPDATE runs SET status = 'succeeded', updated_at = '2026-01-01T00:00:00.000000000Z' WHERE id = ?`, run.ID)
+		return err
+	}); err != nil {
+		b.Fatal(err)
+	}
+}
+
+// shortTurns writes n turns of two model steps, each a run.
+func shortTurns(b *testing.B, db obsdb.DB, at time.Time, n int, session func(i int) (id string, turn int)) {
+	b.Helper()
+	var batch obsdb.Batch
+	for i := range n {
+		id, turn := session(i)
+		key := obsdb.SessionKey{ID: id}
+		trace, start := obsdb.TurnTrace(key, fmt.Sprintf("t:%s-%d", id, turn)), at.Add(time.Duration(i)*10*time.Millisecond)
+		for k, stopped := range []string{"calls_returned", "final_answer"} {
+			batch.Spans = append(batch.Spans, obsdb.Span{TraceID: trace, SpanID: fmt.Sprintf("%s%d", trace[:15], k), Name: "invoke_agent bench", Kind: 1,
+				Start: start.Add(time.Duration(k) * time.Millisecond), End: start.Add(time.Duration(k+1) * time.Millisecond), StatusCode: 1, Service: "bench",
+				Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": fmt.Sprintf("%s%d", trace[:31], k), "weft.session.id": id,
+					"weft.turn": int64(turn), "gen_ai.agent.name": "bench", "gen_ai.provider.name": "anthropic", "gen_ai.request.model": "claude-fable-5",
+					"weft.run.steps": int64(1), "weft.run.stopped_by": stopped, "gen_ai.usage.input_tokens": int64(10), "gen_ai.usage.output_tokens": int64(5)}})
+		}
+		if len(batch.Spans) >= 5000 || i == n-1 {
+			if err := db.Write(context.Background(), batch); err != nil {
+				b.Fatal(err)
+			}
+			batch = obsdb.Batch{}
+		}
 	}
 }
 

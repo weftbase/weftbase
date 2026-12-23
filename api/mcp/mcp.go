@@ -52,11 +52,12 @@ const mcpInstructions = `weftbase mcp is READ-ONLY: it reads a weftbase server's
 	`(the weftbase JSON API, GET only); it never approves, denies, steers, cancels, deletes, ` +
 	`replays or starts anything. Start with explain_failure <run id> for "why did run X fail"; ` +
 	`find runs with runs (newest first, filters) or search (text and filters; its error_class facet groups the failures); ` +
-	`measure with stats (runs, failures, tokens, cost, latency by agent, model, tool, error type or step); ` +
+	`measure with stats (runs, turns, calls, failures, tokens, cost, latency by agent, model, tool, error type, step or in total); ` +
+	`a run is one program run, and a session makes one per model step: a turn, one message and all it took, is several runs; ` +
 	`drill in with run (the row), step (one step assembled), request (the exact model input), ` +
 	`events, tools, transcript, diff (two runs step by step), export (the whole run); ` +
 	`investigate with logs (the app's log lines), spans (timing; tree=true with the child runs), trace (by trace id), ` +
-	`live (running now), agents (manifests), experiments, runtimes. ` +
+	`live (running now), agents (manifests), meta (what this server can do). ` +
 	`Outputs are the route's JSON; list tools (runs, search, sessions, session, live, stats) answer compact rows — ` +
 	`empty, zero, false and null fields omitted, hashes cut to 12 characters, cost reasons said once in cost_reasons — ` +
 	`full=true gives the route's JSON as served. A cut output says so in a final note (raise max_bytes or narrow the query). ` +
@@ -74,7 +75,7 @@ var mcpTools = []mcpTool{
 	{"explain_failure", "run + steps + children + transcript", "why a run failed (or how it ended): status, error, the first error anywhere in the run (its steps, its child runs), every step and child in a digest, decisions, holes, this run's last assistant text"},
 	{"runs", "GET /v1/runs", "list runs, newest first (agent, status, session, public_id, error_class, all, parent, limit, before cursor)"},
 	{"search", "GET /v1/runs?q=", "find runs by text (prompt, answer, error, tool names) and filters (since/until, model, min_tokens, min_cost, error_class, sort); the error_class facet"},
-	{"stats", "GET /v1/stats", "numbers across runs grouped by agent, model, tool, error_type or step: runs, failures, tokens, cost, latency, retries, denials (since, agent, tag, public_id)"},
+	{"stats", "GET /v1/stats", "numbers over a window by agent, model, tool, error_type, step or total: runs, turns, calls, failures, tokens, cost, latency, retries, denials (since, agent, tag, public_id)"},
 	{"run", "GET /v1/runs/{id}", "one run's row: status, error, steps, usage, cost, children, holes"},
 	{"step", "GET /v1/runs/{id}/steps/{n}", "one step assembled: request, attempts, events, tool calls and results, children, holes"},
 	{"request", "GET /v1/runs/{id}/requests", "the exact model input per step (prompt, catalog, params); transcript=true adds the step's messages"},
@@ -370,12 +371,15 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 		`sort=started|duration|tokens|cost, limit, offset. The answer's facets.error_class groups the match's failures by their `+
 		`normalised error text (numbers N, ids <id>), most runs first — the classes error_class takes (capability stats; see meta).`,
 		m.search)
-	addTool(srv, "stats", `Numbers across runs (GET /v1/stats): by=agent|model|tool|error_type|step, one row per group with runs, failed, `+
-		`failure_rate, calls, tokens, cost, duration_ms and ttft_ms {p50, p95, n}, retry_rate, denials (agent groups: delegated, what `+
-		`their subagents spent; runs_query, the search query listing the group's runs). Window: since (RFC 3339 or 90m/24h/7d back, `+
-		`default 24h), until. Filters: agent, tag {k: v}, public_id, parent (* default: every run; "" top-level), `+
-		`status. Compact rows: each group's 24-bucket series left out (full=true: as served). 404 when the database `+
-		`cannot aggregate (see meta).`,
+	addTool(srv, "stats", `Numbers over a window (GET /v1/stats): by=agent|model|tool|error_type|step, one row per group; by=total, one row. `+
+		`runs, failed and cancelled count runs (a session's turn is several, one per model step); turns counts turns by status, with their `+
+		`own failure_rate and duration_ms, the wait for a person left out (agent, total); calls and failed_calls count model calls, `+
+		`for by=tool tool calls that ran; summaries, compactions a model wrote; denials, tool calls refused, run or not. failure_rate is `+
+		`of the runs for agent, error_type and total, of the calls otherwise. Tokens and cost count each model call once; an unknown cost is left `+
+		`out with its reason, never 0. duration_ms and ttft_ms are {p50, p95, n}. Agent groups: delegated, what their subagents spent, never in `+
+		`their own; runs_query, the search query listing the group's runs. Window: since (RFC 3339 or 90m/24h/7d back, `+
+		`default 24h), until. Filters: agent, tag {k: v}, public_id, parent, status. Compact rows: the series over the window left out `+
+		`(full=true: as served). 404 when the database cannot aggregate (see meta).`,
 		m.stats)
 	addTool(srv, "run", `One run's row (GET /v1/runs/{id}): status, err, steps, stop_reason, usage, cost, its subagent children, `+
 		`its holes (why something is absent) and compactions. Use after runs/search to look at one run.`,

@@ -143,11 +143,12 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 	for rs.Next() {
 		var r obsdb.RunRow
 		var started, seen int64
+		var ended sql.NullInt64
 		var finished, failed bool
 		var meta []byte
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.CallerRunID, &r.ResumedFrom, &r.TraceID, &r.Agent,
 			&r.Namespace, &r.SessionID, &r.PublicID, &r.Turn, &r.FirstStep, &r.Steps, &r.Pending,
-			&r.StoppedBy, &r.ErrorType, &started, &seen, &finished, &failed,
+			&r.StoppedBy, &r.ErrorType, &started, &seen, &ended, &finished, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
 			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &meta); err != nil {
 			return nil, err
@@ -158,6 +159,10 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 			}
 		}
 		r.Started, r.LastSeen = time.Unix(0, started).UTC(), time.Unix(0, seen).UTC()
+		if ended.Valid {
+			t := time.Unix(0, ended.Int64).UTC()
+			r.Finished = &t
+		}
 		r.Status = obsdb.DeriveStatus(failed, finished, r.LastSeen, now)
 		out = append(out, r)
 	}
@@ -166,7 +171,7 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 
 const narrowColumns = `run_id, parent_run_id, caller_run_id, resumed_from, trace_id, agent,
 	namespace, session_id, public_id, turn, first_step, steps, pending, stopped_by, error_type,
-	started_ns, last_seen_ns, finished_ok OR root_ended, failed,
+	started_ns, last_seen_ns, finished_ns, finished_ok OR root_ended, failed, provider, model, derived,
 	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, meta`
 
 // sessions is turns.Source over the database, statuses read at now.
@@ -312,22 +317,40 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
 		return f, err
 	}
-	if f.Events, err = s.events(ctx, keys, turns.EventKinds); err != nil {
+	if f.Events, err = s.Events(ctx, keys, turns.EventKinds); err != nil {
 		return f, err
 	}
 	if parents := turns.Parents(f.Runs); len(parents) > 0 {
-		f.ParentCalls, err = s.events(ctx, parents, turns.HelperCalls)
+		f.ParentCalls, err = s.Events(ctx, parents, turns.HelperCalls)
 	}
 	return f, err
 }
 
-// events are the sessions' events of the kinds; of the receipts those
+// Events are the sessions' events of the kinds; of the receipts those
 // that may drop a message.
-func (s sessions) events(ctx context.Context, keys []obsdb.SessionKey, kinds []string) ([]obsdb.SessionEvent, error) {
+func (s sessions) Events(ctx context.Context, keys []obsdb.SessionKey, kinds []string) ([]obsdb.SessionEvent, error) {
 	of, args := keysIn("namespace, session_id", keys)
 	in, kindArgs := eventKindIn(kinds)
 	return querySessionEvents(ctx, s.d.reads, of+` AND `+in+`
 		AND (event_name <> 'weft.thread.receipt' OR instr(body, '"dropped"') > 0)`, append(args, kindArgs...)...)
+}
+
+func (s sessions) SessionsWith(ctx context.Context, kinds []string) ([]obsdb.SessionKey, error) {
+	in, args := eventKindIn(kinds)
+	rs, err := s.d.reads.QueryContext(ctx, `SELECT DISTINCT namespace, session_id FROM session_events WHERE `+in, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	var out []obsdb.SessionKey
+	for rs.Next() {
+		var k obsdb.SessionKey
+		if err := rs.Scan(&k.Namespace, &k.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rs.Err()
 }
 
 func (s sessions) Prompts(ctx context.Context, runs []string) (map[string]string, error) {
