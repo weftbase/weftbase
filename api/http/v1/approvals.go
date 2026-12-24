@@ -219,8 +219,8 @@ func (s *Server) serveApproval(w http.ResponseWriter, r *http.Request, id string
 // does not run), bound to the arguments by args_sha256 (409 args_changed on
 // another hash). 200 with the approval; resumed_by names the run that
 // continues the parked one once this was its last pending approval. The
-// same decision again is a no-op (200); another one on a decided
-// approval is 409 not_pending.
+// same answer from the same caller again is a no-op (200); any other one
+// on a decided approval is 409 not_pending.
 func (s *Server) serveApprovalDecision(w http.ResponseWriter, r *http.Request, id string) {
 	if !s.needLedger(w, r) {
 		return

@@ -50,7 +50,7 @@ var (
 	// ErrArgsChanged: the decision names other arguments than the
 	// record holds (409 args_changed).
 	ErrArgsChanged = errors.New("sessions: the approval's arguments are not the ones the decision names")
-	// ErrNotPending: the approval was decided otherwise, expired or was
+	// ErrNotPending: the approval was decided, expired or was
 	// cancelled (409 not_pending).
 	ErrNotPending = errors.New("sessions: the approval is not pending")
 )
@@ -261,8 +261,9 @@ func (l *Ledger) cancelApprovals(tx store.Tx, s tenant.Scope, actor events.Actor
 // or resolve (answer for the tool: content is the result the model
 // sees, the tool does not run) — and, when it was the run's last
 // pending one, resumes the run with every record's decision. argsSHA256 must be the record's
-// (ErrArgsChanged). The same decision again is a no-op that returns the
-// record; another one on a decided record is ErrNotPending.
+// (ErrArgsChanged). The same answer from the same actor again (decision,
+// reason and content) is a no-op that returns the record; any other one
+// on a decided record is ErrNotPending, which says what counted.
 func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor, id, decision, reason, content, argsSHA256 string) (Approval, error) {
 	if s.IsZero() {
 		return Approval{}, tenant.ErrZeroScope
@@ -288,10 +289,15 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 			return fmt.Errorf("%w (approval %s)", ErrArgsChanged, id)
 		}
 		if a.Status != ApprovalPending {
-			if a.Status == statusOf(decision) {
+			if a.Status == statusOf(decision) && a.Reason == reason && a.Content == content &&
+				a.Actor != nil && a.Actor.Kind == actor.Kind && a.Actor.ID == actor.ID {
 				return nil
 			}
-			return fmt.Errorf("%w: approval %s is %s", ErrNotPending, id, a.Status)
+			why := ""
+			if a.Reason != "" {
+				why = fmt.Sprintf(", with the reason %q", a.Reason)
+			}
+			return fmt.Errorf("%w: approval %s is %s%s; this answer changed nothing", ErrNotPending, id, a.Status, why)
 		}
 		var calls int
 		if err := store.QueryRow(tx, `SELECT COUNT(*) FROM approvals WHERE run_id = ?`, a.RunID).Scan(&calls); err != nil {

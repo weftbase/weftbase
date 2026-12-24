@@ -588,8 +588,11 @@ func TestApprovalRoutes(t *testing.T) {
 	if code != 200 || decided["status"] != "approved" || decided["resumed_by"] == nil || decided["actor"].(map[string]any)["kind"] != "key" {
 		t.Fatalf("decide: %d %v", code, decided)
 	}
-	if code, again := postJSON(t, url+"/decision", map[string]any{"decision": "approve", "args_sha256": a["args_sha256"]}); code != 200 || again["decided_at"] != decided["decided_at"] {
-		t.Errorf("the same decision again: %d %v", code, again)
+	if code, again := postJSON(t, url+"/decision", map[string]any{"decision": "approve", "reason": "ok", "args_sha256": a["args_sha256"]}); code != 200 || again["decided_at"] != decided["decided_at"] {
+		t.Errorf("the same answer again: %d %v", code, again)
+	}
+	if code, body := postJSON(t, url+"/decision", map[string]any{"decision": "approve", "args_sha256": a["args_sha256"]}); code != 409 || errCode(body) != "not_pending" {
+		t.Errorf("the same decision with another reason: %d %v", code, body)
 	}
 	if code, body := postJSON(t, url+"/decision", map[string]any{"decision": "deny", "args_sha256": a["args_sha256"]}); code != 409 || errCode(body) != "not_pending" {
 		t.Errorf("another decision: %d %v", code, body)

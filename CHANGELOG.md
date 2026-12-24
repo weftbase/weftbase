@@ -265,7 +265,9 @@ agents; weftbase stores, places and governs them.**
   previous one is queued, running or waiting, numbered past every turn
   the session ever had), cancel, steer; a parked run resumes only
   through its approvals (`POST /v1/approvals/{id}/decision`, bound to
-  the arguments the decider saw). Conflicts answer `already_finished`,
+  the arguments the decider saw; a second answer that is not the first
+  one word for word is refused with `not_pending`, and changes nothing).
+  Conflicts answer `already_finished`,
   `already_resumed`, `not_parked`, `not_running`. A status is
   spelled `cancelled` everywhere, and so is the event `run.cancelled`;
   `stopped_by` is weft's own word and says `canceled`. One AgentVersion

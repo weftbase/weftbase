@@ -85,6 +85,21 @@ func TestApprovalsDecide(t *testing.T) {
 	if err != nil || last.Status != "denied" || last.ResumedBy == "" {
 		t.Fatalf("last decision = %+v, %v", last, err)
 	}
+	// Only the exact answer of the same caller is the same decision: any
+	// other is told what counted, and changes nothing.
+	for name, d := range map[string]struct {
+		who              events.Actor
+		decision, reason string
+	}{"another reason": {bob, "deny", "wrong address"}, "no reason": {bob, "deny", ""}, "another caller": {alice, "deny", "not this address"},
+		"another decision": {bob, "approve", "not this address"}} {
+		_, err := f.l.Decide(ctx, f.s, d.who, a2.ID, d.decision, d.reason, "", a2.ArgsSHA256)
+		if !errors.Is(err, sessions.ErrNotPending) || !strings.Contains(err.Error(), `denied, with the reason "not this address"`) {
+			t.Errorf("%s: %v, want ErrNotPending and what counted", name, err)
+		}
+	}
+	if again, err := f.l.Decide(ctx, f.s, bob, a2.ID, "deny", "not this address", "", a2.ArgsSHA256); err != nil || again.Reason != "not this address" || again.ResumedBy != last.ResumedBy {
+		t.Errorf("the same answer again = %+v, %v", again, err)
+	}
 	_, cmd, ok := f.claim(t)
 	if !ok || cmd.Kind != wire.KindResume || cmd.RunID != last.ResumedBy || len(cmd.Resume.Decisions) != 2 {
 		t.Fatalf("resume command = %+v (%v)", cmd, ok)
