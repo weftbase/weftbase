@@ -44,6 +44,7 @@ import type {
   Conversation,
   ConversationTurn,
   Family,
+  HeldCall,
   SessionDetail,
   SessionMark,
   SessionsPage,

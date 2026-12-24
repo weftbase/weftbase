@@ -266,7 +266,7 @@ func (s *Server) serveRunIssues(w http.ResponseWriter, r *http.Request, id strin
 		return
 	}
 	lr, held := ctl.ledger[id]
-	if err != nil && !(held && errors.Is(err, obsdb.ErrNotFound)) {
+	if err != nil && (!held || !errors.Is(err, obsdb.ErrNotFound)) {
 		dbError(w, r, "run", id, err)
 		return
 	}
