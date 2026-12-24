@@ -49,8 +49,8 @@ command line, the MCP server and the design.
   (`weft.RequireApproval()`, `weft.NoApproval()` or a rule of yours); an
   agent with a tool that does not say does not start. A call that needs one
   waits until somebody approves it, refuses it or gives the result by hand. The decision
-  counts for exactly the arguments that person saw, and who decided is
-  recorded.
+  counts for exactly the arguments that person saw, and it is recorded:
+  under a key's name, or as the operator's when made in the Console.
 - **Show the runs of your own apps.** A weft app reports its runs and
   sessions with one line of Go, any other app over OpenTelemetry (OTLP over
   HTTP).
@@ -82,8 +82,9 @@ command line, the MCP server and the design.
   queued runs, cancel, steer, approvals, deletes, labels and sign-in are kept
   apart. No command and no route makes a tenant's key; a Go program that
   embeds the node can, and should not.
-- **There are no roles.** Every secret key and every person signed in to the
-  Console may do everything.
+- **There are no user accounts and no roles.** Every person signed in to the
+  Console is the same operator, in the records too, and every one of them and
+  every secret key may do everything.
 - **An app that reports its runs needs a full secret key.** There is no key
   that may only report.
 - A node serves one project and one environment, named `test`.
