@@ -582,14 +582,9 @@
   );
 }
 @utility span-unknown {
-  /* A call nobody recorded the outcome of: dashed and hatched the other
-     way, so it reads neither as a wait nor as a failure. */
+  /* A call nobody recorded the outcome of: an empty dashed outline, so
+     it reads neither as a wait (hatched) nor as a failure. */
   border: 1px dashed var(--lane-0);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--lane-0) 0 1px,
-    transparent 1px 4px
-  );
 }
 @utility live-pulse {
   animation: live-pulse 1.6s ease-in-out infinite;
