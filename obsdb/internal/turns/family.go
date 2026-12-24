@@ -364,7 +364,7 @@ func (s *session) calling(child *session) *obsdb.FamilyCall {
 			}
 			out.Turn, out.Call = t.Key, h.call
 			for _, r := range t.asking() {
-				if !r.Started.After(h.at) {
+				if r.BegunBy(h.at) {
 					out.Run, out.Step = r, r.FirstStep
 				}
 			}

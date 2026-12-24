@@ -157,7 +157,6 @@ type runBrief struct {
 // childBrief is a run document's child row as the walk reads it.
 type childBrief struct {
 	ID             string `json:"id"`
-	ParentCallID   string `json:"parent_call_id"`
 	Agent          string `json:"agent"`
 	Status         string `json:"status"`
 	Err            string `json:"err"`
@@ -336,22 +335,16 @@ func readable(r stepRead) string {
 }
 
 // childFor is the child run a step's call started: the step's own
-// child_run_id, else core's id rule (<run>/<step>/<call>), else the
-// one child naming that call id when only one does.
-func childFor(id string, n int, callID, childRunID string, byID map[string]childBrief, byCall map[string][]childBrief) (childBrief, bool) {
+// child_run_id, else core's id rule (<run>/<step>/<call>).
+func childFor(id string, n int, callID, childRunID string, byID map[string]childBrief) (childBrief, bool) {
 	if childRunID != "" {
 		if c, ok := byID[childRunID]; ok {
 			return c, true
 		}
 		return childBrief{ID: childRunID}, true
 	}
-	if c, ok := byID[fmt.Sprintf("%s/%d/%s", id, n, callID)]; ok {
-		return c, true
-	}
-	if cs := byCall[callID]; len(cs) == 1 {
-		return cs[0], true
-	}
-	return childBrief{}, false
+	c, ok := byID[fmt.Sprintf("%s/%d/%s", id, n, callID)]
+	return c, ok
 }
 
 // digestLine joins a step's head and parts, at most explainLineBytes:
@@ -381,10 +374,9 @@ func digestLine(head string, parts []string) string {
 // from, marked so. via is the path from the explained run, depth the
 // child level (0 = the run itself).
 func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string, depth int, decided map[string]string) (lines []string, first *firstError) {
-	byID, byCall := map[string]childBrief{}, map[string][]childBrief{}
+	byID := map[string]childBrief{}
 	for _, c := range r.Children {
 		byID[c.ID] = c
-		byCall[c.ParentCallID] = append(byCall[c.ParentCallID], c)
 	}
 	var recovered *firstError
 	ord := 0
@@ -436,7 +428,7 @@ func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string
 			parts = append(parts, what+" "+quoteCut(e))
 		}
 		for _, c := range st.ToolCalls {
-			child, hasChild := childFor(id, n, c.CallID, c.ChildRunID, byID, byCall)
+			child, hasChild := childFor(id, n, c.CallID, c.ChildRunID, byID)
 			if hasChild {
 				w.callOf[child.ID] = callRef{tool: c.Name, ord: ord}
 			}

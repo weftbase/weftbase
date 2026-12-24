@@ -170,8 +170,9 @@ func approvals(key obsdb.SessionKey, events []obsdb.SessionEvent, grants map[str
 		}
 		// weft 0.28.0 records the use of a deny grant as "approved" too:
 		// that word alone says nothing (place reads whether the call ran).
+		// A later step may have asked about another call of the same id.
 		i := slices.IndexFunc(out, func(a obsdb.Approval) bool {
-			return a.CallID == r.CallID && a.State == obsdb.ApprovalWaiting
+			return a.CallID == r.CallID && a.State == obsdb.ApprovalWaiting && !a.Requested.After(r.At)
 		})
 		if i < 0 {
 			i = len(out)
@@ -290,9 +291,8 @@ func helpersOf(events []obsdb.SessionEvent) (made []helper, answered map[obsdb.S
 
 // placeApprovals gives the turns' approvals their steps, and says which
 // way a grant decided where only the call can: by the ids of the calls
-// each step's answer asked for, and those of the calls that ran. An id
-// two steps used is told apart by order when every use was asked about,
-// and not at all otherwise.
+// each step's answer asked for, and those of the calls that ran. Of the
+// steps that used one id for the tool it is the last that had begun by then.
 func placeApprovals(ctx context.Context, src Source, ts []*turn) error {
 	ts = slices.DeleteFunc(slices.Clone(ts), func(t *turn) bool { return len(t.Approvals) == 0 || len(t.Runs) == 0 })
 	var asked []string
@@ -381,15 +381,23 @@ func (t *turn) placeCalls(said map[string][]obsdb.TranscriptBatch, ran map[trace
 		}
 	}
 	for id, as := range byCall {
-		for i, a := range as {
+		for _, a := range as {
 			r := obsdb.RunRow{FirstStep: -1}
 			switch use := uses[id]; {
 			case a.State == obsdb.ApprovalWaiting || a.State == obsdb.ApprovalEnded || len(steps) == 1:
 				r = last
 			case len(use) == 1 && known, len(use) == 1 && len(as) == 1:
 				r = use[0]
-			case len(use) == len(as) && known && a.Helper == "":
-				r = use[i]
+			case known:
+				at := a.Requested
+				if at.IsZero() { // a grant's own use asks nobody
+					at = a.Closed
+				}
+				for _, u := range use {
+					if name := tools[u.ID+"\x00"+id]; u.BegunBy(at) && (a.Tool == "" || name == "" || name == a.Tool) {
+						r = u
+					}
+				}
 			}
 			a.Run, a.Step = r.ID, r.FirstStep
 		}

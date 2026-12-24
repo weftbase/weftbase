@@ -141,7 +141,10 @@ func spanIssues(rec obsdb.RunRow, recs obsdb.StepRecords) []ownIssue {
 		}
 		switch i.Kind {
 		case obsdb.IssueToolFailed, obsdb.IssueDenied, obsdb.IssueRetried:
-			text := cmp.Or(sp.StatusMessage, errorResult(recs.Events, own.CallID))
+			text := sp.StatusMessage
+			if seq, ok := attrInt64(sp.Attrs["weft.tool.seq"]); ok && text == "" {
+				text = errorResult(recs.Events, own.CallID, seq)
+			}
 			own.Text = firstLine(text)
 			if errorType, _ := sp.Attrs["error.type"].(string); i.Kind == obsdb.IssueToolFailed && unknownOutcome(errorType, text) {
 				own.Kind = issueUnknown
@@ -153,12 +156,10 @@ func spanIssues(rec obsdb.RunRow, recs obsdb.StepRecords) []ownIssue {
 }
 
 // errorResult is the error a call answered, by its event; "" for none.
-func errorResult(events []obsdb.PosEvent, call string) string {
-	if call == "" {
-		return ""
-	}
+// seq is where the call started: an earlier one may have the same id.
+func errorResult(events []obsdb.PosEvent, call string, seq int64) string {
 	for _, pe := range events {
-		if h := headOf(pe); h.Type == "tool_finish" && h.CallID == call && h.IsError {
+		if h := headOf(pe); h.Type == "tool_finish" && h.CallID == call && h.Seq > seq && h.IsError {
 			return h.Content
 		}
 	}

@@ -316,7 +316,13 @@ type lineBuilder struct {
 	resumed map[string]obsdb.StepRecords // of the runs that went on from one of them (decidedIn)
 	waits   []heldCall
 	kids    []startedRun
-	helpers map[string]callChild // by call id
+	helpers map[stepCall]callChild
+}
+
+// stepCall is a call of a turn's step: a call id may repeat in the next.
+type stepCall struct {
+	step int
+	call string
 }
 
 // startedRun is a run a call started, at any depth: call is the call's
@@ -536,7 +542,7 @@ func (b *lineBuilder) readWaits() (err error) {
 
 // readHelpers finds the helper sessions the turn's calls started.
 func (b *lineBuilder) readHelpers() error {
-	b.helpers = map[string]callChild{}
+	b.helpers = map[stepCall]callChild{}
 	er, ok := b.s.db.(obsdb.SessionEventReader)
 	if t := b.of.turn; !ok || t == nil || len(t.Runs) == 0 {
 		return nil
@@ -549,7 +555,13 @@ func (b *lineBuilder) readHelpers() error {
 			Child  string `json:"child_session"`
 		}
 		if json.Unmarshal(e.Body, &h) == nil && h.CallID != "" && h.Child != "" {
-			b.helpers[h.CallID] = callChild{SessionID: h.Child, Namespace: key.Namespace}
+			step := -1 // the last that had asked for calls by then
+			for _, r := range b.of.turn.Runs {
+				if r.StoppedBy == stoppedCallsReturned && r.BegunBy(e.Time) {
+					step = r.FirstStep
+				}
+			}
+			b.helpers[stepCall{step, h.CallID}] = callChild{SessionID: h.Child, Namespace: key.Namespace}
 		}
 	})
 	return err
@@ -595,18 +607,39 @@ func started(r obsdb.RunRow) startedRun {
 }
 
 // childOf is what the call of the step started.
-func (b *lineBuilder) childOf(at lineAt, call string) *callChild {
-	if h, ok := b.helpers[call]; ok {
+func (b *lineBuilder) childOf(at lineAt, c callLine) *callChild {
+	if h, ok := b.helpers[stepCall{at.inTurn, c.CallID}]; ok && at.inTurn >= 0 {
 		return &h
 	}
-	resume := b.of.runs[at.run].ResumedBy
 	for _, k := range b.kids {
-		asked := k.by == at.run && (k.step < 0 || k.step == b.of.kidStep(at))
-		if k.call == call && call != "" && (asked || resume != "" && k.ID == resume+"/resume/"+call) {
+		if b.startedBy(k, at, c) {
 			return &callChild{RunID: k.ID, Agent: k.Agent}
 		}
 	}
 	return nil
+}
+
+// startedBy is whether the call of the step started the run.
+func (b *lineBuilder) startedBy(k startedRun, at lineAt, c callLine) bool {
+	rec := b.of.runs[at.run]
+	switch {
+	case k.call == "" || k.call != c.CallID:
+		return false
+	case strings.HasPrefix(k.ID, k.by+"/resume/"): // the run before asked for it, in its last step
+		return k.by == rec.ResumedBy && b.lastOf(at)
+	case k.by != at.run:
+		return false
+	case k.step >= 0:
+		return k.step == b.of.kidStep(at)
+	}
+	return beganDuring(k.RunRow, rec, c.Started, c.Finished)
+}
+
+// beganDuring is whether a run that names the call of by that started it,
+// and not the step, began while that call ran (from and to, nil where not
+// known): a call id may repeat. The clock of another service may differ.
+func beganDuring(kid, by obsdb.RunRow, from, to *time.Time) bool {
+	return kid.Service != by.Service || (from == nil || !kid.Started.Before(*from)) && (to == nil || !kid.Started.After(*to))
 }
 
 // madeStep is a step put together from its records, before its line.
@@ -729,7 +762,7 @@ func (m *madeStep) asked(msg core.Message) bool {
 			n++
 		}
 	}
-	return n > 0
+	return n > 0 && n == len(m.calls.of)
 }
 
 // line is the step's line.
@@ -924,7 +957,7 @@ func (b *lineBuilder) call(m *madeStep, id string, open bool) callLine {
 	if c.Result != nil && !off {
 		out.ResultLine, out.ResultBytes = resultLine(c.Result), &c.Result.Bytes
 	}
-	out.Child = b.childOf(m.at, c.CallID)
+	out.Child = b.childOf(m.at, out)
 	out.Status = callStatus(c, sp, ran, open)
 	return out
 }
@@ -988,7 +1021,7 @@ func (b *lineBuilder) spans(steps []lineAt, doc *stepLines) error {
 	}
 	var below []string
 	for _, k := range b.kids {
-		if b.under(k, steps) {
+		if b.under(k, steps, doc.Steps) {
 			below = append(below, k.ID)
 		}
 	}
@@ -1042,12 +1075,13 @@ func (b *lineBuilder) spans(steps []lineAt, doc *stepLines) error {
 }
 
 // under is whether the run was started by a call of one of the steps, at
-// any depth.
-func (b *lineBuilder) under(k startedRun, steps []lineAt) bool {
-	return slices.ContainsFunc(steps, func(at lineAt) bool {
-		if at.inTurn >= 0 && k.step < 0 {
-			return b.childOf(at, k.call) != nil
+// any depth; lines are the steps' own.
+func (b *lineBuilder) under(k startedRun, steps []lineAt, lines []stepLine) bool {
+	for i, at := range steps {
+		if k.step >= 0 && k.step == b.of.kidStep(at) && (at.inTurn >= 0 || k.by == at.run) ||
+			slices.ContainsFunc(lines[i].Calls, func(c callLine) bool { return b.startedBy(k, at, c) }) {
+			return true
 		}
-		return (at.inTurn >= 0 || k.by == at.run) && (k.step < 0 || k.step == b.of.kidStep(at))
-	})
+	}
+	return false
 }

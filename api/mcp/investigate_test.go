@@ -333,6 +333,26 @@ func TestMCPExplainReusedCallIDs(t *testing.T) {
 	}
 }
 
+// TestMCPExplainReusedCallIDsOneChild: the only child is not the one of a
+// later step whose call has its id.
+func TestMCPExplainReusedCallIDsOneChild(t *testing.T) {
+	_, ex := explainOn(t, fakeServer{
+		"/v1/runs/r": {200, `{"id":"r","agent":"lead","status":"succeeded","steps":2,"holes":[],"children":[` +
+			`{"id":"r/0/call_1","parent_call_id":"call_1","agent":"researcher","status":"failed","err":"offline"}]}`},
+		"/v1/runs/r/steps/0":              {200, `{"status":"ok","tool_calls":[{"call_id":"call_1","name":"research","child_run_id":"r/0/call_1","result":{"content":"nothing"}}],"holes":[]}`},
+		"/v1/runs/r/steps/1":              {200, `{"status":"ok","tool_calls":[{"call_id":"call_1","name":"print","result":{"content":"no paper","is_error":true}}],"holes":[]}`},
+		"/v1/runs/r/transcript":           {200, `{"batches":[]}`},
+		"/v1/runs/r%2F0%2Fcall_1":         {200, `{"id":"r/0/call_1","agent":"researcher","status":"failed","err":"offline","steps":1,"holes":[]}`},
+		"/v1/runs/r%2F0%2Fcall_1/steps/0": {200, `{"status":"error","attempts":[{"attempt":1,"outcome":"error","error":"offline"}],"holes":[]}`},
+	}, "r")
+	if f := ex.FirstError; f == nil || f.Run != "r" || f.Tool != "print" {
+		t.Errorf("first_error %+v, want step 1's print", f)
+	}
+	if d := strings.Join(ex.Digest, "\n"); !strings.Contains(d, "child r/0/call_1 (researcher) ← research") {
+		t.Errorf("the child is not named by its own call:\n%s", d)
+	}
+}
+
 // TestMCPExplainPrefersUnrecovered: a model attempt a retry recovered
 // from is not the first error when a later call failed for good; alone,
 // it is, marked retried.

@@ -42,6 +42,7 @@ func AskedShapes(at time.Time) map[string]obsdb.Batch {
 		"open_expires":          {expires(24 * time.Hour)},
 		"open_revised":          {two, `approval.decision {"wait_id":"w1","outcome":"edit"}`, `approval.request {"wait_id":"w2","call_id":"c1","tool":"pay","quorum":2,"revision_of":"w1"}`},
 		"open_asked_again":      {ask, `grant.use {"call_id":"c1","grant_id":"g1","outcome":"approved"}`, `approval.request {"wait_id":"w2","call_id":"c1","tool":"pay"}`},
+		"open_after_a_grant":    {`grant.use {"call_id":"c1","grant_id":"g1","outcome":"approved"}`, ask},
 		"open_another":          {ask, `approval.request {"wait_id":"w2","call_id":"c2","tool":"pay"}`, approve},
 		"closed_approved":       {ask, approve},
 		"closed_two_of_two":     {two, approve, `approval.decision {"wait_id":"w1","entry":"e2","outcome":"approve","via":"user"}`},

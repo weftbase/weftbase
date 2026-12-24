@@ -104,12 +104,12 @@ func TestSessionDecisions(t *testing.T) {
 // the model's first message; a later batch is the model's own calls'.
 func TestPreStepResults(t *testing.T) {
 	batches := []obsdb.TranscriptBatch{
-		{Step: 0, Input: true, Messages: json.RawMessage(`[{"role":"assistant","content":[` +
+		{Step: 0, Input: true, Messages: json.RawMessage(`[{"role":"assistant","content":[{"type":"tool_call","id":"a","name":"an earlier step's"}]},{"role":"assistant","content":[` +
 			`{"type":"tool_call","id":"a","name":"refund"},{"type":"tool_call","id":"b","name":"email"}]}]`)},
 		{Step: 0, Messages: json.RawMessage(`[{"role":"tool","content":[` +
 			`{"type":"tool_result","call_id":"a","content":"refunded","is_error":false},` +
 			`{"type":"tool_result","call_id":"b","content":"DENIED: over the limit","is_error":true}]}]`)},
-		{Step: 0, Messages: json.RawMessage(`[{"role":"assistant","content":[{"type":"tool_call","id":"m","name":"lookup"}]},` +
+		{Step: 0, Messages: json.RawMessage(`[{"role":"assistant","content":[{"type":"tool_call","id":"m","name":"lookup"},{"type":"tool_call","id":"b","name":"the resume's own"}]},` +
 			`{"role":"tool","content":[{"type":"tool_result","call_id":"m","content":"DENIED: by policy","is_error":true}]}]`)},
 	}
 	res, names := preStepResults(batches)

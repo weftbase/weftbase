@@ -278,7 +278,9 @@ func preStepResults(batches []obsdb.TranscriptBatch) (preStepSet, map[string]str
 		}
 		for _, m := range msgs {
 			for _, p := range m.Content {
-				if p.Type == "tool_call" && p.ID != "" && names[p.ID] == "" {
+				// An id may repeat: of the input's steps the last one asked
+				// for the decided calls.
+				if p.Type == "tool_call" && p.ID != "" && (b.Input || names[p.ID] == "") {
 					names[p.ID] = p.Name
 				}
 			}

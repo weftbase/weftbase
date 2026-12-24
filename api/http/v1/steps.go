@@ -848,6 +848,12 @@ type stepSpans struct {
 
 func (sr *stepRun) spansOf(n int) stepSpans {
 	out := stepSpans{tools: map[string]obsdb.Span{}}
+	var asked time.Time // when the model was, in a run that went on from another
+	for _, sp := range sr.recs.Spans {
+		if sr.det.ResumedFrom != "" && spanStep(sp) == n && sp.Attrs["gen_ai.operation.name"] == "chat" && (asked.IsZero() || sp.Start.Before(asked)) {
+			asked = sp.Start
+		}
+	}
 	for _, sp := range sr.recs.Spans {
 		if spanStep(sp) != n {
 			continue
@@ -858,6 +864,9 @@ func (sr *stepRun) spansOf(n int) stepSpans {
 				out.chat = &sp
 			}
 		case "execute_tool":
+			if sp.Start.Before(asked) {
+				continue // of a call the run before asked for: its step has it
+			}
 			if cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string); cid != "" {
 				out.tools[cid] = sp
 			} else if sr.det.Derived {
@@ -947,7 +956,7 @@ func (sr *stepRun) callsOf(n int, evs stepEvents, spans stepSpans, maxTokens boo
 	var refused []obsdb.Span
 	if !sr.det.Derived && !made.handedBack {
 		for cid, sp := range spans.tools {
-			if made.of[cid] == nil && !decidedHere[cid] {
+			if made.of[cid] == nil && (spans.chat != nil || !decidedHere[cid]) { // the chat span tells the two apart (spansOf)
 				refused = append(refused, sp)
 			}
 		}
@@ -1225,6 +1234,9 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			continue // another step's
 		default:
 			if c, ok = calls[kid.ParentCallID]; !ok {
+				continue
+			}
+			if sp, ran := toolSpans[kid.ParentCallID]; ran && !beganDuring(kid, det.RunRow, &sp.Start, &sp.End) {
 				continue
 			}
 		}

@@ -153,9 +153,9 @@ func TestIssuesReadNoOtherStep(t *testing.T) {
 			t.Fatal(err)
 		}
 		writeHand(t, db, run.ID, run.Started, map[string]any{"weft.session.id": "s_run", "weft.turn": 1},
-			[]handRec{ev(1_000_000, `{"type":"tool_finish","call_id":"bad","name":"look","content":"no such order","is_error":true}`)},
+			[]handRec{ev(1_000_000, `{"type":"tool_finish","seq":2,"call_id":"bad","name":"look","content":"no such order","is_error":true}`)},
 			obsdb.Span{TraceID: run.TraceID, SpanID: "00000000000000f1", Name: "execute_tool look", StatusCode: 2, Start: run.Started, End: run.Started, Attrs: map[string]any{
-				"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": "bad", "error.type": "tool_error", "weft.step.index": 700}})
+				"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": "bad", "weft.tool.seq": 1, "error.type": "tool_error", "weft.step.index": 700}})
 		counted := &readCount{DB: db}
 		var doc issuesDoc
 		want200(t, New(DB(counted)).Handler(), "/v1/runs/"+run.ID+"/issues", &doc)
@@ -443,6 +443,13 @@ func TestTakeResults(t *testing.T) {
 		if got != c.want {
 			t.Errorf("step %d has the result %q, want %q", i+1, got, c.want)
 		}
+	}
+	// A page of the steps that called one tool leaves out the others, whose
+	// calls may have the same ids.
+	both := step("a", "b")
+	takeResults([]obsdb.TranscriptBatch{{Input: true, Messages: body}}, []*madeStep{both})
+	if c := both.calls.of["a"]; c.Result != nil {
+		t.Errorf("a step of two calls has the result %q of another that made one", c.Result.Content)
 	}
 }
 

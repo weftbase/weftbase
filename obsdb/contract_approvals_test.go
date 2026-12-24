@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
@@ -313,6 +314,58 @@ func TestApprovalsAsWeft(t *testing.T) {
 	h.Must(h.Decide(s, "g3").Edit(h.ctx, json.RawMessage(`{"order_id":"banned-2"}`), ann))
 	h.Idle()
 	h.agree(s, "edited into what a grant denies")
+}
+
+// TestSameCallIDAsWeft: some model adapters begin again at call_1 in every
+// step. What a step was asked, granted or refused is not another's.
+func TestSameCallIDAsWeft(t *testing.T) {
+	h := newAsWeft(t)
+	call := func(name, order string) wefttest.Step {
+		return wefttest.ToolCalls(wefttest.Call{Name: name, ID: "call_1", Args: `{"order_id":"` + order + `"}`})
+	}
+	type order struct {
+		OrderID string `json:"order_id"`
+	}
+	def := obsdbtest.Define(t, "support", pipelineAgent(h.p, "support", wefttest.Script(
+		call("refund", "small"), call("refund", "A-1"), call("look", "A-1"), call("refund", "A-2"), call("refund", "small"), call("refund", "A-3"), wefttest.Say("done")),
+		core.Tool("refund", "Refunds.", func(context.Context, order) (string, error) {
+			time.Sleep(2 * time.Millisecond) // a session's events have milliseconds: the next step begins in another
+			return "refunded", nil
+		}, core.RequireApproval()),
+		core.Tool("look", "Looks.", func(context.Context, order) (string, error) { return "found", nil })))
+	h.serve(def)
+	s := h.Start("acme", "s_same", def)
+	ann := thread.Actor("ann")
+	_, err := s.Grant(h.ctx, thread.Grant{Tool: "refund", Args: []thread.Arg{thread.ArgGlob("/order_id", "small")}}, ann, thread.IdempotencyKey("small"))
+	h.Must(err)
+	placed := func(want string) {
+		t.Helper()
+		h.turns(s, func(store string, ts []obsdb.Turn) {
+			var got []string
+			for _, a := range ts[0].Approvals {
+				got = append(got, fmt.Sprintf("%s@%d", a.State, a.Step))
+			}
+			slices.Sort(got)
+			if g := strings.Join(got, " "); g != want {
+				t.Errorf("%s: %s, want %s", store, g, want)
+			}
+		})
+	}
+	h.Ask(s, "refund them")
+	h.agree(s, "a granted call, then one that waits")
+	placed("approved@0 waiting@1")
+	h.Must(h.Decide(s, "call_1").Approve(h.ctx, ann))
+	h.Idle()
+	h.agree(s, "the fourth step waits")
+	placed("approved@0 approved@1 waiting@3")
+	h.Must(h.Decide(s, "call_1").Deny(h.ctx, "no", ann))
+	h.Idle()
+	h.agree(s, "granted again, and it waits again")
+	placed("approved@0 approved@1 approved@4 denied@3 waiting@5")
+	h.Must(h.Decide(s, "call_1").Approve(h.ctx, ann))
+	h.Idle()
+	h.agree(s, "answered")
+	placed("approved@0 approved@1 approved@4 approved@5 denied@3")
 }
 
 // TestHelperApprovalAsWeft: a call of a helper session waits on its

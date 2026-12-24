@@ -157,6 +157,9 @@ func TestApprovals(t *testing.T) {
 		{"the turn went on", [][2]string{{"request", w1}}, []obsdb.RunRow{step("b", 1, 1, 5, "final_answer")}, 10, "succeeded: w1 no_decision 0/1"},
 		{"declined, then granted", [][2]string{{"grant.mint", mint}, {"request", w1}, {"decision", decide("declined", "")}, {"grant.use", use}}, nil, 10,
 			"running: w1 approved 1/1"},
+		// Its step granted the id to another call before.
+		{"asked after the use of a grant", [][2]string{{"grant.mint", mint}, {"grant.use", use}, {"request", `{"wait_id":"w3","call_id":"c1","tool":"pay"}`}}, nil, 10,
+			"waiting: w3 waiting 0/1, c1 approved 0/0"},
 		{"granted", [][2]string{{"grant.mint", mint}, {"grant.use", use}}, nil, 10, "running: c1 approved 0/0"},
 		// The gap: weft 0.28.0 writes "approved" for a deny grant too.
 		{"banned", [][2]string{{"grant.mint", ban}, {"grant.use", use}}, nil, 10, "running: c1 denied 0/0"},
@@ -203,6 +206,10 @@ func TestPlaceCalls(t *testing.T) {
 	ap := func(id, call, revises string, state obsdb.ApprovalState) obsdb.Approval {
 		return obsdb.Approval{ID: id, CallID: call, Revises: revises, State: state, Step: -1}
 	}
+	when := func(a obsdb.Approval, sec int) obsdb.Approval { a.Requested = at(sec); return a }
+	granted := func(call string, sec int) obsdb.Approval { // a grant answered: nobody was asked
+		return obsdb.Approval{CallID: call, State: obsdb.ApprovalApproved, Closed: at(sec), Step: -1}
+	}
 	const done = obsdb.ApprovalApproved
 	for _, c := range []struct {
 		name string
@@ -213,9 +220,15 @@ func TestPlaceCalls(t *testing.T) {
 		{"by id", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c2")},
 			[]obsdb.Approval{ap("w2", "c2", "", done), ap("w1", "c1", "", done)}, "w2@1 w1@0"},
 		{"an id used twice", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
-			[]obsdb.Approval{ap("w1", "c1", "", obsdb.ApprovalEdited), ap("w2", "c1", "w1", done), ap("w3", "c1", "", done)}, "w1@0 w2@0 w3@1"},
-		{"an id used twice, asked about once", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
-			[]obsdb.Approval{ap("w1", "c1", "", done)}, "w1@-1"},
+			[]obsdb.Approval{when(ap("w1", "c1", "", obsdb.ApprovalEdited), 1), when(ap("w2", "c1", "w1", done), 1), when(ap("w3", "c1", "", done), 2)}, "w1@0 w2@0 w3@1"},
+		{"an id used twice, asked about in the first", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
+			[]obsdb.Approval{when(ap("w1", "c1", "", done), 1)}, "w1@0"},
+		{"an id used twice, asked about in the second", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
+			[]obsdb.Approval{when(ap("w1", "c1", "", done), 2)}, "w1@1"},
+		{"an id used twice, granted and then asked about", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
+			[]obsdb.Approval{when(ap("w1", "c1", "", done), 2), granted("c1", 1)}, "w1@1 @0"},
+		{"an id used twice, one step's calls not recorded", map[string][]obsdb.TranscriptBatch{"a": said("c1")},
+			[]obsdb.Approval{when(ap("w1", "c1", "", done), 2), when(ap("w2", "c1", "", done), 2)}, "w1@-1 w2@-1"},
 		{"it still waits", map[string][]obsdb.TranscriptBatch{"a": said("c1"), "b": said("c1")},
 			[]obsdb.Approval{ap("w1", "c1", "", obsdb.ApprovalWaiting)}, "w1@1"},
 		{"no content, it ran", nil, []obsdb.Approval{ap("w1", "ran", "", done)}, "w1@0"},
