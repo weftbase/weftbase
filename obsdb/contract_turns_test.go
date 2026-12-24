@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -163,6 +164,9 @@ func TestSessionTotals(t *testing.T) {
 			page, err := db.Turns(context.Background(), obsdb.TurnQuery{Session: key})
 			if err != nil {
 				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(page.Session, row) {
+				t.Errorf("%s: the page's session = %+v, want what Session answers: %+v", c.name, page.Session, row)
 			}
 			var got []core.Usage
 			for _, tn := range page.Turns {

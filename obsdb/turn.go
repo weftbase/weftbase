@@ -159,10 +159,11 @@ type TurnQuery struct {
 	All     bool
 }
 
-// TurnPage is one Turns result: Offset is the first turn's place in the
-// session, Total how many turns the session has.
+// TurnPage is one Turns result: Session is the row of the session, Offset
+// the first turn's place in it, Total how many turns it has.
 type TurnPage struct {
-	Turns  []Turn
-	Offset int
-	Total  int
+	Session SessionRow
+	Turns   []Turn
+	Offset  int
+	Total   int
 }

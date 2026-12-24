@@ -152,7 +152,7 @@ func holds(steps []turns.Steps, trace string, step int) bool {
 func (l links) Calls(ctx context.Context, ids []string) (out []turns.Call, err error) {
 	for len(ids) > 0 {
 		n := idChunk(ids)
-		found, err := l.callsOf(ctx, callsSQL("RunId", n), append(anys(ids[:n]), 0, math.MaxInt32))
+		found, err := l.callsOf(ctx, callsSQL("RunId", n, ""), append(anys(ids[:n]), 0, math.MaxInt32))
 		if err != nil {
 			return nil, err
 		}
@@ -161,10 +161,18 @@ func (l links) Calls(ctx context.Context, ids []string) (out []turns.Call, err e
 	return out, nil
 }
 
-func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) (out []turns.Call, err error) {
+func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.traceCalls(ctx, steps, "")
+}
+
+func (l links) ProblemCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.traceCalls(ctx, steps, ` AND (StatusCode IN ('Error', 'STATUS_CODE_ERROR') OR mapContains(SpanAttributes, 'weft.tool.truncated_bytes') OR mapContains(SpanAttributes, 'weft.tool.args_repaired'))`)
+}
+
+func (l links) traceCalls(ctx context.Context, steps []turns.Steps, cond string) (out []turns.Call, err error) {
 	for traces, from, to := spanned(steps); len(traces) > 0; {
 		n := idChunk(traces)
-		found, err := l.callsOf(ctx, callsSQL("TraceId", n), append(anys(traces[:n]), from, to))
+		found, err := l.callsOf(ctx, callsSQL("TraceId", n, cond), append(anys(traces[:n]), from, to))
 		if err != nil {
 			return nil, err
 		}
@@ -182,9 +190,10 @@ func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) (out []turns
 const stepOf = "toInt32OrNull(SpanAttributes['weft.step.index'])"
 
 // callsSQL is the calls of the spans whose column is one of n values and
-// whose step is in a range; it takes these binds twice.
-func callsSQL(column string, n int) string {
-	in := column + " IN (" + placeholders(n) + ") AND RunId != '' AND " + stepOf + " >= ? AND " + stepOf + " < ?"
+// whose step is in a range, and that cond (" AND …", or empty) keeps; it
+// takes these binds twice.
+func callsSQL(column string, n int, cond string) string {
+	in := column + " IN (" + placeholders(n) + ") AND RunId != '' AND " + stepOf + " >= ? AND " + stepOf + " < ?" + cond
 	return `SELECT RunId, SpanAttributes['gen_ai.tool.call.id'], TraceId, SpanAttributes['gen_ai.tool.name'], assumeNotNull(` + stepOf + `) AS Step, SpanId,
 		StatusCode IN ('Error', 'STATUS_CODE_ERROR'), SpanAttributes['error.type'], SpanAttributes['weft.tool.denied'] = 'true',
 		SpanAttributes['weft.tool.truncated_bytes'], SpanAttributes['weft.tool.args_repaired'] = 'true' FROM otel_traces

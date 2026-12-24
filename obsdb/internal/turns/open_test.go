@@ -59,6 +59,7 @@ func (s *askingSource) OutputRuns(context.Context, []string) ([]string, error) {
 func (s *askingSource) Rows(context.Context, []string) ([]obsdb.RunRow, error) { return nil, nil }
 func (s *askingSource) Calls(context.Context, []string) ([]Call, error)        { return nil, nil }
 func (s *askingSource) TraceCalls(context.Context, []Steps) ([]Call, error)    { return nil, nil }
+func (s *askingSource) ProblemCalls(context.Context, []Steps) ([]Call, error)  { return nil, nil }
 func (s *askingSource) Answered(context.Context, []string) (map[string][]obsdb.ModelUsage, error) {
 	return nil, nil
 }

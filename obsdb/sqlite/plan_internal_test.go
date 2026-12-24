@@ -182,6 +182,7 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 		{"events", `SELECT body FROM session_events WHERE ` + of, ofArgs, "session_events_turn"},
 		{"calls", callsSQL(`run_id = w.value AND run_id <> ''`), []any{ids}, "spans_run"},
 		{"calls of steps", callsSQL(traceCallsWhere), []any{steps}, "spans_step (trace_id=? AND step>? AND step<?)"},
+		{"calls with a problem", callsSQL(problemCallsWhere), []any{steps}, "spans_problem (trace_id=? AND step>? AND step<?)"},
 		{"a step's spans", stepSpansSQL, []any{steps}, "spans_run (run_id=? AND step>? AND step<?)"},
 		{"a step's messages", stepMessagesSQL, []any{steps}, "records_step (run_id=? AND kind=? AND step>? AND step<?)"},
 		{"a step's start", stepEventsSQL, []any{steps}, "records_step (run_id=? AND kind=? AND step>? AND step<?)"},

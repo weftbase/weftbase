@@ -284,6 +284,7 @@ agents; weftbase stores, places and governs them.**
   agent wrote, each call with what became of it and the first line of its
   result, and on request the spans. 100 of 10,000 steps take about 0.3 s
   at most, whether they are one run or 10,000.
+  A session's turns and the session's own row come of one read, not two.
 - **A run whose process died** counts the steps that ended: `steps` was 0,
   and the turn's step routes had no more than its first.
 - **Issues**: `/v1/sessions/{id}/issues` and `/v1/runs/{id}/issues` list

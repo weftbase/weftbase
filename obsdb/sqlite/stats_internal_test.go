@@ -153,7 +153,7 @@ func TestSpanStatsAtIngest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, stmt := range []string{`UPDATE span_stats SET provider = 'p', model = 'm' WHERE op = 'chat'`, string(body)} {
+	for _, stmt := range []string{`UPDATE span_stats SET provider = 'p', model = 'm' WHERE op = 'chat'; DROP INDEX spans_problem`, string(body)} {
 		if _, err := db.writer.Exec(stmt); err != nil {
 			t.Fatal(err)
 		}

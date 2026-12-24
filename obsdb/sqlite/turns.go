@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
@@ -108,6 +110,13 @@ func (l links) Calls(ctx context.Context, ids []string) ([]turns.Call, error) {
 func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
 	return l.calls(ctx, traceCallsWhere, jsonOf(steps))
 }
+
+func (l links) ProblemCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.calls(ctx, problemCallsWhere, jsonOf(steps))
+}
+
+// problemCallsWhere has the terms of the index spans_problem.
+const problemCallsWhere = traceCallsWhere + ` AND (status_code = 2 OR instr(attrs, '"weft.tool.truncated_bytes"') > 0 OR instr(attrs, '"weft.tool.args_repaired"') > 0)`
 
 // callsSQL is the calls of the spans where keeps for w, an element of the
 // JSON list it binds.
@@ -388,9 +397,6 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	if f.Runs, err = narrowRuns(ctx, s.d.reads, s.now, of+` AND session_id <> ''`, args...); err != nil {
 		return f, err
 	}
-	if err = turns.Spend(ctx, s, rowPtrs(f.Runs)); err != nil {
-		return f, err
-	}
 	var linked []string
 	for _, r := range f.Runs {
 		for _, id := range []string{r.ParentRunID, r.CallerRunID} {
@@ -399,19 +405,23 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 			}
 		}
 	}
-	if len(linked) > 0 {
-		if f.Calls, err = s.Calls(ctx, linked); err != nil {
-			return f, err
+	var g errgroup.Group
+	g.Go(func() error { return turns.Spend(ctx, s, rowPtrs(f.Runs)) })
+	g.Go(func() (err error) {
+		if len(linked) > 0 {
+			f.Calls, err = s.Calls(ctx, linked)
 		}
-	}
-	started, startedArgs := startedBy(keys)
-	if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
-		return f, err
-	}
-	if err = turns.Spend(ctx, s, rowPtrs(f.Helpers)); err != nil {
-		return f, err
-	}
-	if f.Events, err = s.Events(ctx, keys, turns.EventKinds); err != nil {
+		return err
+	})
+	g.Go(func() (err error) {
+		started, startedArgs := startedBy(keys)
+		if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
+			return err
+		}
+		return turns.Spend(ctx, s, rowPtrs(f.Helpers))
+	})
+	g.Go(func() (err error) { f.Events, err = s.Events(ctx, keys, turns.EventKinds); return err })
+	if err = g.Wait(); err != nil {
 		return f, err
 	}
 	if parents := turns.Parents(f.Runs); len(parents) > 0 {

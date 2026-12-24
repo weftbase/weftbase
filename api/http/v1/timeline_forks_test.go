@@ -134,8 +134,8 @@ func timelineForks(t *testing.T, base obsdb.DB) {
 	if len(got) != 3 {
 		t.Fatalf("forks = %+v, want 3 (one per mark)", got)
 	}
-	if many, one := reads(); many != 1 || one != 1 {
-		t.Errorf("one timeline read %d Sessions and %d Session queries, want 1 and 1 (the origin's own)", many, one)
+	if many, one := reads(); many != 1 || one != 0 {
+		t.Errorf("one timeline read %d Sessions and %d Session queries, want 1 and none (the origin comes with its turns)", many, one)
 	}
 	t1 := obsdb.TurnTrace(obsdb.SessionKey{ID: "s_trip"}, "t:s_trip-t1")
 	for _, i := range []int{0, 2} {

@@ -50,9 +50,12 @@ type LinkSource interface {
 	// TraceRuns are the runs whose first step is one of the steps.
 	TraceRuns(ctx context.Context, steps []Steps) ([]obsdb.RunRow, error)
 	// Calls are the call spans naming one of the ids, TraceCalls those of
-	// the steps; neither has a span that names a stored run.
+	// the steps; neither has a span that names a stored run. ProblemCalls
+	// are TraceCalls without those that have no Problems, or with some of
+	// them.
 	Calls(ctx context.Context, ids []string) ([]Call, error)
 	TraceCalls(ctx context.Context, steps []Steps) ([]Call, error)
+	ProblemCalls(ctx context.Context, steps []Steps) ([]Call, error)
 	// Answered is what the runs' own steps used, by the model that
 	// answered, from the spans of their model calls. Unspanned is the same
 	// of the steps that have no such span, from the event a step ends with;
@@ -236,7 +239,7 @@ func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) err
 	if len(steps) == 0 {
 		return nil
 	}
-	calls, err := src.TraceCalls(ctx, stepsOf(steps))
+	calls, err := src.ProblemCalls(ctx, stepsOf(steps))
 	if err != nil {
 		return err
 	}

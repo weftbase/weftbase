@@ -11,3 +11,12 @@ UPDATE span_stats SET (provider, model) = (SELECT
     ORDER BY CAST(json_extract(a.attrs, '$."weft.attempt.index"') AS INTEGER) DESC LIMIT 1), json_extract(x.attrs, '$."gen_ai.request.model"'), '')
   FROM spans AS x WHERE x.trace_id = span_stats.trace_id AND x.span_id = span_stats.span_id)
 WHERE op = 'chat';
+
+-- What a run's model calls used is read off the index alone.
+DROP INDEX span_stats_run;
+CREATE INDEX span_stats_run ON span_stats(run_id, op, step, provider, model,
+  input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens);
+
+-- The calls something went wrong in, of a turn of thousands.
+CREATE INDEX spans_problem ON spans(trace_id, step, run_id)
+  WHERE step >= 0 AND (status_code = 2 OR instr(attrs, '"weft.tool.truncated_bytes"') > 0 OR instr(attrs, '"weft.tool.args_repaired"') > 0);

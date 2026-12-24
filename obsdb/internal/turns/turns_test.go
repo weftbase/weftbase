@@ -325,6 +325,10 @@ func (s source) TraceCalls(_ context.Context, steps []Steps) (out []Call, err er
 	return out, nil
 }
 
+func (s source) ProblemCalls(ctx context.Context, steps []Steps) ([]Call, error) {
+	return s.TraceCalls(ctx, steps)
+}
+
 func (s source) Answered(context.Context, []string) (map[string][]obsdb.ModelUsage, error) {
 	return nil, nil
 }

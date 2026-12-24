@@ -446,10 +446,17 @@ func Turns(ctx context.Context, src Source, q obsdb.TurnQuery, now time.Time) (o
 		from, limit = 0, total
 	}
 	ts := s.turns[from:min(from+limit, total)]
-	if err := fillTurns(ctx, src, ts, !q.All); err != nil {
+	if s.first != nil {
+		first := *s.first // the page may have the run too
+		s.first = &first
+	}
+	var g errgroup.Group
+	g.Go(func() error { return head(ctx, src, []*session{s}) })
+	g.Go(func() error { return fillTurns(ctx, src, ts, !q.All) })
+	if err := g.Wait(); err != nil {
 		return obsdb.TurnPage{}, err
 	}
-	page := obsdb.TurnPage{Turns: make([]obsdb.Turn, len(ts)), Offset: from, Total: total}
+	page := obsdb.TurnPage{Session: s.row, Turns: make([]obsdb.Turn, len(ts)), Offset: from, Total: total}
 	for i, t := range ts {
 		page.Turns[i] = t.Turn
 	}
