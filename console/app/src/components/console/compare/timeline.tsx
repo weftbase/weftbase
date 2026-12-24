@@ -13,6 +13,7 @@ import type {
   CompareRow,
   CompareStep,
 } from "@/lib/compare"
+import { argsText } from "@/lib/approval-view"
 import { duration, tokens } from "@/lib/format"
 import { SPAN_KINDS } from "@/lib/span-kind"
 import { cn } from "@/lib/utils"
@@ -352,7 +353,7 @@ function CallLine({ call }: { call: CompareCall }) {
           />
           <span className="flex-none font-mono text-xs">{call.name}</span>
           <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-            {one(call.args)}
+            {one(argsText(call.args))}
           </span>
         </span>
         {r && !open && (

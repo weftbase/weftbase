@@ -10,6 +10,7 @@ import {
   shortId,
   tokens,
   usd,
+  visible,
 } from "@/lib/format"
 
 describe("format", () => {
@@ -80,5 +81,42 @@ describe("format", () => {
     ).toBe("5m ago")
     expect(shortId("s_01M72G531Y40SM9GHSH5HGG2VC-t2")).toBe("…GG2VC-t2")
     expect(shortId("r_ok")).toBe("r_ok")
+  })
+})
+
+describe("visible", () => {
+  it.each([
+    ["Hangul filler", "\u3164", "3164"],
+    ["Hangul choseong filler", "\u115F", "115F"],
+    ["halfwidth Hangul filler", "\uFFA0", "FFA0"],
+    ["Braille blank", "\u2800", "2800"],
+    ["variation selector", "\uFE0F", "FE0F"],
+    ["grapheme joiner", "\u034F", "034F"],
+    ["zero width joiner", "\u200D", "200D"],
+    ["soft hyphen", "\u00AD", "00AD"],
+    ["no-break space", "\u00A0", "00A0"],
+    ["narrow no-break space", "\u202F", "202F"],
+    ["em space", "\u2003", "2003"],
+    ["ideographic space", "\u3000", "3000"],
+    ["line separator", "\u2028", "2028"],
+    ["paragraph separator", "\u2029", "2029"],
+    ["tag letter", "\u{E0041}", "E0041"],
+    ["unassigned tag", "\u{E0002}", "E0002"],
+    ["supplementary selector", "\u{E0100}", "E0100"],
+    ["lone high surrogate", "\uD83D", "D83D"],
+    ["lone low surrogate", "\uDE00", "DE00"],
+    ["null", "\0", "0000"],
+    ["delete", "\u007F", "007F"],
+    ["next line", "\u0085", "0085"],
+    ["private use", "\uE000", "E000"],
+    ["noncharacter", "\uFFFF", "FFFF"],
+    ["object replacement", "\uFFFC", "FFFC"],
+    ["blank note head", "\u{1D159}", "1D159"],
+  ])("marks a %s", (_, c, code) => {
+    expect(visible(`Acme${c}Ltd`)).toBe(`Acme⟨U+${code}⟩Ltd`)
+  })
+  it("leaves alone what one can see", () => {
+    const seen = "Acme Ltd, Zoë 東京 Ελλάδα Москва 😀 e\u0301 ₂ ⟨x⟩"
+    expect(visible(seen)).toBe(seen)
   })
 })

@@ -146,12 +146,20 @@ const ESCAPED: Record<string, string> = {
   "\t": "\\t",
 }
 
+/** What draws nothing, or only a gap: controls and their like (lone
+ * surrogates, private and unassigned codes), what Unicode says to ignore,
+ * every space but the plain one, and a few letters and symbols whose
+ * picture is blank. */
+const UNSEEN =
+  /[\u{16FE4}\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u2800\uFFFC\u{13441}\u{13442}\u{1D159}]|(?! )\p{Zs}/gu
+
 /** visible marks the characters that nobody can see, or that turn the
  * text around them, with their code: "⟨U+202E⟩". What a person decides
- * by must read as what runs. */
+ * by must read as what runs. For recorded values (a call's arguments,
+ * JSON), not for prose: there it would break an emoji into its parts. */
 export const visible = (s: string): string =>
   s.replace(
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    UNSEEN,
     (c) =>
       ESCAPED[c] ??
       `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`

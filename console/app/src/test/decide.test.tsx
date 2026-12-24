@@ -896,6 +896,28 @@ it("shows the characters nobody can see, wherever the arguments are", async () =
   expect(card().textContent).toContain('"id⟨U+2066⟩": ')
 })
 
+it("marks what looks like a space or like nothing, in keys too", async () => {
+  all = [ask("1", { args: { "payee\u2800": "Acme\u3164Ltd\u00A0\uFE0F" } })]
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  const oneLine = "payee⟨U+2800⟩ Acme⟨U+3164⟩Ltd⟨U+00A0⟩⟨U+FE0F⟩"
+  const asked = within(card()).getByRole("group", { name: /Approve/ })
+  expect(asked.textContent).toContain(oneLine)
+  expect(rows()[0].textContent).toContain(oneLine)
+  expect(card().textContent).toContain(
+    '"payee⟨U+2800⟩": "Acme⟨U+3164⟩Ltd⟨U+00A0⟩⟨U+FE0F⟩"'
+  )
+})
+
+it("leaves an emoji in what the user and the agent wrote", async () => {
+  contexts["1"] = { input: "Thanks ❤️ 👩‍💻", text: "Sure ✔️" }
+  await open("/approvals?id=1")
+  await ready()
+  expect(card().textContent).toContain("Thanks ❤️ 👩‍💻")
+  expect(card().textContent).toContain("Sure ✔️")
+})
+
 it("says at once that the time is over, and takes the buttons away", async () => {
   all = [ask("1", { expires_at: new Date(Date.now() + 1500).toISOString() })]
   await open("/approvals?id=1")

@@ -5,12 +5,13 @@ import { afterEach, describe, expect, it } from "vitest"
 import { ApprovalOutcome } from "@/components/console/approval/outcome"
 import { DataTable } from "@/components/console/data-table"
 import { RUN_COLUMNS } from "@/components/console/run-columns"
+import { MessageView } from "@/components/console/run/messages"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { JsonView } from "@/components/console/json-view"
 import { RelativeTime } from "@/components/console/relative-time"
 import { StatStrip } from "@/components/console/stat-strip"
 import { StatusBadge } from "@/components/console/status"
-import type { RunRow, RunsPage } from "@/lib/api/types"
+import type { Message, RunRow, RunsPage } from "@/lib/api/types"
 import { STATUS_LABEL } from "@/lib/api/status"
 
 import runs from "./fixtures/runs.json"
@@ -176,5 +177,28 @@ describe("approvals_outcome on a runs row", () => {
       </TooltipProvider>
     )
     expect(container.textContent).toMatch(/approval expired/)
+  })
+})
+
+describe("the arguments of a call in a conversation", () => {
+  const show = (part: object) =>
+    render(
+      <MessageView
+        message={{ role: "assistant", content: [part] } as unknown as Message}
+      />
+    ).container
+  it("mark what nobody can see, in the line and in full", () => {
+    const call = { type: "tool_call", id: "c", name: "pay" }
+    const box = show({ ...call, args: { to: "Acme\u3164Ltd\u00A0" } })
+    expect(box.textContent).toContain('{"to":"Acme⟨U+3164⟩Ltd⟨U+00A0⟩"}')
+    cleanup()
+    const cut = show({ ...call, args: '{"to":"Acme\u3164' })
+    fireEvent.click(screen.getByRole("button"))
+    expect(cut.textContent).toContain("Acme⟨U+3164⟩")
+  })
+  it("leave the text around them alone", () => {
+    expect(show({ type: "text", text: "Thanks ❤️ 👩‍💻" }).textContent).toContain(
+      "Thanks ❤️ 👩‍💻"
+    )
   })
 })

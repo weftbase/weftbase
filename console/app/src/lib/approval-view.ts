@@ -14,6 +14,10 @@ const scalar = (v: unknown): string =>
           ? `[${v.length}]`
           : "{…}"
 
+/** argsText is a call's arguments as they were recorded. */
+export const argsText = (args: unknown): string =>
+  visible(typeof args === "string" ? args : (JSON.stringify(args) ?? ""))
+
 /** argsSummary is a call's arguments on one line: "order_id 1077 ·
  * amount_usd 129 · reason duplicate charge". The detail shows them in
  * full; this is only the gist. */
