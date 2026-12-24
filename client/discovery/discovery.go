@@ -92,7 +92,7 @@ var Dirs = DefaultDirs
 
 // DefaultDirs is the documented order: ./.weftbase when it exists, then
 // $XDG_RUNTIME_DIR/weftbase when XDG_RUNTIME_DIR is set, then
-// os.UserCacheDir()/weft. Paths are absolute. ./.weftbase is relative to
+// os.UserCacheDir()/weftbase. Paths are absolute. ./.weftbase is relative to
 // the working directory: an app finds a server's ./.weftbase file only when
 // run from the directory that server was started in (else
 // WEFTBASE_URL names it).

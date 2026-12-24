@@ -48,7 +48,7 @@ func parseArgs(fs *flag.FlagSet, args []string) ([]string, error) {
 // ── weftbase runs ──────────────────────────────────────────────────────
 
 // runRow is the part of GET /v1/runs' row the table prints; --json
-// prints the row as server serves it.
+// prints the row as the server serves it.
 type runRow struct {
 	ID          string     `json:"id"`
 	Agent       string     `json:"agent"`
@@ -156,7 +156,7 @@ func (r runRow) prompt() string {
 	return line
 }
 
-// stoppedBy is the STOPPED BY cell: what ended the run as server names
+// stoppedBy is the STOPPED BY cell: what ended the run as the server names
 // it (stopped_by), a canceled run's cause beside it, "-" when nothing
 // recorded one (a model error, a run still going, an older run).
 func (r runRow) stoppedBy() string {
@@ -197,7 +197,7 @@ func runRuns(args []string, stdout, stderr io.Writer) error {
 	failed := fs.Bool("failed", false, "only failed runs (the API's status=failed)")
 	status := fs.String("status", "", "only runs of this `status`: "+strings.Join(runStatuses, ", ")+" (the API's status=)")
 	limit := fs.Int("limit", 50, "print at most this many runs (0: every matching run)")
-	asJSON := fs.Bool("json", false, "print the rows as server serves them, a JSON array")
+	asJSON := fs.Bool("json", false, "print the rows as the server serves them, a JSON array")
 	pos, err := parseArgs(fs, args)
 	if err != nil {
 		return err
@@ -329,7 +329,7 @@ pages:
 		return err
 	}
 	// The next step, on stderr: stdout stays the table.
-	_, _ = fmt.Fprintln(stderr, "weftbase: weftbase open <id> shows one in server; weftbase export <id> --format jsonl writes it out")
+	_, _ = fmt.Fprintln(stderr, "weftbase: weftbase open <id> prints one's page in the Console; weftbase export <id> --format jsonl writes it out")
 	return nil
 }
 

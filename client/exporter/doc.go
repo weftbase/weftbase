@@ -3,7 +3,7 @@
 // server, and the zero-config behaviour a developer expects on top of
 // weft/otel.
 //
-//	defer exporter.Install()() // a running `weftbase dev`, else WEFTBASE_URL
+//	defer exporter.Install()() // WEFTBASE_URL, else the `weftbase dev` started in this folder
 //
 //	defer exporter.Install(
 //	    exporter.Remote("https://wb.example.com", key), // OTLP with a bearer key, content on
@@ -25,7 +25,9 @@
 // <url>/otlp/v1/traces and records to <url>/otlp/v1/logs (a plain OTel
 // SDK sets OTEL_EXPORTER_OTLP_ENDPOINT=http://host:7331/otlp).
 //
-// The discovery file is read only by Install and Start, when their
+// `weftbase dev` writes the file into ./.weftbase, so an app finds the
+// server from the folder that server was started in (package discovery
+// has the other places). The file is read only by Install and Start, when their
 // options name no Remote and no Named destination, without NoDiscovery
 // or otel.NoEnv. Install adds the WithFallback options when nothing
 // else is configured.

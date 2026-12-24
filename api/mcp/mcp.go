@@ -582,7 +582,7 @@ func (m *mcpReader) fetch(ctx context.Context, path string, q url.Values) (int, 
 		if len(body) > 0 {
 			b := compact(body)
 			if len(b) > mcpErrBytes {
-				b = append(cut(b, mcpErrBytes), fmt.Sprintf("\n[truncated: showing %d of %d bytes of server's answer]", len(cut(b, mcpErrBytes)), len(b))...)
+				b = append(cut(b, mcpErrBytes), fmt.Sprintf("\n[truncated: showing %d of %d bytes of the server's answer]", len(cut(b, mcpErrBytes)), len(b))...)
 			}
 			return status, nil, fmt.Errorf("%w\n%s", err, b)
 		}

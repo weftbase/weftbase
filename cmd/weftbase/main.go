@@ -162,7 +162,7 @@ func dashDash(s string) string {
 	return strings.Join(lines, "")
 }
 
-const usage = `weftbase — the weft platform's command line: the server and a terminal over its /v1 API
+const usage = `weftbase — the Weftbase server, and commands over its /v1 API
 
 Usage:
   weftbase serve   [--roles api,ingest,scheduler,supervisor] [--console] [node flags]
@@ -183,7 +183,8 @@ Node flags: [--addr] [--data] [--build path] [--control-db] [--trace-db] [--mani
 
 Environment (each mirrors a flag): WEFTBASE_ADDR (--addr), WEFTBASE_DATA (--data),
 WEFTBASE_TOKEN (--token: an API key), WEFT_MANIFEST (--manifest), WEFTBASE_URL (--url;
-unset, the API commands read the discovery file a running weftbase dev wrote,
+unset, the API commands read the discovery file a running weftbase dev wrote
+in the folder it was started in,
 WEFTBASE_DISCOVERY=off skips it, else http://127.0.0.1:7331), WEFTBASE_DB (vacuum's --db),
 WEFT_RETAIN (--retain; a Go duration of at least 1h, 0 = off), WEFT_PRICING (--pricing),
 WEFT_LOG_LEVEL (--log-level: debug|info|warn|error), WEFT_LOG_FORMAT (--log-format: text|json).

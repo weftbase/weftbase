@@ -61,7 +61,7 @@ func retainOptions(flagVal string) ([]weftbase.Option, string, error) {
 		return nil, "", err
 	}
 	return []weftbase.Option{weftbase.Retain(d)}, "weftbase: retention " + d.String() +
-		": runs that are not running and were last seen longer ago are deleted (server's tables only)", nil
+		": runs last seen longer ago are deleted, except what runs or waits for a person (the trace store only)", nil
 }
 
 // runVacuum is `weftbase vacuum`: one retention sweep when a retention is
@@ -74,10 +74,10 @@ func runVacuum(args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("vacuum", stderr)
 	dbFlag := fs.String("db", "",
 		"`sqlite://path` or `clickhouse://user:pass@host:9000/db` (default: $WEFTBASE_DB, else ./.weftbase/traces.db)")
-	retain := retainFlag(fs, "to sweep first: delete the runs not running last seen longer ago")
+	retain := retainFlag(fs, "to sweep first: delete the runs last seen longer ago, except what runs or waits for a person")
 	fs.Usage = func() {
 		_, _ = fmt.Fprintln(fs.Output(), "Usage: weftbase vacuum [--db sqlite://path|clickhouse://…] [--retain duration]")
-		_, _ = fmt.Fprintln(fs.Output(), "One retention sweep (with --retain or WEFT_RETAIN), then VACUUM (SQLite) or OPTIMIZE TABLE … FINAL (ClickHouse); server's tables only.")
+		_, _ = fmt.Fprintln(fs.Output(), "One retention sweep (with --retain or WEFT_RETAIN), then VACUUM (SQLite) or OPTIMIZE TABLE … FINAL (ClickHouse); the trace store's tables only.")
 		printDefaults(fs)
 	}
 	if err := parse(fs, args); err != nil {

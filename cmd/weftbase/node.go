@@ -56,7 +56,7 @@ func addNodeFlags(fs *flag.FlagSet) *nodeFlags {
 		"the trace store, `sqlite://path` or `clickhouse://user:pass@host:9000/db` (default: <data>/traces.db)")
 	f.manifest = fs.String("manifest", "",
 		"`path` to the app's weft.json, served at /v1/manifest and checked against the latest runs (default: $WEFT_MANIFEST, else the nearest weft.json from the working directory upward)")
-	f.retain = retainFlag(fs, "to keep runs after they were last seen: older ones that are not running are deleted from the trace store")
+	f.retain = retainFlag(fs, "to keep runs after they were last seen: older ones are deleted from the trace store, except what runs or waits for a person")
 	f.pricing = pricingFlag(fs)
 	fs.Func("allow-origin", "an `origin` (scheme://host:port) allowed by CORS, repeatable (default: none, no CORS headers are sent; never for a request without a credential)",
 		func(s string) error { f.origins = append(f.origins, s); return nil })

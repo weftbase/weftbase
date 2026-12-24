@@ -236,7 +236,7 @@ const (
 )
 
 // printer writes the doctor's lines. Every line passes termsafe.Text:
-// what it prints comes from server (service names, run ids, notes,
+// what it prints comes from the server (service names, run ids, notes,
 // error text an OTLP sender may have chosen), and a control character
 // never reaches the terminal raw.
 type printer struct {
