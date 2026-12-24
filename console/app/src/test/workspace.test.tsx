@@ -24,6 +24,7 @@ import type {
   ConversationTurn,
   Issue,
   RunDetail,
+  SessionRow,
   StepLine,
 } from "@/lib/api/types"
 import { routeTree } from "@/routeTree.gen"
@@ -96,6 +97,7 @@ const turn = (over: Partial<ConversationTurn>): ConversationTurn => ({
 
 /** What the server has. */
 let turns: ConversationTurn[]
+let sessions: Partial<SessionRow>[]
 let steps: Record<string, StepLine[]>
 let issues: Issue[]
 let runs: Record<string, Partial<RunDetail>>
@@ -148,6 +150,8 @@ function answer(url: URL): object | undefined {
       turns,
       ...conversation,
     }
+  if (path === "sessions")
+    return { sessions, total: sessions.length, next_cursor: null }
   if (path === "sessions/s/issues") return { total: issues.length, issues }
   if (parts[0] === "runs" && parts[3] !== undefined) return stepDoc(parts[3])
   if (parts[0] === "runs" && parts[2] === "steps")
@@ -212,6 +216,7 @@ beforeEach(() => {
       }),
     ],
   }
+  sessions = []
   issues = [
     {
       kind: "unknown",
@@ -261,7 +266,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function open(path: string) {
+async function open(path: string, shows = "tree") {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -272,7 +277,7 @@ async function open(path: string) {
     },
   })
   render(<RouterProvider router={router as never} />)
-  await screen.findByRole("tree")
+  await screen.findByRole(shows)
   return { router, search: () => router.state.location.search as object }
 }
 const key = (k: string) =>
@@ -765,4 +770,58 @@ it("gives / to the find box, also beside the Timeline's own search", async () =>
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByLabelText(/^Find a step/))
   )
+})
+
+// ── The list of sessions ────────────────────────────────────────────
+
+it("lists the sessions with where they run and what they are of", async () => {
+  const row = (id: string, over: Partial<SessionRow>) => ({
+    session_id: id,
+    agent: "desk",
+    here: false,
+    turns: 2,
+    status: "succeeded",
+    outcomes: ["failed", "succeeded"],
+    usage: { input_tokens: 1234, output_tokens: 1 },
+    last_seen: at(1),
+    ...over,
+  })
+  sessions = [
+    row("a", {
+      title: "Returning the kettle",
+      first_prompt: "My kettle leaks.",
+      service: "shop-app",
+    }),
+    row("b", { first_prompt: "Hello", here: true, service: "x" }),
+    row("c", { title: "Same", first_prompt: "Same", status: "waiting" }),
+    row("d", { title: "The other way", forked_from_session: "ses_a#12" }),
+  ] as Partial<SessionRow>[]
+  await open("/sessions", "table")
+  const table = await screen.findByRole("table", { name: "Sessions" })
+  await within(table).findByText("Hello")
+  const [head, ...rows] = within(table)
+    .getAllByRole("row")
+    .map((r) =>
+      Array.from(r.children)
+        .filter((c) => c.getAttribute("role"))
+        .map((c) => text(c as HTMLElement))
+    )
+  expect(head).toEqual([
+    "State",
+    "Session",
+    "Agent",
+    "Runs in",
+    "Turns",
+    "Cost",
+    "Last activity",
+  ])
+  expect(rows.map((r) => r[3])).toEqual([
+    "shop-app",
+    "Weftbase",
+    "an app",
+    "an app",
+  ])
+  expect(rows[0][1]).toMatch(/Returning the kettle.*My kettle leaks\./)
+  expect(rows[2][1].match(/Same/g)).toHaveLength(1)
+  expect(rows[3][1]).toMatch(/fork of ses_a/)
 })
