@@ -22,22 +22,22 @@ reference implementations of everything below.
 | Use | Component | Notes |
 |---|---|---|
 | A screen's frame | `Page` (`page-header.tsx`) | `header`, `bar`, children scroll. `flush` for a full-page table (the table is the page). |
-| The one-line header | `PageHeader` | `title`, `status` (a `StatusBadge`), `id` (a `CopyId`), `meta` (muted facts, `LivePill`), `actions` (right). 40px. No description. |
-| Views of one page | `LinkTabs` | Tabs whose selection is a URL. `tabs: {label, link, active, count?}[]`. `active` is the page's answer and the only thing that marks a tab (the router's own loose match of a link is not used). |
+| The one-line header | `PageHeader` | `title`, `status` (a `StatusBadge`), `id` (a `CopyId`), `meta` (muted facts, `LivePill`), `actions` (right). 40px; it wraps where there is no room. No description. |
+| Views of one page | `LinkTabs` | Tabs whose selection is a URL. `tabs: {label, link, active, count?}[]`. `active` is the page's answer and the only thing that marks a tab (the router's own loose match of a link is not used). They wrap, and never scroll sideways. |
 | A titled block on a padded page | `Section` | 11px uppercase label + `action`, then one bordered container. |
-| Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list. `SearchInput` debounces 250 ms and owns `/` (`slash={false}` inside a detail). `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
-| Any list | `DataTable` (`data-table.tsx`) | `columns: Column<T>[]` (`width` is a grid track), `rows`, `rowKey`, `rowLink` (a row is a real link), `bordered` inside a section, `footer`. ↑/↓, j/k, Home/End, Enter. |
-| Figures in a row | `StatStrip` (`stat-strip.tsx`) | `stats: {label, value, hint?, title?, tone?}[]`. One bordered container, equal cells, hairlines. Never cards. |
-| A run or session status | `Status` (table rows: dot and word), `StatusBadge` (headers), `StatusDot` (the dot alone, only where a word cannot fit), `LivePill` (`status.tsx`) | Take a `TurnStatus`, the server's own word: `rowStatus(run)` for a row of a runs list (its chain's status, `lib/runs.ts`), `status` as it came otherwise. `cause` (optional, on `Status` and `StatusDot`) puts the cause in the tooltip: `rowCause(run)`. Words and tooltips: `STATUS_LABEL`, `STATUS_HINT` (`lib/api/status.ts`). |
+| Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list; it wraps where there is no room. `SearchInput` debounces 250 ms and owns `/` (`slash={false}` inside a detail). `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
+| Any list | `DataTable` (`data-table.tsx`) | `columns: Column<T>[]` (`width` is a grid track), `rows`, `rowKey`, `rowLink` (a row is a real link), `bordered` inside a section, `footer`. With `rowLink` the list is one stop of the Tab key (`useRoving`): ↑/↓, j/k, Home/End, Enter; without it a row is no stop. Nothing scrolls sideways at 390px: give `hideBelow` to the columns a narrow list can do without. A table whose rows open nothing names the columns it left out. |
+| Figures in a row | `StatStrip` (`stat-strip.tsx`) | `stats: {label, value, hint?, title?, tone?}[]`. One bordered container, equal cells, hairlines; two to a line on a phone. Never cards. |
+| A run or session status | `Status` (table rows: dot and word), `StatusBadge` (headers), `StatusDot` (the dot alone, only where a word cannot fit), `LivePill` (`status.tsx`) | Take a `TurnStatus`, the server's own word: `rowStatus(run)` for a row of a runs list (its chain's status, `lib/runs.ts`), `status` as it came otherwise. `cause` (optional, on `Status` and `StatusDot`) puts the cause in the tooltip: `rowCause(run)`. Words and tooltips: `STATUS_LABEL`, `STATUS_HINT` (`lib/api/status.ts`). A session, and a turn of one, has its own words, `SESSION_LABEL` ("Answered", "Working"): give `StatusBadge` and `StatusDot` `session`. |
 | Nothing to show / failed / loading | `EmptyState`, `ErrorState`, `LoadingRows` (`empty-state.tsx`) | `ErrorState error={query.error} what="The run"` reads 404 and 501 as what they are. |
 | An id | `CopyId` (`copy-id.tsx`) | Click copies. Shows the id's end; `full` for all of it. `useCopy()` for other copy buttons. |
 | JSON | `JsonView` (`json-view.tsx`) | `value`, `depth` (levels open). Collapsible, copyable. |
-| A time | `RelativeTime`, `useNow()` (`relative-time.tsx`) | One shared 10 s clock. `sentence` where it ends a sentence ("now" reads "just now"). Use `useNow()` for the duration of something still going. |
-| Who did something | `actorText(actor, me)`, `useMe()` (`lib/actor.ts`) | "you" for the signed-in principal, "operator op_maria", "Support desk (API key)" when the server names the key (`{...a.actor, name: a.actor_name}`), "API key …4HH1" when it does not, "system". Every actor printed goes through it. |
+| A time | `RelativeTime`, `useNow()` (`relative-time.tsx`) | One shared 10 s clock. It is the server's time: "now" is `serverNow()` (`lib/clock.ts`, from the `Date` of its answers), never `Date.now()`, wherever it is compared with a time the server sent. `sentence` where it ends a sentence ("now" reads "just now"). Use `useNow()` for the duration of something still going. |
+| Who did something | `actorText(actor)` (`lib/actor.ts`) | "someone signed in here" for the Console's operator (all who sign in are that one), "operator op_maria", "Support desk (API key)" when the server names the key (`{...a.actor, name: a.actor_name}`), "API key …4HH1" when it does not, "system". Every actor printed goes through it. "you" is said of one thing only: a decision that this page sent and that counted (`deciderOf`, `lib/api/approvals.ts`). |
 | Main + detail | `SplitPane` (`split-pane.tsx`) | `id` (remembers the width), `detail` (null closes it; main goes full width). Divider: drag, ←/→. `gutter` makes the divider a 12px gap between two bordered containers. In a pane too narrow for `minMain` beside the detail, the detail is a sheet of at most 420px: over the main area, or with `minBeside` beside it while the main area keeps that much (a raw trace: the selected row stays readable). |
 | A trace | `TraceWaterfall` (`trace-waterfall/`) | See "Waterfall: the component" below. |
-| Deciding an approval | `DecisionCard` (`approval/card.tsx`) | `id`, `known?` (the approval as a list has it: enough to decide by when its own document cannot be read), `variant` (`page`, `inspector`), `onNext?`. Key it by the id. What it was drawn with stays: a live update changes its state, never the call it is about, and a decision sends the id and `args_sha256` it was drawn with. `a` and `d` only open the question in its foot (`approval/decide.tsx`); every sentence of it is in `approval/words.ts`. `AppCard` (`approval/app-card.tsx`) shows a call that an app answers: no buttons. |
-| The time left to decide | `TimeLeft`, `useLeft(expires)` (`approval/time-left.tsx`) | "14 min left". It moves by its own timer and is no live region. |
+| Deciding an approval | `DecisionCard` (`approval/card.tsx`) | `id`, `known?` (the approval as a list has it: enough to decide by when its own document cannot be read), `variant` (`page`, `inspector`), `onNext?`. Key it by the id. What it was drawn with stays: a live update changes its state, never the call it is about, and a decision sends the id and `args_sha256` it was drawn with. "Not taken" is said only when the server refused it (`wasRefused`, a 4xx); after any other failure, and after `not_pending`, the card reads the approval again and says what is recorded, and offers to send again only when that says it still waits. `a` and `d` only open the question in its foot (`approval/decide.tsx`), which takes no answer, by key or pointer, in its first half second (`READ_MS`); every sentence of it is in `approval/words.ts`. `AppCard` (`approval/app-card.tsx`) shows a call that an app answers: no buttons. |
+| The time left to decide | `TimeLeft`, `useLeft(expires)` (`approval/time-left.tsx`) | "14 min left". It moves by its own timer and is no live region. It counts by the server's clock; a card whose time seems over asks the server until that says so. |
 | Parts of a detail | `Fold`, `Inline`, `Facts`, `Text`, `Muted` (`run/fold.tsx`); `Messages`, `Value` (`run/messages.tsx`) | A remembered collapsible section; a small disclosure; label/value rows; a conversation with tool calls folded to one line; recorded content as JSON or text. |
 | ⌘K | `CommandMenu` (`command-menu.tsx`) | Pages, New run, agents; a run, session or public id jumps there (`lib/jump.ts`; a public id that only runs carry jumps to the run); else a run search. It filters its own rows (`shouldFilter={false}`): add a group there when a new kind of thing becomes findable. `?` opens `ShortcutsSheet` (`shortcuts.tsx`): list a new key there. |
 | Runs columns | `RUN_COLUMNS`, `RUN_COLUMNS_OF_AGENT`, `runColumns({ sort, onSort })` (`run-columns.tsx`) | Reuse for any list of runs (a session's turns, an agent's activity). Every cell reads the row through `lib/runs.ts` (`rowStatus`, `rowTimes`, `rowTokens`, `rowCost`, …), which uses the row's `chain` when it has one. |
@@ -48,7 +48,9 @@ reference implementations of everything below.
 
 Formatters (`src/lib/format.ts`): `duration(ms)`, `between(start, end, now)`,
 `tokens(n)`, `count(n)`, `cost(costFields)`, `usd(n)`, `percent(ratio)`,
-`ago(iso)`, `dateTime(iso)`, `bytes(n)`, `shortId(id)`. All take
+`ago(iso)`, `dateTime(iso)`, `bytes(n)`, `shortId(id)`, `visible(text)`
+(invisible and direction-changing characters as "⟨U+202E⟩": `JsonView`
+and the one-line arguments use it). All take
 `null`/`undefined` and answer "—" (cost: "unknown", or "at least $x" for a
 partly priced sum).
 
@@ -169,8 +171,14 @@ hasNextPage)` ("50+ runs" until every page is loaded; "· more results
 not shown" when the server marked a page `partial`) and read rows
 with `runsRows(pages)` (each run once: offset pages can overlap).
 
-Actions: a dialog opened from a "…" menu gives the focus back to the
-menu's trigger (`useReturnFocus`). After a delete, `forget(qc, …)`
+Keys and focus: Enter and Space held down press once, on every page
+(`lib/held-key.ts`); a component does not guard against it itself. A
+dialog gives the focus back to what had it; one opened from a "…" menu,
+whose item is gone by then, to the menu's trigger (`useReturnFocus`).
+After a link to another page the focus is on `<main>`. A target is at
+least 24px high, and every one shows the focus as an outline.
+
+Actions: after a delete, `forget(qc, …)`
 (`queries.ts`) drops the run's or session's caches and refreshes every
 view that counted it. A detail that throws stays in its own container
 (`DetailBoundary`). A step's `request` is a record or a badge: read it
@@ -335,6 +343,9 @@ turn (`run-workspace.tsx`, `run-turn.ts`).
   Nothing is guessed: a call without a recorded end "may have happened"
   and is never said to have failed; an unknown cost says so. A call a
   person did not allow is "refused", everywhere.
+- **A recorded error** beside a step's label goes through `reasonOf`
+  (`model.ts`): the runtime counts steps from 0. Where it is read in full,
+  `RecordedError` keeps the text as recorded one click away.
 - **The family** (`q.family`, `family.ts`) is the session or run with every
   agent above and below it. The head, the problems, the path over the tabs
   and the Agents tab (`agents.tsx`) all read it; `messageOf` is the user's
@@ -369,9 +380,9 @@ captured documents (`src/test/session.test.ts`):
 |---|---|
 | `summaryParts(turn, now)` | The collapsed line: `4 steps · 3 tools · 10.5s · $0.01`. |
 | `turnNote(turn, endedBy?)` | In words, why a turn has no reply (failed, cancelled, ended early, unknown, dropped, rolled back, running). |
-| `turnMarkers(turn, me?)` | The one-line markers of a turn, each thing told once: a call a decision was asked for and what came of it, from the turn's `waits` ("Waited 3.0s · refund approved by you"; an edited call and the approval that went on from it are one line; no wait wording under 100 ms), a grant, a steered message with its text, compactions, forks, helper sessions. Records that repeat the turn's closing sentence are not lines. |
-| `openWait(turn, now, me?)` | What the turn waits for now: each call, how many must approve, when it expires, and the decision to take, or, when `answer.here` is not true, who can take it. |
-| `buildItems(view, now, { me, forkedFrom })` | The page's items in order: "earlier turns", where a fork came from, turns, session-level records, and a line per range of turns the server holds no record of. A turn is shown by its position (1, 2, 3…) and linked (`?turn=`) by its `key`. |
+| `turnMarkers(turn)` | The one-line markers of a turn, each thing told once: a call a decision was asked for and what came of it, from the turn's `waits` ("Waited 3.0s · refund approved by Support desk (API key)"; an edited call and the approval that went on from it are one line; no wait wording under 100 ms), a grant, a steered message with its text, compactions, forks, helper sessions. Records that repeat the turn's closing sentence are not lines. |
+| `openCalls(turn)` | What the turn waits for now: each call, how many must approve, when it expires, and the decision to take, or, when `answer.here` is not true, who can take it. |
+| `buildItems(view, { forkedFrom })` | The page's items in order: "earlier turns", where a fork came from, turns, session-level records, and a line per range of turns the server holds no record of. A turn is shown by its position (1, 2, 3…) and linked (`?turn=`) by its `key`. |
 | `outcomeStrip(sessionRow)` | The list's dots, one per turn. |
 
 `timeline-input.ts` (`timelineOf`) makes the waterfall of a page of a

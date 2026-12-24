@@ -4,7 +4,8 @@ import * as React from "react"
 import { useNow } from "@/components/console/relative-time"
 import { StatusDot } from "@/components/console/status"
 import { useSteps } from "@/lib/api/steps"
-import { STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_LABEL } from "@/lib/api/status"
+import { serverNow } from "@/lib/clock"
 import { dateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -203,14 +204,14 @@ export function TurnBlock({
       >
         {turn.status !== "succeeded" && (
           <span className="flex items-center gap-1.5">
-            <StatusDot state={turn.status} />
-            {STATUS_LABEL[turn.status]}
+            <StatusDot state={turn.status} session={!!session} />
+            {(session ? SESSION_LABEL : STATUS_LABEL)[turn.status]}
           </span>
         )}
         <span className="font-mono tabular-nums">
           {summaryParts(
             { ...turn, steps: steps?.total ?? turn.steps },
-            Math.max(now, Date.now())
+            Math.max(now, serverNow())
           ).join(" · ")}
         </span>
       </p>

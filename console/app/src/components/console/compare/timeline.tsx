@@ -22,9 +22,9 @@ import { cn } from "@/lib/utils"
 // that differs sits on the warning ground; nothing else is coloured
 // (tokens that differ are said in the gutter only: they nearly always do).
 
-/** gutter | A | B. The totals table uses the same tracks. */
-export const COMPARE_GRID =
-  "grid grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)]"
+/** gutter | A | B; on a phone B is under A. */
+const COMPARE_GRID =
+  "grid grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:grid-cols-[5.5rem_minmax(0,1fr)] max-sm:[&>:first-child]:row-span-2"
 
 const DIFFERS = "bg-warning-muted"
 
@@ -44,7 +44,10 @@ export function CompareTimeline({
       aria-label="Steps of the two runs"
       className="overflow-hidden rounded-alert border bg-card"
     >
-      <div role="row" className={cn(COMPARE_GRID, "h-7 items-center border-b")}>
+      <div
+        role="row"
+        className={cn(COMPARE_GRID, "min-h-7 items-center border-b")}
+      >
         <div role="columnheader" className="px-3 table-head">
           Step
         </div>
@@ -53,7 +56,7 @@ export function CompareTimeline({
             key={side}
             role="columnheader"
             aria-label={`Run ${side.toUpperCase()}`}
-            className="flex min-w-0 items-center border-l px-3"
+            className="flex min-w-0 items-center border-l px-3 max-sm:py-1"
           >
             <SideTag side={side} />
           </div>
@@ -105,9 +108,11 @@ function FoldLine({
       >
         {names.join(" · ")}
       </span>
-      <Button size="sm" variant="ghost" onClick={onShowAll}>
-        Show
-      </Button>
+      <span role="cell" className="flex-none">
+        <Button size="sm" variant="ghost" onClick={onShowAll}>
+          Show
+        </Button>
+      </span>
     </div>
   )
 }
@@ -175,8 +180,14 @@ function Row({
           <div
             key={side}
             role="cell"
-            className={cn("min-w-0 border-l px-3 py-2", quiet && "opacity-70")}
+            className={cn(
+              "min-w-0 border-l px-3 py-2 max-sm:last:border-t",
+              quiet && "opacity-70"
+            )}
           >
+            <span className="mb-1 flex sm:hidden">
+              <SideTag side={side} />
+            </span>
             {step ? (
               <StepCell
                 step={step}
@@ -222,7 +233,7 @@ function StepCell({
   const used = step.inputTokens + step.outputTokens
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex h-5 min-w-0 items-center gap-1.5">
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-x-1.5">
         <Icon
           aria-hidden
           className={cn(
@@ -236,7 +247,7 @@ function StepCell({
           search={{ step: step.no - 1 }}
           title={`Open step ${step.no} on its run's page`}
           className={cn(
-            "min-w-0 truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+            "min-w-0 truncate rounded-sm py-0.5 text-sm font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring",
             step.failed && "text-danger-foreground"
           )}
         >

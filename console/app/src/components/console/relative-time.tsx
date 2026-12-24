@@ -1,18 +1,22 @@
 import * as React from "react"
 
+import { onClock, serverNow } from "@/lib/clock"
 import { ago, dateTime } from "@/lib/format"
 
 // One clock for every RelativeTime on the page: a tick every 10 s.
 const listeners = new Set<() => void>()
-let now = Date.now()
+let now = serverNow()
 let timer: ReturnType<typeof setInterval> | undefined
+
+const tick = () => {
+  now = serverNow()
+  listeners.forEach((f) => f())
+}
+onClock(tick)
 
 function subscribe(l: () => void) {
   listeners.add(l)
-  timer ??= setInterval(() => {
-    now = Date.now()
-    listeners.forEach((f) => f())
-  }, 10_000)
+  timer ??= setInterval(tick, 10_000)
   return () => {
     listeners.delete(l)
     if (listeners.size === 0) {
@@ -22,7 +26,7 @@ function subscribe(l: () => void) {
   }
 }
 
-/** useNow is the shared clock (ms), for durations of things still going. */
+/** useNow is the shared clock (ms, the server's time), for durations of things still going. */
 export function useNow(): number {
   return React.useSyncExternalStore(
     subscribe,
@@ -45,7 +49,7 @@ export function RelativeTime({
 }) {
   const t = useNow()
   if (!time) return <span className={className}>—</span>
-  const text = ago(time, Math.max(t, Date.now()))
+  const text = ago(time, Math.max(t, serverNow()))
   return (
     <time dateTime={time} title={dateTime(time)} className={className}>
       {sentence && text === "now" ? "just now" : text}

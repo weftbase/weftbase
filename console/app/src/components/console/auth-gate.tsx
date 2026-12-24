@@ -98,10 +98,10 @@ export function AuthGate() {
 
 function Centered({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-svh flex-col items-center justify-center gap-4 bg-background p-4">
+    <main className="flex h-svh flex-col items-center justify-center gap-4 bg-background p-4">
       <WeftbaseBrand />
       {children}
-    </div>
+    </main>
   )
 }
 

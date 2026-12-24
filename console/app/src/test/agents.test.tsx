@@ -12,6 +12,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 
 import type { ConversationTurn, FamilyNode, StepLine } from "@/lib/api/types"
 
+import sessionDesk from "./fixtures/session-desk.json"
 import runFail from "./fixtures/run-fail.json"
 import {
   FAMILY,
@@ -37,10 +38,12 @@ let family: FamilyNode[]
 let turns: Record<string, ConversationTurn[]>
 let steps: Record<string, StepLine[]>
 let read: string[]
+let details: Record<string, object>
 
 function answer(url: URL): object | undefined {
   const p = url.pathname.replace("/v1/", "").split("/").map(decodeURIComponent)
   if (p[2] === "family") return { nodes: family }
+  if (p[0] === "sessions" && p.length === 2) return details[p[1]]
   if (p[0] === "sessions" && p[2] === "conversation")
     return {
       session_id: p[1],
@@ -74,6 +77,7 @@ function answer(url: URL): object | undefined {
 beforeAll(browser)
 beforeEach(() => {
   family = FAMILY
+  details = {}
   turns = {
     buyer: [
       turn({ key: "ka", input: "Hello" }),
@@ -189,7 +193,7 @@ it("shows every agent under the one that asked it, with its own figures", async 
     "4",
   ])
   expect(text(rows[1])).toMatch(
-    /freight.*Succeeded.*1 agent below failed.*Asked: Freight for 40 kettles\..*Answered: Shipping is \$310\.00\./
+    /freight.*Answered.*1 agent below failed.*Asked: Freight for 40 kettles\..*Answered: Shipping is \$310\.00\./
   )
   expect(text(rows[3])).toMatch(/tariffs.*Failed.*SUBAGENT_FAILED/)
   expect(text(rows[3])).toMatch(/120 tokens/)
@@ -300,4 +304,25 @@ it("shows a family of 200 agents, and says that there are more", async () => {
   expect(await agents()).toHaveLength(200)
   expect(screen.getByText(/More than 200 agents/)).toBeTruthy()
   expect(read.filter((u) => /family/.test(u))).toHaveLength(1)
+})
+
+it("says that the head's figures are without the helper sessions", async () => {
+  const usage = (n: number) => ({ input_tokens: n, output_tokens: 0 })
+  const session = {
+    ...sessionDesk,
+    session_id: "buyer",
+    namespace: "back-office",
+    usage: usage(900),
+    cost_usd: 0.001,
+    cost_known: true,
+    delegated_sessions_usage: usage(100),
+    delegated_sessions_cost_usd: 0.0002,
+    delegated_sessions_cost_known: true,
+  }
+  details = { buyer: session }
+  await open("/sessions/buyer?namespace=back-office")
+  const figures = screen.getByRole("list", { name: "Figures" })
+  await waitFor(() =>
+    expect(text(figures)).toContain("$0.0010 without its helpers' $0.0002")
+  )
 })

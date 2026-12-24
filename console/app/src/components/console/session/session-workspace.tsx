@@ -6,7 +6,6 @@ import {
 } from "@tanstack/react-query"
 import * as React from "react"
 
-import { useMe } from "@/lib/actor"
 import { useSessionLive } from "@/lib/api/live"
 import { conversationKey, q } from "@/lib/api/queries"
 import {
@@ -36,7 +35,6 @@ export function SessionWorkspace({
 }) {
   const qc = useQueryClient()
   const stream = useSessionLive(session)
-  const me = useMe()
   const conversation = useQuery(q.conversationWindow(session))
   const facts = useQuery(q.session(session)).data
   const view = conversation.data
@@ -71,8 +69,8 @@ export function SessionWorkspace({
 
   const forkedFrom = facts?.forked_from_session
   const items = React.useMemo(
-    () => (view ? buildItems(view, { me, forkedFrom }) : []),
-    [view, me, forkedFrom]
+    () => (view ? buildItems(view, { forkedFrom }) : []),
+    [view, forkedFrom]
   )
   const grants = React.useMemo(
     () =>
@@ -80,11 +78,10 @@ export function SessionWorkspace({
         ? grantsOf(
             [...view.sessionMarks, ...view.turns.flatMap((t) => t.marks)].sort(
               (a, b) => Date.parse(a.at) - Date.parse(b.at)
-            ),
-            me
+            )
           )
         : [],
-    [view, me]
+    [view]
   )
   const newest = view?.turns.at(-1)
   const over = newest && newest.finished !== null

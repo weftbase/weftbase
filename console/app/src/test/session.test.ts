@@ -193,11 +193,15 @@ describe("a turn of several runs", () => {
     ])
   })
 
-  it("says who decided as you when it is the signed-in principal", () => {
+  it("never says that you decided, whoever is signed in", () => {
     const [w] = refunds.turns[0].waits
-    const me = { kind: "key", id: w.decisions[0].who }
-    expect(turnMarkers(refunds.turns[0], me)[0].text).toBe(
-      "Waited 5.0s · issue_refund approved by you"
+    const by = { ...w.decisions[0], via: "operator", who: "operator" }
+    const decided = {
+      ...refunds.turns[0],
+      waits: [{ ...w, decisions: [by] }],
+    }
+    expect(turnMarkers(decided)[0].text).toBe(
+      "Waited 5.0s · issue_refund approved by someone signed in here"
     )
   })
 
@@ -383,9 +387,8 @@ describe("a turn without a reply says why", () => {
     expect(turnNote(t)).toEqual({
       tone: "danger",
       text: "No reply: the turn failed because it reached its step limit.",
-      detail: t.err,
+      detail: "weft: run exceeded the maximum number of steps",
     })
-    expect(t.err).toContain("exceeded the maximum number of steps")
     expect(turnNote(failed.turns[0])).toBeNull()
   })
 
@@ -735,7 +738,7 @@ describe("the list", () => {
     const strip = outcomeStrip(deskSession)
     expect(strip.dots.length).toBe(12)
     expect(strip.earlier).toBe(0)
-    expect(strip.title).toBe("12 turns: 10 succeeded, 2 ended")
+    expect(strip.title).toBe("12 turns: 10 answered, 2 ended early")
   })
 
   it("shows a failed turn inside a session that ended well", () => {
@@ -743,7 +746,7 @@ describe("the list", () => {
       (x) => x.failed_turns === 1 && x.status === "succeeded"
     )!
     expect(outcomeStrip(s).dots).toEqual(["succeeded", "failed", "succeeded"])
-    expect(outcomeStrip(s).title).toBe("3 turns: 2 succeeded, 1 failed")
+    expect(outcomeStrip(s).title).toBe("3 turns: 2 answered, 1 failed")
   })
 
   it("keeps the server's words", () => {

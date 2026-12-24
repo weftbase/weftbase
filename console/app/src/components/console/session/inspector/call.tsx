@@ -9,7 +9,6 @@ import { Facts, Fold, Inline, Muted, Text } from "@/components/console/run/fold"
 import { Value, parseJson } from "@/components/console/run/messages"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { useMe } from "@/lib/actor"
 import { stepQuery, toolsOf } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
 import type {
@@ -69,13 +68,12 @@ export function InspectCall({
   waits: HeldCall[]
 }) {
   const { session, chosen, choose } = useWorkspace()
-  const me = useMe()
   const doc = useQuery(stepQuery(of, line.step, revision))
   const full = doc.data?.tool_calls.find((x) => x.call_id === c.call_id)
   const tool = toolEntry(doc.data, c.name)
   const args = full ? full.args : (parseJson(c.args ?? "") ?? c.args)
   const result = full?.result
-  const open = openCalls({ waits }, me)
+  const open = openCalls({ waits })
   // The card stays when its call is decided: it says what came of it.
   const [card, setCard] = React.useState<OpenCall>()
   const here = open.find((o) => o.decide)
@@ -166,7 +164,7 @@ export function InspectCall({
         )}
       </Fold>
       {decided.map((s, i) => {
-        const m = heldMarker(s, line.started ?? "", me)
+        const m = heldMarker(s, line.started ?? "")
         return (
           <Fold key={i} title="Decision">
             <p className="text-sm">{m.text}</p>

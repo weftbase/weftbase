@@ -31,8 +31,8 @@ export interface LogsRound {
   failed?: unknown
 }
 
-export const LOGS_PAGE = 500
-export const LOGS_RUNS_PER_ROUND = 12
+const LOGS_PAGE = 500
+const LOGS_RUNS_PER_ROUND = 12
 const LOGS_AT_ONCE = 4
 
 /** inBatches runs `fn` over `items`, at most `n` at a time. */

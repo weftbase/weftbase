@@ -102,6 +102,7 @@ beforeEach(() => {
     usage: { input_tokens: 10, output_tokens: 2 },
     cost_usd: 0.01,
     cost_known: true,
+    delegated_sessions_usage: { input_tokens: 0, output_tokens: 0 },
     outcomes: ["succeeded", "succeeded"],
   }
   read = serve(answer)

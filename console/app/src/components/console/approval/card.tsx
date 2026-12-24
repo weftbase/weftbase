@@ -8,9 +8,8 @@ import { JsonView } from "@/components/console/json-view"
 import { RelativeTime } from "@/components/console/relative-time"
 import { Facts, Muted } from "@/components/console/run/fold"
 import { Button } from "@/components/ui/button"
-import { actorText, useMe } from "@/lib/actor"
-import { decisionError } from "@/lib/api/approvals"
-import { ApiError, isNotFound } from "@/lib/api/errors"
+import { deciderOf } from "@/lib/api/approvals"
+import { isNotFound } from "@/lib/api/errors"
 import { useDecidedLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
 import type { Approval, ApprovalContext, StepLine } from "@/lib/api/types"
@@ -19,6 +18,7 @@ import {
   approvalVersion,
   argsSummary,
 } from "@/lib/approval-view"
+import { useAhead } from "@/lib/clock"
 import { count, dateTime } from "@/lib/format"
 import { sessionLink } from "@/lib/search"
 
@@ -26,7 +26,7 @@ import { CallIcon } from "../session/call-icon"
 import { LongText } from "../session/long-text"
 import { argsLine, firstLine, outcomeOf, stepTitle } from "../session/words"
 import { stepLabel } from "../session/workspace-context"
-import { DecideFoot, useDecision } from "./decide"
+import { DecideFoot, fateOf, useDecision } from "./decide"
 import type { Drawn } from "./decide"
 import { CardShell, Part, useCardKeys } from "./parts"
 import type { CardVariant } from "./parts"
@@ -35,6 +35,12 @@ import { cameOf, verdictOf } from "./words"
 
 /** How much of a text the server sends. */
 const TEXT_SENT = 4096
+
+/** How often the server is asked about a call whose time seems over. */
+const ASK_MS = 2000
+/** A call that the server says waits this long after its time does wait:
+ * then the clock here is wrong. The server closes one in a second or two. */
+const STILL_MS = 5000
 
 export interface DecisionCardProps {
   id: string
@@ -62,7 +68,6 @@ export function DecisionCard({
   focus = false,
   onNext,
 }: DecisionCardProps) {
-  const me = useMe()
   const one = useQuery(q.approval(id))
   const read = one.data
   const [drawn, setDrawn] = React.useState<Drawn | undefined>(known ?? read)
@@ -79,22 +84,34 @@ export function DecisionCard({
   const context = read?.context
   const gone = isNotFound(one.error)
   const left = useLeft(newest?.expires_at)
-  const over = status === "pending" && left !== undefined && left <= 0
-  const settled = read !== undefined || one.error !== null
-  const open = settled && status === "pending" && !over && !gone
+  const readAt = one.dataUpdatedAt + useAhead()
+  const past = status === "pending" && left !== undefined && left <= 0
+  const still =
+    past &&
+    read !== undefined &&
+    readAt > Date.parse(newest?.expires_at ?? "") + STILL_MS
   const decision = useDecision(
     drawn ?? { id, tool: "", args: undefined, args_sha256: "" },
     setMine
   )
+  // Nothing is over while an answer from here may have counted.
+  const over = past && !still && !decision.busy && !decision.unsure
+  const settled = read !== undefined || one.error !== null
+  const open = settled && status === "pending" && !over && !gone
   useDecidedLive(
     id,
     status === "pending" ? undefined : (newest?.resumed_by ?? undefined)
   )
 
-  // It may have been decided in the same second: ask once more.
+  // Whether it is over, the server says: it may have been decided in the
+  // same second.
   const { refetch } = one
   React.useEffect(() => {
-    if (over) void refetch()
+    if (!over) return
+    const ask = () => void refetch({ cancelRefetch: false })
+    ask()
+    const timer = setInterval(ask, ASK_MS)
+    return () => clearInterval(timer)
   }, [over, refetch])
 
   const shown = drawn !== undefined
@@ -137,10 +154,7 @@ export function DecisionCard({
 
   const { tool } = drawn
   const agent = newest.agent ?? "The agent"
-  const who = actorText(
-    newest.actor && { ...newest.actor, name: newest.actor_name },
-    me
-  )
+  const who = deciderOf(newest)
   const closed = gone
     ? {
         verdict: "This call is gone",
@@ -159,10 +173,11 @@ export function DecisionCard({
             text: "No answer counts as no.",
           }
         : undefined
+  const fate = closed && !gone && fateOf(decision, false)
   const heard = !waited
     ? ""
     : closed
-      ? `${closed.verdict}. ${closed.text}`
+      ? `${fate ? `${fate} ` : ""}${closed.verdict}. ${closed.text}`
       : left !== undefined && left <= 60_000
         ? "Less than a minute is left to decide."
         : ""
@@ -184,7 +199,7 @@ export function DecisionCard({
         asks={closed ? "asked to run" : "asks to run"}
         tool={tool}
         args={argsSummary(drawn.args)}
-        expires={closed ? undefined : newest.expires_at}
+        expires={closed || still ? undefined : newest.expires_at}
         state={
           closed &&
           !over && (
@@ -271,12 +286,7 @@ export function DecisionCard({
         foot={
           closed ? (
             <div className="flex flex-col gap-1.5">
-              {decision.error instanceof ApiError &&
-                decision.error.code === "not_pending" && (
-                  <p className="text-sm text-danger-foreground">
-                    {decisionError(decision.error)}
-                  </p>
-                )}
+              {fate && <p className="text-sm text-danger-foreground">{fate}</p>}
               <p className="text-sm font-semibold">
                 {closed.verdict}
                 {newest.decided_at && !gone && (

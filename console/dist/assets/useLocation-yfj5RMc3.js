@@ -1,1 +1,0 @@
-import{a as e}from"./dist-BNl133-x.js";import{n as t,r as n}from"./useMatch-CkLOKxrS.js";function r(r){let i=e();return n(i.stores.location,t(r,i))}export{r as t};

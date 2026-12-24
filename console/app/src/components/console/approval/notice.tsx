@@ -30,7 +30,7 @@ export function WaitNotice() {
           className="inline-flex h-7 items-center gap-1.5 rounded-input border border-warning/40 bg-warning-muted px-2 text-sm font-medium whitespace-nowrap text-warning-foreground outline-none hover:border-warning focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <HourglassIcon aria-hidden className="size-3.5" />
-          {count(n)}
+          {count(n)}{" "}
           <span className="max-[720px]:hidden">
             {n === 1 ? "waits" : "wait"} for you
           </span>

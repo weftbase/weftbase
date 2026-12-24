@@ -344,6 +344,33 @@ it("says which marks and turns are missing", async () => {
   expect(screen.getByText(/more .*(marks|records)/i)).toBeTruthy()
 })
 
+it("says a step's error without the runtime's own number for the step", async () => {
+  const raw = "weft: run failed at step 1: weft: over the limit"
+  steps.k2 = [step(0), step(1, { status: "error", error: raw, tries: 1 })]
+  docs["1"] = { ...step1, step: 1, tool_calls: [], attempts: [] }
+  turns[1] = { ...turns[1], err: raw }
+  issues = []
+  await open("/sessions/s?turn=k2&step=1")
+  await inspected(/over the limit/)
+  expect(text(document.body)).toMatch(/2\.2.*over the limit/)
+  expect(text(document.body)).not.toContain("run failed at step")
+  // All of it is one click away.
+  fireEvent.click(
+    within(inspector()).getByRole("button", { name: "As recorded" })
+  )
+  expect(text(inspector())).toContain(raw)
+})
+
+it("says why a turn failed the same way, and keeps the whole text", async () => {
+  await open("/sessions/s?turn=k2")
+  await inspected(/boom/)
+  expect(text(inspector())).not.toContain("run failed at step")
+  fireEvent.click(
+    within(inspector()).getByRole("button", { name: "As recorded" })
+  )
+  expect(text(inspector())).toContain("weft: run failed at step 1: boom")
+})
+
 it("waits for a decision: its arguments once, and the focus stays after it", async () => {
   const held = {
     approval_id: "a1",
@@ -443,6 +470,8 @@ it("waits for a decision: its arguments once, and the focus stays after it", asy
   await key("a")
   expect(sent).toEqual([])
   const yes = within(box).getByRole("button", { name: /^Yes, run it/ })
+  // A question takes no answer at once.
+  await act(() => new Promise((r) => setTimeout(r, 520)))
   expect(document.activeElement).toBe(yes)
   fireEvent.click(yes)
   await inspected(/Approved/)
@@ -665,8 +694,8 @@ it("lists the sessions with where they run and what they are of", async () => {
     row("c", { title: "Same", first_prompt: "Same", status: "waiting" }),
     row("d", { title: "The other way", forked_from_session: "ses_a#12" }),
   ] as Partial<SessionRow>[]
-  await open("/sessions", "table")
-  const table = await screen.findByRole("table", { name: "Sessions" })
+  await open("/sessions", "grid")
+  const table = await screen.findByRole("grid", { name: "Sessions" })
   await within(table).findByText("Hello")
   const [head, ...rows] = within(table)
     .getAllByRole("row")
@@ -676,7 +705,7 @@ it("lists the sessions with where they run and what they are of", async () => {
         .map((c) => text(c as HTMLElement))
     )
   expect(head).toEqual([
-    "State",
+    "Status",
     "Session",
     "Agent",
     "Runs in",
@@ -690,7 +719,37 @@ it("lists the sessions with where they run and what they are of", async () => {
     "an app",
     "an app",
   ])
+  // A session is a conversation, not a job.
+  expect(rows[0][0]).toBe("Answered")
+  expect(rows[2][0]).toBe("Waiting")
+  const dot = within(table).getAllByRole("img", { name: "Answered" })
+  expect(dot).toHaveLength(3)
   expect(rows[0][1]).toMatch(/Returning the kettle.*My kettle leaks\./)
   expect(rows[2][1].match(/Same/g)).toHaveLength(1)
   expect(rows[3][1]).toMatch(/fork of ses_a/)
+  const pick = screen.getByRole("combobox", { name: /status/i })
+  fireEvent.keyDown(pick, { key: "Enter" })
+  const words = (await screen.findAllByRole("option")).map((o) => text(o))
+  expect(words).toEqual(
+    expect.arrayContaining(["Answered", "Working", "Waiting"])
+  )
+})
+
+it("says of a session what its head says, and of a run what a run does", async () => {
+  turns = [turn({ key: "k1", position: 1 })]
+  issues = []
+  await open("/sessions/s")
+  await screen.findAllByText("Answered", { selector: "p" })
+  expect(text(document.body)).toContain("Answered")
+  expect(text(document.body)).not.toMatch(/succeeded/i)
+  cleanup()
+  turns = [turn({ key: "k1", position: 1, status: "running", finished: null })]
+  await open("/sessions/s")
+  await screen.findAllByText("Working")
+  expect(text(document.body)).not.toMatch(/Running/)
+  cleanup()
+  runs.r1 = { status: "succeeded", steps: 0 }
+  steps.r1 = []
+  await open("/runs/r1")
+  await screen.findAllByText("Succeeded")
 })

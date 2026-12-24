@@ -132,7 +132,9 @@ function ApprovalsPage() {
       close()
     } else {
       const inQueue = queue.current?.contains(el)
-      if ((!inQueue && el !== document.body) || rows.length === 0) return
+      // Nothing on the page has the focus: the keys are the queue's.
+      const free = el === document.body || el?.id === "main"
+      if ((!inQueue && !free) || rows.length === 0) return
       const focused = el?.closest("[data-row]")
       const at = focused
         ? rows.findIndex((r) => rowOf(r.key) === focused)

@@ -124,11 +124,7 @@ export async function readSteps(
 
 /** readStep reads step `n`, assembled; with `attempt`, as the run that
  * tried it so many-th left it (only a turn's steps have those). */
-export function readStep(
-  of: StepsOf,
-  n: number,
-  attempt?: number
-): Promise<StepDoc> {
+function readStep(of: StepsOf, n: number, attempt?: number): Promise<StepDoc> {
   if ("turn" in of) return api.turnStep(of.session, of.turn, n, attempt)
   const at = partOf(of.runs, n)
   return api.step(at.id, at.step)

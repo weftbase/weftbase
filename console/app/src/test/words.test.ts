@@ -2,6 +2,7 @@
 // go, and where a link to a run leads.
 import { describe, expect, it } from "vitest"
 
+import { reasonOf } from "@/components/console/session/model"
 import { turnOfRun } from "@/components/console/session/run-turn"
 import type { TurnItem } from "@/components/console/session/turn"
 import {
@@ -284,6 +285,27 @@ describe("what went wrong", () => {
     })
   })
 
+  it("leaves out the step an error names: the runtime counts from 0", () => {
+    const err = "weft: run failed at step 2: model stream: 500"
+    const [p] = problemsOf(
+      [],
+      [issue({ kind: "run_failed", text: err })],
+      true,
+      {
+        step: 2,
+      }
+    )
+    expect(p.text).toBe("model stream: 500")
+  })
+
+  it("leaves it out too where one run tells of another", () => {
+    expect(
+      reasonOf(
+        "weft: run failed at step 2: helper: weft: run failed at step 0: boom"
+      )
+    ).toBe("helper: boom")
+  })
+
   it("names a kind of a newer server by its name", () => {
     expect(issueTitle(issue({ kind: "over_budget" as never }))).toBe(
       "over budget"
@@ -292,6 +314,11 @@ describe("what went wrong", () => {
       "pay may have happened"
     )
   })
+})
+
+it("shows what nobody can see in the arguments of a call, cut or not", () => {
+  expect(argsLine({ args: '{"to":"a\u202Eb"}' })).toBe("to a⟨U+202E⟩b")
+  expect(argsLine({ args: '{"to":"a\u202Eb' })).toBe('{"to":"a⟨U+202E⟩b')
 })
 
 describe("the next one", () => {

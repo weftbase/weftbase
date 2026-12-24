@@ -100,6 +100,7 @@ export function browser() {
   // The page's own <html> is the browser's: here it would be in a <div>.
   routeTree.update({ shellComponent: undefined } as never)
   vi.stubGlobal("scrollTo", () => {})
+  HTMLElement.prototype.scrollIntoView = () => {}
   // A wide page: both sides are beside the conversation.
   Object.defineProperty(HTMLElement.prototype, "clientWidth", {
     configurable: true,
@@ -115,6 +116,7 @@ export function serve(answer: (url: URL) => object | undefined): string[] {
     "ResizeObserver",
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     }
   )

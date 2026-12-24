@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils"
 
 import { LongText } from "../long-text"
 import { costWords } from "../model"
+import { RecordedError } from "../recorded-error"
 import { firstLine, stepTitle, triedBy } from "../words"
 import { useWorkspace } from "../workspace-context"
 import type { StepProps } from "./call"
@@ -91,10 +92,12 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
             <Muted>Loading…</Muted>
           ) : attempts.length > 0 ? (
             <Attempts attempts={attempts} requested={line.model.requested} />
+          ) : line.error ? (
+            <div className="text-sm text-danger-foreground">
+              <RecordedError error={line.error} />
+            </div>
           ) : (
-            <Text mono tone="danger">
-              {line.error ?? "No reason is recorded."}
-            </Text>
+            <Muted>No reason is recorded.</Muted>
           )}
         </Fold>
       )}
@@ -127,7 +130,11 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
       <Fold
         id="inspect.saw"
         title="What the model saw"
-        hint={d ? `${count(d.messages_in.count)} messages` : undefined}
+        hint={
+          d
+            ? `${count(d.messages_in.count)} ${d.messages_in.count === 1 ? "message" : "messages"}`
+            : undefined
+        }
         open={false}
       >
         {d ? <Seen of={of} line={line} doc={d} /> : <Muted>Loading…</Muted>}

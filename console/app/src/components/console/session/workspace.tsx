@@ -12,7 +12,7 @@ import { LinkTabs, Page, PageHeader } from "@/components/console/page-header"
 import { SplitPane } from "@/components/console/split-pane"
 import { useWidth } from "@/components/console/use-width"
 import { Button } from "@/components/ui/button"
-import { STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_LABEL } from "@/lib/api/status"
 import { useSteps } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
 import type { StreamState } from "@/lib/api/stream"
@@ -341,7 +341,7 @@ function Body({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <p role="status" className="sr-only">
-        {STATUS_LABEL[turn.status]}
+        {(session ? SESSION_LABEL : STATUS_LABEL)[turn.status]}
       </p>
       <WorkspaceHeader
         title={title}
@@ -418,7 +418,7 @@ function Body({
                 <PanelLeftIcon />
               </Button>
               <LinkTabs
-                className="min-w-0 flex-initial [scrollbar-width:none] overflow-x-auto overflow-y-hidden px-2 max-md:gap-2 max-md:px-1"
+                className="min-w-0 flex-initial px-2 max-md:gap-x-2 max-md:px-1"
                 tabs={[
                   {
                     label: "Conversation",

@@ -218,7 +218,7 @@ function ForkedFrom({ session, turn }: { session: SessionRef; turn?: number }) {
       <span>Forked from</span>
       <Link
         {...sessionLink(session, { turn: at?.key })}
-        className="max-w-full min-w-0 truncate rounded-sm text-foreground underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-ring"
+        className="max-w-full min-w-0 truncate rounded-sm py-1 text-foreground underline underline-offset-2 outline-none focus-visible:outline-2 focus-visible:outline-ring"
       >
         {origin.data ? sessionTitle(origin.data) : session.session_id}
       </Link>

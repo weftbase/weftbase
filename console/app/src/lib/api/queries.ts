@@ -109,16 +109,6 @@ export const q = {
       queryKey: ["run", id, "transcript", step ?? "all"],
       queryFn: () => api.transcript(id, step),
     }),
-  step: (id: string, n: number) =>
-    queryOptions({
-      queryKey: ["run", id, "step", n],
-      queryFn: () => api.step(id, n),
-    }),
-  requests: (id: string, step?: number) =>
-    queryOptions({
-      queryKey: ["run", id, "requests", step ?? "all"],
-      queryFn: () => api.requests(id, step),
-    }),
   manifest: (hash: string) =>
     queryOptions({
       queryKey: ["manifest", hash],
@@ -357,7 +347,7 @@ async function runsWithPublicId(
 
 const ISSUES_PAGE = 100
 /** Rows per page of the approvals queue. */
-export const APPROVALS_PAGE = 50
+const APPROVALS_PAGE = 50
 /** The key of q.conversationWindow(s). */
 export const conversationKey = (s: SessionRef) =>
   [...sessionKey(s), "conversation"] as const

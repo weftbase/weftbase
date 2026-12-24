@@ -12,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router"
 
 import { FILTERABLE } from "./api/status"
 import type { SessionRef, TurnStatus } from "./api/types"
+import { serverNow } from "./clock"
 
 /** A status the runs list can filter on. */
 export type RunFilterStatus = (typeof FILTERABLE)[number]
@@ -25,10 +26,7 @@ export const str = (v: unknown): string | undefined =>
       ? String(v)
       : undefined
 
-export function oneOf<T extends string>(
-  v: unknown,
-  xs: readonly T[]
-): T | undefined {
+function oneOf<T extends string>(v: unknown, xs: readonly T[]): T | undefined {
   return typeof v === "string" && (xs as readonly string[]).includes(v)
     ? (v as T)
     : undefined
@@ -57,7 +55,7 @@ const RANGE_MS: Record<Range, number> = {
 }
 /** sinceOf is the RFC 3339 start of a window, rounded down to the minute
  * so the query key (and the cache entry) is stable while a page is open. */
-export function sinceOf(range: Range, now = Date.now()): string {
+export function sinceOf(range: Range, now = serverNow()): string {
   const t = Math.floor((now - RANGE_MS[range]) / 60_000) * 60_000
   return new Date(t).toISOString()
 }
@@ -91,7 +89,6 @@ export const validateOverview = (s: Raw): OverviewSearch => ({
 })
 
 // ── Runs ────────────────────────────────────────────────────────────
-export const RUNS_TABS = ["runs", "traces"] as const
 export interface RunsSearch {
   tab?: "traces"
   q?: string
@@ -116,7 +113,7 @@ export interface RunsSearch {
   sort?: RunsSort
 }
 /** The columns the server can order by; "started" is the default. */
-export const RUNS_SORTS = ["duration", "tokens", "cost"] as const
+const RUNS_SORTS = ["duration", "tokens", "cost"] as const
 export type RunsSort = (typeof RUNS_SORTS)[number]
 const amount = (v: unknown): number | undefined => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN
@@ -146,7 +143,7 @@ export const validateRuns = (s: Raw): RunsSearch => ({
 
 // ── A session or a run, open ─────────────────────────────────────────
 /** What the workspace shows in its middle; absent: the conversation. */
-export const VIEWS = ["timeline", "agents", "records"] as const
+const VIEWS = ["timeline", "agents", "records"] as const
 /** What is chosen in it. Steps are counted from 0 here and in the API;
  * the page shows them from 1. */
 export interface Selection {

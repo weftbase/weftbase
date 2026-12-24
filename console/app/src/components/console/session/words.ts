@@ -12,7 +12,7 @@ import type {
   StepLine,
 } from "@/lib/api/types"
 import { argsSummary } from "@/lib/approval-view"
-import { count, duration } from "@/lib/format"
+import { count, duration, visible } from "@/lib/format"
 import type { Selection } from "@/lib/search"
 
 import type { Below } from "./family"
@@ -31,7 +31,7 @@ export const firstLine = (s: string | undefined | null): string | undefined =>
 /** argsLine: a call's arguments on one line. They come as JSON, cut
  * after 2 KiB: a cut one is shown as it is. */
 export const argsLine = (c: Pick<CallLine, "args">): string =>
-  c.args === null ? "arguments not recorded" : inWords(c.args)
+  c.args === null ? "arguments not recorded" : visible(inWords(c.args))
 
 /** inWords: a recorded value on one line: an object by its fields. */
 function inWords(json: string): string {
@@ -197,7 +197,8 @@ function withBelow(
   if (status === "succeeded" && failed.length > 0)
     out = {
       text: `Answered, but ${below(failed)} failed: ${namesOf(failed)}`,
-      reason: firstLine(failed[0].answered) ?? "No reason is recorded.",
+      reason:
+        firstLine(reasonOf(failed[0].answered)) ?? "No reason is recorded.",
       ...to(failed),
     }
   if (status !== "waiting" && waiting.length > 0) {
@@ -293,7 +294,7 @@ function ownHeadline({
         // The step's own error, when it has one: the run's adds a number
         // of its own for the step, counted from 0.
         reason:
-          firstLine(steps.find((s) => s.step === step)?.error) ??
+          firstLine(reasonOf(steps.find((s) => s.step === step)?.error)) ??
           reason ??
           "No reason is recorded.",
         ...goTo(step, lost),

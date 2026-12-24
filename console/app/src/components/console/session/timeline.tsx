@@ -9,7 +9,6 @@ import {
 } from "@/components/console/trace-waterfall"
 import type { Measure } from "@/components/console/trace-waterfall"
 import { Button } from "@/components/ui/button"
-import { useMe } from "@/lib/actor"
 import { q } from "@/lib/api/queries"
 import { STEPS_PAGE, spansPageQuery } from "@/lib/api/steps"
 import type { StreamState } from "@/lib/api/stream"
@@ -49,7 +48,6 @@ export function TurnTimeline({
   stream: StreamState
 }) {
   const { session, stepsOf, chosen, choose } = useWorkspace()
-  const me = useMe()
   const { turn, position } = item
   const turnKey = session ? turn.key : undefined
   const mine = chosen.turn === turnKey
@@ -89,9 +87,8 @@ export function TurnTimeline({
             r.compactions.map((c) => ({ ...c, run_id: r.id }))
           ) ??
           [],
-        me,
       }),
-    [turn, data, doc.data, runs, me]
+    [turn, data, doc.data, runs]
   )
   const view = useTraceView(line.trace)
   const { model } = view
@@ -152,7 +149,7 @@ export function TurnTimeline({
         <div
           role="group"
           aria-labelledby="bars-show"
-          className="inline-flex h-7 flex-none items-center gap-0.5 rounded-input border bg-muted p-0.5"
+          className="inline-flex h-7 flex-none items-center gap-0.5 rounded-input border bg-muted p-px"
         >
           {MEASURES.map((m) => (
             <button

@@ -22,7 +22,7 @@ import { runsIn } from "@/components/console/session/header"
 import { LivePill, StatusDot } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { q } from "@/lib/api/queries"
-import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_HINT } from "@/lib/api/status"
 import type { SessionRow } from "@/lib/api/types"
 import { cost, costNote, count } from "@/lib/format"
 import {
@@ -44,24 +44,23 @@ export const Route = createFileRoute("/sessions/")({
 })
 
 const STATE_LABEL: Record<(typeof SESSION_STATES)[number], string> = {
-  ...STATUS_LABEL,
-  waiting: "Waiting on a person",
+  ...SESSION_LABEL,
   failed: "Has a failed turn",
 }
 
 const COLUMNS: Column<SessionRow>[] = [
   {
     key: "state",
-    header: "State",
+    header: "Status",
     width: "clamp(104px, 20vw, 192px)",
     cell: (s) => (
       <span className="flex min-w-0 items-center gap-1.5">
-        <StatusDot state={s.status} />
+        <StatusDot state={s.status} session />
         <span
           className="w-[72px] flex-none truncate"
           title={STATUS_HINT[s.status]}
         >
-          {STATUS_LABEL[s.status]}
+          {SESSION_LABEL[s.status]}
         </span>
         <OutcomeStrip session={s} className="max-[720px]:hidden" />
       </span>
@@ -70,7 +69,7 @@ const COLUMNS: Column<SessionRow>[] = [
   {
     key: "title",
     header: "Session",
-    width: "minmax(140px, 1fr)",
+    width: "minmax(110px, 1fr)",
     cell: (s) => <Title session={s} />,
   },
   {
@@ -135,7 +134,7 @@ function Title({ session: s }: { session: SessionRow }) {
       </span>
       {origin && (
         <span
-          className="max-w-40 flex-none truncate text-xs text-muted-foreground"
+          className="max-w-40 min-w-[52px] shrink-[9999] truncate text-xs text-muted-foreground"
           title={origin.session}
         >
           fork of {origin.session}

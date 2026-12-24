@@ -12,7 +12,6 @@ import type {
   TraceWait,
   UnknownCall,
 } from "@/components/console/trace-waterfall/model"
-import type { ActorLike } from "@/lib/actor"
 import type {
   ConversationTurn,
   RunCompaction,
@@ -29,9 +28,8 @@ import { callStories, heldMarker } from "./model"
 /** turnWaits: the times the turn stood still for a decision. Calls of
  * one step wait together: one row, until the last is closed. A call no
  * record says when it was asked, or when it was closed, has no row. */
-export function turnWaits(
-  turn: Pick<ConversationTurn, "waits" | "started">,
-  me?: ActorLike
+function turnWaits(
+  turn: Pick<ConversationTurn, "waits" | "started">
 ): TraceWait[] {
   const out = new Map<string, TraceWait>()
   for (const story of callStories(turn.waits)) {
@@ -41,7 +39,7 @@ export function turnWaits(
     const to = open ? null : Date.parse(w.closed_at ?? "")
     // A helper session's own wait is on that session's page.
     if (w.session_id || Number.isNaN(from) || Number.isNaN(to ?? 0)) continue
-    const said = open ? undefined : heldMarker(story, turn.started, me).text
+    const said = open ? undefined : heldMarker(story, turn.started).text
     const key = `${w.run_id}/${w.step}`
     const with_ = out.get(key)
     out.set(key, {
@@ -91,7 +89,6 @@ export function timelineOf({
   page,
   nested,
   compactions,
-  me,
 }: {
   turn: ConversationTurn
   /** A page of its steps, with their spans. */
@@ -99,7 +96,6 @@ export function timelineOf({
   /** The runs its calls started, at any depth. */
   nested: readonly RunRow[]
   compactions: readonly (RunCompaction & { run_id?: string })[]
-  me?: ActorLike
 }): Timeline {
   const { steps } = page
   const spans = page.spans ?? []
@@ -163,7 +159,7 @@ export function timelineOf({
       spans,
       rootRunId: runs.at(0),
       chain: runs,
-      waits: turnWaits(turn, me).filter((w) => inPage(w.from)),
+      waits: turnWaits(turn).filter((w) => inPage(w.from)),
       live,
       unknown,
       liveRuns: here

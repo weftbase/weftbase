@@ -47,24 +47,27 @@ function ToolRow({
   const schema = m.agent?.tools?.find((t) => t.name === tool.name)?.input_schema
   return (
     <li className="border-b border-table-border last:border-b-0">
-      <div className="flex min-h-8 items-center gap-2 px-2 py-1">
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1">
         <button
           type="button"
           aria-expanded={open}
           aria-label={`${open ? "Hide" : "Show"} the input schema of ${tool.name}`}
           title="Input schema"
           onClick={() => setOpen((o) => !o)}
-          className="flex size-5 flex-none items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex size-6 flex-none items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           <ChevronRightIcon
             aria-hidden
             className={cn("size-3.5 transition-transform", open && "rotate-90")}
           />
         </button>
-        <span className="w-44 flex-none truncate font-mono text-xs font-medium">
+        <span className="min-w-44 flex-none truncate font-mono text-xs font-medium max-sm:min-w-0">
           {tool.name}
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+        <span
+          title={tool.description}
+          className="min-w-32 flex-1 truncate text-sm text-muted-foreground max-sm:order-last max-sm:basis-full max-sm:pl-8 max-sm:whitespace-normal"
+        >
           {tool.description || "—"}
         </span>
         {tool.timeout && (
@@ -76,7 +79,7 @@ function ToolRow({
           <Link
             to="/agents/$name"
             params={{ name: tool.subagent }}
-            className="flex-none text-xs text-muted-foreground hover:text-foreground hover:underline"
+            className="flex-none rounded-sm py-1 text-xs text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
           >
             hands off to {tool.subagent}
           </Link>

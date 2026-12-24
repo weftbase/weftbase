@@ -20,6 +20,7 @@ const rate = (n: number | undefined) => (n === undefined ? "—" : `$${n}`)
 const COLUMNS: Column<Price>[] = [
   {
     key: "provider",
+    hideBelow: 480,
     header: "Provider",
     width: "minmax(100px, 160px)",
     muted: true,
@@ -28,7 +29,7 @@ const COLUMNS: Column<Price>[] = [
   {
     key: "model",
     header: "Model",
-    width: "minmax(160px, 1fr)",
+    width: "minmax(130px, 1fr)",
     mono: true,
     cell: (p) => p.model_glob,
   },
@@ -50,6 +51,7 @@ const COLUMNS: Column<Price>[] = [
   },
   {
     key: "cached",
+    hideBelow: 560,
     header: "Cached in",
     width: "88px",
     align: "right",
@@ -58,6 +60,7 @@ const COLUMNS: Column<Price>[] = [
   },
   {
     key: "write",
+    hideBelow: 640,
     header: "Cache write",
     width: "96px",
     align: "right",

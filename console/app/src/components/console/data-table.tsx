@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import type { LinkProps } from "@tanstack/react-router"
 import * as React from "react"
 
+import { useRoving } from "@/components/console/roving"
 import { cn } from "@/lib/utils"
 
 export interface Column<T> {
@@ -22,8 +23,10 @@ export interface Column<T> {
 }
 
 // The dense table every list uses. Rows are 32px, the header 28px, cells
-// have 8px of padding. A row is a real link (middle-click and copy-link
-// work); ↑/↓ or j/k move between rows, Home/End jump, Enter opens.
+// have 8px of padding. A row with a rowLink is a real link (middle-click
+// and copy-link work) and the rows are one stop of the Tab key: ↑/↓ or j/k
+// move between them, Home/End jump, Enter opens. A row that opens nothing
+// is no stop, and the table names the columns it had no room for.
 // It has no card around it: on a list page the table is the page (wrap it
 // in <Page flush>); inside a section it sits in one bordered container.
 //
@@ -56,7 +59,6 @@ export function DataTable<T>({
   footer?: React.ReactNode
   className?: string
 }) {
-  const body = React.useRef<HTMLDivElement>(null)
   // The room the table has: its scroll container's width.
   const table = React.useRef<HTMLDivElement>(null)
   const [room, setRoom] = React.useState<number>()
@@ -68,41 +70,28 @@ export function DataTable<T>({
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const columns =
-    room === undefined
-      ? allColumns
-      : allColumns.filter((c) => !c.hideBelow || room >= c.hideBelow)
+  const fits = (c: Column<T>) =>
+    room === undefined || !c.hideBelow || room >= c.hideBelow
+  const columns = allColumns.filter(fits)
+  // What a row opens says the rest; without one nothing does.
+  const left = rowLink
+    ? []
+    : allColumns.filter((c) => !fits(c)).map((c) => c.header)
   const template = columns.map((c) => c.width).join(" ")
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return
-    const all = Array.from(
-      body.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []
-    )
-    if (all.length === 0) return
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    let next: number
-    switch (e.key) {
-      case "ArrowDown":
-      case "j":
-        next = Math.min(all.length - 1, i + 1)
-        break
-      case "ArrowUp":
-      case "k":
-        next = Math.max(0, i - 1)
-        break
-      case "Home":
-        next = 0
-        break
-      case "End":
-        next = all.length - 1
-        break
-      default:
-        return
-    }
-    e.preventDefault()
-    all[next].focus()
-  }
+  const { ref: grid, ...roving } = useRoving<HTMLDivElement>("[data-row]")
+  // "Load more" is gone, or cannot be pressed, once the rows are there:
+  // the focus it had goes to the first of them.
+  const loads = React.useRef(false)
+  const had = React.useRef(rows.length)
+  React.useEffect(() => {
+    const from = had.current
+    had.current = rows.length
+    if (!loads.current || rows.length <= from) return
+    if (document.activeElement !== document.body) return
+    loads.current = false
+    grid.current?.querySelectorAll<HTMLElement>("[data-row]")[from].focus()
+  }, [rows.length])
 
   const cellClass = (c: Column<T>) =>
     cn(
@@ -113,14 +102,11 @@ export function DataTable<T>({
     )
 
   const rowClass =
-    "grid h-8 items-stretch border-b border-table-border outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:shadow-[inset_2px_0_0_var(--ring)] aria-selected:bg-table-row-selected"
+    "grid h-8 items-stretch border-b border-table-border outline-none hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-selected:bg-table-row-selected data-[selected]:bg-table-row-selected"
 
   return (
     <div
       ref={table}
-      role="table"
-      aria-label={label}
-      aria-rowcount={rows.length}
       className={cn(
         "min-w-fit text-sm",
         bordered && "overflow-hidden rounded-alert border bg-card",
@@ -128,71 +114,107 @@ export function DataTable<T>({
       )}
     >
       <div
-        role="row"
-        className={cn(
-          "grid h-7 items-stretch border-b border-table-border bg-background",
-          bordered && "bg-card",
-          stickyHeader && "sticky top-0 z-10"
-        )}
-        style={{ gridTemplateColumns: template }}
+        ref={grid}
+        role={rowLink ? "grid" : "table"}
+        aria-label={label}
+        {...(rowLink && roving)}
+        className="outline-none"
       >
-        {columns.map((c) => (
-          <div
-            key={c.key}
-            role="columnheader"
-            className={cn(
-              "flex min-w-0 items-center truncate px-2 table-head",
-              c.align === "right" && "justify-end"
-            )}
-          >
-            {c.header}
-          </div>
-        ))}
-      </div>
-      <div
-        ref={body}
-        role="rowgroup"
-        onKeyDown={onKeyDown}
-        className={cn(bordered && !footer && "[&>*:last-child]:border-b-0")}
-      >
-        {rows.map((row) => {
-          const key = rowKey(row)
-          const cells = columns.map((c) => (
-            <div key={c.key} role="cell" className={cellClass(c)}>
-              <span className="min-w-0 truncate">{c.cell(row)}</span>
-            </div>
-          ))
-          const selected = key === selectedKey
-          return rowLink ? (
-            <Link
-              key={key}
-              {...rowLink(row)}
-              role="row"
-              data-row
-              aria-selected={selected || undefined}
-              className={rowClass}
-              style={{ gridTemplateColumns: template }}
-            >
-              {cells}
-            </Link>
-          ) : (
+        <div
+          role="row"
+          className={cn(
+            "grid h-7 items-stretch border-b border-table-border bg-background",
+            bordered && "bg-card",
+            stickyHeader && "sticky top-0 z-10"
+          )}
+          style={{ gridTemplateColumns: template }}
+        >
+          {columns.map((c) => (
             <div
-              key={key}
-              role="row"
-              data-row
-              tabIndex={0}
-              aria-selected={selected || undefined}
-              className={rowClass}
-              style={{ gridTemplateColumns: template }}
+              key={c.key}
+              role="columnheader"
+              title={typeof c.header === "string" ? c.header : undefined}
+              className={cn(
+                "flex min-w-0 items-center truncate px-2 table-head",
+                c.align === "right" && "justify-end"
+              )}
             >
-              {cells}
+              {c.header}
             </div>
-          )
-        })}
+          ))}
+        </div>
+        <div
+          role="rowgroup"
+          className={cn(
+            bordered &&
+              !footer &&
+              left.length === 0 &&
+              "[&>*:last-child]:border-b-0"
+          )}
+        >
+          {rows.map((row) => {
+            const key = rowKey(row)
+            const cells = columns.map((c) => {
+              const cell = c.cell(row)
+              return (
+                <div
+                  key={c.key}
+                  role={rowLink ? "gridcell" : "cell"}
+                  title={typeof cell === "string" ? cell : undefined}
+                  className={cellClass(c)}
+                >
+                  <span className="min-w-0 truncate py-1 [&_a]:py-1">
+                    {cell}
+                  </span>
+                </div>
+              )
+            })
+            const selected = key === selectedKey
+            return rowLink ? (
+              <Link
+                key={key}
+                {...rowLink(row)}
+                role="row"
+                data-row
+                tabIndex={-1}
+                aria-selected={selected || undefined}
+                className={rowClass}
+                style={{ gridTemplateColumns: template }}
+              >
+                {cells}
+              </Link>
+            ) : (
+              <div
+                key={key}
+                role="row"
+                data-selected={selected || undefined}
+                className={rowClass}
+                style={{ gridTemplateColumns: template }}
+              >
+                {cells}
+              </div>
+            )
+          })}
+        </div>
       </div>
-      {footer && (
-        <div className="flex h-8 items-center justify-center gap-2 px-2 text-xs text-muted-foreground">
+      {(footer || left.length > 0) && (
+        <div
+          onFocus={() => (loads.current = true)}
+          onBlur={() => (loads.current = false)}
+          className="flex min-h-8 flex-wrap items-center justify-center gap-x-2 px-2 py-1 text-center text-xs text-muted-foreground"
+        >
           {footer}
+          {left.length > 0 && (
+            <span>
+              Only in a wider window:{" "}
+              {left.map((h, i) => (
+                <React.Fragment key={i}>
+                  {i > 0 && ", "}
+                  {h}
+                </React.Fragment>
+              ))}
+            </span>
+          )}
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { PlusIcon, XIcon } from "lucide-react"
 import * as React from "react"
+import { flushSync } from "react-dom"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -152,6 +153,10 @@ export function RunsFilterMenu({
   const chips = filterChips(search)
   const patch = editing ? parseFilter(editing, text) : undefined
 
+  // What had the focus is gone after each of these.
+  const trigger = React.useRef<HTMLButtonElement>(null)
+  const back = () => trigger.current?.focus()
+
   const open = (key: TextKey) => {
     setText("")
     setEditing(key)
@@ -166,7 +171,11 @@ export function RunsFilterMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="flex-none text-muted-foreground">
+          <Button
+            ref={trigger}
+            variant="ghost"
+            className="flex-none text-muted-foreground"
+          >
             <PlusIcon />
             Filter
           </Button>
@@ -208,7 +217,9 @@ export function RunsFilterMenu({
         <form
           onSubmit={(e) => {
             e.preventDefault()
+            if (!patch) return
             commit()
+            back()
           }}
           className="flex h-7 flex-none items-center gap-1.5 rounded-input border border-ring bg-input-background pr-1 pl-2 shadow-focus"
         >
@@ -226,7 +237,10 @@ export function RunsFilterMenu({
             placeholder={TEXT[editing].placeholder}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setEditing(null)
+              if (e.key !== "Escape") return
+              // Not left with a blur, which would add what is typed.
+              flushSync(() => setEditing(null))
+              back()
             }}
             onBlur={() => (patch ? commit() : setEditing(null))}
             aria-invalid={text.trim() !== "" && !patch}
@@ -235,7 +249,7 @@ export function RunsFilterMenu({
           <button
             type="submit"
             disabled={!patch}
-            className="rounded-sm px-1 text-xs font-medium text-foreground disabled:text-subtle-foreground"
+            className="h-6 rounded-sm px-1 text-xs font-medium text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring disabled:text-subtle-foreground"
           >
             Add
           </button>
@@ -250,8 +264,11 @@ export function RunsFilterMenu({
           <button
             type="button"
             aria-label={`Remove filter ${c.label}`}
-            onClick={() => set({ [c.key]: undefined })}
-            className="flex size-5 flex-none items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => {
+              set({ [c.key]: undefined })
+              back()
+            }}
+            className="flex size-6 flex-none items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             <XIcon className="size-3" />
           </button>

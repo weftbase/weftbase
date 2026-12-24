@@ -11,7 +11,7 @@ import { cost, costNote, count, dateTime, duration, tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { reasonOf } from "../model"
+import { RecordedError } from "../recorded-error"
 import { useWorkspace } from "../workspace-context"
 import { RunConfiguration } from "./configuration"
 import { Frame } from "./frame"
@@ -41,27 +41,26 @@ export function InspectRun({
   runId?: string
   revision: string
 }) {
-  const { chosen, choose } = useWorkspace()
+  const { session, chosen, choose } = useWorkspace()
   const steps = useSteps(of, { revision, enabled: runId !== undefined })
   const run = useQuery({ ...q.run(runId ?? ""), enabled: !!runId })
   const lines = steps.data?.steps ?? []
-  const err = reasonOf(f.err)
   const used = f.usage.input_tokens + f.usage.output_tokens
   return (
     <Frame
       title={title}
       hint={chosen.run ? "started by a call" : undefined}
-      state={<StatusBadge state={status} />}
+      state={<StatusBadge state={status} session={!!session && !chosen.run} />}
     >
-      {err && (
-        <p
+      {f.err && (
+        <div
           className={cn(
-            "border-b px-3 py-2.5 text-sm break-words",
+            "border-b px-3 py-2.5 text-sm",
             status === "failed" && "text-danger-foreground"
           )}
         >
-          {err}
-        </p>
+          <RecordedError error={f.err} />
+        </div>
       )}
       <Fold title="Figures">
         <Facts

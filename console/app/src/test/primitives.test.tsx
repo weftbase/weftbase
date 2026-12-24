@@ -44,22 +44,10 @@ describe("DataTable", () => {
     expect(screen.getByText("r_fail")).toBeTruthy()
   })
 
-  it("moves between rows with the arrow keys, j/k, Home and End", () => {
+  it("has no stop for the keyboard on a row that opens nothing", () => {
     table()
-    const body = screen.getAllByRole("row").slice(1)
-    body[0].focus()
-    fireEvent.keyDown(body[0], { key: "ArrowDown" })
-    expect(document.activeElement).toBe(body[1])
-    fireEvent.keyDown(body[1], { key: "j" })
-    expect(document.activeElement).toBe(body[2])
-    fireEvent.keyDown(body[2], { key: "k" })
-    expect(document.activeElement).toBe(body[1])
-    fireEvent.keyDown(body[1], { key: "End" })
-    expect(document.activeElement).toBe(body[3])
-    fireEvent.keyDown(body[3], { key: "ArrowDown" })
-    expect(document.activeElement).toBe(body[3])
-    fireEvent.keyDown(body[3], { key: "Home" })
-    expect(document.activeElement).toBe(body[0])
+    for (const row of screen.getAllByRole("row"))
+      expect(row.hasAttribute("tabindex")).toBe(false)
   })
 })
 
@@ -75,7 +63,9 @@ describe("StatStrip", () => {
     )
     const dl = container.querySelector("dl")!
     expect(dl.children).toHaveLength(2)
-    expect(dl.style.gridTemplateColumns).toBe("repeat(2, minmax(0, 1fr))")
+    // Not as columns: a narrow page has two of them, whatever is asked.
+    expect(dl.style.getPropertyValue("--cols")).toBe("2")
+    expect(dl.style.gridTemplateColumns).toBe("")
     expect(screen.getByText("Cost").tagName).toBe("DT")
     expect(screen.getByText("unknown")).toBeTruthy()
     expect(screen.getByText("1 model unpriced")).toBeTruthy()

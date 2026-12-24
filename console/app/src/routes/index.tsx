@@ -151,7 +151,7 @@ function Overview() {
             }))}
           />
         }
-        className="[&>div:first-child]:h-7"
+        className="[&>div:first-child]:min-h-7"
       >
         <BreakdownTable by={by} range={range} />
       </Section>
@@ -167,6 +167,9 @@ type Item =
   | { kind: "approval"; at: string; approval: Approval }
   | { kind: "run"; at: string; run: RunRow }
   | { kind: "expired"; at: string; run: RunRow }
+
+const MORE =
+  "inline-flex min-h-6 items-center rounded-sm outline-none hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring"
 
 /** The rows the list shows; the rest is a count and a link. */
 const ATTENTION_ROWS = 6
@@ -192,6 +195,13 @@ function Attention({
   // The window's failed runs, as the figures above count them.
   const failed = useQuery(q.failedSince(since, ATTENTION_ROWS))
   const expired = useQuery(q.expiredSince(since, ATTENTION_ROWS))
+  // As the Approvals page has them: only for the whole project's key.
+  const project = useQuery(q.meta()).data?.principal.all_tenants
+  const inApps = useQuery({
+    ...q.appWaits({}),
+    enabled: project === true,
+  }).data
+  const apps = inApps?.app_waits?.length ?? 0
   const error = pending.error ?? failed.error
   const waiting: Item[] = (pending.data?.approvals ?? []).map((a) => ({
     kind: "approval",
@@ -237,16 +247,22 @@ function Attention({
     n: number,
     word: string // "waiting" | "more waiting"
   ) => (
-    <Link to="/approvals" className="hover:text-foreground hover:underline">
+    <Link to="/approvals" className={MORE}>
       {count(n)} {word}
     </Link>
   )
-  const failedRuns = (n: number, word: string) => (
+  const elsewhere = apps > 0 && (
     <Link
-      to="/runs"
-      search={{ status: "failed", range }}
-      className="hover:text-foreground hover:underline"
+      to="/approvals"
+      title="Calls that are decided in the app that asked"
+      className={MORE}
     >
+      {inApps?.app_waits_more ? "at least " : ""}
+      {count(apps)} {apps === 1 ? "waits in its app" : "wait in their apps"}
+    </Link>
+  )
+  const failedRuns = (n: number, word: string) => (
+    <Link to="/runs" search={{ status: "failed", range }} className={MORE}>
       {count(n)} {word}
     </Link>
   )
@@ -255,9 +271,10 @@ function Attention({
     <Section
       title="Needs attention"
       action={
-        (waitingTotal > 0 || failedTotal > 0) && (
-          <span className="flex gap-3">
+        (waitingTotal > 0 || apps > 0 || failedTotal > 0) && (
+          <span className="flex flex-wrap gap-x-3">
             {waitingTotal > 0 && inbox(waitingTotal, "waiting")}
+            {elsewhere}
             {failedTotal > 0 && failedRuns(failedTotal, "failed")}
           </span>
         )
@@ -271,10 +288,10 @@ function Attention({
         <div className="rounded-alert border">
           <LoadingRows rows={5} />
         </div>
-      ) : shown.length === 0 && failedTotal === 0 ? (
+      ) : shown.length === 0 && failedTotal === 0 && apps === 0 ? (
         <div className="rounded-alert border bg-card">
           <EmptyState icon={CircleCheckIcon} title="Nothing needs attention">
-            No run failed in this window and no approval waits in the inbox.
+            No run failed in this window and no call waits for a decision here.
           </EmptyState>
         </div>
       ) : (
@@ -288,7 +305,7 @@ function Attention({
                 {...(it.kind === "approval"
                   ? { to: "/approvals", search: { id: it.approval.id } }
                   : runLink(it.run))}
-                className="grid h-8 grid-cols-[100px_minmax(72px,120px)_minmax(0,1fr)_64px] items-center outline-none hover:bg-muted/60 focus-visible:bg-muted"
+                className="grid min-h-8 grid-cols-[100px_minmax(72px,120px)_minmax(0,1fr)_72px] items-center outline-none hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-sm:grid-cols-[100px_minmax(0,1fr)_72px] max-sm:py-1 max-sm:[&>:nth-child(3)]:order-last max-sm:[&>:nth-child(3)]:col-span-3"
               >
                 <span className="px-2">
                   {it.kind === "approval" ? (
@@ -327,7 +344,7 @@ function Attention({
                     )}
                   </span>
                 )}
-                <span className="px-2 text-right text-xs text-muted-foreground">
+                <span className="px-2 text-right text-xs whitespace-nowrap text-muted-foreground">
                   <RelativeTime time={it.at} />
                 </span>
               </Link>
@@ -443,7 +460,7 @@ function breakdownColumns(
     {
       key: "key",
       header: BREAKDOWN_LABEL[by],
-      width: "minmax(140px, 1fr)",
+      width: "minmax(100px, 1fr)",
       cell: (r) => (
         <Num to={link(r)}>
           <span
@@ -466,6 +483,7 @@ function breakdownColumns(
     },
     {
       key: "turns",
+      hideBelow: 500,
       header: "Turns",
       width: "64px",
       align: "right",
@@ -479,6 +497,7 @@ function breakdownColumns(
     },
     {
       key: "calls",
+      hideBelow: 500,
       header: "Calls",
       width: "64px",
       align: "right",
@@ -511,6 +530,7 @@ function breakdownColumns(
     },
     {
       key: "p50",
+      hideBelow: 640,
       header: "p50",
       width: "72px",
       align: "right",
@@ -526,6 +546,7 @@ function breakdownColumns(
     },
     {
       key: "p95",
+      hideBelow: 570,
       header: "p95",
       width: "72px",
       align: "right",
@@ -544,6 +565,7 @@ function breakdownColumns(
     },
     {
       key: "tokens",
+      hideBelow: 710,
       header: "Tokens",
       width: "72px",
       align: "right",
@@ -557,6 +579,7 @@ function breakdownColumns(
     },
     {
       key: "cost",
+      hideBelow: 440,
       header: "Cost",
       width: "136px",
       align: "right",
@@ -572,6 +595,7 @@ function breakdownColumns(
     },
     {
       key: "spark",
+      hideBelow: 830,
       header: RANGE_LABEL[range],
       width: "110px",
       align: "right",
@@ -604,7 +628,7 @@ function Latest() {
     <Section
       title="Latest runs"
       action={
-        <Link to="/runs" className="hover:text-foreground hover:underline">
+        <Link to="/runs" className={MORE}>
           All runs
         </Link>
       }

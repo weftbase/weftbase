@@ -696,12 +696,6 @@ export interface ModelRequest {
   raw_fix?: string
 }
 
-/** requestsPage: GET /v1/runs/{id}/requests. */
-export interface RequestsPage {
-  requests: ModelRequest[]
-  next_from?: number
-}
-
 /** stepDoc: GET /v1/runs/{id}/steps/{n}, one step assembled. */
 export interface StepDoc {
   run_id: string

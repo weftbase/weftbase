@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { Link, Outlet, useMatch } from "@tanstack/react-router"
+import { Link, Outlet, useMatch, useRouterState } from "@tanstack/react-router"
 import {
   CheckIcon,
   CopyIcon,
@@ -20,6 +20,7 @@ import { useCopy } from "@/components/console/copy-id"
 import { NAV, SETTINGS_NAV } from "@/components/console/nav"
 import { NewRun } from "@/components/console/new-run"
 import type { NavItem } from "@/components/console/nav"
+import { useReturnFocus } from "@/components/console/return-focus"
 import { ShortcutsSheet } from "@/components/console/shortcuts"
 import { Button } from "@/components/ui/button"
 import {
@@ -234,6 +235,7 @@ function AccountMenu({ meta }: { meta: Meta }) {
   // mutation's state only (never logged, never stored) and is dropped
   // when the dialog closes.
   const [linking, setLinking] = React.useState(false)
+  const menu = useReturnFocus()
   const link = useMutation({
     mutationFn: () => api.signInLink(window.location.origin),
     gcTime: 0,
@@ -242,7 +244,12 @@ function AccountMenu({ meta }: { meta: Meta }) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Account">
+          <Button
+            ref={menu.ref}
+            variant="ghost"
+            size="icon"
+            aria-label="Account"
+          >
             <UserIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -283,7 +290,10 @@ function AccountMenu({ meta }: { meta: Meta }) {
           if (!open) link.reset()
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          className="sm:max-w-md"
+          onCloseAutoFocus={menu.onCloseAutoFocus}
+        >
           <SignInLink
             link={link.data}
             error={link.error}
@@ -453,6 +463,19 @@ export function AppShell({ meta }: { meta: Meta }) {
   const [newRunOpen, setNewRunOpen] = React.useState(false)
   useApprovalsLive()
 
+  // Another page: what opened it is gone with the page before, and the
+  // focus with it. It goes to the content, not back to the top.
+  const main = React.useRef<HTMLElement>(null)
+  const page = useRouterState({ select: (s) => s.resolvedLocation?.pathname })
+  const was = React.useRef(page)
+  React.useEffect(() => {
+    const first = was.current === undefined
+    if (was.current === page) return
+    was.current = page
+    if (!first && document.activeElement === document.body)
+      main.current?.focus({ preventScroll: true })
+  }, [page])
+
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -475,10 +498,10 @@ export function AppShell({ meta }: { meta: Meta }) {
       const key = e.key.toLowerCase()
       if (key === "k") {
         e.preventDefault()
-        setSearchOpen((o) => !o)
+        if (!e.repeat) setSearchOpen((o) => !o)
       } else if (key === "b") {
         e.preventDefault()
-        toggle()
+        if (!e.repeat) toggle()
       }
     }
     window.addEventListener("keydown", onKey)
@@ -503,7 +526,12 @@ export function AppShell({ meta }: { meta: Meta }) {
             newRunOpen={newRunOpen}
             onNewRunOpenChange={setNewRunOpen}
           />
-          <main id="main" className="min-h-0 flex-1 overflow-hidden">
+          <main
+            ref={main}
+            id="main"
+            tabIndex={-1}
+            className="relative min-h-0 flex-1 overflow-hidden outline-none"
+          >
             <Outlet />
           </main>
         </div>

@@ -1,10 +1,11 @@
 // How an approval reads in a line. Pure.
 
 import type { Approval } from "./api/types"
+import { visible } from "./format"
 
 const scalar = (v: unknown): string =>
   typeof v === "string"
-    ? v
+    ? visible(v)
     : typeof v === "number" || typeof v === "boolean"
       ? String(v)
       : v === null
@@ -20,7 +21,7 @@ export function argsSummary(args: unknown): string {
   if (args === null || args === undefined) return ""
   if (typeof args !== "object" || Array.isArray(args)) return scalar(args)
   return Object.entries(args as Record<string, unknown>)
-    .map(([k, v]) => `${k} ${scalar(v)}`)
+    .map(([k, v]) => `${visible(k)} ${scalar(v)}`)
     .join(" · ")
 }
 

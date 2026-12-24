@@ -3,7 +3,7 @@ import * as React from "react"
 
 import { CopyId } from "@/components/console/copy-id"
 import { RelativeTime } from "@/components/console/relative-time"
-import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_HINT } from "@/lib/api/status"
 import type {
   ConversationTurn,
   SessionDetail,
@@ -183,7 +183,7 @@ export function SessionFacts({
             <Link
               to="/agents/$name"
               params={{ name: s.agent }}
-              className="truncate font-medium underline-offset-2 hover:underline"
+              className="truncate rounded-sm py-1 font-medium underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               {s.agent}
             </Link>
@@ -210,7 +210,7 @@ export function SessionFacts({
         {runsIn(s) && <Row label="Runs in">{runsIn(s)}</Row>}
         <Row label="Status">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span title={STATUS_HINT[s.status]}>{STATUS_LABEL[s.status]}</span>
+            <span title={STATUS_HINT[s.status]}>{SESSION_LABEL[s.status]}</span>
             <OutcomeStrip session={s} />
           </span>
         </Row>

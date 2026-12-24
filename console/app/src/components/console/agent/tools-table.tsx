@@ -30,7 +30,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
     {
       key: "name",
       header: "Tool",
-      width: "minmax(140px, 220px)",
+      width: "minmax(120px, 220px)",
       cell: (t) => (
         <span className="font-mono text-xs font-medium">{t.name}</span>
       ),
@@ -48,6 +48,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
     },
     {
       key: "agents",
+      hideBelow: 560,
       header: "Used by",
       width: "minmax(140px, 260px)",
       cell: (t) => (
@@ -75,7 +76,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
     {
       key: "approval",
       header: "Approval",
-      width: "128px",
+      width: "136px",
       cell: (t) => {
         const g = gate(t)
         return g === "none" ? (
@@ -134,6 +135,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
     },
     {
       key: "failure",
+      hideBelow: 400,
       header: "Failure rate",
       width: "96px",
       align: "right",

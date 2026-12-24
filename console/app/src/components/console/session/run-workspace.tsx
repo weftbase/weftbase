@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as React from "react"
 
-import { useMe } from "@/lib/actor"
 import { isNotFound } from "@/lib/api/errors"
 import { useOutboxState, useRunLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
@@ -35,7 +34,6 @@ export function RunWorkspace({
 }) {
   const qc = useQueryClient()
   const outbox = useOutboxState()
-  const me = useMe()
   const query = useQuery({
     ...runPartsQuery(id),
     retry: (n, e) => !isNotFound(e) && n < 2,
@@ -112,8 +110,8 @@ export function RunWorkspace({
               key: turn.key,
               turn,
               position: 1,
-              markers: turnMarkers(turn, me),
-              open: openCalls(turn, me),
+              markers: turnMarkers(turn),
+              open: openCalls(turn),
               // The page's head says why there is no answer.
               note: null,
               offPath: false,
@@ -121,7 +119,7 @@ export function RunWorkspace({
             },
           ]
         : [],
-    [turn, revision, me]
+    [turn, revision]
   )
   const stepsOf = React.useCallback(() => of, [of])
 

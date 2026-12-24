@@ -56,7 +56,7 @@ export function problemsOf(
       at: { agent: n.id },
       by: { turn: session ? n.from?.turn_key : undefined },
       title: `${n.agent} failed`,
-      text: firstLine(n.answered),
+      text: firstLine(reasonOf(n.answered)),
     })
   }
   const newest = items.at(-1)

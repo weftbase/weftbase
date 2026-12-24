@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import type { RunRow } from "@/lib/api/types"
+import { serverNow } from "@/lib/clock"
 import { count, duration, tokens } from "@/lib/format"
 import {
   rowCause,
@@ -31,13 +32,13 @@ import { cn } from "@/lib/utils"
 /** A clock that ticks every second, only while something on screen is
  * still going (the shared 10 s clock is too coarse for "elapsed"). */
 function useSecond(on: boolean): number {
-  const [now, setNow] = React.useState(() => Date.now())
+  const [now, setNow] = React.useState(() => serverNow())
   React.useEffect(() => {
     if (!on) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
+    const t = setInterval(() => setNow(serverNow()), 1000)
     return () => clearInterval(t)
   }, [on])
-  return on ? Math.max(now, Date.now()) : now
+  return on ? Math.max(now, serverNow()) : now
 }
 
 const elapsed = (from: string, now: number) => {
@@ -239,7 +240,7 @@ function SortHeader({
       }
       onClick={() => state.onSort(active ? undefined : by)}
       className={cn(
-        "-mx-1 inline-flex h-5 items-center gap-0.5 rounded-sm px-1 uppercase outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+        "-mx-1 inline-flex h-6 items-center gap-0.5 rounded-sm px-1 uppercase outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
         active && "text-foreground"
       )}
     >
@@ -266,13 +267,13 @@ export function runColumns(sort?: SortState): Column<RunRow>[] {
     {
       key: "agent",
       header: "Agent",
-      width: "minmax(128px, 200px)",
+      width: "minmax(88px, 200px)",
       cell: (r) => <Agent run={r} />,
     },
     {
       key: "input",
       header: "Input",
-      width: "minmax(160px, 1fr)",
+      width: "minmax(110px, 1fr)",
       muted: true,
       cell: (r) => <Title run={r} />,
     },
@@ -295,8 +296,9 @@ export function runColumns(sort?: SortState): Column<RunRow>[] {
     },
     {
       key: "duration",
+      hideBelow: 440,
       header: head("Duration", "duration"),
-      width: "112px",
+      width: "132px",
       align: "right",
       mono: true,
       cell: (r) => <Duration run={r} />,
@@ -312,6 +314,7 @@ export function runColumns(sort?: SortState): Column<RunRow>[] {
     },
     {
       key: "cost",
+      hideBelow: 660,
       header: head("Cost", "cost"),
       width: "136px",
       align: "right",

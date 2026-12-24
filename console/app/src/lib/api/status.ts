@@ -18,6 +18,14 @@ export const STATUS_LABEL: Record<TurnStatus, string> = {
   dropped: "Dropped",
 }
 
+/** What a session is called by the same statuses, and a turn of one: a
+ * conversation is answered, it does not succeed. */
+export const SESSION_LABEL: Record<TurnStatus, string> = {
+  ...STATUS_LABEL,
+  running: "Working",
+  succeeded: "Answered",
+}
+
 /** What each status means, for a tooltip. */
 export const STATUS_HINT: Record<TurnStatus, string> = {
   queued: "Waiting for a worker.",

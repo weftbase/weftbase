@@ -200,7 +200,7 @@ export function Versions({
     {
       key: "number",
       header: "Version",
-      width: "72px",
+      width: "70px",
       cell: (v) => (
         <Link
           to="/agents/$name"
@@ -216,6 +216,7 @@ export function Versions({
     },
     {
       key: "labels",
+      hideBelow: 440,
       header: "Labels",
       width: "minmax(96px, 180px)",
       cell: (v) => (
@@ -232,7 +233,7 @@ export function Versions({
     {
       key: "changes",
       header: "What changed",
-      width: "minmax(200px, 1fr)",
+      width: "minmax(110px, 1fr)",
       muted: true,
       cell: (v) => {
         const lines = changeLines(v.changes)

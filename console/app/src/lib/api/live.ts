@@ -182,7 +182,7 @@ function listedLedgerOnly(qc: QueryClient, id: string): boolean {
  * (the patch shows the new status): only filtered lists and the
  * overview's failed runs (on a failure) can change. (Its expired
  * approvals change with an approval event: useApprovalsLive.) */
-export function reshuffles(key: Key, status: string): boolean {
+function reshuffles(key: Key, status: string): boolean {
   if (key[0] !== "runs") return false
   if (key[1] === "failed") return status === "failed"
   if (key[1] === "expired") return false
@@ -205,7 +205,7 @@ export function approvalMoves(key: Key, type: string): boolean {
 /** takesNew: the runs lists a run seen for the first time may belong
  * in: every list and page of runs (it may go on top), but the
  * overview's failed runs and expired approvals only when it is one. */
-export function takesNew(key: Key, status: string): boolean {
+function takesNew(key: Key, status: string): boolean {
   if (key[0] !== "runs") return false
   return key[1] === "list" || key[1] === "page" || reshuffles(key, status)
 }

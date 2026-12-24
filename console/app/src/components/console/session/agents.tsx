@@ -3,12 +3,14 @@ import * as React from "react"
 import { useNow } from "@/components/console/relative-time"
 import { StatusBadge } from "@/components/console/status"
 import type { FamilyNode } from "@/lib/api/types"
+import { serverNow } from "@/lib/clock"
 import { cost, costNote, count, duration, tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { belowOf, pathTo } from "./family"
-import { useRoving } from "./roving"
+import { useRoving } from "@/components/console/roving"
+import { reasonOf } from "./model"
 import { placeId, useWorkspace } from "./workspace-context"
 
 /** The deepest indent: a family can go down further than a phone is
@@ -29,7 +31,7 @@ export function Agents({
   current?: FamilyNode
 }) {
   const { chosen, choose } = useWorkspace()
-  const now = Math.max(useNow(), Date.now())
+  const now = Math.max(useNow(), serverNow())
   const roving = useRoving<HTMLDivElement>("[role=treeitem]")
   const rows = React.useMemo(() => rowsOf(nodes), [nodes])
   const spans = React.useMemo(() => spansOf(nodes, now), [nodes, now])
@@ -164,7 +166,7 @@ function Row({
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return
         e.preventDefault()
-        if (!e.repeat) pick()
+        pick()
       }}
       className={cn(
         "cursor-default border-t py-2 pr-4 outline-none [contain-intrinsic-size:auto_84px] [content-visibility:auto] hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
@@ -179,7 +181,7 @@ function Row({
           <span className="min-w-0 truncate text-sm font-semibold">
             {n.agent}
           </span>
-          <StatusBadge state={n.status} />
+          <StatusBadge state={n.status} session={n.kind === "session"} />
           {failed > 0 && (
             <span className="text-xs font-medium text-danger-foreground">
               {plural(failed, "agent")} below failed
@@ -213,7 +215,11 @@ function Row({
         {!first && (
           <Said
             label={n.status === "failed" ? "Gave back" : "Answered"}
-            text={n.answered}
+            text={
+              n.status === "failed"
+                ? (reasonOf(n.answered) ?? null)
+                : n.answered
+            }
             missing={n.finished ? "no answer is recorded" : "nothing yet"}
             bad={n.status === "failed"}
           />

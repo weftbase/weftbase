@@ -143,7 +143,7 @@ export function SplitPane({
               "relative flex-none cursor-col-resize outline-none",
               gutter
                 ? "w-3 after:absolute after:inset-y-2 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:rounded-full hover:after:bg-ring focus-visible:after:bg-ring"
-                : "w-px bg-border after:absolute after:inset-y-0 after:-left-1 after:w-2 hover:bg-ring focus-visible:bg-ring",
+                : "w-px bg-border after:absolute after:inset-y-0 after:-left-1 after:w-2 hover:bg-ring focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-ring",
               dragging && (gutter ? "after:bg-ring" : "bg-ring")
             )}
           />

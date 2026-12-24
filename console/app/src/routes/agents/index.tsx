@@ -37,13 +37,13 @@ function columns(range: Window): Column<AgentSummary>[] {
     {
       key: "name",
       header: "Agent",
-      width: "minmax(140px, 1fr)",
+      width: "minmax(110px, 1fr)",
       cell: (a) => (
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-medium">{a.name}</span>
           {!a.registered && (
             <span
-              className="flex-none text-xs text-subtle-foreground"
+              className="min-w-0 shrink-[9999] truncate text-xs text-subtle-foreground"
               title="A subagent, or traces from an app: no build has registered it with this server, so it has no versions, labels or manifest here."
             >
               seen in runs only
@@ -54,7 +54,7 @@ function columns(range: Window): Column<AgentSummary>[] {
     },
     {
       key: "model",
-      hideBelow: 780,
+      hideBelow: 860,
       header: "Model",
       width: "minmax(110px, 170px)",
       muted: true,
@@ -62,6 +62,7 @@ function columns(range: Window): Column<AgentSummary>[] {
     },
     {
       key: "labels",
+      hideBelow: 620,
       header: "Labels",
       width: "minmax(150px, 220px)",
       cell: (a) => {

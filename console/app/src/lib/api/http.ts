@@ -11,6 +11,7 @@
 // - Ids are percent-encoded once per path segment: a child run id
 //   contains "/" (<parent>/<step>/<call>).
 
+import { hearDate } from "../clock"
 import { ApiError } from "./errors"
 import type {
   AdmitRequest,
@@ -30,7 +31,6 @@ import type {
   LogsPage,
   Meta,
   PricingTable,
-  RequestsPage,
   RunDetail,
   RunsCursor,
   RunsList,
@@ -119,6 +119,7 @@ async function request<T>(
   }, TIMEOUT_MS)
   const cancel = () => ctl.abort()
   signal?.addEventListener("abort", cancel)
+  const sent = Date.now()
   let res: Response
   try {
     res = await fetch(buildUrl(path, query), {
@@ -157,6 +158,8 @@ async function request<T>(
     }
     throw new ApiError(res.status, code, message, requestId)
   }
+  // Not of an error: a proxy may have written it, by its own clock.
+  hearDate(res.headers.get("Date"), sent, Date.now())
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
@@ -265,8 +268,6 @@ export const api = {
     get<StepLines>(`${run(id)}/steps`, stepsParams(page)),
   runIssues: (id: string, page: { limit?: number; offset?: number }) =>
     get<IssuesPage>(`${run(id)}/issues`, page),
-  requests: (id: string, step?: number) =>
-    get<RequestsPage>(`${run(id)}/requests`, { step }),
   /** One page of a run's logs from index `from` (a page's `next_from`
    * feeds back in); `severity` keeps the lines at or above a level. */
   logsFrom: (

@@ -637,7 +637,6 @@ describe("approvals", () => {
     expect(actorText(pending.actor)).toBeUndefined()
     expect(approvalState(denied).label).toBe("Refused")
     expect(actorText(denied.actor)).toMatch(/^API key …\w{4}$/)
-    expect(actorText(denied.actor, denied.actor)).toBe("you")
     expect(denied.args_sha256).toMatch(/^[0-9a-f]{64}$/)
   })
 

@@ -271,7 +271,7 @@ const TRACE_COLUMNS: Column<TraceRow>[] = [
   {
     key: "root",
     header: "Root span",
-    width: "minmax(200px, 1fr)",
+    width: "minmax(140px, 1fr)",
     cell: (t) =>
       t.root ? (
         <span className="font-medium">{t.root.name}</span>
@@ -283,6 +283,7 @@ const TRACE_COLUMNS: Column<TraceRow>[] = [
   },
   {
     key: "service",
+    hideBelow: 640,
     header: "Service",
     width: "minmax(100px, 200px)",
     muted: true,
@@ -290,6 +291,7 @@ const TRACE_COLUMNS: Column<TraceRow>[] = [
   },
   {
     key: "id",
+    hideBelow: 560,
     header: "Trace",
     width: "100px",
     mono: true,
@@ -298,6 +300,7 @@ const TRACE_COLUMNS: Column<TraceRow>[] = [
   },
   {
     key: "spans",
+    hideBelow: 460,
     header: "Spans",
     width: "64px",
     align: "right",

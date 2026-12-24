@@ -5,7 +5,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 // The page header is one 40px line: title, then status, id and facts,
-// with actions on the right. No eyebrow, no description stack.
+// with actions on the right. Where there is no room it wraps. No eyebrow, no description stack.
 //
 //   <PageHeader title="support-triage" status={<StatusBadge state="failed" />}
 //     id={<CopyId id={run.id} />} actions={<Button size="sm">Cancel</Button>} />
@@ -30,9 +30,14 @@ export function PageHeader({
 }) {
   return (
     <header
-      className={cn("flex h-10 flex-none items-center gap-2 px-4", className)}
+      className={cn(
+        "flex min-h-10 flex-none flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5",
+        className
+      )}
     >
-      <h1 className="min-w-0 truncate text-sm font-semibold">{title}</h1>
+      <h1 className="max-w-full min-w-0 truncate text-sm font-semibold">
+        {title}
+      </h1>
       {status}
       {id}
       {meta && (
@@ -98,7 +103,7 @@ export function Section({
 }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-2", className)}>
-      <div className="flex h-5 items-center justify-between gap-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2 className="table-head">{title}</h2>
         {action && (
           <div className="text-xs text-muted-foreground">{action}</div>
@@ -110,7 +115,7 @@ export function Section({
 }
 
 /** LinkTabs: tabs whose selection is a URL (a search param or a route).
- * An underline row, 32px, for the views of one page. */
+ * An underline row, 32px, for the views of one page; it wraps. */
 export function LinkTabs({
   tabs,
   className,
@@ -126,7 +131,10 @@ export function LinkTabs({
   return (
     <nav
       aria-label="Views"
-      className={cn("flex h-8 flex-none items-stretch gap-4 px-4", className)}
+      className={cn(
+        "flex min-h-8 flex-none flex-wrap items-stretch gap-x-4 px-4",
+        className
+      )}
     >
       {tabs.map((t, i) => (
         // `active` is the page's answer and the only one. The router has
@@ -140,7 +148,7 @@ export function LinkTabs({
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={t.active ? "page" : undefined}
           data-tab-active={t.active || undefined}
-          className="-mb-px inline-flex items-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:underline data-[tab-active]:border-foreground data-[tab-active]:text-foreground"
+          className="-mb-px inline-flex h-8 items-center gap-1.5 border-b-2 border-transparent text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-[tab-active]:border-foreground data-[tab-active]:text-foreground"
         >
           {t.label}
           {t.count !== undefined && (
