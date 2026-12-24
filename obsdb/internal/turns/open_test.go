@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
@@ -28,7 +29,7 @@ func (s *askingSource) add(id string, events ...obsdb.SessionEvent) {
 	s.events[k] = events
 }
 
-func (s *askingSource) SessionsWith(context.Context, []string) (out []obsdb.SessionKey, _ error) {
+func (s *askingSource) SessionsAsking(context.Context, time.Time) (out []obsdb.SessionKey, _ error) {
 	for k := range s.events {
 		out = append(out, k)
 	}

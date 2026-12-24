@@ -67,6 +67,7 @@ func Run(t *testing.T, open func(t *testing.T) obsdb.DB) {
 	t.Run("TranscriptSteps", transcriptSteps(open))
 	t.Run("StepRecords", stepRecords(open))
 	t.Run("BegunSteps", begunSteps(open))
+	t.Run("OpenWaits", openWaits(open))
 	t.Run("Compactions", compactions(open))
 	t.Run("MessagesAsOf", messagesAsOf(open))
 	t.Run("RequestRecords", requestRecords(open))

@@ -109,7 +109,7 @@ func Sweepable(old, young []SweepRun, waiting map[obsdb.SessionKey]bool) [][]str
 // for such a one: a helper's parent, at any depth. parked are the sessions
 // with a run that has calls pending.
 func Waiting(ctx context.Context, src Source, parked []obsdb.SessionKey, now time.Time) (map[obsdb.SessionKey]bool, error) {
-	asked, err := src.SessionsWith(ctx, []string{"approval.request"})
+	asked, err := src.SessionsAsking(ctx, now)
 	if err != nil {
 		return nil, err
 	}

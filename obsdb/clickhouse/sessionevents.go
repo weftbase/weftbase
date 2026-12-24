@@ -48,9 +48,11 @@ func (d *DB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (_ ob
 // obsdb.SessionEventKind's rule over the read-time name
 // (obsdb.SessionEventName: a stored EventName, else the body's kind for
 // a thread record). One bind, the kinds.
-const eventKindIn = `if(Kind = 'compaction', 'compaction',
+const eventKindIn = eventKind + ` IN (?)`
+
+const eventKind = `if(Kind = 'compaction', 'compaction',
 	if(EventName != '', if(startsWith(EventName, 'weft.thread.'), substring(EventName, 13), EventName),
-		if(Kind = 'thread', JSONExtractString(Body, 'kind'), ''))) IN (?)`
+		if(Kind = 'thread', JSONExtractString(Body, 'kind'), '')))`
 
 // eventsSQL is the events where keeps, one row per (run, kind, BodyHash)
 // of a session — SQLite's key, whose position is the same identity

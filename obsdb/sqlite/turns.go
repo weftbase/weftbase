@@ -443,7 +443,18 @@ func (s sessions) Events(ctx context.Context, keys []obsdb.SessionKey, kinds []s
 
 func (s sessions) SessionsWith(ctx context.Context, kinds []string) ([]obsdb.SessionKey, error) {
 	in, args := eventKindIn(kinds)
-	rs, err := s.d.reads.QueryContext(ctx, `SELECT DISTINCT namespace, session_id FROM session_events WHERE `+in, args...)
+	return s.sessionsIn(ctx, `SELECT DISTINCT namespace, session_id FROM session_events WHERE `+in, args...)
+}
+
+func (s sessions) SessionsAsking(ctx context.Context, now time.Time) ([]obsdb.SessionKey, error) {
+	return s.sessionsIn(ctx, askingSQL, now.Unix())
+}
+
+const askingSQL = `SELECT DISTINCT namespace, session_id FROM session_events INDEXED BY session_events_asking
+	WHERE asking_until > 0 AND asking_until > ?`
+
+func (s sessions) sessionsIn(ctx context.Context, q string, args ...any) ([]obsdb.SessionKey, error) {
+	rs, err := s.d.reads.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

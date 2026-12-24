@@ -87,6 +87,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 		}
 	}
 	marks := map[obsdb.RunPart]mark{}
+	asked := map[turnRef]bool{}
 	for _, r := range b.Records {
 		w := obsdb.DeriveRecord(r)
 		// OTLP spells "unknown" as a zero time and has the receiver use
@@ -100,7 +101,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 				// A thread record filed under no run (held at Close):
 				// the session's, never an app log line — session_events
 				// alone holds it.
-				if err := insertSessionEvent(ctx, tx, r, w); err != nil {
+				if err := insertSessionEvent(ctx, tx, r, w, asked); err != nil {
 					return err
 				}
 				continue
@@ -123,7 +124,7 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 				return err
 			}
 			if w.SessionID != "" {
-				if err := insertSessionEvent(ctx, tx, r, w); err != nil {
+				if err := insertSessionEvent(ctx, tx, r, w, asked); err != nil {
 					return err
 				}
 			}
@@ -198,6 +199,11 @@ func (d *DB) Write(ctx context.Context, b obsdb.Batch) (err error) {
 	derived, removed, err := deriveStock(ctx, tx, stockTraces)
 	if err != nil {
 		return err
+	}
+	for t := range asked {
+		if err := markAsking(ctx, tx, t); err != nil {
+			return err
+		}
 	}
 	stats.close()
 	if err := tx.Commit(); err != nil {
@@ -454,13 +460,40 @@ func insertRecord(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft)
 // insertSessionEvent indexes a thread record or compaction marker by
 // its session, idempotent on (session key, run, kind,
 // pos) like the records table.
-func insertSessionEvent(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft) error {
+func insertSessionEvent(ctx context.Context, tx *sql.Tx, r obsdb.Record, w obsdb.Weft, asked map[turnRef]bool) error {
+	name := obsdb.SessionEventName(w.Record, r.EventName, []byte(r.Body))
+	if slices.Contains(turns.ApprovalKinds, obsdb.SessionEventKind(obsdb.SessionEvent{Kind: w.Record, Name: name})) {
+		asked[turnRef{w.Session(), w.TurnKey}] = true
+	}
 	_, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO session_events
 		(namespace, session_id, run_id, turn_key, turn, kind, pos, time_ns, event_name, public_id, content, body)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
 		w.Namespace, w.SessionID, w.RunID, w.TurnKey, w.Turn, w.Record, w.Pos, unixNS(r.Time),
-		obsdb.SessionEventName(w.Record, r.EventName, []byte(r.Body)), w.PublicID,
+		name, w.PublicID,
 		attrString(r.Attrs, "weft.content"), r.Body)
+	return err
+}
+
+// turnRef is a turn of a session.
+type turnRef struct {
+	session obsdb.SessionKey
+	turn    string
+}
+
+// markAsking says on the turn's requests for approval until when one is
+// open: what is open is then found without what was ever asked.
+func markAsking(ctx context.Context, tx *sql.Tx, t turnRef) error {
+	const of = `namespace = ? AND session_id = ? AND turn_key = ? AND `
+	in, args := eventKindIn(turns.ApprovalKinds)
+	key := []any{t.session.Namespace, t.session.ID, t.turn}
+	events, err := querySessionEvents(ctx, tx, of+in, append(slices.Clone(key), args...)...)
+	if err != nil {
+		return err
+	}
+	until := turns.AskingUntil(t.session, events)
+	in, args = eventKindIn(turns.ApprovalKinds[:1])
+	_, err = tx.ExecContext(ctx, `UPDATE session_events SET asking_until = ? WHERE `+of+in+` AND asking_until <> ?`,
+		slices.Concat([]any{until}, key, args, []any{until})...)
 	return err
 }
 

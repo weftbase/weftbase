@@ -564,7 +564,39 @@ func (s sessions) Events(ctx context.Context, keys []obsdb.SessionKey, kinds []s
 }
 
 func (s sessions) SessionsWith(ctx context.Context, kinds []string) ([]obsdb.SessionKey, error) {
-	rs, err := s.d.conn.Query(ctx, `SELECT DISTINCT Namespace, SessionId FROM weft_session_events WHERE `+eventKindIn, kinds)
+	return s.sessionsIn(ctx, `SELECT DISTINCT Namespace, SessionId FROM weft_session_events WHERE `+eventKindIn, kinds)
+}
+
+// SessionsAsking scans the approvals' records, narrowly: a closed one
+// costs its row and no more. A request is closed as turns.approvals says.
+func (s sessions) SessionsAsking(ctx context.Context, now time.Time) ([]obsdb.SessionKey, error) {
+	return s.sessionsIn(ctx, `WITH a AS (
+		SELECT Namespace, SessionId, TurnKey, `+eventKind+` AS Event, Time, JSONExtractString(Body, 'wait_id') AS Wait, JSONExtractString(Body, 'call_id') AS Call,
+			if(JSONExtractString(Body, 'entry') = '', toString(Time), JSONExtractString(Body, 'entry')) AS Entry,
+			if(JSONExtractString(Body, 'refused') = '', JSONExtractString(Body, 'outcome'), '') AS Outcome,
+			JSONExtractString(Body, 'revision_of') != '' AS Revises, JSONExtractInt(Body, 'quorum') AS Quorum,
+			parseDateTime64BestEffortOrNull(JSONExtractString(Body, 'expiry'), 9, 'UTC') AS Expiry
+		FROM weft_session_events WHERE `+eventKindIn+`
+	)
+	SELECT DISTINCT Namespace, SessionId FROM (
+		SELECT Namespace, SessionId, TurnKey, Wait, anyIf(Call, Event = 'approval.request') AS Call,
+			minIf(Time, Event = 'approval.request') AS Asked
+		FROM a WHERE Event != 'grant.use'
+		GROUP BY Namespace, SessionId, TurnKey, Wait
+		HAVING countIf(Event = 'approval.request') > 0
+			AND countIf(Outcome IN ('deny', 'edit', 'resolve', 'resolve_error', 'expired', 'canceled')) = 0
+			AND uniqExactIf(Entry, Outcome = 'approve') + max(Revises) < greatest(max(Quorum), 1)
+			AND ifNull(max(Expiry) > ? OR toYear(max(Expiry)) < 1971, 1)
+	) AS r
+	LEFT JOIN (
+		SELECT Namespace, SessionId, TurnKey, Call, max(Time) AS Used FROM a
+		WHERE Event = 'grant.use' GROUP BY Namespace, SessionId, TurnKey, Call
+	) AS g USING (Namespace, SessionId, TurnKey, Call)
+	WHERE g.Used < r.Asked`, turns.ApprovalKinds, now)
+}
+
+func (s sessions) sessionsIn(ctx context.Context, q string, args ...any) ([]obsdb.SessionKey, error) {
+	rs, err := s.d.conn.Query(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -31,6 +31,9 @@ type Source interface {
 	Events(ctx context.Context, keys []obsdb.SessionKey, kinds []string) ([]obsdb.SessionEvent, error)
 	// SessionsWith are the sessions with an event of one of the kinds.
 	SessionsWith(ctx context.Context, kinds []string) ([]obsdb.SessionKey, error)
+	// SessionsAsking are those with a request for approval that no record
+	// closed and that is not known to have expired at now.
+	SessionsAsking(ctx context.Context, now time.Time) ([]obsdb.SessionKey, error)
 	// Prompts are the whole prompts of the runs that have one.
 	Prompts(ctx context.Context, runs []string) (map[string]string, error)
 	// Transcripts is DB.Transcripts.

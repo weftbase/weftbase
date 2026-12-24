@@ -3,6 +3,7 @@ package turns
 import (
 	"cmp"
 	"context"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -66,10 +67,33 @@ func OpenWaits(ctx context.Context, src Source, q obsdb.OpenWaitQuery, now time.
 	return page, nil
 }
 
+// ApprovalKinds are the events that open and close an approval.
+var ApprovalKinds = []string{"approval.request", "approval.decision", "grant.use"}
+
+// Never is AskingUntil of a request that does not expire.
+const Never = math.MaxInt64
+
+// AskingUntil is the Unix second by which every request that no record of
+// the turn's closes has expired, 0 when each is closed.
+func AskingUntil(key obsdb.SessionKey, events []obsdb.SessionEvent) int64 {
+	slices.SortStableFunc(events, func(a, b obsdb.SessionEvent) int { return a.Time.Compare(b.Time) })
+	var until int64
+	for _, a := range approvals(key, events, nil) {
+		switch {
+		case a.State != obsdb.ApprovalWaiting:
+		case a.Expires.IsZero():
+			return Never
+		default:
+			until = max(until, a.Expires.Unix()+1)
+		}
+	}
+	return until
+}
+
 // unclosed are the requests no record closed and that have not expired,
 // the first to expire first.
 func unclosed(ctx context.Context, src Source, tool string, now time.Time) ([]obsdb.Approval, error) {
-	keys, err := src.SessionsWith(ctx, []string{"approval.request"})
+	keys, err := src.SessionsAsking(ctx, now)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +103,7 @@ func unclosed(ctx context.Context, src Source, tool string, now time.Time) ([]ob
 	}
 	var out []obsdb.Approval
 	for chunk := range slices.Chunk(keys, foldChunk) {
-		events, err := src.Events(ctx, chunk, []string{"approval.request", "approval.decision", "grant.use"})
+		events, err := src.Events(ctx, chunk, ApprovalKinds)
 		if err != nil {
 			return nil, err
 		}

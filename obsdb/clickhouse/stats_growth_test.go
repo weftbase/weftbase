@@ -3,6 +3,7 @@ package clickhouse_test
 import (
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,5 +47,24 @@ func TestStatsGrowWithTheRuns(t *testing.T) {
 			t.Errorf("by=%s over %d runs joined %d rows, want some and at most %d", by, runs, joined, 50*runs)
 		}
 		mu.Unlock()
+	}
+}
+
+// TestOpenWaitsReadWhatIsOpen: the approvals that were decided stay in the
+// database: none of their records is read out of it.
+func TestOpenWaitsReadWhatIsOpen(t *testing.T) {
+	if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {
+		t.Skip("WEFT_CLICKHOUSE_DSN not set")
+	}
+	db, _ := openFresh(t)
+	obsdbtest.WriteDecided(t, db, 1000)
+	rows := uint64(0)
+	ctx := ch.Context(t.Context(), ch.WithProfileInfo(func(p *ch.ProfileInfo) { atomic.AddUint64(&rows, p.Rows) }))
+	page, err := db.OpenWaits(ctx, obsdb.OpenWaitQuery{Limit: 100})
+	if err != nil || len(page.Waits) != 1 {
+		t.Fatalf("%d waits, %v; want 1", len(page.Waits), err)
+	}
+	if n := atomic.LoadUint64(&rows); n == 0 || n > 100 {
+		t.Errorf("read %d rows for one open approval of 1001", n)
 	}
 }

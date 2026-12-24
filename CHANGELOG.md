@@ -232,6 +232,8 @@ agents; weftbase stores, places and governs them.**
   where the run stands, and what a decision leads to. To a project
   credential, `?include=app` adds the calls that wait in the apps' own
   sessions.
+  Listing what waits (`?include=app`) does not slow down with the approvals
+  already decided.
 - **Timers**: a queue time-to-live for runs no worker serves, approval
   expiry, and a maximum age for a parked run's pin.
 

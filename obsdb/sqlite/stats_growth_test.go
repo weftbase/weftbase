@@ -75,3 +75,34 @@ func TestStatsGrowWithTheRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestOpenWaitsReadWhatIsOpen: finding what waits for a person takes no
+// longer for the approvals that were decided.
+func TestOpenWaitsReadWhatIsOpen(t *testing.T) {
+	if testing.Short() || raceEnabled {
+		t.Skip("a comparison of times")
+	}
+	var took []time.Duration
+	for _, n := range []int{500, 8000} {
+		db, err := Open(filepath.Join(t.TempDir(), "decided.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		obsdbtest.WriteDecided(t, db, n)
+		best := time.Duration(1 << 62)
+		for range 5 {
+			began := time.Now()
+			page, err := db.OpenWaits(t.Context(), obsdb.OpenWaitQuery{Limit: 100})
+			if err != nil || len(page.Waits) != 1 {
+				t.Fatalf("%d waits, %v; want 1", len(page.Waits), err)
+			}
+			best = min(best, time.Since(began))
+		}
+		took = append(took, best)
+	}
+	if took[1] > 4*took[0] {
+		t.Errorf("one open approval among 500 decided took %v, among 8000 %v", took[0], took[1])
+	}
+	t.Log(took)
+}
