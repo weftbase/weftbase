@@ -441,6 +441,18 @@ describe("a link to a run", () => {
     })
   })
 
+  it("leads to the turn when the run was lost before its first step", () => {
+    const lost = row({ ...inTurn, first_step: 2, steps: 0 })
+    expect(placeOfRun(lost, {})?.search).toEqual({
+      namespace: "shop",
+      turn: "k",
+    })
+    expect(placeOfRun(lost, { step: 0, call: "c" })?.search).toEqual({
+      namespace: "shop",
+      turn: "k",
+    })
+  })
+
   it("leads to the run a call started, inside the turn", () => {
     const child = row({ ...inTurn, id: "r/1/c", parent_step: 1 })
     expect(placeOfRun(child, { step: 0 })?.search).toMatchObject({
