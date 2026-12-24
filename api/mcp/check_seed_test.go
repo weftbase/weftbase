@@ -66,7 +66,7 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) (
 	checkout := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{ID: "q1", Name: "shipping_quote", Args: `{"prompt":"Quote 2 kg Lisbon to Berlin"}`}),
 		wefttest.Say("Express quotes are down; standard shipping is €7.90, 4–6 days."),
-	), prov(core.Name("checkout-assistant"), core.Subagent("shipping_quote", "Quote shipping.", quoter))...)
+	), prov(core.Name("checkout-assistant"), core.Subagent("shipping_quote", "Quote shipping.", quoter, core.NoApproval()))...)
 	if _, err := checkout.Generate(ctx, core.RunID(chkSubFailed), core.Prompt("How much to ship my order to Berlin?")); err != nil {
 		t.Fatalf("sub.failed: %v", err)
 	}
@@ -93,7 +93,7 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) (
 		wefttest.Say("OCR failed on exhibit 12; reviewed the text layer: no pending litigation"),
 	), prov(core.Name("litigation-reviewer"), core.Tool("ocr_exhibit", "OCR a scanned exhibit.", func(context.Context, doc) (string, error) {
 		panic("ocr engine: nil page")
-	}))...)
+	}, core.NoApproval()))...)
 	lead := core.New(wefttest.Script(
 		wefttest.ToolCalls(
 			wefttest.Call{ID: "f1", Name: "review_financials", Args: `{"prompt":"Review the financial statements folder"}`},
@@ -105,12 +105,12 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) (
 		),
 		wefttest.Say("Data room: 2 folders clean, IP and tax pending re-review, NDA awaiting sign-off, litigation clear."),
 	), prov(core.Name("deal-lead"),
-		core.Subagent("review_financials", "Review financials.", ok("financials-reviewer", "financials clean")),
-		core.Subagent("review_hr", "Review HR.", ok("hr-reviewer", "HR clean")),
-		core.Subagent("review_ip", "Review IP.", core.New(wefttest.Script(wefttest.Fail(errors.New("provider maintenance window"))), prov(core.Name("ip-reviewer"))...)),
-		core.Subagent("review_tax", "Review tax.", core.New(hangModel{}, prov(core.Name("tax-reviewer"))...), core.Timeout(150*time.Millisecond)),
-		core.Subagent("sign_nda", "Countersign an NDA.", signer),
-		core.Subagent("review_litigation", "Review litigation.", litigation),
+		core.Subagent("review_financials", "Review financials.", ok("financials-reviewer", "financials clean"), core.NoApproval()),
+		core.Subagent("review_hr", "Review HR.", ok("hr-reviewer", "HR clean"), core.NoApproval()),
+		core.Subagent("review_ip", "Review IP.", core.New(wefttest.Script(wefttest.Fail(errors.New("provider maintenance window"))), prov(core.Name("ip-reviewer"))...), core.NoApproval()),
+		core.Subagent("review_tax", "Review tax.", core.New(hangModel{}, prov(core.Name("tax-reviewer"))...), core.Timeout(150*time.Millisecond), core.NoApproval()),
+		core.Subagent("sign_nda", "Countersign an NDA.", signer, core.NoApproval()),
+		core.Subagent("review_litigation", "Review litigation.", litigation, core.NoApproval()),
 		core.Parallelism(6), core.MaxSteps(4))...)
 	if _, err := lead.Generate(ctx, core.RunID(chkChaos), core.Prompt("Review the Northwind data room.")); err != nil {
 		t.Fatalf("agentic.chaos: %v", err)
@@ -152,7 +152,7 @@ func seedInvestigations(t *testing.T, ctx context.Context, base, token string) (
 			return "", fmt.Errorf("order service timed out after 5s looking up %s", in.OrderID)
 		}
 		return fmt.Sprintf(`{"order":%q,"status":"packed","carrier":"DHL Express","eta":"tomorrow 10:00"}`, in.OrderID), nil
-	})
+	}, core.NoApproval())
 	var turns []wefttest.Step
 	for i := 1; i <= 9; i++ {
 		id := fmt.Sprintf("A-%d", 1000+i)

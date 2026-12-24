@@ -494,7 +494,7 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_approval_requested\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":1,\"id\":\"call_1\",\"call\":{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"refund_order\",\"args\":{\"order_id\":\"1234\"}},\"approvers\":1}"
+                "stringValue": "{\"type\":\"tool_approval_requested\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":1,\"id\":\"call_1\",\"call\":{\"type\":\"tool_call\",\"id\":\"call_1\",\"name\":\"refund_order\",\"args\":{\"order_id\":\"1234\"}},\"approvers\":1,\"allow_always\":false}"
               },
               "eventName": "weft.event",
               "flags": 1,

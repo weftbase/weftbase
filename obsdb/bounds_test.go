@@ -19,7 +19,7 @@ func rootSpan(run string, attrs map[string]any) obsdb.Span {
 		m[k] = v
 	}
 	return obsdb.Span{TraceID: strings.Repeat("4", 32), SpanID: fmt.Sprintf("%016x", len(run)+1), Name: "invoke_agent x", Start: at, End: at.Add(time.Second),
-		StatusCode: 1, Service: "app", Attrs: m, Resource: map[string]any{"weft.version": "v0.28.0"}}
+		StatusCode: 1, Service: "app", Attrs: m, Resource: map[string]any{"weft.version": "v0.29.0"}}
 }
 
 func finish(body string) obsdb.Record {
@@ -61,7 +61,7 @@ func TestRefusesOutOfBounds(t *testing.T) {
 		want := read()
 		for name, b := range bad {
 			_, skipped := obsdb.Readable(b)
-			if wanted := []obsdb.Skipped{{Service: "app", WeftVersion: "v0.28.0", Reason: obsdb.SkipBounds, Rows: 1}}; !slices.Equal(skipped, wanted) {
+			if wanted := []obsdb.Skipped{{Service: "app", WeftVersion: "v0.29.0", Reason: obsdb.SkipBounds, Rows: 1}}; !slices.Equal(skipped, wanted) {
 				t.Errorf("%s: skipped = %+v, want %+v", name, skipped, wanted)
 			}
 			write(t, db, obsdb.Batch{Spans: append(slices.Clone(b.Spans), good.Spans...), Records: b.Records})

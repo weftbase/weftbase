@@ -66,12 +66,12 @@ func (r *realSessions) get(path string, doc any) string {
 	return body
 }
 
-func heldTool(name string, policy core.CallPolicy) *core.ToolDef {
+func heldTool(name string, opts ...core.ToolOption) *core.ToolDef {
 	return core.Tool(name, "Does "+name+".", func(_ context.Context, in struct {
 		OrderID string `json:"order_id"`
 	}) (string, error) {
 		return name + " " + in.OrderID, nil
-	}, policy)
+	}, opts...)
 }
 
 func orderCall(name, id, order string) wefttest.Call {
@@ -294,16 +294,16 @@ func TestHeldCallsWithoutContent(t *testing.T) {
 	})
 }
 
-// TestHeldCallOfAHelper: a helper session's open call is its parent's
-// too, on the call that started the helper.
-func TestHeldCallOfAHelper(t *testing.T) {
+// TestHeldCallOfAChildSession: a subagent session's open call is its parent's
+// too, on the call that started the subagent.
+func TestHeldCallOfAChildSession(t *testing.T) {
 	eachStore(t, func(t *testing.T, db obsdb.DB) {
 		r := newRealSessions(t, db, &otel.ContentConfig{})
 		child := obsdbtest.Define(t, "clerk", r.agent("clerk", []wefttest.Step{wefttest.ToolCalls(orderCall("refund", "r1", "A-1")), wefttest.Say("refunded")},
 			heldTool("refund", core.RequireApproval())))
 		lead := obsdbtest.Define(t, "lead", r.agent("lead", []wefttest.Step{
 			wefttest.ToolCalls(wefttest.Call{Name: "clerk", ID: "h1", Args: `{"prompt":"refund A-1"}`}), wefttest.Say("all done")}),
-			thread.Helper("clerk", "Ask the clerk.", child))
+			thread.Subagent("clerk", "Ask the clerk.", child, thread.ToolPolicy(core.NoApproval())))
 		r.Threads = obsdbtest.NewThreads(t, []*thread.Definition{lead})
 		s := r.Start("", "s_lead", lead)
 		r.Send(s, "Refund it.")
@@ -311,7 +311,7 @@ func TestHeldCallOfAHelper(t *testing.T) {
 		var conv conversationDoc
 		r.get("/v1/sessions/s_lead/conversation", &conv)
 		w := conv.Turns[0].Waits
-		if len(w) != 1 || w[0].line() != "refund r1@0 waiting 0/1" || w[0].HelperCallID != "h1" || w[0].SessionID != r.Child(s) || conv.Turns[0].Status != "waiting" {
+		if len(w) != 1 || w[0].line() != "refund r1@0 waiting 0/1" || w[0].SubagentCallID != "h1" || w[0].SessionID != r.Child(s) || conv.Turns[0].Status != "waiting" {
 			t.Fatalf("the parent's turn is %s with %+v", conv.Turns[0].Status, w)
 		}
 		var step heldStep
@@ -330,7 +330,7 @@ func TestHeldCallOfASubagent(t *testing.T) {
 		child := r.agent("research", []wefttest.Step{wefttest.ToolCalls(orderCall("refund", "r1", "A-1"))}, heldTool("refund", core.RequireApproval()))
 		def := obsdbtest.Define(t, "lead", r.agent("lead", []wefttest.Step{
 			wefttest.ToolCalls(wefttest.Call{Name: "research", ID: "h1", Args: `{"prompt":"look"}`}), wefttest.Say("it asked")},
-			core.Subagent("research", "Research.", child)))
+			core.Subagent("research", "Research.", child, core.NoApproval())))
 		r.Threads = obsdbtest.NewThreads(t, []*thread.Definition{def})
 		s := r.Start("", "s_sub", def)
 		r.Ask(s, "look")

@@ -148,7 +148,7 @@ func (c counter) session(s *session, sc scope) {
 			continue
 		}
 		for _, a := range t.Approvals {
-			if a.Helper != "" {
+			if a.Subagent != "" {
 				continue // its own session's
 			}
 			if a.State == obsdb.ApprovalDenied && c.in(t.Started) {

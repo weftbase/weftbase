@@ -93,7 +93,7 @@ import (
 //     nothing came after), ended (a later message ended it) or dropped (it
 //     never started). A session's status is its newest turn's;
 //   - usage is what the turn's steps and their Subagent children spent, a
-//     canceled attempt included; delegated usage is what the helpers' child
+//     canceled attempt included; delegated usage is what the subagents' child
 //     sessions spent. A Generate inside a tool is in neither.
 
 const contractDir = "testdata/contract"
@@ -140,7 +140,7 @@ type contractSession struct {
 	Title       string           `json:"title,omitempty"`
 	FirstPrompt string           `json:"first_prompt,omitempty"`
 	ContentOff  bool             `json:"content_off,omitempty"`
-	// ParentSession / ParentCall are a helper's child session's lineage:
+	// ParentSession / ParentCall are a subagent's child session's lineage:
 	// the session that delegated it and the step of the call it answers.
 	ParentSession string `json:"parent_session,omitempty"`
 	ParentCall    string `json:"parent_call,omitempty"`
@@ -521,7 +521,7 @@ func observeWaits(t testing.TB, db obsdb.DB) (out []contractWait) {
 	t.Helper()
 	for _, turn := range storedTurns(t, db) {
 		for _, a := range turn.Approvals {
-			if a.ID == "" || a.Helper != "" {
+			if a.ID == "" || a.Subagent != "" {
 				continue
 			}
 			state := string(a.State)
@@ -1285,8 +1285,10 @@ var notEmitted = map[string]string{
 	"weft.public_id":               "session format 7 and before; now weft.session.public_id",
 	"weft.turn.parent":             "session format 7 and before",
 	"weft.session.branch":          "session format 7 and before",
-	"weft.thread.pool.delegate":    "before weft 0.27; now weft.thread.helper.call",
-	"weft.thread.pool.retire":      "before weft 0.27; now weft.thread.helper.result",
+	"weft.thread.helper.call":      "before weft 0.29; now weft.thread.subagent.call",
+	"weft.thread.helper.result":    "before weft 0.29; now weft.thread.subagent.result",
+	"weft.thread.pool.delegate":    "before weft 0.27; now weft.thread.subagent.call",
+	"weft.thread.pool.retire":      "before weft 0.27; now weft.thread.subagent.result",
 }
 
 // builtNames are the names weft's session engine puts together instead of
@@ -1592,8 +1594,9 @@ func (c *otlpCapture) merged() (*coltracepb.ExportTraceServiceRequest, *collogsp
 //
 // A turn's id and trace id stay (session): they come from fixed keys
 // (obsdbtest.Threads), and a reader must be able to work out the trace id
-// from the session and the turn id. A child session's trace is numbered
-// like any other; its turns write no session record to match it with.
+// from the session and the turn id. A child session's id is drawn at
+// random, and its turns' ids are made from it: a turn that wrote a record
+// is numbered too, and its trace id worked out again from both numbers.
 func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.ExportLogsServiceRequest, epoch time.Time, session bool) {
 	foldTraces(tr)
 	foldLogs(lg)
@@ -1606,6 +1609,38 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 				if session && kvString(s.Attributes, "weft.turn") != "" && kvString(s.Attributes, "weft.session.parent") == "" {
 					traceIDs[string(s.TraceId)] = s.TraceId
 				}
+			}
+		}
+	}
+	drawn, nDrawn := map[string]string{}, map[string]int{}
+	own := func(id string) string {
+		if !session {
+			return id
+		}
+		if drawn[id] == "" {
+			nDrawn[id[:1]]++
+			drawn[id] = fmt.Sprintf("%s%0*d", id[:1], len(id)-1, nDrawn[id[:1]])
+		}
+		return drawn[id]
+	}
+	var pairs []string
+	childTurns := map[string]bool{}
+	for _, rl := range lg.GetResourceLogs() {
+		for _, sl := range rl.GetScopeLogs() {
+			for _, r := range sl.GetLogRecords() {
+				id := kvString(r.Attributes, "weft.run.id")
+				if !session || kvString(r.Attributes, "weft.record") != "thread" || kvString(r.Attributes, "weft.session.parent") == "" || childTurns[id] {
+					continue
+				}
+				childTurns[id] = true
+				child, turn := kvString(r.Attributes, "weft.session.id"), fmt.Sprintf("t:%032x", len(childTurns))
+				pairs = append(pairs, id, turn)
+				was, err := hex.DecodeString(obsdb.TurnTrace(obsdb.SessionKey{ID: child}, id))
+				now, err2 := hex.DecodeString(obsdb.TurnTrace(obsdb.SessionKey{ID: own(child)}, turn))
+				if err != nil || err2 != nil {
+					panic("obsdb.TurnTrace is not hex")
+				}
+				traceIDs[string(was)] = now
 			}
 		}
 	}
@@ -1623,7 +1658,6 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 		m[string(id)] = v
 		return v
 	}
-	var pairs []string
 	seen := map[string]bool{}
 	runHex := regexp.MustCompile(`^[0-9a-f]{32}$`)
 	nRun, nManifest := 0, 0
@@ -1688,17 +1722,6 @@ func normaliseCase(tr *coltracepb.ExportTraceServiceRequest, lg *collogspb.Expor
 	ren := strings.NewReplacer(pairs...)
 
 	duration := regexp.MustCompile(`"(latency_ms|ttft_ms)":[1-9][0-9]*`)
-	drawn, nDrawn := map[string]string{}, map[string]int{}
-	own := func(id string) string {
-		if !session {
-			return id
-		}
-		if drawn[id] == "" {
-			nDrawn[id[:1]]++
-			drawn[id] = fmt.Sprintf("%s%0*d", id[:1], len(id)-1, nDrawn[id[:1]])
-		}
-		return drawn[id]
-	}
 	var fix func(v *commonpb.AnyValue)
 	fix = func(v *commonpb.AnyValue) {
 		switch x := v.GetValue().(type) {
@@ -2126,7 +2149,7 @@ type lookupIn struct {
 func lookupTool() *core.ToolDef {
 	return core.Tool("lookup_order", "Look up an order by ID.", func(_ context.Context, in lookupIn) (string, error) {
 		return "order " + in.OrderID + ": shipped", nil
-	})
+	}, core.NoApproval())
 }
 
 func mustRun(t *testing.T, ctx context.Context, agt *core.Agent, opts ...core.RunOption) *core.RunResult {
@@ -2176,7 +2199,7 @@ func genCases() []genCase {
 					wefttest.ToolCalls(wefttest.Call{Name: "research", Args: `{"prompt":"When did order 1234 ship?"}`}),
 					wefttest.Say("It shipped on Monday.")),
 					core.Instructions("You are a support agent."),
-					core.Subagent("research", "Research a topic in depth.", child))
+					core.Subagent("research", "Research a topic in depth.", child, core.NoApproval()))
 				res := mustRun(t, ctx, parent, core.Prompt("When did order 1234 ship?"))
 				return []string{res.ID, res.ID + "/0/call_1"}
 			},
@@ -2227,7 +2250,7 @@ func genCases() []genCase {
 					close(entered)
 					<-release
 					return "order " + in.OrderID + ": shipped", nil
-				})
+				}, core.NoApproval())
 				agt := pipelineAgent(p, "support", wefttest.Script(
 					wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"1234"}`}),
 					wefttest.Say("Order 1234 has shipped.")),
@@ -2339,7 +2362,7 @@ func genCases() []genCase {
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				submit := core.Tool("submit_ticket", "File a support ticket.", func(_ context.Context, in lookupIn) (string, error) {
 					return "ticket filed for " + in.OrderID, nil
-				})
+				}, core.NoApproval())
 				agt := pipelineAgent(p, "support", wefttest.Script(
 					wefttest.ToolCalls(wefttest.Call{Name: "submit_ticket", Args: `{"order_id":"1234"}`})),
 					core.Instructions("You are a support agent."), submit, core.StopWhen(core.HasToolCall("submit_ticket")))
@@ -2356,7 +2379,7 @@ func genCases() []genCase {
 					cancel(core.CancelCause("app.cancel"))
 					<-ctx.Done()
 					return "", ctx.Err()
-				})
+				}, core.NoApproval())
 				agt := pipelineAgent(p, "support", wefttest.Script(
 					wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"1234"}`}),
 					wefttest.Say("Order 1234 has shipped.")),
@@ -2375,13 +2398,13 @@ func genCases() []genCase {
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				boom := core.Tool("charge_card", "Charge a card.", func(context.Context, lookupIn) (string, error) {
 					panic("card service exploded")
-				})
+				}, core.NoApproval())
 				strict := core.Tool("lookup_order", "Look up an order by ID.", func(_ context.Context, in lookupIn) (string, error) {
 					return "order " + in.OrderID + ": shipped", nil
-				}, core.StrictInput())
+				}, core.StrictInput(), core.NoApproval())
 				big := core.Tool("order_history", "An order's history.", func(context.Context, lookupIn) (string, error) {
 					return strings.Repeat("event; ", 15), nil
-				}, core.MaxResultBytes(15))
+				}, core.MaxResultBytes(15), core.NoApproval())
 				rm := core.Tool("delete_order", "Delete an order.", func(context.Context, lookupIn) (string, error) {
 					return "deleted", nil
 				}, core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict {
@@ -2463,7 +2486,7 @@ func genCases() []genCase {
 			run: func(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 				flaky := core.Tool("flaky", "A flaky lookup.", func(context.Context, lookupIn) (string, error) {
 					return "", core.ModelRetry("the order service is warming up: try again")
-				}, core.PromptSnippet("Call flaky for orders; it may ask you to retry."))
+				}, core.PromptSnippet("Call flaky for orders; it may ask you to retry."), core.NoApproval())
 				agt := pipelineAgent(p, "support", wefttest.Script(
 					wefttest.ToolCalls(wefttest.Call{Name: "flaky", Args: `{"order_id":"1234"}`}),
 					wefttest.ToolCalls(wefttest.Call{Name: "flaky", Args: `{"order_id":"1234"}`}),
@@ -2587,7 +2610,7 @@ func genCases() []genCase {
 				lookup := core.Tool("lookup_order", "Look up an order by ID.", func(ctx context.Context, in lookupIn) (string, error) {
 					logger.WarnContext(ctx, "slow lookup", "order_id", in.OrderID, slog.Group("db", "table", "orders"))
 					return "order " + in.OrderID + ": shipped", nil
-				})
+				}, core.NoApproval())
 				agt := pipelineAgent(p, "support", wefttest.Script(
 					wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"1234"}`}),
 					wefttest.Say("Order 1234 has shipped.")),
@@ -2656,7 +2679,7 @@ func genCases() []genCase {
 			quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
 			lookup := core.Tool("lookup_order", "Look up an order by ID.", func(_ context.Context, in lookupIn) (string, error) {
 				return "order " + in.OrderID + ": shipped", nil
-			})
+			}, core.NoApproval())
 			del := core.Tool("delete_order", "Delete an order.", func(context.Context, lookupIn) (string, error) {
 				return "deleted", nil
 			}, core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict {
@@ -2664,10 +2687,10 @@ func genCases() []genCase {
 			}))
 			flaky := core.Tool("refund_order", "Refund an order.", func(context.Context, lookupIn) (string, error) {
 				return "", io.EOF
-			})
+			}, core.NoApproval())
 			boom := core.Tool("charge_card", "Charge a card.", func(context.Context, lookupIn) (string, error) {
 				panic("card service exploded")
-			})
+			}, core.NoApproval())
 			agt := pipelineAgent(p, "support", gatewayModel{wefttest.Script(
 				wefttest.Fail(statusErr{StatusCode: 503}),
 				wefttest.ToolCalls(
@@ -2713,14 +2736,14 @@ func genCases() []genCase {
 				t.Fatal(err)
 			}
 			defer func() { _ = sess.Close() }()
-			imported, err := mcp.Tools(ctx, sess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"))
+			imported, err := mcp.Tools(ctx, sess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"), mcp.Policy(core.NoApproval()))
 			var ie *mcp.ImportError
 			if !errors.As(err, &ie) || len(imported) != 3 {
 				t.Fatalf("import: %d tools, %v; want three and odd_report skipped", len(imported), err)
 			}
 			profile := core.Tool("customer_profile", "Profile of a customer.", func(_ context.Context, in lookupIn) (string, error) {
 				return "customer " + in.OrderID + ": Acme SARL", nil
-			})
+			}, core.NoApproval())
 			// The billing archive: a second session to the billing
 			// service, closed before the run — its call never completes
 			// (mcp_transport).
@@ -2732,7 +2755,7 @@ func genCases() []genCase {
 			if err != nil {
 				t.Fatal(err)
 			}
-			archived, err := mcp.Tools(ctx, asess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"))
+			archived, err := mcp.Tools(ctx, asess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"), mcp.Policy(core.NoApproval()))
 			if err != nil || len(archived) != 1 {
 				t.Fatalf("archive import: %d tools, %v", len(archived), err)
 			}
@@ -2776,7 +2799,7 @@ func genCases() []genCase {
 				t.Fatal(err)
 			}
 			defer func() { _ = sess.Close() }()
-			imported, err := mcp.Tools(ctx, sess, mcp.Server("quotes"), mcp.Transport("memory"), mcp.CallerMeta())
+			imported, err := mcp.Tools(ctx, sess, mcp.Server("quotes"), mcp.Transport("memory"), mcp.CallerMeta(), mcp.Policy(core.NoApproval()))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -2829,7 +2852,7 @@ func runBridgeOverrides(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *
 		}
 		logger.WarnContext(ctx, "card 4111-1111", args...)
 		return "order " + in.OrderID + ": shipped", nil
-	})
+	}, core.NoApproval())
 	t02, t04, p09 := 0.2, 0.4, 0.9
 	agt := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"1234"}`}),
@@ -2848,7 +2871,7 @@ func runBridgeStripped(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *o
 	lookup := core.Tool("lookup_order", "Look up an order by ID.", func(ctx context.Context, in lookupIn) (string, error) {
 		logger.WarnContext(ctx, "slow lookup for alice@example.com", "order_id", in.OrderID, "attempt", 2)
 		return "order " + in.OrderID + ": shipped", nil
-	})
+	}, core.NoApproval())
 	agt := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"1234"}`}),
 		wefttest.Say("Order 1234 has shipped.")),
@@ -2925,10 +2948,11 @@ func kvInt(kvs []*commonpb.KeyValue, key string) int64 {
 // onlyHere and onlyInWeft are the differences between our fixtures and the
 // table in weft's docs/record-contract.md §10, which still lists the cases
 // of weft 0.25: a case we have and it does not, and a row whose case weft
-// 0.28 cannot produce.
+// 0.29 cannot produce.
 var (
 	onlyHere = map[string]string{
-		"helper_child":            "replaces pool_child and thread_pool: a helper's child session",
+		"call_resolved":           "a person's answer to a call whose outcome was unknown",
+		"subagent_child":          "replaces pool_child and thread_pool: a subagent's child session",
 		"ledger_turn":             "a session Weftbase's own ledger keeps",
 		"session_forked":          "a fork's own turns",
 		"session_namespaces":      "one session id in two namespaces",
@@ -2943,12 +2967,12 @@ var (
 		"wait_quorum":             "a call two people must approve",
 	}
 	onlyInWeft = map[string]string{
-		"pool_child":         "thread/pool is gone: helper_child",
+		"pool_child":         "thread/pool is gone: subagent_child",
 		"pre_upgrade":        "a run of a weft before record version 2, which the store does not read",
 		"thread_approvals":   "written by the 0.25 thread runtime (approval.refused): wait_closed",
 		"thread_branches":    "weft.turn.parent and weft.session.branch are no longer sent; the branch record is in thread_compaction",
 		"thread_content_off": "written by the 0.25 thread runtime: wait_closed_content_off",
-		"thread_pool":        "thread/pool is gone: helper_child",
+		"thread_pool":        "thread/pool is gone: subagent_child",
 		"thread_summarizer":  "a summary call makes no span any more; its spend is in the marker: thread_compaction",
 	}
 )
@@ -3027,7 +3051,7 @@ func runCards(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCaptur
 
 	refund := core.Tool("refund_order", "Refund an order.", func(_ context.Context, in lookupIn) (string, error) {
 		return "refunded " + in.OrderID, nil
-	})
+	}, core.NoApproval())
 	parkOn := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "refund_order", Args: `{"order_id":"1"}`})), refund)
 	ids = append(ids, mustRun(t, ctx, parkOn, core.Prompt("Refund order 1."), seam.ParkOn("refund_order")).ID)
@@ -3039,7 +3063,7 @@ func runCards(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCaptur
 	slow := core.Tool("slow_lookup", "A lookup that hangs.", func(ctx context.Context, _ lookupIn) (string, error) {
 		<-ctx.Done()
 		return "", ctx.Err()
-	}, core.Timeout(5*time.Millisecond))
+	}, core.Timeout(5*time.Millisecond), core.NoApproval())
 	timed := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "slow_lookup", Args: `{"order_id":"3"}`}),
 		wefttest.Say("The lookup timed out."),
@@ -3054,7 +3078,7 @@ func runCards(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCaptur
 	parent := pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "refunds", Args: `{"prompt":"refund order 4"}`}),
 		wefttest.Say("The refund awaits approval."),
-	), core.Subagent("refunds", "Refund orders.", child))
+	), core.Subagent("refunds", "Refund orders.", child, core.NoApproval()))
 	pid := mustRun(t, ctx, parent, core.Prompt("Refund order 4.")).ID
 	ids = append(ids, pid, pid+"/0/call_1")
 

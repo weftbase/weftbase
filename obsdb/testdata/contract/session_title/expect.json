@@ -67,8 +67,8 @@
         "weft.session.title": "Order desk"
       },
       "started": "2026-10-01T09:26:00.004Z",
-      "finished": "2026-10-01T09:26:00.011Z",
-      "last_seen": "2026-10-01T09:26:00.011Z",
+      "finished": "2026-10-01T09:26:00.012Z",
+      "last_seen": "2026-10-01T09:26:00.012Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "stop",

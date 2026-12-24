@@ -65,10 +65,10 @@ func highestMigration() int {
 
 // schemaEpoch names the history 0001 starts, stored on every
 // obsdb_migrations row (obsdb/sqlite's rule and value).
-const schemaEpoch = "weft-0.28"
+const schemaEpoch = "weft-0.29"
 
 // olderEpochs are the ones before it; "" is a table without the column.
-var olderEpochs = []string{"", "rebuild"}
+var olderEpochs = []string{"", "rebuild", "weft-0.28"}
 
 // ErrNewerSchema is returned by Open when the database's
 // obsdb_migrations is ahead of this binary's highest migration: a

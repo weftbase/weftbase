@@ -29,7 +29,7 @@ const fakeChildEnv = "WB_LOCAL_FAKE_CHILD"
 //     once (frames still in the socket when the process is gone);
 //   - "env": finished with Error = the WEFTBASE_TOKEN|WEFTBASE_URL|WEFTBASE_BOOTSTRAP_KEY it
 //     was started with, then waits for the next command;
-//   - "old-weft": registers as a build made with weft 0.24.2, and stops
+//   - "old-weft": registers as a build made with weft 0.28.1, and stops
 //     with the server's words when it is refused (client/worker.Serve).
 //   - "deaf": starts a process of its own, then hears no drain.
 //   - "stillborn": exits before it registers;
@@ -50,9 +50,9 @@ func fakeChild(mode string) {
 	if err != nil {
 		os.Exit(10)
 	}
-	weft := "v0.28.0"
+	weft := "v0.29.0"
 	if mode == "old-weft" {
-		weft = "v0.24.2"
+		weft = "v0.28.1"
 	}
 	hello := wire.Hello{Token: os.Getenv(buildworker.EnvWorkerToken), Registration: wire.Registration{
 		Build:  wire.Build{Digest: os.Getenv(buildworker.EnvBuildDigest), WeftVersion: weft},

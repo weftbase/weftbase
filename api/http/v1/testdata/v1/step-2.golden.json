@@ -173,7 +173,8 @@
             "order_id": "42"
           }
         },
-        "approvers": 1
+        "approvers": 1,
+        "allow_always": false
       }
     },
     {

@@ -13,14 +13,14 @@ import (
 	pricing "github.com/weftbase/weftbase/observe/cost"
 )
 
-// TestHelperChildSession: investment-lead, a session's turn, delegates through
-// a thread.Helper (call d1) to market-analyst. The child session's run carries
+// TestSubagentChildSession: investment-lead, a session's turn, delegates through
+// a thread.Subagent (call d1) to market-analyst. The child session's run carries
 // no link to a run — its lineage is the session's (weft.session.parent, and
 // weft.session.parent_call, the parent's step) — so it is no child run
 // of the lead's; its session is listed with that lineage, and the lead's
 // own usage and cost stay its own turn's, its delegated figures carrying
 // the child's, once.
-func TestHelperChildSession(t *testing.T) {
+func TestSubagentChildSession(t *testing.T) {
 	_, ts, p := pricedServer(t,
 		pricing.ModelPrice{Provider: "wefttest", ModelGlob: "lead-m", Input: 1000, Output: 2000},
 		pricing.ModelPrice{Provider: "wefttest", ModelGlob: "analyst-m", Input: 100, Output: 200})
@@ -33,7 +33,7 @@ func TestHelperChildSession(t *testing.T) {
 		wefttest.ToolCalls(wefttest.Call{Name: "market_analyst", ID: "d1", Args: `{"prompt":"Analyse ACME"}`}),
 		wefttest.Say("Recommend ACME."),
 	), "lead-m"}, append(obs, core.Name("investment-lead"))...),
-		thread.Helper("market_analyst", "Delegate a market analysis.", analyst))
+		thread.Subagent("market_analyst", "Delegate a market analysis.", analyst, thread.ToolPolicy(core.NoApproval())))
 	th := obsdbtest.NewThreads(t, []*thread.Definition{lead})
 	s := th.Start("", "s_lead", lead, thread.PublicID("pub_analysts"))
 	if res := th.Ask(s, "Get a market analysis of ACME from the market_analyst and give me a one-line recommendation."); res.State != thread.TurnAnswered {

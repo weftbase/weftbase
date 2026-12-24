@@ -28,13 +28,13 @@ const (
 	officeImport = "What would it cost to import 40 kettles from Porto?"
 	officeHold   = "Keep order #1042 on hold until Monday."
 
-	askFreight = "Freight for 40 kettles from Porto."        // the buyer to its freight helper
-	askCustoms = "Customs duty for 40 steel kettles, Porto." // that helper to its customs subagent
+	askFreight = "Freight for 40 kettles from Porto."        // the buyer to its freight subagent
+	askCustoms = "Customs duty for 40 steel kettles, Porto." // that subagent to its customs subagent
 	askTariff  = "Tariff for steel kettles from Portugal."   // and that one to its tariffs subagent
 )
 
 // officeDefinition is the buyer and the agents below it: a call of the
-// freight helper is a session of its own, in which a subagent for customs
+// freight subagent is a session of its own, in which a subagent for customs
 // asks a subagent for tariffs.
 func officeDefinition(speed shop.Speed) (*thread.Definition, error) {
 	mini := core.ModelInfo{Provider: "openai", Name: "gpt-4o-mini"}
@@ -49,7 +49,7 @@ func officeDefinition(speed shop.Speed) (*thread.Definition, error) {
 		core.Instructions("You look up tariffs."),
 		shop.Slow(speed, 400*time.Millisecond, "tariff_code", "The tariff code of a product.", func(context.Context, queryIn) (string, error) {
 			return `{"code":"7323.93"}`, nil
-		}, core.Idempotent()),
+		}, core.Idempotent(), core.NoApproval()),
 	)
 	customs := core.New(shop.NewModel(mini, speed, map[string][]shop.Beat{
 		askCustoms: {
@@ -59,7 +59,7 @@ func officeDefinition(speed shop.Speed) (*thread.Definition, error) {
 	}),
 		core.Name("customs"),
 		core.Instructions("You work out customs duties."),
-		core.Subagent("ask_tariffs", "Look up a tariff.", tariffs),
+		core.Subagent("ask_tariffs", "Look up a tariff.", tariffs, core.NoApproval()),
 	)
 	freight, freightErr := thread.Define("freight", core.New(shop.NewModel(mini, speed, map[string][]shop.Beat{
 		askFreight: {
@@ -69,7 +69,7 @@ func officeDefinition(speed shop.Speed) (*thread.Definition, error) {
 	}),
 		core.Name("freight"),
 		core.Instructions("You price freight, customs duty included."),
-		core.Subagent("ask_customs", "Ask the customs specialist.", customs),
+		core.Subagent("ask_customs", "Ask the customs specialist.", customs, core.NoApproval()),
 	), compaction)
 	buyer, buyerErr := thread.Define("buyer", core.New(shop.NewModel(core.ModelInfo{Provider: "anthropic", Name: "claude-haiku-4-5"}, speed, map[string][]shop.Beat{
 		officeTowels: orderPlay("tea towels", 20),
@@ -88,8 +88,8 @@ func officeDefinition(speed shop.Speed) (*thread.Definition, error) {
 			Quantity int    `json:"quantity"`
 		}) (string, error) {
 			return fmt.Sprintf(`{"item":%q,"quantity":%d,"state":"ordered"}`, in.Item, in.Quantity), nil
-		}, core.RequireApproval()),
-	), compaction, thread.Helper("ask_freight", "Ask the freight specialist.", freight))
+		}, core.RequireApproval(), core.AllowAlways()), // small orders are allowed in advance
+	), compaction, thread.Subagent("ask_freight", "Ask the freight specialist.", freight, thread.ToolPolicy(core.NoApproval())))
 	return buyer, errors.Join(freightErr, buyerErr)
 }
 

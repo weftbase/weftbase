@@ -201,7 +201,7 @@ describe("sessions, traces, meta", () => {
     expect(s.outcomes?.length).toBe(s.turns)
     const desk = sessionDesk as unknown as SessionDetail
     expect(desk.namespace).toBe("storefront")
-    // What the helper sessions spent is apart from the session's own.
+    // What the subagent sessions spent is apart from the session's own.
     expect(desk.delegated_sessions_usage).toEqual(desk.delegated_usage)
   })
 

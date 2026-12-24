@@ -183,8 +183,8 @@ describe("buildCompare", () => {
       "changed",
       "only_a",
     ])
-    // Approved: the customer is told. Denied: the model says so.
-    expect(m.rows[2].a?.name).toBe("Call notify_customer")
+    // Approved: the order gets a note. Denied: the model says so.
+    expect(m.rows[2].a?.name).toBe("Call note_order")
     expect(m.rows[2].b?.name).toBe("Reply")
     expect(itemsOf(m, false).map((i) => i.type)).toEqual([
       "row",

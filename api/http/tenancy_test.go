@@ -556,7 +556,7 @@ func (n *node) trace(t *testing.T, id string, meta map[string]string) {
 	prov := []core.Option{core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())}
 	child := core.New(wefttest.Script(wefttest.Say("VICTIM child answer")), append(prov, core.Name("victim_child"))...)
 	agent := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{ID: "c1", Name: "vtool", Args: `{"prompt":"VICTIM args"}`}), wefttest.Say("VICTIM answer")),
-		append(prov, core.Name("victim_agent"), core.Subagent("vtool", "Ask.", child))...)
+		append(prov, core.Name("victim_agent"), core.Subagent("vtool", "Ask.", child, core.NoApproval()))...)
 	if _, err := agent.Generate(ctx, core.RunID(id), core.Prompt("VICTIM prompt"), core.Metadata(meta)); err != nil {
 		t.Fatal(err)
 	}

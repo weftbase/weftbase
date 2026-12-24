@@ -80,7 +80,7 @@ func TestEventStormGapNamesTheQueue(t *testing.T) {
 	opts := []core.Option{core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())}
 
 	// The storm: 20 steps of 100 deltas and 3 tool calls each.
-	echo := core.Tool("echo", "Echoes.", func(context.Context, struct{}) (string, error) { return "ok", nil })
+	echo := core.Tool("echo", "Echoes.", func(context.Context, struct{}) (string, error) { return "ok", nil }, core.NoApproval())
 	var turns []wefttest.Step
 	for s := range 20 {
 		var evs []core.ModelEvent

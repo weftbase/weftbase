@@ -55,7 +55,7 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 	}, core.RequireApproval())
 	email := core.Tool("send_email", "Email the customer.", func(_ context.Context, a in) (string, error) {
 		return "emailed about " + a.OrderID, nil
-	}, core.RequireApproval())
+	}, core.RequireApproval(), core.AllowAlways())
 	agt := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "issue_refund", ID: "r1", Args: `{"order_id":"A-1002"}`}),
 		wefttest.Say("I need a photo of the damage first."),
@@ -134,9 +134,9 @@ func TestSessionTimelineFromARealRun(t *testing.T) {
 		marks = append(marks, fmt.Sprintf("t%s %s %s", turn, m.Kind, m.Lane))
 	}
 	want := []string{
-		"t1 approval.request approvals", "t1 approval.decision approvals",
-		"t2 approval.request approvals", "t2 approval.decision approvals",
-		"t3 approval.request approvals", "t3 approval.decision approvals", "t3 grant.mint grants",
+		"t1 approval.request approvals", "t1 approval.decision approvals", "t1 turn.end other",
+		"t2 approval.request approvals", "t2 approval.decision approvals", "t2 turn.end other",
+		"t3 approval.request approvals", "t3 approval.decision approvals", "t3 grant.mint grants", "t3 turn.end other",
 		"t3 label branch_fork",
 	}
 	if !slices.Equal(marks, want) {

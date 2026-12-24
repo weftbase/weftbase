@@ -142,8 +142,8 @@ func TestSessionTotals(t *testing.T) {
 			// Three steps, and the Subagent's 100 and 7; the Generate's
 			// 1000 and 70 is on its own run alone.
 			{"session_nested", "s_nested", 1, 3, use(3*10+100, 3*5+7), use(0, 0), []core.Usage{use(130, 22)}},
-			// Two steps; the helper's own session cost 300 and 30.
-			{"helper_child", "s_lead", 1, 2, use(2*10, 2*5), use(300, 30), []core.Usage{use(20, 10)}},
+			// Two steps; the subagent's own session cost 300 and 30.
+			{"subagent_child", "s_lead", 1, 2, use(2*10, 2*5), use(300, 30), []core.Usage{use(20, 10)}},
 			// Two turns, the first two runs, three model calls in all.
 			{"ledger_turn", "ses_ledger", 2, 3, use(3*10, 3*5), use(0, 0), []core.Usage{use(20, 10), use(10, 5)}},
 			// Seven turns, turn 1 in two steps, turn 3 dropped before any.
@@ -243,7 +243,7 @@ func submit(id, args string) wefttest.Step {
 // long as a call may still run, then unknown. When weft exports the end
 // of a turn, that half of this test changes: status() is where it is read.
 func TestAnsweredTurns(t *testing.T) {
-	lookup := core.Tool("lookup", "Look an order up.", func(context.Context, lookupIn) (string, error) { return "shipped", nil })
+	lookup := core.Tool("lookup", "Look an order up.", func(context.Context, lookupIn) (string, error) { return "shipped", nil }, core.NoApproval())
 	b := captured(t, func(ctx context.Context, p *otel.Pipeline) {
 		now := time.Now().UTC()
 		run := func(id string, at time.Time, steps []wefttest.Step, opts ...core.Option) {
@@ -264,10 +264,10 @@ func TestAnsweredTurns(t *testing.T) {
 		// A subagent's typed answer is a call of the turn, not its answer.
 		run("s_child_output", now, []wefttest.Step{wefttest.ToolCalls(wefttest.Call{Name: "judge", ID: "j1", Args: `{"prompt":"check A-1002"}`})},
 			core.Output[verdict](), core.MaxSteps(1), core.Subagent("judge", "Judge an order.",
-				pipelineAgent(p, "judge", wefttest.Script(good), core.Instructions("You judge."), core.Output[verdict]())))
+				pipelineAgent(p, "judge", wefttest.Script(good), core.Instructions("You judge."), core.Output[verdict]()), core.NoApproval()))
 		// A tool of the app's own that only shares the name ends nothing.
 		run("s_namesake", now, []wefttest.Step{submit("o1", `{"order_id":"A-1002"}`)}, core.MaxSteps(1),
-			core.Tool("submit_output", "An app's own.", func(context.Context, lookupIn) (string, error) { return "kept", nil }))
+			core.Tool("submit_output", "An app's own.", func(context.Context, lookupIn) (string, error) { return "kept", nil }, core.NoApproval()))
 	})
 	want := map[string]obsdb.TurnStatus{"s_output": obsdb.TurnSucceeded, "s_repaired": obsdb.TurnSucceeded, "s_with_a_call": obsdb.TurnSucceeded}
 	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
@@ -312,7 +312,7 @@ func TestCallProblems(t *testing.T) {
 	b := captured(t, func(ctx context.Context, p *otel.Pipeline) {
 		def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
 			wefttest.ToolCalls(callOrder("lookup", "l1")), wefttest.Say("It is down.")), core.Instructions("You are a support agent."),
-			core.Tool("lookup", "Look an order up.", func(context.Context, lookupIn) (string, error) { return "", errors.New("timed out") })))
+			core.Tool("lookup", "Look an order up.", func(context.Context, lookupIn) (string, error) { return "", errors.New("timed out") }, core.NoApproval())))
 		h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
 		h.Ask(h.Start("", "s_err", def), "where is A-1002?")
 	})

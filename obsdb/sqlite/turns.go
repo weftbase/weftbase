@@ -417,17 +417,17 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	})
 	g.Go(func() (err error) {
 		started, startedArgs := startedBy(keys)
-		if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
+		if f.Subagents, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
 			return err
 		}
-		return turns.Spend(ctx, s, rowPtrs(f.Helpers))
+		return turns.Spend(ctx, s, rowPtrs(f.Subagents))
 	})
 	g.Go(func() (err error) { f.Events, err = s.Events(ctx, keys, turns.EventKinds); return err })
 	if err = g.Wait(); err != nil {
 		return f, err
 	}
 	if parents := turns.Parents(f.Runs); len(parents) > 0 {
-		f.ParentCalls, err = s.Events(ctx, parents, turns.HelperCalls)
+		f.ParentCalls, err = s.Events(ctx, parents, turns.SubagentCalls)
 	}
 	return f, err
 }

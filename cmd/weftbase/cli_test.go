@@ -133,7 +133,7 @@ type orderIn struct {
 func ordersAgent(m core.Model, opts ...core.Option) *core.Agent {
 	lookup := core.Tool("lookup_order", "Look up an order.", func(context.Context, orderIn) (string, error) {
 		return "order 42 shipped", nil
-	})
+	}, core.NoApproval())
 	return core.New(m, append([]core.Option{core.Name("orders"), core.Instructions("You are a support agent."), lookup}, opts...)...)
 }
 
@@ -176,7 +176,7 @@ func apiServer(t *testing.T, child bool) (string, []core.Message) {
 		lead := core.New(wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{Name: "research", Args: `{"prompt":"why?"}`, ID: "c"}),
 			wefttest.Say("done"),
-		), append([]core.Option{core.Name("lead"), core.Subagent("research", "Research.", researcher)}, prov...)...)
+		), append([]core.Option{core.Name("lead"), core.Subagent("research", "Research.", researcher, core.NoApproval())}, prov...)...)
 		if _, err := lead.Generate(ctx, core.RunID("p"), core.Prompt("go")); err != nil {
 			t.Fatal(err)
 		}
@@ -622,7 +622,7 @@ func TestRunsJSONCarriesProblems(t *testing.T) {
 	prov := []core.Option{core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider())}
 	fix := core.Tool("fix", "Asks for a repair.", func(context.Context, orderIn) (string, error) {
 		return "", core.ModelRetry("order_id must be numeric")
-	})
+	}, core.NoApproval())
 	backup := wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "nope", Args: `{}`, ID: "c1"}, wefttest.Call{Name: "fix", Args: `{"order_id":"x"}`, ID: "c2"}),
 		wefttest.Say("done"))

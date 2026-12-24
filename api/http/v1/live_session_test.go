@@ -16,9 +16,9 @@ import (
 // TestLiveSessionFrames: what changes a session and is no run of it — a
 // call that ends after its run, a record of the state log — is one
 // `event: session` frame naming the turn, whoever publishes: the
-// database, or ingest for one that has no hub. A helper session's
-// record is its parent's too: the parent's turn waits for the helper's
-// call (TestHeldCallOfAHelper), and nothing of the parent moves.
+// database, or ingest for one that has no hub. A subagent session's
+// record is its parent's too: the parent's turn waits for the subagent's
+// call (TestHeldCallOfAChildSession), and nothing of the parent moves.
 func TestLiveSessionFrames(t *testing.T) {
 	key := obsdb.SessionKey{Namespace: "acme", ID: "s_live"}
 	trace := obsdb.TurnTrace(key, "t:0001")
@@ -69,7 +69,7 @@ func TestLiveSessionFrames(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = resp.Body.Close() })
 			for _, b := range [][2]string{{"traces", call}, {"logs", record("s_other")}, {"logs", record("s_live")},
-				{"logs", record("s_helper", "weft.session.parent", "s_live")}} {
+				{"logs", record("s_subagent", "weft.session.parent", "s_live")}} {
 				post, err := http.Post(srv.URL+"/otlp/v1/"+b[0], "application/json", bytes.NewReader([]byte(b[1])))
 				if err != nil {
 					t.Fatal(err)

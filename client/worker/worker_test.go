@@ -302,7 +302,7 @@ func TestPingAndCancel(t *testing.T) {
 		started <- struct{}{}
 		<-ctx.Done()
 		return "", ctx.Err()
-	})
+	}, core.NoApproval())
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("never")), core.Name("slow"), wait)
 	serve(t, s, Agent(a))
 	c := s.accept()
@@ -328,7 +328,7 @@ func TestStopDrainsAndCancels(t *testing.T) {
 		started <- struct{}{}
 		<-ctx.Done()
 		return "", ctx.Err()
-	})
+	}, core.NoApproval())
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("never")), core.Name("slow"), wait)
 	stop, done := serve(t, s, Agent(a))
 	c := s.accept()
@@ -370,7 +370,7 @@ func TestTheEarlierDrainHolds(t *testing.T) {
 	hold := core.Tool("hold", "Hold.", func(ctx context.Context, _ struct{}) (string, error) {
 		<-ctx.Done()
 		return "", ctx.Err()
-	})
+	}, core.NoApproval())
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "hold"})), core.Name("slow"), hold)
 	stop, done := serve(t, s, Agent(a), Drain(time.Minute))
 	c := s.accept()
@@ -478,7 +478,7 @@ func TestSteerReachesTheRun(t *testing.T) {
 		started <- struct{}{}
 		<-gate
 		return "ok", nil
-	})
+	}, core.NoApproval())
 	model := wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("steered"))
 	a := core.New(model, core.Name("slow"), wait)
 	serve(t, s, Agent(a))
@@ -593,7 +593,7 @@ func TestUsageOfARunThatDidNotSucceed(t *testing.T) {
 				started <- struct{}{}
 				<-ctx.Done()
 				return "", ctx.Err()
-			})
+			}, core.NoApproval())
 			first := wefttest.ToolCalls(wefttest.Call{Name: "work"}).WithUsage(core.Usage{InputTokens: 210, OutputTokens: 17})
 			a := core.New(wefttest.Script(first, wefttest.Fail(errors.New("no such model"))), core.Name("a"), tool)
 			r := newRunner(t, nil, Spec(a))
@@ -646,7 +646,7 @@ func TestUndeliveredAcceptedAckRunsNothing(t *testing.T) {
 
 func TestBusyAtConcurrency(t *testing.T) {
 	gate := make(chan struct{})
-	wait := core.Tool("wait", "Wait.", func(context.Context, struct{}) (string, error) { <-gate; return "ok", nil })
+	wait := core.Tool("wait", "Wait.", func(context.Context, struct{}) (string, error) { <-gate; return "ok", nil }, core.NoApproval())
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("x")), core.Name("a"), wait)
 	r := newRunner(t, nil, Spec(a, Concurrency(1)))
 	if ack := dispatch(r, start(t, a, wire.NewCommandID(), "1")); ack.State != wire.AckAccepted {
@@ -660,7 +660,7 @@ func TestBusyAtConcurrency(t *testing.T) {
 
 func TestHeartbeats(t *testing.T) {
 	gate := make(chan struct{})
-	wait := core.Tool("wait", "Wait.", func(context.Context, struct{}) (string, error) { <-gate; return "ok", nil })
+	wait := core.Tool("wait", "Wait.", func(context.Context, struct{}) (string, error) { <-gate; return "ok", nil }, core.NoApproval())
 	a := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("x")), core.Name("a"), wait)
 	r := newRunner(t, []RunnerOption{WithHeartbeat(10 * time.Millisecond)}, Spec(a))
 	cmd := start(t, a, wire.NewCommandID(), "go")

@@ -351,13 +351,13 @@ func firstBatch(base, key string) []scene {
 		// shop/warehouse.go
 		{agent: "warehouse", prompts: []string{shop.AskRestock, shop.AskRestockPan},
 			title: "Restocking two products: one step failed, then the whole second request"},
-		{agent: "warehouse", prompts: []string{shop.AskCourier}, title: "Courier invoice: the bank did not answer, it may have been paid"},
+		{agent: "warehouse", prompts: []string{shop.AskCourier}, then: "approve", title: "Courier invoice: the bank did not answer, it may have been paid"},
 		{agent: "warehouse", prompts: []string{shop.AskQuotes, shop.AskQuoteMore}, title: "Eight suppliers asked for a price at the same time"},
 		{agent: "warehouse", prompts: []string{shop.AskOrder}, then: "leave pending", title: "Kettle order: needs an answer within 15 minutes"},
 		{agent: "labels", prompts: []string{shop.AskLabels}, then: "crash", title: "Shipping labels: the worker was lost while printing"},
 		{agent: "refunds", prompts: []string{shop.AskBoth}, then: "leave pending", title: "Two refunds in one message, both wait for a yes"},
 		{agent: "refunds", prompts: []string{shop.AskThree}, then: "deny", title: "Three refunds in one message, all refused"},
-		{agent: "refunds", prompts: []string{shop.AskPolicy, shop.AskCredit}, upgrade: "label:staging",
+		{agent: "refunds", prompts: []string{shop.AskPolicy, shop.AskCredit}, upgrade: "label:staging", then: "approve",
 			title: "Store credit: a newer version of the agent took over"},
 		// threads.go
 		{do: deskSession},

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
@@ -315,10 +316,34 @@ func TestConversationDroppedTurn(t *testing.T) {
 		if !slices.Equal(got, want) || len(doc.SkippedTurns) != 0 {
 			t.Errorf("conversation =\n%s\nskipped %+v, want\n%s\nand none", strings.Join(got, "\n"), doc.SkippedTurns, strings.Join(want, "\n"))
 		}
-		if d := doc.Turns[2]; d.InputKnown || d.RunCount != 0 || d.Finished != nil || len(d.Marks) != 1 || d.Marks[0].Fields["state"] != "dropped" {
-			t.Errorf("the dropped turn = %+v, want no run, no known input and its receipt", d)
+		if d := doc.Turns[2]; d.InputKnown || d.RunCount != 0 || d.Finished != nil || len(d.Marks) != 2 ||
+			d.Marks[0].Kind != "turn.end" || d.Marks[0].Fields["state"] != "dropped" || d.Marks[1].Kind != "receipt" || d.Marks[1].Fields["state"] != "dropped" {
+			t.Errorf("the dropped turn = %+v, want no run, no known input, its end and its receipt", d)
 		}
 	})
+}
+
+// TestConversationNewsIsNobodysInput: a turn that went on in a new run
+// after a call's late answer has that answer last in the run's input, as a
+// user message of weft's own: what the user said stays the turn's input.
+func TestConversationNewsIsNobodysInput(t *testing.T) {
+	said := func(texts ...string) []obsdb.TranscriptBatch {
+		var msgs []core.Message
+		for _, s := range texts {
+			msgs = append(msgs, core.User(s))
+		}
+		b, err := json.Marshal(msgs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return []obsdb.TranscriptBatch{{Input: true, Messages: b}}
+	}
+	p := &turnPage{rows: make([]turnRow, 1), turns: []obsdb.Turn{{Runs: []obsdb.RunRow{{ID: "r1"}, {ID: "r2"}}}}}
+	got := (&Server{}).conversationTurn(p, 0, map[string][]obsdb.TranscriptBatch{
+		"r1": said("Pay it"), "r2": said("Pay it", obsdb.NewsPrefix+`pay {} (call c1). The tool has answered since.`)})
+	if got.Input != "Pay it" || !got.InputKnown {
+		t.Errorf("input = %q (known %v), want the user's words", got.Input, got.InputKnown)
+	}
 }
 
 // TestDroppedOnlySession: a session whose one message was dropped has no

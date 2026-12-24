@@ -49,6 +49,7 @@
 .events.events[].event[step_finish].usage{}
 .events.events[].event[step_start].index=float64
 .events.events[].event[step_start].run_id=string
+.events.events[].event[tool_approval_requested].allow_always=bool
 .events.events[].event[tool_approval_requested].approvers=float64
 .events.events[].event[tool_approval_requested].call.type=string
 .events.events[].event[tool_approval_requested].call[tool_call].args.order_id=string

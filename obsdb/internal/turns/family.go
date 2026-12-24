@@ -357,7 +357,7 @@ func (f *family) spent(m *member) obsdb.Bill {
 func (s *session) calling(child *session) *obsdb.FamilyCall {
 	out := &obsdb.FamilyCall{Turn: child.row.ParentTurnKey, Step: -1}
 	for _, t := range s.turns {
-		made, _ := helpersOf(t.events)
+		made, _ := subagentsOf(t.events)
 		for _, h := range made {
 			if h.child != child.row.Key() {
 				continue

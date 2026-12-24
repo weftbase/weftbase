@@ -1,5 +1,5 @@
 {
-  "since": "2026-12-23T21:12:36.58689829Z",
+  "since": "2026-12-23T22:07:15.972203761Z",
   "tools": [
     {
       "name": "ask_supplier",
@@ -25,8 +25,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 2201.607629,
-          "p95": 3502.810186,
+          "p50": 2202.15807,
+          "p95": 3502.26899,
           "n": 9
         }
       }
@@ -65,8 +65,8 @@
         "failure_rate": 0.333333,
         "denied": 0,
         "duration_ms": {
-          "p50": 2101.957582,
-          "p95": 2102.643245,
+          "p50": 2102.064902,
+          "p95": 2103.01752,
           "n": 3
         }
       }
@@ -94,8 +94,8 @@
         "failure_rate": 0.5,
         "denied": 0,
         "duration_ms": {
-          "p50": 600.984106,
-          "p95": 601.010225,
+          "p50": 600.242785,
+          "p95": 600.36689,
           "n": 2
         }
       }
@@ -123,8 +123,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 3000.682489,
-          "p95": 3000.88881,
+          "p50": 3000.217385,
+          "p95": 3000.879079,
           "n": 4
         }
       }
@@ -162,8 +162,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 300.894506,
-          "p95": 301.097906,
+          "p50": 301.125637,
+          "p95": 302.151854,
           "n": 3
         }
       }
@@ -201,8 +201,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 501.110377,
-          "p95": 501.110377,
+          "p50": 500.501675,
+          "p95": 500.501675,
           "n": 1
         }
       }
@@ -260,9 +260,40 @@
         "failure_rate": null,
         "denied": 0,
         "duration_ms": {
-          "p50": 1950.598109,
-          "p95": 1951.323154,
+          "p50": 1951.345978,
+          "p95": 1953.429019,
           "n": 2
+        }
+      }
+    },
+    {
+      "name": "give_store_credit",
+      "description": "Give store credit instead of a refund.",
+      "needs_approval": true,
+      "agents": [
+        {
+          "agent": "refunds",
+          "versions": [
+            {
+              "id": "agv_00000000000000000000000007",
+              "number": 2,
+              "labels": [
+                "staging"
+              ],
+              "needs_approval": true
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 1,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 300.124429,
+          "p95": 300.124429,
+          "n": 1
         }
       }
     },
@@ -310,8 +341,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 650.794155,
-          "p95": 650.794155,
+          "p50": 651.241159,
+          "p95": 651.241159,
           "n": 1
         }
       }
@@ -349,8 +380,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 800.765267,
-          "p95": 800.973572,
+          "p50": 800.778903,
+          "p95": 800.954536,
           "n": 3
         }
       }
@@ -409,15 +440,15 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 450.714748,
-          "p95": 451.121863,
+          "p50": 450.750947,
+          "p95": 451.136569,
           "n": 15
         }
       }
     },
     {
-      "name": "notify_customer",
-      "description": "Email the customer.",
+      "name": "note_order",
+      "description": "Write a note on an order.",
       "needs_approval": false,
       "agents": [
         {
@@ -448,40 +479,9 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 300.496607,
-          "p95": 300.677039,
+          "p50": 300.125791,
+          "p95": 300.551368,
           "n": 2
-        }
-      }
-    },
-    {
-      "name": "offer_store_credit",
-      "description": "Offer store credit instead of a refund.",
-      "needs_approval": false,
-      "agents": [
-        {
-          "agent": "refunds",
-          "versions": [
-            {
-              "id": "agv_00000000000000000000000007",
-              "number": 2,
-              "labels": [
-                "staging"
-              ],
-              "needs_approval": false
-            }
-          ]
-        }
-      ],
-      "stats": {
-        "calls": 1,
-        "failed_calls": 0,
-        "failure_rate": 0,
-        "denied": 0,
-        "duration_ms": {
-          "p50": 301.111613,
-          "p95": 301.111613,
-          "n": 1
         }
       }
     },
@@ -508,8 +508,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 400.653612,
-          "p95": 400.653612,
+          "p50": 401.046408,
+          "p95": 401.046408,
           "n": 1
         }
       }
@@ -517,7 +517,7 @@
     {
       "name": "pay_invoice",
       "description": "Pay an invoice from the store's account.",
-      "needs_approval": false,
+      "needs_approval": true,
       "agents": [
         {
           "agent": "warehouse",
@@ -526,7 +526,7 @@
               "id": "agv_0000000000000000000000000A",
               "number": 1,
               "labels": [],
-              "needs_approval": false
+              "needs_approval": true
             }
           ]
         }
@@ -538,8 +538,8 @@
         "failure_rate": null,
         "denied": 0,
         "duration_ms": {
-          "p50": 2000.877237,
-          "p95": 2000.877237,
+          "p50": 2000.681097,
+          "p95": 2000.681097,
           "n": 1
         }
       }
@@ -567,8 +567,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 500.692965,
-          "p95": 501.140204,
+          "p50": 500.479092,
+          "p95": 503.394993,
           "n": 3
         }
       }
@@ -615,8 +615,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 500.181615,
-          "p95": 500.181615,
+          "p50": 500.91546,
+          "p95": 500.91546,
           "n": 1
         }
       }
@@ -644,8 +644,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 300.052043,
-          "p95": 300.94655,
+          "p50": 300.878469,
+          "p95": 301.065654,
           "n": 2
         }
       }
@@ -683,8 +683,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 600.416429,
-          "p95": 601.043168,
+          "p50": 600.651941,
+          "p95": 600.673222,
           "n": 3
         }
       }
@@ -741,8 +741,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 350.859584,
-          "p95": 351.043407,
+          "p50": 350.658862,
+          "p95": 350.896332,
           "n": 3
         }
       }
@@ -770,8 +770,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 0.063871,
-          "p95": 0.063871,
+          "p50": 0.054954,
+          "p95": 0.054954,
           "n": 1
         }
       }
@@ -799,8 +799,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 500.240927,
-          "p95": 500.849883,
+          "p50": 500.421664,
+          "p95": 500.612596,
           "n": 2
         }
       }
@@ -838,8 +838,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 1200.264029,
-          "p95": 1200.655712,
+          "p50": 1200.462877,
+          "p95": 1201.126987,
           "n": 4
         }
       }
@@ -877,12 +877,12 @@
         "failure_rate": 1,
         "denied": 0,
         "duration_ms": {
-          "p50": 900.626462,
-          "p95": 901.0998,
+          "p50": 900.349981,
+          "p95": 901.169836,
           "n": 8
         }
       }
     }
   ],
-  "until": "2026-12-24T21:12:36.58689829Z"
+  "until": "2026-12-24T22:07:15.972203761Z"
 }

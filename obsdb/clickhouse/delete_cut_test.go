@@ -202,7 +202,7 @@ func TestDeleteCutShort(t *testing.T) {
 		{"session, bare child", bare, session("s_nested"), &obsdb.Batch{}},
 		{"session and its fork", with(nested, twin(nested, 0)), session("s_nested"), ptr(twin(nested, 0))},
 		{"session and its fork, bare child", with(bare, twin(bare, 0)), session("s_nested"), ptr(twin(bare, 0))},
-		{"helper session", contractCase(t, "helper_child"), session("s_lead"), nil},
+		{"subagent session", contractCase(t, "subagent_child"), session("s_lead"), nil},
 		{"session with a compaction", contractCase(t, "thread_compaction"), session("s_compact"), nil},
 		{"run", nested, run, nil},
 		{"run, bare child", bare, run, nil},

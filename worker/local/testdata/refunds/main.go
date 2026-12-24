@@ -148,15 +148,15 @@ func main() {
 		case <-time.After(300 * time.Millisecond):
 			return "waited", nil
 		}
-	})
+	}, core.NoApproval())
 	hold := core.Tool("hold", "Hold until told to stop.", func(ctx context.Context, _ struct{}) (string, error) {
 		<-ctx.Done()
 		return "", ctx.Err()
-	})
+	}, core.NoApproval())
 	crash := core.Tool("crash", "Exit the process.", func(context.Context, struct{}) (string, error) {
 		os.Exit(3)
 		return "", nil
-	})
+	}, core.NoApproval())
 	agent := core.New(model{}, core.Name("refunds"), core.Instructions("Refund orders."), refund, wait, hold, crash)
 	// What the link does and why the process ends goes to stderr: the
 	// tests show it when one fails.

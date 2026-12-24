@@ -51,11 +51,11 @@ var migrations = func() map[int]string {
 // schemaEpoch names the history 0001 starts, stored on every
 // obsdb_migrations row. 0001 is edited in place and the epoch changed
 // when a schema cannot be reached from the one before: this one stores
-// weft 0.28's records.
-const schemaEpoch = "weft-0.28"
+// weft 0.29's records.
+const schemaEpoch = "weft-0.29"
 
 // olderEpochs are the ones before it; "" is a table without the column.
-var olderEpochs = []string{"", "rebuild"}
+var olderEpochs = []string{"", "rebuild", "weft-0.28"}
 
 func highestMigration() int {
 	versions := sortedVersions()

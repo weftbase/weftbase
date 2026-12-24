@@ -43,9 +43,9 @@ func TestRunsTurnMarks(t *testing.T) {
 	if un := read(t, "thread_compaction", "/v1/runs"); len(un) == 0 || un[run(4)].SessionCompactions != 0 {
 		t.Errorf("an unnarrowed page carries marks, or nothing: %+v", un)
 	}
-	// helper_child: the lead's turn delegated one session, from the step
+	// subagent_child: the lead's turn delegated one session, from the step
 	// its first run made.
-	if got := read(t, "helper_child", "/v1/runs?session=s_lead"); got[run(1)].DelegatedSessions != 1 || got[run(2)].DelegatedSessions != 0 {
-		t.Errorf("helper_child marks = %+v; want one delegated session on the lead's first run", got)
+	if got := read(t, "subagent_child", "/v1/runs?session=s_lead"); got[run(1)].DelegatedSessions != 1 || got[run(2)].DelegatedSessions != 0 {
+		t.Errorf("subagent_child marks = %+v; want one delegated session on the lead's first run", got)
 	}
 }

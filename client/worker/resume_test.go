@@ -28,7 +28,7 @@ type refundDesk struct {
 func newRefundDesk(steps ...wefttest.Step) *refundDesk {
 	d := &refundDesk{model: wefttest.Script(steps...), spans: tracetest.NewInMemoryExporter()}
 	lookup := core.Tool("lookup", "Look an order up.",
-		func(context.Context, struct{}) (string, error) { return "order 42: $20", nil })
+		func(context.Context, struct{}) (string, error) { return "order 42: $20", nil }, core.NoApproval())
 	refund := core.Tool("refund", "Refund an order.", func(context.Context, struct {
 		Order int `json:"order"`
 	}) (string, error) {
@@ -144,23 +144,23 @@ func TestResumeAParkedRun(t *testing.T) {
 	}
 }
 
-// TestResumeAWeft024Checkpoint: a run parked by a build on weft 0.24 and
+// TestResumeAWeft028Checkpoint: a run parked by a build on weft 0.28 and
 // migrated to this one resumes, keeps its transcript and names the run
 // it continues.
 //
-// testdata/checkpoint-weft-0.24.2.json is the Checkpoint of the finished
-// ack a Runner sent at commit 63c91f1d (client v0.1.0, weft/core
-// v0.24.2, GOWORK=off) for the prompt "refund order 42" to an agent with
-// refundDesk's two tools whose model played askRefund's step, signature
-// "sig-024"; written to the file unchanged.
-func TestResumeAWeft024Checkpoint(t *testing.T) {
-	checkpoint, err := os.ReadFile("testdata/checkpoint-weft-0.24.2.json")
+// testdata/checkpoint-weft-0.28.1.json is the Checkpoint of the finished
+// ack a Runner sent at commit 0da91758 (weft/core v0.28.1) for the prompt
+// "refund order 42" to refundDesk's agent whose model played askRefund's
+// step; only the signature was changed, to "sig-028".
+func TestResumeAWeft028Checkpoint(t *testing.T) {
+	checkpoint, err := os.ReadFile("testdata/checkpoint-weft-0.28.1.json")
 	if err != nil {
 		t.Fatal(err)
 	}
+	const parked = "run_01MAN18QKG8W40D4YBB0AYCB58"
 	d := newRefundDesk(wefttest.Say("done"))
 	r := newRunner(t, nil, Spec(d.agent))
-	cmd := d.resume(t, "run_parked", checkpoint, wire.Decision{CallID: "call_refund", Decision: "approve"})
+	cmd := d.resume(t, parked, checkpoint, wire.Decision{CallID: "call_refund", Decision: "approve"})
 	if fin := finish(t, r, cmd); fin.Status != wire.StatusSucceeded {
 		t.Fatalf("resumed = %+v", fin)
 	}
@@ -171,12 +171,12 @@ func TestResumeAWeft024Checkpoint(t *testing.T) {
 	if msgs[0].Text() != "refund order 42" {
 		t.Errorf("first message = %+v, want the prompt", msgs[0])
 	}
-	want := core.ReasoningPart{Text: "Look first, then refund.", Signature: "sig-024"}
+	want := core.ReasoningPart{Text: "Look first, then refund.", Signature: "sig-028"}
 	if got := msgs[1].Content[0]; got != core.Part(want) {
 		t.Errorf("reasoning = %+v, want %+v", got, want)
 	}
-	if from := d.resumedFrom(cmd.RunID); from != "run_parked" {
-		t.Errorf("weft.resumed_from = %q, want run_parked", from)
+	if from := d.resumedFrom(cmd.RunID); from != parked {
+		t.Errorf("weft.resumed_from = %q, want %s", from, parked)
 	}
 }
 

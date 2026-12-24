@@ -16,8 +16,8 @@
       },
       "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
       "status": "pending",
-      "requested_at": "2026-12-24T21:11:29.365440972Z",
-      "expires_at": "2026-12-24T21:26:29.365373063Z",
+      "requested_at": "2026-12-24T22:06:03.842613455Z",
+      "expires_at": "2026-12-24T22:21:03.842535637Z",
       "agent_version": {
         "id": "agv_0000000000000000000000000A",
         "number": 1,
@@ -39,7 +39,7 @@
       },
       "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
       "status": "pending",
-      "requested_at": "2026-12-24T21:08:54.702964092Z",
+      "requested_at": "2026-12-24T22:03:24.057104786Z",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -63,7 +63,7 @@
       },
       "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
       "status": "pending",
-      "requested_at": "2026-12-24T21:10:42.757639144Z",
+      "requested_at": "2026-12-24T22:05:12.28540722Z",
       "agent_version": {
         "id": "agv_00000000000000000000000007",
         "number": 2,
@@ -87,7 +87,7 @@
       },
       "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
       "status": "pending",
-      "requested_at": "2026-12-24T21:11:34.43624031Z",
+      "requested_at": "2026-12-24T22:06:08.763034967Z",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -111,7 +111,7 @@
       },
       "args_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
       "status": "pending",
-      "requested_at": "2026-12-24T21:11:34.43624031Z",
+      "requested_at": "2026-12-24T22:06:08.763034967Z",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -125,30 +125,28 @@
       "object": "approval",
       "tenant_id": "ten_project",
       "run_id": "run_0000000000000000000000000D",
-      "call_id": "call_issue_refund_31",
+      "call_id": "call_give_store_credit_32",
       "agent": "refunds",
-      "tool": "issue_refund",
+      "tool": "give_store_credit",
       "args": {
-        "order_id": "1090",
-        "amount_usd": 212.50,
-        "reason": "customer request"
+        "order_id": "1077",
+        "amount_usd": 129.00
       },
       "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
-      "status": "denied",
-      "requested_at": "2026-12-24T21:11:35.566912468Z",
-      "outcome": "deny",
-      "reason": "outside the 30-day refund window",
-      "decided_at": "2026-12-24T21:11:40.582782628Z",
+      "status": "approved",
+      "requested_at": "2026-12-24T22:06:17.677324137Z",
+      "outcome": "approve",
+      "decided_at": "2026-12-24T22:06:22.699499157Z",
       "actor": {
         "kind": "key",
         "id": "key_00000000000000000000000001"
       },
-      "resumed_by": "run_0000000000000000000000000E",
+      "resumed_by": "run_00000000000000000000000005",
       "agent_version": {
-        "id": "agv_00000000000000000000000006",
-        "number": 1,
+        "id": "agv_00000000000000000000000007",
+        "number": 2,
         "labels": [
-          "prod"
+          "staging"
         ]
       },
       "actor_name": "bootstrap"
@@ -157,26 +155,26 @@
       "id": "appr_00000000000000000000000007",
       "object": "approval",
       "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000D",
-      "call_id": "call_issue_refund_30",
+      "run_id": "run_0000000000000000000000000E",
+      "call_id": "call_issue_refund_31",
       "agent": "refunds",
       "tool": "issue_refund",
       "args": {
-        "order_id": "1077",
-        "amount_usd": 129.00,
+        "order_id": "1090",
+        "amount_usd": 212.50,
         "reason": "customer request"
       },
       "args_sha256": "000000000000000000000000000000000000000000000000000000000000000c",
       "status": "denied",
-      "requested_at": "2026-12-24T21:11:35.566912468Z",
+      "requested_at": "2026-12-24T22:06:09.8961089Z",
       "outcome": "deny",
       "reason": "outside the 30-day refund window",
-      "decided_at": "2026-12-24T21:11:40.582197418Z",
+      "decided_at": "2026-12-24T22:06:14.913819882Z",
       "actor": {
         "kind": "key",
         "id": "key_00000000000000000000000001"
       },
-      "resumed_by": "run_0000000000000000000000000E",
+      "resumed_by": "run_0000000000000000000000000F",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -190,26 +188,26 @@
       "id": "appr_00000000000000000000000008",
       "object": "approval",
       "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000D",
-      "call_id": "call_issue_refund_29",
+      "run_id": "run_0000000000000000000000000E",
+      "call_id": "call_issue_refund_30",
       "agent": "refunds",
       "tool": "issue_refund",
       "args": {
-        "order_id": "1042",
-        "amount_usd": 64.00,
+        "order_id": "1077",
+        "amount_usd": 129.00,
         "reason": "customer request"
       },
       "args_sha256": "000000000000000000000000000000000000000000000000000000000000000d",
       "status": "denied",
-      "requested_at": "2026-12-24T21:11:35.566912468Z",
+      "requested_at": "2026-12-24T22:06:09.8961089Z",
       "outcome": "deny",
       "reason": "outside the 30-day refund window",
-      "decided_at": "2026-12-24T21:11:40.581540963Z",
+      "decided_at": "2026-12-24T22:06:14.912441317Z",
       "actor": {
         "kind": "key",
         "id": "key_00000000000000000000000001"
       },
-      "resumed_by": "run_0000000000000000000000000E",
+      "resumed_by": "run_0000000000000000000000000F",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -223,7 +221,70 @@
       "id": "appr_00000000000000000000000009",
       "object": "approval",
       "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000F",
+      "run_id": "run_0000000000000000000000000E",
+      "call_id": "call_issue_refund_29",
+      "agent": "refunds",
+      "tool": "issue_refund",
+      "args": {
+        "order_id": "1042",
+        "amount_usd": 64.00,
+        "reason": "customer request"
+      },
+      "args_sha256": "000000000000000000000000000000000000000000000000000000000000000e",
+      "status": "denied",
+      "requested_at": "2026-12-24T22:06:09.8961089Z",
+      "outcome": "deny",
+      "reason": "outside the 30-day refund window",
+      "decided_at": "2026-12-24T22:06:14.911300623Z",
+      "actor": {
+        "kind": "key",
+        "id": "key_00000000000000000000000001"
+      },
+      "resumed_by": "run_0000000000000000000000000F",
+      "agent_version": {
+        "id": "agv_00000000000000000000000006",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "actor_name": "bootstrap"
+    },
+    {
+      "id": "appr_0000000000000000000000000A",
+      "object": "approval",
+      "tenant_id": "ten_project",
+      "run_id": "run_0000000000000000000000000G",
+      "call_id": "call_pay_invoice_63",
+      "agent": "warehouse",
+      "tool": "pay_invoice",
+      "args": {
+        "payee": "Fennel Couriers",
+        "amount_usd": 86.40
+      },
+      "args_sha256": "000000000000000000000000000000000000000000000000000000000000000f",
+      "status": "approved",
+      "requested_at": "2026-12-24T22:05:46.826362422Z",
+      "expires_at": "2026-12-24T22:20:46.826279736Z",
+      "outcome": "approve",
+      "decided_at": "2026-12-24T22:05:51.838104091Z",
+      "actor": {
+        "kind": "key",
+        "id": "key_00000000000000000000000001"
+      },
+      "resumed_by": "run_0000000000000000000000000H",
+      "agent_version": {
+        "id": "agv_0000000000000000000000000A",
+        "number": 1,
+        "labels": []
+      },
+      "actor_name": "bootstrap"
+    },
+    {
+      "id": "appr_0000000000000000000000000B",
+      "object": "approval",
+      "tenant_id": "ten_project",
+      "run_id": "run_0000000000000000000000000J",
       "call_id": "call_send_payout_40",
       "agent": "payouts",
       "tool": "send_payout",
@@ -231,13 +292,13 @@
         "supplier": "Kiln \u0026 Co.",
         "amount_usd": 1250.00
       },
-      "args_sha256": "000000000000000000000000000000000000000000000000000000000000000e",
+      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000010",
       "status": "expired",
-      "requested_at": "2026-12-24T21:10:59.991901505Z",
-      "expires_at": "2026-12-24T21:11:05.991838345Z",
+      "requested_at": "2026-12-24T22:05:29.501500194Z",
+      "expires_at": "2026-12-24T22:05:35.501406186Z",
       "outcome": "deny",
       "reason": "approval expired",
-      "decided_at": "2026-12-24T21:11:06.054625718Z",
+      "decided_at": "2026-12-24T22:05:35.523668498Z",
       "actor": {
         "kind": "system"
       },
@@ -249,10 +310,10 @@
       }
     },
     {
-      "id": "appr_0000000000000000000000000A",
+      "id": "appr_0000000000000000000000000C",
       "object": "approval",
       "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000G",
+      "run_id": "run_0000000000000000000000000K",
       "call_id": "call_close_account_35",
       "agent": "refunds",
       "tool": "close_account",
@@ -260,75 +321,11 @@
         "customer": "cus_8841",
         "confirm": true
       },
-      "args_sha256": "000000000000000000000000000000000000000000000000000000000000000f",
+      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
       "status": "approved",
-      "requested_at": "2026-12-24T21:10:33.644779911Z",
+      "requested_at": "2026-12-24T22:05:03.17619573Z",
       "outcome": "approve",
-      "decided_at": "2026-12-24T21:10:38.667602177Z",
-      "actor": {
-        "kind": "key",
-        "id": "key_00000000000000000000000001"
-      },
-      "resumed_by": "run_0000000000000000000000000H",
-      "agent_version": {
-        "id": "agv_00000000000000000000000006",
-        "number": 1,
-        "labels": [
-          "prod"
-        ]
-      },
-      "actor_name": "bootstrap"
-    },
-    {
-      "id": "appr_0000000000000000000000000B",
-      "object": "approval",
-      "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000J",
-      "call_id": "call_issue_refund_34",
-      "agent": "refunds",
-      "tool": "issue_refund",
-      "args": {
-        "order_id": "1077",
-        "amount_usd": 129.00,
-        "reason": "account closure"
-      },
-      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000010",
-      "status": "approved",
-      "requested_at": "2026-12-24T21:10:26.912838298Z",
-      "outcome": "approve",
-      "decided_at": "2026-12-24T21:10:31.941632071Z",
-      "actor": {
-        "kind": "key",
-        "id": "key_00000000000000000000000001"
-      },
-      "resumed_by": "run_0000000000000000000000000G",
-      "agent_version": {
-        "id": "agv_00000000000000000000000006",
-        "number": 1,
-        "labels": [
-          "prod"
-        ]
-      },
-      "actor_name": "bootstrap"
-    },
-    {
-      "id": "appr_0000000000000000000000000C",
-      "object": "approval",
-      "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000K",
-      "call_id": "call_issue_refund_16",
-      "agent": "refunds",
-      "tool": "issue_refund",
-      "args": {
-        "order_id": "1042",
-        "amount_usd": 64.00,
-        "reason": "arrived damaged"
-      },
-      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
-      "status": "approved",
-      "requested_at": "2026-12-24T21:10:15.980764693Z",
-      "outcome": "approve",
-      "decided_at": "2026-12-24T21:10:21.010134238Z",
+      "decided_at": "2026-12-24T22:05:08.19987953Z",
       "actor": {
         "kind": "key",
         "id": "key_00000000000000000000000001"
@@ -348,25 +345,24 @@
       "object": "approval",
       "tenant_id": "ten_project",
       "run_id": "run_0000000000000000000000000N",
-      "call_id": "call_issue_refund_22",
+      "call_id": "call_issue_refund_34",
       "agent": "refunds",
       "tool": "issue_refund",
       "args": {
-        "order_id": "1090",
-        "amount_usd": 212.50,
-        "reason": "changed mind"
+        "order_id": "1077",
+        "amount_usd": 129.00,
+        "reason": "account closure"
       },
-      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
-      "status": "denied",
-      "requested_at": "2026-12-24T21:10:07.786469886Z",
-      "outcome": "deny",
-      "reason": "outside the 30-day refund window",
-      "decided_at": "2026-12-24T21:10:12.815944791Z",
+      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000012",
+      "status": "approved",
+      "requested_at": "2026-12-24T22:04:56.441497423Z",
+      "outcome": "approve",
+      "decided_at": "2026-12-24T22:05:01.472119675Z",
       "actor": {
         "kind": "key",
         "id": "key_00000000000000000000000001"
       },
-      "resumed_by": "run_0000000000000000000000000P",
+      "resumed_by": "run_0000000000000000000000000K",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -380,7 +376,7 @@
       "id": "appr_0000000000000000000000000E",
       "object": "approval",
       "tenant_id": "ten_project",
-      "run_id": "run_0000000000000000000000000Q",
+      "run_id": "run_0000000000000000000000000P",
       "call_id": "call_issue_refund_16",
       "agent": "refunds",
       "tool": "issue_refund",
@@ -391,14 +387,79 @@
       },
       "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
       "status": "approved",
-      "requested_at": "2026-12-24T21:09:57.260824827Z",
+      "requested_at": "2026-12-24T22:04:45.494376983Z",
       "outcome": "approve",
-      "decided_at": "2026-12-24T21:10:02.291643691Z",
+      "decided_at": "2026-12-24T22:04:50.531008444Z",
       "actor": {
         "kind": "key",
         "id": "key_00000000000000000000000001"
       },
-      "resumed_by": "run_0000000000000000000000000R",
+      "resumed_by": "run_0000000000000000000000000Q",
+      "agent_version": {
+        "id": "agv_00000000000000000000000006",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "actor_name": "bootstrap"
+    },
+    {
+      "id": "appr_0000000000000000000000000F",
+      "object": "approval",
+      "tenant_id": "ten_project",
+      "run_id": "run_0000000000000000000000000R",
+      "call_id": "call_issue_refund_22",
+      "agent": "refunds",
+      "tool": "issue_refund",
+      "args": {
+        "order_id": "1090",
+        "amount_usd": 212.50,
+        "reason": "changed mind"
+      },
+      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000013",
+      "status": "denied",
+      "requested_at": "2026-12-24T22:04:37.285681308Z",
+      "outcome": "deny",
+      "reason": "outside the 30-day refund window",
+      "decided_at": "2026-12-24T22:04:42.322646341Z",
+      "actor": {
+        "kind": "key",
+        "id": "key_00000000000000000000000001"
+      },
+      "resumed_by": "run_0000000000000000000000000S",
+      "agent_version": {
+        "id": "agv_00000000000000000000000006",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "actor_name": "bootstrap"
+    },
+    {
+      "id": "appr_0000000000000000000000000G",
+      "object": "approval",
+      "tenant_id": "ten_project",
+      "run_id": "run_0000000000000000000000000T",
+      "call_id": "call_issue_refund_16",
+      "agent": "refunds",
+      "tool": "issue_refund",
+      "args": {
+        "order_id": "1042",
+        "amount_usd": 64.00,
+        "reason": "arrived damaged"
+      },
+      "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
+      "status": "approved",
+      "requested_at": "2026-12-24T22:04:26.745822806Z",
+      "outcome": "approve",
+      "decided_at": "2026-12-24T22:04:31.780185592Z",
+      "actor": {
+        "kind": "key",
+        "id": "key_00000000000000000000000001"
+      },
+      "resumed_by": "run_0000000000000000000000000V",
       "agent_version": {
         "id": "agv_00000000000000000000000006",
         "number": 1,
@@ -409,7 +470,7 @@
       "actor_name": "bootstrap"
     }
   ],
-  "total": 14,
+  "total": 16,
   "pending": 5,
   "next_offset": null
 }

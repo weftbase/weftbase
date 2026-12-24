@@ -16,7 +16,7 @@ import (
 // stormAgent is a run of steps steps, each streaming deltas text deltas
 // and calls tool calls.
 func stormAgent(steps, deltas, calls int, opts ...core.Option) *core.Agent {
-	echo := core.Tool("echo", "Echoes.", func(context.Context, struct{}) (string, error) { return "ok", nil })
+	echo := core.Tool("echo", "Echoes.", func(context.Context, struct{}) (string, error) { return "ok", nil }, core.NoApproval())
 	turns := make([]wefttest.Step, 0, steps+1)
 	for s := range steps {
 		evs := make([]core.ModelEvent, 0, deltas+calls+1)

@@ -144,10 +144,10 @@ func recordAnsweredRun(t *testing.T, url, runID, shape string) {
 	type in struct {
 		OrderID string `json:"order_id"`
 	}
-	lookup := core.Tool("lookup_order", "Look up.", func(context.Context, in) (string, error) { return "shipped", nil })
+	lookup := core.Tool("lookup_order", "Look up.", func(context.Context, in) (string, error) { return "shipped", nil }, core.NoApproval())
 	refund := core.Tool("refund", "Refund.", func(context.Context, in) (string, error) {
 		return "", &core.ToolError{Code: "RATE_LIMITED", Message: "429"}
-	})
+	}, core.NoApproval())
 	turns := []wefttest.Step{
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"42"}`, ID: "c1"}),
 		wefttest.ToolCalls(wefttest.Call{Name: "refund", Args: `{"order_id":"42"}`, ID: "c2"}),

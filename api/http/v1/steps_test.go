@@ -67,7 +67,7 @@ func recordStepsRun(t *testing.T, url, runID string, meta map[string]string, des
 		rec.SetBody(attribute.StringValue("orders cache miss"))
 		appLog.Emit(ctx, rec)
 		return "order 42 shipped", nil
-	})
+	}, core.NoApproval())
 	refund := core.Tool("refund", "Refund an order.", func(context.Context, orderIn) (string, error) {
 		return "refunded", nil
 	}, core.RequireApproval())
@@ -85,7 +85,7 @@ func recordStepsRun(t *testing.T, url, runID string, meta map[string]string, des
 	), "glm-b"}
 	agent := core.New(a, append([]core.Option{
 		core.Name("orders"), core.Instructions("You are a support agent."),
-		lookup, refund, core.Subagent("research", "Research an order.", child),
+		lookup, refund, core.Subagent("research", "Research an order.", child, core.NoApproval()),
 		core.PrepareStep(func(_ context.Context, step int, req core.ModelRequest) (core.ModelRequest, error) {
 			if step != 2 || len(req.Messages) < 4 {
 				return req, nil
@@ -474,7 +474,7 @@ func TestStepMaxTokensCalls(t *testing.T) {
 	ts, _ := requestsServer(t)
 	run := func(id string, dest ...otel.DestOption) {
 		withPipeline(t, ts.URL, true, func(prov []core.Option) {
-			touch := core.Tool("touch", "Touch.", func(context.Context, struct{}) (string, error) { return "ok", nil })
+			touch := core.Tool("touch", "Touch.", func(context.Context, struct{}) (string, error) { return "ok", nil }, core.NoApproval())
 			agent := core.New(wefttest.Script(
 				wefttest.Raw(
 					core.ModelToolCall{ID: "c1", Name: "touch", Args: json.RawMessage(`{}`)},
@@ -717,7 +717,7 @@ func TestStepRealEdges(t *testing.T) {
 	ts, _ := requestsServer(t)
 	withPipeline(t, ts.URL, true, func(prov []core.Option) {
 		big := core.Tool("big", "Big.", func(context.Context, struct{}) (string, error) { return strings.Repeat("x", 100), nil },
-			core.MaxResultBytes(10))
+			core.MaxResultBytes(10), core.NoApproval())
 		refund := core.Tool("refund", "Refund.", func(context.Context, struct{}) (string, error) { return "refunded", nil },
 			core.RequireApproval())
 		agent := core.New(wefttest.Script(
@@ -770,7 +770,7 @@ func TestStepRealEdges(t *testing.T) {
 func TestStepResultCutOnTheWay(t *testing.T) {
 	ts, _ := requestsServer(t)
 	withPipeline(t, ts.URL, true, func(prov []core.Option) {
-		big := core.Tool("big", "Big.", func(context.Context, struct{}) (string, error) { return strings.Repeat("x", 1000), nil })
+		big := core.Tool("big", "Big.", func(context.Context, struct{}) (string, error) { return strings.Repeat("x", 1000), nil }, core.NoApproval())
 		agent := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "big", Args: `{}`, ID: "c_big"}), wefttest.Say("done")),
 			append([]core.Option{big}, prov...)...)
 		if _, err := agent.Generate(context.Background(), core.RunID("r_cut"), core.Prompt("go")); err != nil {

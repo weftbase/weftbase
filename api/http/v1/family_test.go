@@ -71,7 +71,7 @@ func TestFamilyOfParallelAgents(t *testing.T) {
 				return wefttest.ToolCalls(wefttest.Call{Name: "check", ID: "k1", Args: `{"prompt":"` + p + `!"}`})
 			}
 			return wefttest.Say("Found it.")
-		}), core.Subagent("check", "Checks a fact.", checker)))
+		}), core.Subagent("check", "Checks a fact.", checker, core.NoApproval())))
 		var calls []wefttest.Call
 		want := []string{"lead (session) succeeded: Hi. -> null"}
 		for i := range 8 {
@@ -80,8 +80,8 @@ func TestFamilyOfParallelAgents(t *testing.T) {
 				fmt.Sprintf("    checker (run) succeeded: Topic %d! -> Checked Topic %d! [k1@0]", i, i))
 		}
 		lead := obsdbtest.Define(t, "lead", r.agent("lead", []wefttest.Step{wefttest.Say("Hello."),
-			wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1"}), wefttest.ToolCalls(calls...), wefttest.Say("All done.")}, heldTool("look", nil)),
-			thread.Helper("research", "Researches.", researcher))
+			wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1"}), wefttest.ToolCalls(calls...), wefttest.Say("All done.")}, heldTool("look", core.NoApproval())),
+			thread.Subagent("research", "Researches.", researcher, thread.ToolPolicy(core.NoApproval())))
 		r.Threads = obsdbtest.NewThreads(t, []*thread.Definition{lead})
 		s := r.Start("acme", "s_lead", lead)
 		r.Ask(s, "Hi.")
@@ -158,12 +158,12 @@ func TestFamilyOfARun(t *testing.T) {
 		ask := core.Tool("ask_desk", "Asks the desk.", func(ctx context.Context, _ struct{}) (string, error) {
 			res, err := desk.Generate(ctx, core.Prompt("May I?"))
 			return res.Text(), err
-		})
+		}, core.NoApproval())
 		prompt := func(name, id string) wefttest.Step {
 			return wefttest.ToolCalls(wefttest.Call{Name: name, ID: id, Args: `{"prompt":"Do ` + id + `."}`})
 		}
 		lead := r.agent("lead", []wefttest.Step{prompt("look", "d1"), wefttest.ToolCalls(wefttest.Call{Name: "ask_desk", ID: "d2"}),
-			prompt("refund", "d3"), wefttest.Say("Done.")}, core.Subagent("look", "Looks.", says("looker", "Seen.")), ask,
+			prompt("refund", "d3"), wefttest.Say("Done.")}, core.Subagent("look", "Looks.", says("looker", "Seen."), core.NoApproval()), ask,
 			core.Subagent("refund", "Refunds.", says("refunder", "\n\nRefunded.\n"), core.RequireApproval()))
 		ctx := context.Background()
 		first, err := lead.Generate(ctx, core.Prompt("Refund it."))
@@ -206,7 +206,7 @@ func TestFamilyOfFixtures(t *testing.T) {
 		{"session_nested", "support (session) succeeded: When did A-1002 ship? In French. -> null\n" +
 			"  researcher (run) succeeded: When did A-1002 ship? -> It left on Monday. [q1@0]\n" +
 			"  translator (run) succeeded: It left on Monday. -> Il est parti lundi. [f1@1]"},
-		{"helper_child", "investment-lead (session) succeeded: Analyse ACME and recommend. -> null\n" +
+		{"subagent_child", "investment-lead (session) succeeded: Analyse ACME and recommend. -> null\n" +
 			"  market-analyst (session) succeeded: Analyse ACME -> ACME: P/E 18.2, momentum +12%. [d1@0]"},
 		{"resumed", "support-desk (run) succeeded: Refund order 1234. -> null"},
 		{"ledger_turn", "support (session) succeeded: Refund A-1002. -> null"},

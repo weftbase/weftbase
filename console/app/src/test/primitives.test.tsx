@@ -187,6 +187,22 @@ describe("the arguments of a call in a conversation", () => {
         message={{ role: "assistant", content: [part] } as unknown as Message}
       />
     ).container
+  it("name weft, not the user, as the author of a call's late answer", () => {
+    const said = (text: string) => {
+      const { container } = render(
+        <MessageView
+          message={{ role: "user", content: [{ type: "text", text }] }}
+        />
+      )
+      return container.querySelector(".table-head")?.textContent
+    }
+    expect(said("Refund it.")).toBe("User")
+    expect(
+      said(
+        "[weft] News about an earlier call whose outcome was unknown: pay {} (call c1)."
+      )
+    ).toBe("weft")
+  })
   it("mark what nobody can see, in the line and in full", () => {
     const call = { type: "tool_call", id: "c", name: "pay" }
     const box = show({ ...call, args: { to: "Acme\u3164Ltd\u00A0" } })

@@ -58,7 +58,7 @@ func TestSameCallIDInASession(t *testing.T) {
 			core.Tool("look", "Looks.", func(context.Context, struct{}) (string, error) {
 				time.Sleep(50 * time.Millisecond)
 				return "", nil
-			})))
+			}, core.NoApproval())))
 		lead := obsdbtest.Define(t, "lead", r.agent("lead", []wefttest.Step{
 			call1("email", `{"order_id":"A-1"}`), call1("clerk", `{"prompt":"ask"}`), call1("refund", `{"order_id":"A-1"}`),
 			call1("email", `{"order_id":"A-2"}`), wefttest.Say("done")},
@@ -66,7 +66,7 @@ func TestSameCallIDInASession(t *testing.T) {
 				OrderID string `json:"order_id"`
 			}) (string, error) {
 				return "mailed " + in.OrderID, nil
-			}), heldTool("refund", core.RequireApproval())), thread.Helper("clerk", "Ask the clerk.", child))
+			}, core.NoApproval()), heldTool("refund", core.RequireApproval())), thread.Subagent("clerk", "Ask the clerk.", child, thread.ToolPolicy(core.NoApproval())))
 		r.Threads = obsdbtest.NewThreads(t, []*thread.Definition{lead})
 		s := r.Start("", "s", lead)
 		r.Send(s, "Refund it.")
@@ -99,19 +99,19 @@ func TestSameCallIDInARun(t *testing.T) {
 		agent := r.agent("lead", []wefttest.Step{
 			call1("look", `{"prompt":"see"}`), call1("print", `{"page":"one"}`), call1("nest", `{}`), call1("print", `{"page":"two"}`),
 			call1("refund", `{"prompt":"A-1"}`), call1("wipe", `{}`), call1("nest", `{}`), wefttest.Say("done")},
-			core.Subagent("look", "Looks.", says("looker", "seen")),
+			core.Subagent("look", "Looks.", says("looker", "seen"), core.NoApproval()),
 			core.Subagent("refund", "Refunds.", says("refunder", "refunded"), core.RequireApproval()),
 			core.Tool("print", "Prints.", func(_ context.Context, in struct {
 				Page string `json:"page"`
 			}) (string, error) {
 				return "", errors.New("no paper for page " + in.Page)
-			}),
+			}, core.NoApproval()),
 			core.Tool("nest", "Asks another agent.", func(ctx context.Context, _ struct{}) (string, error) {
 				if _, err := inner.Generate(ctx, core.Prompt("in")); err != nil {
 					return "", err
 				}
 				return "nested", nil
-			}),
+			}, core.NoApproval()),
 			core.Tool("wipe", "Wipes.", func(context.Context, struct{}) (string, error) { return "", nil },
 				core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict { return core.AutoDeny("never") })))
 		turn := core.Metadata(map[string]string{"weft.session.id": "s", "weft.turn": "1"})

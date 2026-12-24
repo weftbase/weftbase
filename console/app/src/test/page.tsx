@@ -194,7 +194,7 @@ export const node = (over: Partial<FamilyNode>): FamilyNode => ({
 })
 
 const NS = "back-office"
-/** A user's session, a helper session, and two runs under it, the
+/** A user's session, a subagent session, and two runs under it, the
  * deepest of which failed. */
 export const FAMILY: FamilyNode[] = [
   node({

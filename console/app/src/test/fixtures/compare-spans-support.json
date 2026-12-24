@@ -6,8 +6,8 @@
       "parent_span_id": "",
       "name": "invoke_agent support",
       "kind": "internal",
-      "start": "2026-12-24T21:08:35.989657905Z",
-      "end": "2026-12-24T21:08:41.245838199Z",
+      "start": "2026-12-24T22:03:05.315764552Z",
+      "end": "2026-12-24T22:03:10.573102309Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -18,22 +18,22 @@
         "gen_ai.request.model": "gpt-4o-mini",
         "gen_ai.usage.input_tokens": 2358,
         "gen_ai.usage.output_tokens": 219,
-        "weft.instructions.hash": "0000000000000000000000000000000000000000000000000000000000000012",
+        "weft.instructions.hash": "0000000000000000000000000000000000000000000000000000000000000014",
         "weft.logs.bridged": 0,
         "weft.manifest.hash": "0000000000000000000000000000000000000000000000000000000000000005",
         "weft.run.events": 12,
-        "weft.run.id": "run_0000000000000000000000000S",
+        "weft.run.id": "run_0000000000000000000000000W",
         "weft.run.messages": 6,
         "weft.run.steps": 3,
         "weft.run.stop_reason": "stop",
         "weft.run.stopped_by": "final_answer",
-        "weft.version": "v0.28.1",
+        "weft.version": "v0.29.0",
         "weftbase.agent_version": "agv_00000000000000000000000001",
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -41,8 +41,8 @@
       "parent_span_id": "0000000000000002",
       "name": "chat gpt-4o-mini",
       "kind": "client",
-      "start": "2026-12-24T21:08:35.989931945Z",
-      "end": "2026-12-24T21:08:36.791116655Z",
+      "start": "2026-12-24T22:03:05.315975161Z",
+      "end": "2026-12-24T22:03:06.117348312Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -57,7 +57,7 @@
         "gen_ai.usage.input_tokens": 405,
         "gen_ai.usage.output_tokens": 38,
         "weft.model.tool_calls": 1,
-        "weft.run.id": "run_0000000000000000000000000S",
+        "weft.run.id": "run_0000000000000000000000000W",
         "weft.step.index": 0,
         "weft.stream": true,
         "weftbase.agent_version": "agv_00000000000000000000000001",
@@ -65,7 +65,7 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -73,8 +73,8 @@
       "parent_span_id": "0000000000000002",
       "name": "execute_tool lookup_order",
       "kind": "internal",
-      "start": "2026-12-24T21:08:36.791204852Z",
-      "end": "2026-12-24T21:08:37.242326715Z",
+      "start": "2026-12-24T22:03:06.117518214Z",
+      "end": "2026-12-24T22:03:06.568085083Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -82,7 +82,7 @@
         "gen_ai.operation.name": "execute_tool",
         "gen_ai.tool.call.id": "call_lookup_order_06",
         "gen_ai.tool.name": "lookup_order",
-        "weft.run.id": "run_0000000000000000000000000S",
+        "weft.run.id": "run_0000000000000000000000000W",
         "weft.step.index": 0,
         "weft.tool.result_bytes": 94,
         "weft.tool.seq": 1,
@@ -91,7 +91,7 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -99,8 +99,8 @@
       "parent_span_id": "0000000000000002",
       "name": "chat gpt-4o-mini",
       "kind": "client",
-      "start": "2026-12-24T21:08:37.242505243Z",
-      "end": "2026-12-24T21:08:37.842722505Z",
+      "start": "2026-12-24T22:03:06.568280543Z",
+      "end": "2026-12-24T22:03:07.169127054Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -115,7 +115,7 @@
         "gen_ai.usage.input_tokens": 590,
         "gen_ai.usage.output_tokens": 52,
         "weft.model.tool_calls": 1,
-        "weft.run.id": "run_0000000000000000000000000S",
+        "weft.run.id": "run_0000000000000000000000000W",
         "weft.step.index": 1,
         "weft.stream": true,
         "weftbase.agent_version": "agv_00000000000000000000000001",
@@ -123,7 +123,7 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -131,8 +131,8 @@
       "parent_span_id": "0000000000000002",
       "name": "execute_tool billing",
       "kind": "internal",
-      "start": "2026-12-24T21:08:37.842784493Z",
-      "end": "2026-12-24T21:08:39.944742075Z",
+      "start": "2026-12-24T22:03:07.169295523Z",
+      "end": "2026-12-24T22:03:09.272313043Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -140,7 +140,7 @@
         "gen_ai.operation.name": "execute_tool",
         "gen_ai.tool.call.id": "call_billing_07",
         "gen_ai.tool.name": "billing",
-        "weft.run.id": "run_0000000000000000000000000S",
+        "weft.run.id": "run_0000000000000000000000000W",
         "weft.step.index": 1,
         "weft.tool.origin": "subagent",
         "weft.tool.result_bytes": 97,
@@ -150,7 +150,7 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -158,8 +158,8 @@
       "parent_span_id": "0000000000000006",
       "name": "invoke_agent billing",
       "kind": "internal",
-      "start": "2026-12-24T21:08:37.842842473Z",
-      "end": "2026-12-24T21:08:39.944733128Z",
+      "start": "2026-12-24T22:03:07.169413597Z",
+      "end": "2026-12-24T22:03:09.272297172Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -170,25 +170,25 @@
         "gen_ai.request.model": "acme-billing-ft-1",
         "gen_ai.usage.input_tokens": 560,
         "gen_ai.usage.output_tokens": 63,
-        "weft.instructions.hash": "0000000000000000000000000000000000000000000000000000000000000014",
+        "weft.instructions.hash": "0000000000000000000000000000000000000000000000000000000000000016",
         "weft.logs.bridged": 5,
-        "weft.manifest.hash": "0000000000000000000000000000000000000000000000000000000000000015",
+        "weft.manifest.hash": "0000000000000000000000000000000000000000000000000000000000000017",
         "weft.parent.call.id": "call_billing_07",
-        "weft.parent.run.id": "run_0000000000000000000000000S",
+        "weft.parent.run.id": "run_0000000000000000000000000W",
         "weft.run.events": 8,
-        "weft.run.id": "run_0000000000000000000000000S/1/call_billing_07",
+        "weft.run.id": "run_0000000000000000000000000W/1/call_billing_07",
         "weft.run.messages": 4,
         "weft.run.steps": 2,
         "weft.run.stop_reason": "stop",
         "weft.run.stopped_by": "final_answer",
-        "weft.version": "v0.28.1",
+        "weft.version": "v0.29.0",
         "weftbase.agent_version": "agv_00000000000000000000000001",
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S/1/call_billing_07",
-      "parent_run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W/1/call_billing_07",
+      "parent_run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -196,8 +196,8 @@
       "parent_span_id": "0000000000000007",
       "name": "chat acme-billing-ft-1",
       "kind": "client",
-      "start": "2026-12-24T21:08:37.842920671Z",
-      "end": "2026-12-24T21:08:38.343073594Z",
+      "start": "2026-12-24T22:03:07.169489311Z",
+      "end": "2026-12-24T22:03:07.66988762Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -212,7 +212,7 @@
         "gen_ai.usage.input_tokens": 216,
         "gen_ai.usage.output_tokens": 22,
         "weft.model.tool_calls": 1,
-        "weft.run.id": "run_0000000000000000000000000S/1/call_billing_07",
+        "weft.run.id": "run_0000000000000000000000000W/1/call_billing_07",
         "weft.step.index": 0,
         "weft.stream": true,
         "weftbase.agent_version": "agv_00000000000000000000000001",
@@ -220,8 +220,8 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S/1/call_billing_07",
-      "parent_run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W/1/call_billing_07",
+      "parent_run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -229,8 +229,8 @@
       "parent_span_id": "0000000000000007",
       "name": "execute_tool list_charges",
       "kind": "internal",
-      "start": "2026-12-24T21:08:38.343151392Z",
-      "end": "2026-12-24T21:08:39.043731298Z",
+      "start": "2026-12-24T22:03:07.669991217Z",
+      "end": "2026-12-24T22:03:08.371048497Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -238,7 +238,7 @@
         "gen_ai.operation.name": "execute_tool",
         "gen_ai.tool.call.id": "call_list_charges_15",
         "gen_ai.tool.name": "list_charges",
-        "weft.run.id": "run_0000000000000000000000000S/1/call_billing_07",
+        "weft.run.id": "run_0000000000000000000000000W/1/call_billing_07",
         "weft.step.index": 0,
         "weft.tool.result_bytes": 101,
         "weft.tool.seq": 1,
@@ -247,8 +247,8 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S/1/call_billing_07",
-      "parent_run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W/1/call_billing_07",
+      "parent_run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -256,8 +256,8 @@
       "parent_span_id": "0000000000000007",
       "name": "chat acme-billing-ft-1",
       "kind": "client",
-      "start": "2026-12-24T21:08:39.043834864Z",
-      "end": "2026-12-24T21:08:39.944660791Z",
+      "start": "2026-12-24T22:03:08.371209823Z",
+      "end": "2026-12-24T22:03:09.272202573Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -272,7 +272,7 @@
         "gen_ai.usage.input_tokens": 344,
         "gen_ai.usage.output_tokens": 41,
         "weft.model.tool_calls": 0,
-        "weft.run.id": "run_0000000000000000000000000S/1/call_billing_07",
+        "weft.run.id": "run_0000000000000000000000000W/1/call_billing_07",
         "weft.step.index": 1,
         "weft.stream": true,
         "weft.ttft_ms": 901,
@@ -281,8 +281,8 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S/1/call_billing_07",
-      "parent_run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W/1/call_billing_07",
+      "parent_run_id": "run_0000000000000000000000000W"
     },
     {
       "trace_id": "00000000000000000000000000000006",
@@ -290,8 +290,8 @@
       "parent_span_id": "0000000000000002",
       "name": "chat gpt-4o-mini",
       "kind": "client",
-      "start": "2026-12-24T21:08:39.944852735Z",
-      "end": "2026-12-24T21:08:41.245763758Z",
+      "start": "2026-12-24T22:03:09.272455743Z",
+      "end": "2026-12-24T22:03:10.573036885Z",
       "status": "ok",
       "status_message": "",
       "service": "support-build",
@@ -306,7 +306,7 @@
         "gen_ai.usage.input_tokens": 803,
         "gen_ai.usage.output_tokens": 66,
         "weft.model.tool_calls": 0,
-        "weft.run.id": "run_0000000000000000000000000S",
+        "weft.run.id": "run_0000000000000000000000000W",
         "weft.step.index": 2,
         "weft.stream": true,
         "weft.ttft_ms": 1301,
@@ -315,11 +315,11 @@
         "weftbase.tenant_id": "ten_project"
       },
       "events": [],
-      "run_id": "run_0000000000000000000000000S"
+      "run_id": "run_0000000000000000000000000W"
     }
   ],
   "holes": [],
   "chain": [
-    "run_0000000000000000000000000S"
+    "run_0000000000000000000000000W"
   ]
 }

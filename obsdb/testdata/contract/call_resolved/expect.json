@@ -1,0 +1,222 @@
+{
+  "case": "call_resolved",
+  "description": "a refund whose outcome nobody knew, a person who says it was done, and the turn that reads it",
+  "comment": "The second turn's input ends with the user's question; what weft tells the model about the refund comes before it and is nobody's message.",
+  "runs": [
+    {
+      "id": "a1100000000000000000000000000001",
+      "trace_id": "8e9738c50c6ce09cd0eae18ea007c181",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_resolved",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:44:00Z",
+      "finished": "2026-10-01T09:44:00.008Z",
+      "last_seen": "2026-10-01T09:44:00.008Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "calls_returned",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "50253ec27e493d86eb95314b8c11f3024e1b8e85839f0104cf204f6699ddef02",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "problems": {
+        "tool_errors": 1
+      },
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "tool_calls",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [
+        {
+          "name": "issue_refund",
+          "call_id": "r1",
+          "step": 0,
+          "seq": 1,
+          "status": "error",
+          "error_type": "tool_error"
+        }
+      ],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000002",
+      "trace_id": "8e9738c50c6ce09cd0eae18ea007c181",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_resolved",
+      "turn": 1,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:44:00.006Z",
+      "finished": "2026-10-01T09:44:00.018Z",
+      "last_seen": "2026-10-01T09:44:00.018Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "50253ec27e493d86eb95314b8c11f3024e1b8e85839f0104cf204f6699ddef02",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 1,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    },
+    {
+      "id": "a1100000000000000000000000000003",
+      "trace_id": "e93b3eb3b2ea5d63aa231aacf0d48bb5",
+      "service": "contract-app",
+      "agent": "support",
+      "provider": "wefttest",
+      "model": "script",
+      "session_id": "s_resolved",
+      "turn": 2,
+      "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
+      "weft_version": "v0.0.0-contract",
+      "started": "2026-10-01T09:44:00.01Z",
+      "finished": "2026-10-01T09:44:00.03Z",
+      "last_seen": "2026-10-01T09:44:00.03Z",
+      "status": "succeeded",
+      "steps": 1,
+      "stop_reason": "stop",
+      "stopped_by": "final_answer",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "event_count": 4,
+      "message_count": 2,
+      "delta_count": 1,
+      "instructions_hash": "57e8f485cbb5aab3a684a972d8cc3981c066cbf52ef8706d75f2bc0a831c78f7",
+      "catalog_hash": "50253ec27e493d86eb95314b8c11f3024e1b8e85839f0104cf204f6699ddef02",
+      "request_count": 1,
+      "events_emitted": 4,
+      "messages_emitted": 2,
+      "chat": [
+        {
+          "step": 0,
+          "model": "script",
+          "response_model": "script",
+          "finish_reason": "stop",
+          "input_tokens": 10,
+          "output_tokens": 5,
+          "status": "ok"
+        }
+      ],
+      "tools": [],
+      "parallelism": [
+        4
+      ],
+      "holes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "s_resolved",
+      "agent": "support",
+      "turns": 2,
+      "runs": 3,
+      "status": "succeeded",
+      "first_prompt": "Refund A-1002, please.",
+      "usage": {
+        "input_tokens": 30,
+        "output_tokens": 15
+      },
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ]
+    }
+  ],
+  "turns": [
+    {
+      "session": "s_resolved",
+      "turn": 1,
+      "status": "succeeded",
+      "steps": 2,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000001",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "calls_returned"
+        },
+        {
+          "id": "a1100000000000000000000000000002",
+          "first_step": 1,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 10
+      }
+    },
+    {
+      "session": "s_resolved",
+      "turn": 2,
+      "status": "succeeded",
+      "steps": 1,
+      "runs": [
+        {
+          "id": "a1100000000000000000000000000003",
+          "first_step": 0,
+          "steps": 1,
+          "stopped_by": "final_answer"
+        }
+      ],
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      }
+    }
+  ]
+}

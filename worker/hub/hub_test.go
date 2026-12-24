@@ -35,7 +35,7 @@ type fake struct {
 func newFake(agent string) *fake {
 	body := []byte(`{"weft":1,"agents":[{"name":"` + agent + `"}]}`)
 	return &fake{events: make(chan wire.Frame, 64), reg: wire.Registration{Placement: wire.PlacementLocal,
-		Build:  wire.Build{Digest: "sha256:f0", WeftVersion: "v0.28.0"},
+		Build:  wire.Build{Digest: "sha256:f0", WeftVersion: "v0.29.0"},
 		Agents: []wire.AgentRegistration{{Name: agent, Manifest: body, ManifestHash: registry.ManifestHash(body)}}}}
 }
 
@@ -295,15 +295,15 @@ func TestUnreadableFinishedAckEndsTheRun(t *testing.T) {
 	}
 }
 
-// TestABuildOnAnOldWeftIsRefused: what a build on weft before 0.27
+// TestABuildOnAnOldWeftIsRefused: what a build on weft before 0.29
 // records, this server cannot read. It is refused before anything of it
 // is registered, whatever its placement.
 func TestABuildOnAnOldWeftIsRefused(t *testing.T) {
 	e := setup(t, time.Second, newFake("a"))
 	old := newFake("old")
-	old.reg.Build = wire.Build{Digest: "sha256:01d", WeftVersion: "v0.24.2"}
+	old.reg.Build = wire.Build{Digest: "sha256:01d", WeftVersion: "v0.28.1"}
 	_, _, err := e.h.Attach(context.Background(), e.s, old)
-	if err == nil || !strings.Contains(err.Error(), "v0.24.2") || !strings.Contains(err.Error(), "rebuild it") {
+	if err == nil || !strings.Contains(err.Error(), "v0.28.1") || !strings.Contains(err.Error(), "rebuild it") {
 		t.Fatalf("Attach = %v, want a refusal that names the version and says to rebuild", err)
 	}
 	if _, err := e.l.Admit(context.Background(), e.s, events.System, sessions.AdmitRequest{Agent: "old", Input: wire.Input{Prompt: "x"}}); !errors.Is(err, store.ErrNotFound) {

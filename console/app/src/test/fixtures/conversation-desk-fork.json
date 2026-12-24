@@ -19,9 +19,9 @@
       "last_run_id": "00000000000000000000000000000008",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T21:12:10.78873975Z",
-      "finished": "2026-12-24T21:12:11.589866913Z",
-      "last_seen": "2026-12-24T21:12:11.589866913Z",
+      "started": "2026-12-24T22:06:50.184656048Z",
+      "finished": "2026-12-24T22:06:50.985436835Z",
+      "last_seen": "2026-12-24T22:06:50.985436835Z",
       "waits": [],
       "prompt_preview": "What if I return the kettle instead?",
       "model": {
@@ -29,7 +29,7 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 801,
+      "duration_ms": 800,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 480,
@@ -43,7 +43,23 @@
       "input_known": true,
       "reply": "Returns are free within 30 days; I can email you a label for order #1042.",
       "tool_calls": 0,
-      "marks": []
+      "marks": [
+        {
+          "at": "2026-12-24T22:06:50.985827045Z",
+          "fact_at": "2026-12-24T22:06:50.985Z",
+          "record": "thread",
+          "kind": "turn.end",
+          "event": "weft.thread.turn.end",
+          "lane": "other",
+          "turn_key": "00000000000000000000000000000007",
+          "turn": 2,
+          "entry": "raaaaaaaaaaaaaaaaaaaaaaaaab",
+          "content_mark": "none",
+          "fields": {
+            "state": "answered"
+          }
+        }
+      ]
     },
     {
       "key": "00000000000000000000000000000009",
@@ -56,13 +72,13 @@
       "last_run_id": "00000000000000000000000000000001",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T21:12:11.590600404Z",
+      "started": "2026-12-24T22:06:50.986344206Z",
       "finished": null,
-      "last_seen": "2026-12-24T21:12:12.291381543Z",
+      "last_seen": "2026-12-24T22:06:51.687349167Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T21:12:12.291Z",
-        "expires": "2026-12-25T21:12:12.291Z"
+        "oldest": "2026-12-24T22:06:51.687Z",
+        "expires": "2026-12-25T22:06:51.687Z"
       },
       "waits": [
         {
@@ -72,12 +88,12 @@
           "run_id": "00000000000000000000000000000001",
           "step": 0,
           "state": "waiting",
-          "requested_at": "2026-12-24T21:12:12.291Z",
-          "expires_at": "2026-12-25T21:12:12.291Z",
+          "requested_at": "2026-12-24T22:06:51.687Z",
+          "expires_at": "2026-12-25T22:06:51.687Z",
           "args": {
             "order_id": "1042"
           },
-          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
           "approvers_needed": 1,
           "approvers_counted": 0,
           "decisions": [],
@@ -114,21 +130,21 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-24T21:12:12.291774989Z",
-          "fact_at": "2026-12-24T21:12:12.291Z",
+          "at": "2026-12-24T22:06:51.68791979Z",
+          "fact_at": "2026-12-24T22:06:51.687Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
           "lane": "approvals",
           "turn_key": "00000000000000000000000000000009",
           "turn": 3,
-          "entry": "raaaaaaaaaaaaaaaaaaaaaaaaab",
+          "entry": "raaaaaaaaaaaaaaaaaaaaaaaaac",
           "content_mark": "none",
           "state": "waiting",
           "fields": {
-            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
+            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000018",
             "call_id": "call_start_return_47",
-            "expiry": "2026-12-25T21:12:12.291Z",
+            "expiry": "2026-12-25T22:06:51.687Z",
             "tool": "start_return",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab"
           }

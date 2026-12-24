@@ -213,7 +213,7 @@ func TestStepPages(t *testing.T) {
 // TestStepLinesBothAddresses: a step of a session has one line, at its
 // turn's address and at its run's.
 func TestStepLinesBothAddresses(t *testing.T) {
-	for _, fixture := range []string{"step_retried", "session_turns", "session_nested", "wait_closed", "helper_child", "ledger_turn"} {
+	for _, fixture := range []string{"step_retried", "session_turns", "session_nested", "wait_closed", "subagent_child", "ledger_turn"} {
 		t.Run(fixture, func(t *testing.T) {
 			eachStore(t, func(t *testing.T, db obsdb.DB) {
 				h, n := contractServer(t, db, fixture), 0
@@ -359,7 +359,7 @@ func TestSessionStepLines(t *testing.T) {
 			wefttest.ToolCalls(orderCall("refund", "c1", "A-1"), orderCall("email", "c2", "A-1")),
 			wefttest.ToolCalls(wefttest.Call{Name: "clerk", ID: "h1", Args: `{"prompt":"refund A-1"}`}),
 			wefttest.Say("done")},
-			heldTool("refund", core.RequireApproval()), heldTool("email", core.RequireApproval())), thread.Helper("clerk", "Ask the clerk.", child))
+			heldTool("refund", core.RequireApproval()), heldTool("email", core.RequireApproval())), thread.Subagent("clerk", "Ask the clerk.", child, thread.ToolPolicy(core.NoApproval())))
 		r.Threads = obsdbtest.NewThreads(t, []*thread.Definition{lead})
 		s := r.Start("", "s", lead)
 		r.Send(s, "Refund it.")

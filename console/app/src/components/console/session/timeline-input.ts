@@ -38,7 +38,7 @@ function turnWaits(
     const from = Date.parse(story[0].requested_at ?? "")
     const open = w.state === "waiting"
     const to = open ? null : Date.parse(w.closed_at ?? "")
-    // A helper session's own wait is on that session's page.
+    // A subagent session's own wait is on that session's page.
     if (w.session_id || Number.isNaN(from) || Number.isNaN(to ?? 0)) continue
     const said = open ? undefined : heldMarker(story, turn.started).text
     const key = `${w.run_id}/${w.step}`

@@ -8,7 +8,7 @@ package main
 // person, a grant given and then used, a message steered into a running
 // turn and one queued behind it, a compaction, a turn interrupted by
 // the next message, a turn rolled back, two calls of one turn answered
-// differently, a subagent, a helper with a session of its own, and a
+// differently, a subagent inside a call, one with a session of its own, and a
 // fork that is left waiting for a person.
 
 import (
@@ -44,7 +44,7 @@ const (
 	deskLabel     = "Yes please, start the return."
 
 	askPoints = "Points balance of customer cus_8841."            // the desk to its loyalty subagent
-	askPrices = "Find the lowest price for the Red Kettle 1.7 L." // the desk to its price_check helper
+	askPrices = "Find the lowest price for the Red Kettle 1.7 L." // the desk to its price_check subagent
 )
 
 // deskNamespace is the namespace of the desk's sessions: with the id it
@@ -103,7 +103,7 @@ func deskAgent(speed shop.Speed, gate <-chan struct{}) *core.Agent {
 			case <-gate:
 				return result, nil
 			}
-		}, core.Idempotent()) // a lookup: a turn that only looked things up can be rolled back
+		}, core.Idempotent(), core.NoApproval()) // a lookup: a turn that only looked things up can be rolled back
 	}
 	// A subagent runs inside the desk's own tool call.
 	loyalty := core.New(shop.NewModel(core.ModelInfo{Provider: "openai", Name: "gpt-4o-mini"}, speed, map[string][]shop.Beat{
@@ -116,7 +116,7 @@ func deskAgent(speed shop.Speed, gate <-chan struct{}) *core.Agent {
 		core.Instructions("You know the store's loyalty programme."),
 		shop.Slow(speed, 300*time.Millisecond, "points_balance", "A customer's points.", func(context.Context, queryIn) (string, error) {
 			return `{"points":1250,"worth_usd":12.50}`, nil
-		}, core.Idempotent()),
+		}, core.Idempotent(), core.NoApproval()),
 	)
 	return core.New(shop.NewModel(core.ModelInfo{Provider: "anthropic", Name: "claude-haiku-4-5"}, speed, map[string][]shop.Beat{
 		deskHello: {shop.Say(700*time.Millisecond, 240, 26, "Not yet: order #1042 (Blue Kettle, $64.00) is being packed and ships tomorrow.")},
@@ -166,7 +166,7 @@ func deskAgent(speed shop.Speed, gate <-chan struct{}) *core.Agent {
 		core.Instructions("You are the order desk of an online kitchenware store. Prices are in USD."),
 		shop.Slow(speed, 400*time.Millisecond, "add_gift_wrap", "Add gift wrap to an order.", func(_ context.Context, in orderIn) (string, error) {
 			return `{"order_id":"` + in.OrderID + `","gift_wrap":true}`, nil
-		}, core.RequireApproval()),
+		}, core.RequireApproval(), core.AllowAlways()),
 		held("order_history", "A customer's past orders.", `[{"order_id":"1042","month":"this"},{"order_id":"1077","month":"this"},{"order_id":"1090","month":"last"}]`),
 		held("warehouse_stock", "Stock in the warehouse.", `{"in_stock":6}`),
 		held("shipping_options", "Where an order can ship, and what it costs.", `{"office":{"usd":0},"home":{"usd":0}}`),
@@ -182,12 +182,12 @@ func deskAgent(speed shop.Speed, gate <-chan struct{}) *core.Agent {
 		shop.Slow(speed, 500*time.Millisecond, "start_return", "Email the customer a return label.", func(_ context.Context, in orderIn) (string, error) {
 			return `{"order_id":"` + in.OrderID + `","label":"sent"}`, nil
 		}, core.RequireApproval()),
-		core.Subagent("loyalty", "Ask the loyalty specialist about points.", loyalty),
+		core.Subagent("loyalty", "Ask the loyalty specialist about points.", loyalty, core.NoApproval()),
 	)
 }
 
 // deskDefinition is what the desk's sessions run: the agent, how they
-// are compacted, and the price_check helper, whose every call is a child
+// are compacted, and the price_check subagent, whose every call is a child
 // session.
 func deskDefinition(speed shop.Speed, gate <-chan struct{}) (*thread.Definition, error) {
 	prices, err := thread.Define("price-checker", core.New(shop.NewModel(core.ModelInfo{Provider: "openai", Name: "gpt-4o-mini"}, speed, map[string][]shop.Beat{
@@ -200,13 +200,13 @@ func deskDefinition(speed shop.Speed, gate <-chan struct{}) (*thread.Definition,
 		core.Instructions("You compare the store's prices with other shops."),
 		shop.Slow(speed, 900*time.Millisecond, "competitor_prices", "Other shops' prices for a product.", func(context.Context, queryIn) (string, error) {
 			return `[{"shop":"Pots & Co.","usd":58.00},{"shop":"Kettle Corner","usd":66.00}]`, nil
-		}, core.Idempotent()),
+		}, core.Idempotent(), core.NoApproval()),
 	), thread.Compaction(thread.CompactionConfig{Window: 200_000}))
 	if err != nil {
 		return nil, err
 	}
 	return thread.Define("desk", deskAgent(speed, gate),
-		thread.Helper("price_check", "Have a colleague look up other shops' prices.", prices),
+		thread.Subagent("price_check", "Have a colleague look up other shops' prices.", prices, thread.ToolPolicy(core.NoApproval())),
 		thread.Compaction(thread.CompactionConfig{SummaryModel: summarizer{speed, deskSummarized}, Window: 200_000, KeepRecent: 1}))
 }
 
@@ -399,7 +399,7 @@ func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *th
 	}
 
 	// 8. A subagent answers inside the turn's tool call.
-	// 9. A helper answers from a child session.
+	// 9. A subagent answers from a child session.
 	for _, text := range []string{deskPoints, deskMatch} {
 		if _, _, err := say(ctx, s, text, 0); err != nil {
 			return err

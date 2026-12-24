@@ -43,7 +43,7 @@ func TestGoldens(t *testing.T) {
 	deadline := time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)
 	golden(t, "registration", Registration{
 		Instance: "host-a/1234", Host: "host-a", PID: 1234, Placement: PlacementLocal,
-		Build:        Build{Digest: "sha256:abc", Kind: BuildBinary, WeftVersion: "v0.28.0", VCS: &VCS{Revision: "deadbeef"}},
+		Build:        Build{Digest: "sha256:abc", Kind: BuildBinary, WeftVersion: "v0.29.0", VCS: &VCS{Revision: "deadbeef"}},
 		Agents:       []AgentRegistration{{Name: "support", Manifest: json.RawMessage(`{"weft":1,"agents":[{"name":"support"}]}`), ManifestHash: "f00d", Concurrency: 4}},
 		Capabilities: []string{EventRun, EventCancel}, HeartbeatMS: 60000,
 	})

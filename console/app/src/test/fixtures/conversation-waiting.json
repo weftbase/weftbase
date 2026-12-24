@@ -13,13 +13,13 @@
       "status": "succeeded",
       "agent": "refunds",
       "run_count": 1,
-      "first_run_id": "run_00000000000000000000000010",
-      "last_run_id": "run_00000000000000000000000010",
+      "first_run_id": "run_00000000000000000000000013",
+      "last_run_id": "run_00000000000000000000000013",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T21:08:51.8009264Z",
-      "finished": "2026-12-24T21:08:52.301685211Z",
-      "last_seen": "2026-12-24T21:08:52.301871554Z",
+      "started": "2026-12-24T22:03:21.162842778Z",
+      "finished": "2026-12-24T22:03:21.669403827Z",
+      "last_seen": "2026-12-24T22:03:21.669955233Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -27,7 +27,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 500,
+      "duration_ms": 506,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,
@@ -61,12 +61,12 @@
       "last_run_id": "run_0000000000000000000000000A",
       "steps": 2,
       "issues": 0,
-      "started": "2026-12-24T21:08:52.349459588Z",
+      "started": "2026-12-24T22:03:21.70294617Z",
       "finished": null,
-      "last_seen": "2026-12-24T21:08:54.702911652Z",
+      "last_seen": "2026-12-24T22:03:24.057029754Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T21:08:54.702911652Z"
+        "oldest": "2026-12-24T22:03:24.057029754Z"
       },
       "waits": [
         {
@@ -76,7 +76,7 @@
           "run_id": "run_0000000000000000000000000A",
           "step": 1,
           "state": "waiting",
-          "requested_at": "2026-12-24T21:08:54.702964092Z",
+          "requested_at": "2026-12-24T22:03:24.057104786Z",
           "args": {
             "order_id": "1077",
             "amount_usd": 129.00,

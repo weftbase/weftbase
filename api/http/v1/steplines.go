@@ -98,7 +98,7 @@ type callLine struct {
 	Waits       []heldCall `json:"waits"`
 }
 
-// callChild is what a call started: a run, or a helper session.
+// callChild is what a call started: a run, or a subagent session.
 type callChild struct {
 	RunID     string `json:"run_id,omitempty"`
 	SessionID string `json:"session_id,omitempty"`
@@ -312,11 +312,11 @@ type lineBuilder struct {
 	of  linesOf
 	ctl *control
 
-	recs    map[string]obsdb.StepRecords // of the page's steps
-	resumed map[string]obsdb.StepRecords // of the runs that went on from one of them (decidedIn)
-	waits   []heldCall
-	kids    []startedRun
-	helpers map[stepCall]callChild
+	recs      map[string]obsdb.StepRecords // of the page's steps
+	resumed   map[string]obsdb.StepRecords // of the runs that went on from one of them (decidedIn)
+	waits     []heldCall
+	kids      []startedRun
+	subagents map[stepCall]callChild
 }
 
 // stepCall is a call of a turn's step: a call id may repeat in the next.
@@ -476,7 +476,7 @@ func (b *lineBuilder) read(steps []lineAt) error {
 	var g errgroup.Group
 	g.Go(func() (err error) { b.recs, err = b.s.db.StepRecords(b.ctx, list); return })
 	g.Go(func() (err error) { whole, err = wholeRuns(b.ctx, b.s.db, failed); return })
-	g.Go(b.readHelpers)
+	g.Go(b.readSubagents)
 	err := g.Wait()
 	if err != nil {
 		return err
@@ -540,15 +540,15 @@ func (b *lineBuilder) readWaits() (err error) {
 	return err
 }
 
-// readHelpers finds the helper sessions the turn's calls started.
-func (b *lineBuilder) readHelpers() error {
-	b.helpers = map[stepCall]callChild{}
+// readSubagents finds the subagent sessions the turn's calls started.
+func (b *lineBuilder) readSubagents() error {
+	b.subagents = map[stepCall]callChild{}
 	er, ok := b.s.db.(obsdb.SessionEventReader)
 	if t := b.of.turn; !ok || t == nil || len(t.Runs) == 0 {
 		return nil
 	}
 	key := b.of.turn.Runs[0].Session()
-	q := obsdb.SessionEventQuery{Session: key, TurnKeys: []string{b.of.turn.Key}, Kinds: []string{"helper.call"}}
+	q := obsdb.SessionEventQuery{Session: key, TurnKeys: []string{b.of.turn.Key}, Kinds: []string{"subagent.call"}}
 	_, err := eachEvent(b.ctx, er, q, turnMarksPages*obsdb.MaxSessionEventLimit, func(e obsdb.SessionEvent) {
 		var h struct {
 			CallID string `json:"call_id"`
@@ -561,7 +561,7 @@ func (b *lineBuilder) readHelpers() error {
 					step = r.FirstStep
 				}
 			}
-			b.helpers[stepCall{step, h.CallID}] = callChild{SessionID: h.Child, Namespace: key.Namespace}
+			b.subagents[stepCall{step, h.CallID}] = callChild{SessionID: h.Child, Namespace: key.Namespace}
 		}
 	})
 	return err
@@ -608,7 +608,7 @@ func started(r obsdb.RunRow) startedRun {
 
 // childOf is what the call of the step started.
 func (b *lineBuilder) childOf(at lineAt, c callLine) *callChild {
-	if h, ok := b.helpers[stepCall{at.inTurn, c.CallID}]; ok && at.inTurn >= 0 {
+	if h, ok := b.subagents[stepCall{at.inTurn, c.CallID}]; ok && at.inTurn >= 0 {
 		return &h
 	}
 	for _, k := range b.kids {
@@ -659,7 +659,7 @@ func (b *lineBuilder) made(at lineAt) *madeStep {
 	m.calls = sr.callsOf(at.own, m.evs, m.spans, m.evs.finishBody.Reason == core.StopMaxTokens)
 	for _, h := range b.waits {
 		asked := h.RunID == at.run && h.Step != nil && (*h.Step == at.inTurn || at.inTurn < 0 && *h.Step == at.own)
-		if id := cmp.Or(h.HelperCallID, h.CallID); asked && id != "" {
+		if id := cmp.Or(h.SubagentCallID, h.CallID); asked && id != "" {
 			m.calls.call(id, h.Tool).hold(h)
 		}
 	}

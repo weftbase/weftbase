@@ -19,12 +19,12 @@ type Approval struct {
 	ArgsSHA256 string
 	Revises    string // the ID an edit closed to open this one
 	// Session is the session whose call it is. In a parent's turn it is
-	// the helper session one of the turn's calls started, and Helper
+	// the subagent session one of the turn's calls started, and Subagent
 	// that call's id; "" for the turn's own.
-	Session SessionKey
-	Helper  string
+	Session  SessionKey
+	Subagent string
 	// Run and Step are the turn's step that asked for the call (for a
-	// helper's, the call that started it): "" and -1 when the records do
+	// subagent's, the call that started it): "" and -1 when the records do
 	// not say.
 	Run  string
 	Step int
@@ -89,7 +89,7 @@ type OpenWaitQuery struct {
 }
 
 // OpenWait is a call a session waits on now that its app alone answers:
-// one of the session's own, no helper's and none of a run the ledger
+// one of the session's own, no subagent's and none of a run the ledger
 // holds.
 type OpenWait struct {
 	Approval

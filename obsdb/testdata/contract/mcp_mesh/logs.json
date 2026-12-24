@@ -88,10 +88,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900000000000",
+              "observedTimeUnixNano": "1790847960000000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900000000000",
+              "timeUnixNano": "1790847960000000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -150,10 +150,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900001000000",
+              "observedTimeUnixNano": "1790847960001000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900001000000",
+              "timeUnixNano": "1790847960001000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -206,10 +206,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900002000000",
+              "observedTimeUnixNano": "1790847960002000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900002000000",
+              "timeUnixNano": "1790847960002000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -256,10 +256,10 @@
               },
               "eventName": "weft.tools",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900003000000",
+              "observedTimeUnixNano": "1790847960003000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000002",
-              "timeUnixNano": "1790847900003000000",
+              "timeUnixNano": "1790847960003000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -318,10 +318,10 @@
               },
               "eventName": "weft.request",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900004000000",
+              "observedTimeUnixNano": "1790847960004000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000002",
-              "timeUnixNano": "1790847900004000000",
+              "timeUnixNano": "1790847960004000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -374,10 +374,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900005000000",
+              "observedTimeUnixNano": "1790847960005000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900005000000",
+              "timeUnixNano": "1790847960005000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -442,10 +442,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900006000000",
+              "observedTimeUnixNano": "1790847960006000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900006000000",
+              "timeUnixNano": "1790847960006000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -510,10 +510,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900007000000",
+              "observedTimeUnixNano": "1790847960007000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900007000000",
+              "timeUnixNano": "1790847960007000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -578,10 +578,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900008000000",
+              "observedTimeUnixNano": "1790847960008000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900008000000",
+              "timeUnixNano": "1790847960008000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -646,10 +646,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900009000000",
+              "observedTimeUnixNano": "1790847960009000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900009000000",
+              "timeUnixNano": "1790847960009000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -714,10 +714,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900010000000",
+              "observedTimeUnixNano": "1790847960010000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900010000000",
+              "timeUnixNano": "1790847960010000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -782,10 +782,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900011000000",
+              "observedTimeUnixNano": "1790847960011000000",
               "severityNumber": "SEVERITY_NUMBER_WARN",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900011000000",
+              "timeUnixNano": "1790847960011000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -850,10 +850,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900012000000",
+              "observedTimeUnixNano": "1790847960012000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900012000000",
+              "timeUnixNano": "1790847960012000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -918,10 +918,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900013000000",
+              "observedTimeUnixNano": "1790847960013000000",
               "severityNumber": "SEVERITY_NUMBER_WARN",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900013000000",
+              "timeUnixNano": "1790847960013000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -986,10 +986,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900014000000",
+              "observedTimeUnixNano": "1790847960014000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900014000000",
+              "timeUnixNano": "1790847960014000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1050,14 +1050,14 @@
                 }
               ],
               "body": {
-                "stringValue": "{\"type\":\"tool_finish\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":10,\"call_id\":\"call_5\",\"name\":\"svc_archive_statement\",\"content\":\"mcp: connection closed: calling \\\"tools/call\\\": client is closing\",\"is_error\":true}"
+                "stringValue": "{\"type\":\"tool_finish\",\"run_id\":\"a1100000000000000000000000000001\",\"seq\":10,\"call_id\":\"call_5\",\"name\":\"svc_archive_statement\",\"content\":\"mcp: connection closed: calling \\\"tools/call\\\"\",\"is_error\":true}"
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900015000000",
+              "observedTimeUnixNano": "1790847960015000000",
               "severityNumber": "SEVERITY_NUMBER_WARN",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900015000000",
+              "timeUnixNano": "1790847960015000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1106,14 +1106,14 @@
                 }
               ],
               "body": {
-                "stringValue": "[{\"role\":\"tool\",\"content\":[{\"type\":\"tool_result\",\"call_id\":\"call_1\",\"name\":\"customer_profile\",\"content\":\"customer 42: Acme SARL\",\"is_error\":false},{\"type\":\"tool_result\",\"call_id\":\"call_2\",\"name\":\"svc_get_invoice\",\"content\":\"INV-9: 120 EUR, due 2026-10-01, unpaid\",\"is_error\":false},{\"type\":\"tool_result\",\"call_id\":\"call_3\",\"name\":\"svc_legacy_ledger\",\"content\":\"ledger offline: maintenance window until 18:00\",\"is_error\":true},{\"type\":\"tool_result\",\"call_id\":\"call_4\",\"name\":\"svc_export_statement\",\"content\":\"mcp: calling \\\"tools/call\\\": statement service unreachable\",\"is_error\":true},{\"type\":\"tool_result\",\"call_id\":\"call_5\",\"name\":\"svc_archive_statement\",\"content\":\"mcp: connection closed: calling \\\"tools/call\\\": client is closing\",\"is_error\":true}]}]"
+                "stringValue": "[{\"role\":\"tool\",\"content\":[{\"type\":\"tool_result\",\"call_id\":\"call_1\",\"name\":\"customer_profile\",\"content\":\"customer 42: Acme SARL\",\"is_error\":false},{\"type\":\"tool_result\",\"call_id\":\"call_2\",\"name\":\"svc_get_invoice\",\"content\":\"INV-9: 120 EUR, due 2026-10-01, unpaid\",\"is_error\":false},{\"type\":\"tool_result\",\"call_id\":\"call_3\",\"name\":\"svc_legacy_ledger\",\"content\":\"ledger offline: maintenance window until 18:00\",\"is_error\":true},{\"type\":\"tool_result\",\"call_id\":\"call_4\",\"name\":\"svc_export_statement\",\"content\":\"mcp: calling \\\"tools/call\\\": statement service unreachable\",\"is_error\":true},{\"type\":\"tool_result\",\"call_id\":\"call_5\",\"name\":\"svc_archive_statement\",\"content\":\"mcp: connection closed: calling \\\"tools/call\\\"\",\"is_error\":true}]}]"
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900016000000",
+              "observedTimeUnixNano": "1790847960016000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900016000000",
+              "timeUnixNano": "1790847960016000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1178,10 +1178,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900017000000",
+              "observedTimeUnixNano": "1790847960017000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900017000000",
+              "timeUnixNano": "1790847960017000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1234,10 +1234,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900018000000",
+              "observedTimeUnixNano": "1790847960018000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900018000000",
+              "timeUnixNano": "1790847960018000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1296,10 +1296,10 @@
               },
               "eventName": "weft.request",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900019000000",
+              "observedTimeUnixNano": "1790847960019000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000008",
-              "timeUnixNano": "1790847900019000000",
+              "timeUnixNano": "1790847960019000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1346,10 +1346,10 @@
               },
               "eventName": "weft.delta",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900020000000",
+              "observedTimeUnixNano": "1790847960020000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900020000000",
+              "timeUnixNano": "1790847960020000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1402,10 +1402,10 @@
               },
               "eventName": "weft.messages",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900021000000",
+              "observedTimeUnixNano": "1790847960021000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900021000000",
+              "timeUnixNano": "1790847960021000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1476,10 +1476,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900022000000",
+              "observedTimeUnixNano": "1790847960022000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900022000000",
+              "timeUnixNano": "1790847960022000000",
               "traceId": "7ace0000000000000000000000000001"
             },
             {
@@ -1526,10 +1526,10 @@
               },
               "eventName": "weft.event",
               "flags": 1,
-              "observedTimeUnixNano": "1790847900023000000",
+              "observedTimeUnixNano": "1790847960023000000",
               "severityNumber": "SEVERITY_NUMBER_INFO",
               "spanId": "5ba0000000000001",
-              "timeUnixNano": "1790847900023000000",
+              "timeUnixNano": "1790847960023000000",
               "traceId": "7ace0000000000000000000000000001"
             }
           ],

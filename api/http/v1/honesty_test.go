@@ -36,7 +36,7 @@ func recordAttrsRun(t *testing.T, url, runID string, dest ...otel.DestOption) {
 	}
 	logs := core.Tool("read_logs", "Read the logs.", func(context.Context, in) (string, error) {
 		return strings.Repeat("log line ", 12), nil
-	})
+	}, core.NoApproval())
 	agent := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "read_logs", Args: `{"q":"1"}`, ID: "c1"}),
 		wefttest.Say("ok"),
@@ -390,8 +390,8 @@ func TestStepHolesBothCuts(t *testing.T) {
 		Q string `json:"q" jsonschema:"the query"`
 	}
 	big := core.Tool("big", "Big.", func(context.Context, in) (string, error) { return strings.Repeat("x", 100), nil },
-		core.MaxResultBytes(10)) // the core cuts it: 10 bytes and the marker, under the destination's 48
-	long := core.Tool("long", "Long.", func(context.Context, in) (string, error) { return strings.Repeat("y", 100), nil })
+		core.MaxResultBytes(10), core.NoApproval()) // the core cuts it: 10 bytes and the marker, under the destination's 48
+	long := core.Tool("long", "Long.", func(context.Context, in) (string, error) { return strings.Repeat("y", 100), nil }, core.NoApproval())
 	agent := core.New(wefttest.Script(
 		wefttest.ToolCalls(
 			wefttest.Call{Name: "big", Args: `{"q":"1"}`, ID: "c1"},

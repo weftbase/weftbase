@@ -211,17 +211,17 @@ func (t *turn) settle(over, open bool, now time.Time) {
 	}
 }
 
-// adopt adds what the helper sessions the turn's calls started wait for
-// (f.Children): weft lists a helper's open approvals on its parent.
+// adopt adds what the subagent sessions the turn's calls started wait for
+// (f.Children): weft lists a subagent's open approvals on its parent.
 func (t *turn) adopt(children map[obsdb.SessionKey]*session) {
-	for _, h := range openHelpers(t.events) {
+	for _, h := range openSubagents(t.events) {
 		c := children[h.child]
 		if c == nil {
 			continue
 		}
 		for _, a := range c.turns[len(c.turns)-1].Approvals {
 			if a.State == obsdb.ApprovalWaiting {
-				a.Helper, a.Run, a.Step = h.call, "", -1
+				a.Subagent, a.Run, a.Step = h.call, "", -1
 				t.Approvals = append(t.Approvals, a)
 			}
 		}
@@ -249,22 +249,22 @@ func (t *turn) waits() *obsdb.Waiting {
 	return &w
 }
 
-type helper struct {
+type subagent struct {
 	child obsdb.SessionKey
 	call  string
 	at    time.Time
 }
 
-// openHelpers are the helper calls among events whose answer is not
+// openSubagents are the subagent calls among events whose answer is not
 // recorded.
-func openHelpers(events []obsdb.SessionEvent) []helper {
-	made, answered := helpersOf(events)
-	return slices.DeleteFunc(made, func(h helper) bool { return answered[h.child] })
+func openSubagents(events []obsdb.SessionEvent) []subagent {
+	made, answered := subagentsOf(events)
+	return slices.DeleteFunc(made, func(h subagent) bool { return answered[h.child] })
 }
 
-// helpersOf are the helper calls among events, the first that names each
+// subagentsOf are the subagent calls among events, the first that names each
 // session, and the sessions whose answer is recorded.
-func helpersOf(events []obsdb.SessionEvent) (made []helper, answered map[obsdb.SessionKey]bool) {
+func subagentsOf(events []obsdb.SessionEvent) (made []subagent, answered map[obsdb.SessionKey]bool) {
 	type body struct {
 		Child string `json:"child_session"`
 		Call  string `json:"call_id"`
@@ -272,7 +272,7 @@ func helpersOf(events []obsdb.SessionEvent) (made []helper, answered map[obsdb.S
 	answered = map[obsdb.SessionKey]bool{}
 	for _, e := range events {
 		kind := obsdb.SessionEventKind(e)
-		if kind != helperCall && kind != helperResult {
+		if kind != subagentCall && kind != subagentResult {
 			continue
 		}
 		var b body
@@ -280,10 +280,10 @@ func helpersOf(events []obsdb.SessionEvent) (made []helper, answered map[obsdb.S
 			continue
 		}
 		k := obsdb.SessionKey{Namespace: e.Session.Namespace, ID: b.Child}
-		if kind == helperResult {
+		if kind == subagentResult {
 			answered[k] = true
-		} else if !slices.ContainsFunc(made, func(h helper) bool { return h.child == k }) {
-			made = append(made, helper{k, b.Call, e.Time})
+		} else if !slices.ContainsFunc(made, func(h subagent) bool { return h.child == k }) {
+			made = append(made, subagent{k, b.Call, e.Time})
 		}
 	}
 	return made, answered
@@ -376,7 +376,7 @@ func (t *turn) placeCalls(said map[string][]obsdb.TranscriptBatch, ran map[trace
 	byCall := map[string][]*obsdb.Approval{}
 	for i := range t.Approvals {
 		a := &t.Approvals[i]
-		if id := cmp.Or(a.Helper, a.CallID); a.Revises == "" { // an edit's is where what it revises is
+		if id := cmp.Or(a.Subagent, a.CallID); a.Revises == "" { // an edit's is where what it revises is
 			byCall[id] = append(byCall[id], a)
 		}
 	}

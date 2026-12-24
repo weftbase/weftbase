@@ -245,7 +245,7 @@ func TestCancelARunningRun(t *testing.T) {
 		started <- struct{}{}
 		<-ctx.Done()
 		return "", ctx.Err()
-	})
+	}, core.NoApproval())
 	agent := core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("never")), core.Name("slow"), wait)
 	serveAgents(t, app, digestA, agent)
 	code, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "slow", "input": map[string]any{"prompt": "go"}})
@@ -361,7 +361,7 @@ type stubExec struct {
 
 func newStub(name string) *stubExec {
 	body := []byte(`{"weft":1,"agents":[{"name":"` + name + `"}]}`)
-	return &stubExec{reg: wire.Registration{Placement: wire.PlacementRemote, Build: wire.Build{Digest: "sha256:5ab", WeftVersion: "v0.28.0"},
+	return &stubExec{reg: wire.Registration{Placement: wire.PlacementRemote, Build: wire.Build{Digest: "sha256:5ab", WeftVersion: "v0.29.0"},
 		Agents: []wire.AgentRegistration{{Name: name, Manifest: body, ManifestHash: registry.ManifestHash(body)}}}}
 }
 

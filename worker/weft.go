@@ -10,7 +10,7 @@ import (
 // OldestWeft is the oldest weft release a build may be made with. A
 // build on an earlier one records its runs in a form this server does
 // not read.
-const OldestWeft = "v0.27.0"
+const OldestWeft = "v0.29.0"
 
 // CheckWeft refuses the weft version a build registered with
 // (wire.Build.WeftVersion) when it is older than OldestWeft: the error

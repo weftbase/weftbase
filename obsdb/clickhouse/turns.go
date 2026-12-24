@@ -528,17 +528,17 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 		return turns.Spend(ctx, s, rowPtrs(f.Runs))
 	})
 	g.Go(func() (err error) {
-		if f.Helpers, err = s.runsOf(ctx, "SessionParent", keys); err != nil {
+		if f.Subagents, err = s.runsOf(ctx, "SessionParent", keys); err != nil {
 			return err
 		}
-		return turns.Spend(ctx, s, rowPtrs(f.Helpers))
+		return turns.Spend(ctx, s, rowPtrs(f.Subagents))
 	})
 	g.Go(func() (err error) { f.Events, err = s.Events(ctx, keys, turns.EventKinds); return err })
 	if err := g.Wait(); err != nil {
 		return f, err
 	}
 	if parents := turns.Parents(f.Runs); len(parents) > 0 {
-		f.ParentCalls, err = s.Events(ctx, parents, turns.HelperCalls)
+		f.ParentCalls, err = s.Events(ctx, parents, turns.SubagentCalls)
 	}
 	return f, err
 }

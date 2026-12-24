@@ -97,10 +97,10 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 				t.Fatalf("%s: %v", id, err)
 			}
 		}
-		echo := core.Tool("echo", "Echo.", func(_ context.Context, in echoIn) (string, error) { return in.Msg, nil })
+		echo := core.Tool("echo", "Echo.", func(_ context.Context, in echoIn) (string, error) { return in.Msg, nil }, core.NoApproval())
 		lookup := core.Tool("lookup_order", "Look up an order.", func(_ context.Context, in orderIn) (string, error) {
 			return "order " + in.OrderID + " shipped", nil
-		})
+		}, core.NoApproval())
 
 		// loop.max-tokens-tools: the cut call, its truncated args.
 		run(agent("echoer", wefttest.Script(
@@ -154,7 +154,7 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 					time.Sleep(20 * time.Millisecond)
 				}
 				return name + " done", nil
-			}, opts...)
+			}, core.NoApproval()).With(opts...)
 		}
 		var cAfter <-chan struct{}
 		if skew {
@@ -172,7 +172,7 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 		slow := core.Tool("slow", "Slow.", func(c context.Context, _ struct{}) (string, error) {
 			<-c.Done()
 			return "", c.Err()
-		}, core.Timeout(50*time.Millisecond))
+		}, core.Timeout(50*time.Millisecond), core.NoApproval())
 		run(agent("support", wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{ID: "s1", Name: "slow"}), wefttest.Say("it timed out")), slow),
 			"r_timeout", core.Prompt("go slow"))
@@ -184,7 +184,7 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 			core.RequireApproval())
 		run(agent("ops", wefttest.Script(wefttest.ToolCalls(wefttest.Call{ID: "d1", Name: "deploy"})), deploy),
 			"r_park", core.Prompt("deploy it"))
-		status := core.Tool("status", "Status.", func(context.Context, struct{}) (string, error) { return "green", nil })
+		status := core.Tool("status", "Status.", func(context.Context, struct{}) (string, error) { return "green", nil }, core.NoApproval())
 		run(agent("ops", wefttest.Script(wefttest.ToolCalls(wefttest.Call{ID: "b1", Name: "status"})), status,
 			seam.ParkSource(func(context.Context) []string { return []string{"status"} })),
 			"r_bp_own", core.Prompt("status?"))
@@ -215,11 +215,11 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 		run(agent("lead", wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{ID: "w1", Name: "work", Args: `{"prompt":"do the work"}`}),
 			wefttest.Say("worker failed, handling it myself")),
-			core.Subagent("work", "Delegate.", child, core.Timeout(2*time.Second))), "r_subfail", core.Prompt("delegate"))
+			core.Subagent("work", "Delegate.", child, core.Timeout(2*time.Second), core.NoApproval())), "r_subfail", core.Prompt("delegate"))
 
 		// opt.prepare-step: step 0 forced to a named tool, its system
 		// text and params rewritten; step 1's system text rewritten.
-		ping := core.Tool("ping", "Ping.", func(context.Context, struct{}) (string, error) { return "pong", nil })
+		ping := core.Tool("ping", "Ping.", func(context.Context, struct{}) (string, error) { return "pong", nil }, core.NoApproval())
 		cold := 0.0
 		run(agent("classifier", cardWireModel{wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{ID: "p1", Name: "ping"}), wefttest.Say("done"))}, ping,
@@ -255,7 +255,7 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 		}))
 		df := core.Tool("disk_usage", "df -h for a mount.", func(_ context.Context, in pathIn) (string, error) {
 			return in.Path + ": 91% used", nil
-		})
+		}, core.NoApproval())
 		run(agent("ops-shell", wefttest.Script(
 			wefttest.ToolCalls(
 				wefttest.Call{ID: "a1", Name: "delete_path", Args: `{"path":"/var/lib/postgresql"}`},
@@ -272,7 +272,7 @@ func recordCardRuns(t *testing.T, url string, skew bool) {
 		mesh := meshTools(t, ctx)
 		profile := core.Tool("customer_profile", "Profile of a customer.", func(_ context.Context, in orderIn) (string, error) {
 			return "customer " + in.OrderID + ": Acme SARL", nil
-		})
+		}, core.NoApproval())
 		opts := []core.Option{profile, core.Parallelism(1)}
 		for _, td := range mesh {
 			opts = append(opts, td)
@@ -319,7 +319,7 @@ func meshTools(t *testing.T, ctx context.Context) []*core.ToolDef {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sess.Close() })
-	tools, err := mcp.Tools(ctx, sess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"))
+	tools, err := mcp.Tools(ctx, sess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"), mcp.Policy(core.NoApproval()))
 	var ie *mcp.ImportError
 	if !errors.As(err, &ie) || len(tools) != 3 {
 		t.Fatalf("mesh import: %d tools, %v", len(tools), err)
@@ -334,7 +334,7 @@ func meshTools(t *testing.T, ctx context.Context) []*core.ToolDef {
 	if err != nil {
 		t.Fatal(err)
 	}
-	archived, err := mcp.Tools(ctx, asess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"))
+	archived, err := mcp.Tools(ctx, asess, mcp.Server("billing"), mcp.Transport("memory"), mcp.Prefix("svc_"), mcp.Policy(core.NoApproval()))
 	if err != nil || len(archived) != 1 {
 		t.Fatalf("archive import: %d tools, %v", len(archived), err)
 	}

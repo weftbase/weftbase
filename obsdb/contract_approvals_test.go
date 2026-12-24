@@ -111,7 +111,7 @@ func storeSays(ts []obsdb.Turn) (approvals, evidence, grants []string) {
 	for _, tn := range ts {
 		by := map[string]string{} // by approval
 		for _, a := range tn.Approvals {
-			if a.Helper != "" {
+			if a.Subagent != "" {
 				continue
 			}
 			who := ""
@@ -231,7 +231,7 @@ func TestApprovalsAsWeft(t *testing.T) {
 		wefttest.ToolCalls(call("ruled", "r1", "small"), call("ruled", "r2", "never"), call("ruled", "r3", "A-8")), wefttest.Say("done 5"),
 		wefttest.ToolCalls(call("email", "g1", "banned"), call("ruled", "g2", "granted")), wefttest.Say("done 6"),
 		wefttest.ToolCalls(call("email", "g3", "A-9")), wefttest.Say("done 7"),
-	), asks("refund", core.RequireApproval()), asks("email", core.RequireApproval()), asks("wipe", core.RequireApprovers(2)), asks("ruled", ruled)))
+	), asks("refund", core.RequireApproval()), asks("email", core.RequireApproval()), asks("wipe", core.RequireApprovers(2)), asks("ruled", ruled, core.AllowAlways())))
 	h.serve(def, thread.ApproverKeys(ring))
 	s := h.Start("acme", "s_all", def)
 	ann, ben := thread.Actor("ann"), thread.Actor("ben")
@@ -331,8 +331,8 @@ func TestSameCallIDAsWeft(t *testing.T) {
 		core.Tool("refund", "Refunds.", func(context.Context, order) (string, error) {
 			time.Sleep(2 * time.Millisecond) // a session's events have milliseconds: the next step begins in another
 			return "refunded", nil
-		}, core.RequireApproval()),
-		core.Tool("look", "Looks.", func(context.Context, order) (string, error) { return "found", nil })))
+		}, core.RequireApproval(), core.AllowAlways()),
+		core.Tool("look", "Looks.", func(context.Context, order) (string, error) { return "found", nil }, core.NoApproval())))
 	h.serve(def)
 	s := h.Start("acme", "s_same", def)
 	ann := thread.Actor("ann")
@@ -368,36 +368,36 @@ func TestSameCallIDAsWeft(t *testing.T) {
 	placed("approved@0 approved@1 approved@4 approved@5 denied@3")
 }
 
-// TestHelperApprovalAsWeft: a call of a helper session waits on its
+// TestSubagentApprovalAsWeft: a call of a subagent session waits on its
 // parent too, until it is decided.
-func TestHelperApprovalAsWeft(t *testing.T) {
+func TestSubagentApprovalAsWeft(t *testing.T) {
 	h := newAsWeft(t)
 	child := obsdbtest.Define(t, "clerk", pipelineAgent(h.p, "clerk", wefttest.Script(
 		wefttest.ToolCalls(callOrder("refund", "r1")), wefttest.Say("refunded")), asks("refund", core.RequireApproval())))
 	lead := obsdbtest.Define(t, "lead", pipelineAgent(h.p, "lead", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "clerk", ID: "h1", Args: `{"prompt":"refund A-1002"}`}), wefttest.Say("all done"))),
-		thread.Helper("clerk", "Ask the clerk.", child))
+		thread.Subagent("clerk", "Ask the clerk.", child, thread.ToolPolicy(core.NoApproval())))
 	h.serve(lead)
 	s := h.Start("acme", "s_lead", lead)
 	h.Send(s, "Refund it.")
 	h.Idle()
-	h.agree(s, "the helper waits")
+	h.agree(s, "the subagent waits")
 	h.turns(s, func(store string, ts []obsdb.Turn) {
-		if a := ts[0].Approvals; len(a) != 1 || a[0].Helper != "h1" || a[0].Session.ID != h.Child(s) || a[0].Step != 0 {
+		if a := ts[0].Approvals; len(a) != 1 || a[0].Subagent != "h1" || a[0].Session.ID != h.Child(s) || a[0].Step != 0 {
 			t.Errorf("%s: the parent's approvals = %+v", store, a)
 		}
 		page, err := h.dbs[store].Sessions(h.ctx, obsdb.SessionQuery{Awaiting: true})
 		h.Must(err)
 		if len(page.Sessions) != 2 {
-			t.Errorf("%s: %d sessions wait, want the parent and its helper", store, len(page.Sessions))
+			t.Errorf("%s: %d sessions wait, want the parent and its subagent", store, len(page.Sessions))
 		}
 	})
 	kid := h.Session(thread.SessionKey{Namespace: "acme", ID: h.Child(s)})
-	h.agree(kid, "the helper itself")
+	h.agree(kid, "the subagent itself")
 	h.Must(h.Decide(s, "r1").Approve(h.ctx, thread.Actor("ann")))
 	h.Idle()
 	h.agree(s, "answered")
-	h.agree(kid, "the helper itself, answered")
+	h.agree(kid, "the subagent itself, answered")
 	h.turns(s, func(store string, ts []obsdb.Turn) {
 		if ts[0].Status != obsdb.TurnSucceeded || len(ts[0].Approvals) != 0 {
 			t.Errorf("%s: %s with %+v, want it succeeded", store, ts[0].Status, ts[0].Approvals)

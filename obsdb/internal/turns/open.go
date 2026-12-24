@@ -51,7 +51,7 @@ func OpenWaits(ctx context.Context, src Source, q obsdb.OpenWaitQuery, now time.
 			}
 			t := s.turns[len(s.turns)-1]
 			i := slices.IndexFunc(t.Approvals, func(a obsdb.Approval) bool {
-				return a.ID == c.ID && a.Helper == "" && a.State == obsdb.ApprovalWaiting
+				return a.ID == c.ID && a.Subagent == "" && a.State == obsdb.ApprovalWaiting
 			})
 			if i < 0 {
 				continue // the turn ended while it waited

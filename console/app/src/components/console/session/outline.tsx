@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils"
 
 import { CallIcon } from "./call-icon"
 import { FindStep } from "./find-step"
-import { InSession, childSession, useHelperTurns } from "./helper"
+import { InSession, childSession, useSubagentTurns } from "./subagent"
 import { IssueList } from "./issue-list"
 import type { FamilyRead, Issues } from "./issue-list"
 import { useRoving } from "@/components/console/roving"
@@ -259,7 +259,7 @@ function CallRow({
 }) {
   const { chosen: at, session } = useWorkspace()
   const child = c.child?.run_id
-  const helper = childSession(c, session)
+  const subagent = childSession(c, session)
   const leads =
     !!child &&
     at.turn === turnKey &&
@@ -274,10 +274,10 @@ function CallRow({
       <Row
         level={level}
         chosen={chosen}
-        expanded={child || helper ? open : undefined}
+        expanded={child || subagent ? open : undefined}
         onPick={onPick}
       >
-        {child || helper ? (
+        {child || subagent ? (
           <FoldArrow open={open} onToggle={() => setToggled(!open)} />
         ) : (
           <CallIcon call={c} />
@@ -302,8 +302,8 @@ function CallRow({
       {child && open && (
         <StartedRun id={child} level={level + 1} turnKey={turnKey} />
       )}
-      {helper && open && (
-        <InSession session={helper}>
+      {subagent && open && (
+        <InSession session={subagent}>
           <StartedSession level={level + 1} agent={c.child?.agent ?? c.name} />
         </InSession>
       )}
@@ -347,7 +347,7 @@ function StartedRun({
 
 /** StartedSession: the steps of the session a call started. */
 function StartedSession({ level, agent }: { level: number; agent: string }) {
-  const { turns } = useHelperTurns()
+  const { turns } = useSubagentTurns()
   return turns?.map((t) => (
     <SessionSteps key={t.key} item={t} level={level} agent={agent} />
   ))

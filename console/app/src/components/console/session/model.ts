@@ -1,7 +1,7 @@
 // The conversation's logic, without React: what a turn's one-line
 // summary says, which one-line markers a turn gets (the calls a decision
 // was asked for with what was decided, grants, steered messages,
-// compactions, forks, helper sessions), what is said in words when a
+// compactions, forks, subagent sessions), what is said in words when a
 // turn has no reply, and the list of items the page draws top to bottom.
 // Tested on the server's own documents (src/test/session.test.ts).
 
@@ -98,7 +98,7 @@ export function apartOf(
   const out: ReturnType<typeof apartOf> = []
   if (s.delegated_usage)
     out.push({
-      label: "Helper sessions",
+      label: "Subagent sessions",
       title: "The sessions its calls started",
       usage: s.delegated_usage,
       cost: s.delegated_cost,
@@ -177,6 +177,7 @@ const ERROR_KIND: Record<string, string> = {
   usage_limit: "it reached its usage limit",
   loop_detected: "it was repeating itself",
   worker_lost: "its worker was lost",
+  no_approval_choice: "a tool does not say whether it needs approval",
 }
 
 const CANCEL_CAUSE: Record<string, string> = {
@@ -291,7 +292,7 @@ export interface Marker {
   facts: Fact[]
   /** The exact arguments of the call decided, for the expanded view. */
   args?: { tool: string; value: unknown }[]
-  /** Another session this marker points to (a fork, a helper). */
+  /** Another session this marker points to (a fork, a subagent). */
   session?: string
   tone?: "warning" | "danger"
 }
@@ -705,10 +706,25 @@ const STEER: Record<string, string> = {
   dropped: "Message for the running turn was dropped",
 }
 
-const HELPER_STATE: Record<string, string> = {
+const SUBAGENT_STATE: Record<string, string> = {
   answered: "it answered",
   failed: "it failed",
   canceled: "it was cancelled",
+}
+
+const TURN_END: Record<string, string> = {
+  answered: "The turn ended with an answer",
+  failed: "The turn failed",
+  canceled: "The turn was cancelled",
+  dropped: "The turn was cancelled before it started",
+}
+
+/** What came of a person's answer to a call whose outcome was unknown. */
+const RESOLVED: Record<string, string> = {
+  done: "it was done",
+  not_done: "it was not done",
+  refused: "the answer could not be applied",
+  conflict: "the tool's own answer came later and says otherwise, check it",
 }
 
 /** recordText: the one line of a session's record. */
@@ -834,20 +850,36 @@ function markText(m: SessionMark): MarkLine {
         session: to,
       }
     }
+    case "turn.end": {
+      const reason = str(f.reason)
+      return {
+        kind: "message",
+        text:
+          (TURN_END[str(f.state) ?? ""] ?? "The turn ended") +
+          (reason && reason !== "canceled"
+            ? `: ${ERROR_KIND[reason] ?? reason}`
+            : ""),
+      }
+    }
+    case "call.resolve":
+      return {
+        kind: "approval",
+        text: `A person said what came of a call: ${RESOLVED[str(f.state) ?? ""] ?? "their answer is not recorded"}`,
+      }
     case "label": {
       const name = str(f.name)
       return { kind: "label", text: `Labelled${name ? ` “${name}”` : ""}` }
     }
-    case "helper.call":
+    case "subagent.call":
       return {
         kind: "handoff",
-        text: "Handed to a helper session",
+        text: "Handed to a subagent session",
         session: str(f.child_session),
       }
-    case "helper.result":
+    case "subagent.result":
       return {
         kind: "handoff",
-        text: `Back from a helper session: ${HELPER_STATE[str(f.state) ?? ""] ?? "how it ended is not recorded"}`,
+        text: `Back from a subagent session: ${SUBAGENT_STATE[str(f.state) ?? ""] ?? "how it ended is not recorded"}`,
         session: str(f.child_session),
       }
   }
@@ -874,7 +906,7 @@ export const isOf = (
 }
 
 /** markMarkers turns a session's records into markers, each thing told
- * once: a call given to a helper session and its answer are one line,
+ * once: a call given to a subagent session and its answer are one line,
  * and what a call's approvals did is left to the turn's waits (`told`). */
 export function markMarkers(
   marks: readonly SessionMark[],
@@ -884,16 +916,18 @@ export function markMarkers(
   const calls = new Map<string, Marker>()
   for (const m of marks) {
     const call = str(m.fields.call_id)
+    // The turn's own line says how it ended.
+    if (m.kind === "turn.end") continue
     // The receipt of a plain message: the message is a turn itself.
     if (m.kind === "receipt" && m.fields.input !== "steer") continue
     if (told.some((w) => isOf(m, w))) continue
     // The call id alone may come again in every step.
-    const helper = `${call} ${str(m.fields.child_session)}`
-    if (m.kind === "helper.result") {
-      const asked = calls.get(helper)
+    const subagent = `${call} ${str(m.fields.child_session)}`
+    if (m.kind === "subagent.result") {
+      const asked = calls.get(subagent)
       if (asked) {
-        const state = HELPER_STATE[str(m.fields.state) ?? ""]
-        if (state) asked.text = `Handed to a helper session: ${state}`
+        const state = SUBAGENT_STATE[str(m.fields.state) ?? ""]
+        if (state) asked.text = `Handed to a subagent session: ${state}`
         asked.facts.push({
           label: "Settled",
           value: dateTime(m.fact_at ?? m.at),
@@ -907,7 +941,7 @@ export function markMarkers(
       at: m.fact_at ?? m.at,
       facts: markFacts(m),
     }
-    if (m.kind === "helper.call") calls.set(helper, marker)
+    if (m.kind === "subagent.call") calls.set(subagent, marker)
     out.push(marker)
   }
   return out

@@ -131,7 +131,7 @@ func Unpark(ctx context.Context, runs []SweepRun, over func(context.Context, []s
 }
 
 // Waiting are the sessions that wait for a person, and those that wait
-// for such a one: a helper's parent, at any depth. They are looked for
+// for such a one: a subagent's parent, at any depth. They are looked for
 // among the sessions of the parked runs and those with an open request.
 func Waiting(ctx context.Context, src Source, runs []SweepRun, now time.Time) (map[obsdb.SessionKey]bool, error) {
 	asked, err := src.SessionsAsking(ctx, now)
@@ -149,7 +149,7 @@ func Waiting(ctx context.Context, src Source, runs []SweepRun, now time.Time) (m
 	}
 	out := map[obsdb.SessionKey]bool{}
 	next := slices.Collect(maps.Keys(seen))
-	up := map[obsdb.SessionKey]bool{} // reached from a helper that waits
+	up := map[obsdb.SessionKey]bool{} // reached from a subagent that waits
 	for len(next) > 0 {
 		var parents []obsdb.SessionKey
 		for chunk := range slices.Chunk(next, foldChunk) {

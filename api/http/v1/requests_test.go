@@ -56,10 +56,10 @@ func recordRequestsRun(t *testing.T, url, runID string, dest ...otel.DestOption)
 	lookup := core.Tool("lookup_order", "Look up an order.", func(context.Context, orderIn) (string, error) {
 		grown.Store(true)
 		return "order shipped", nil
-	})
+	}, core.NoApproval())
 	refund := core.Tool("refund", "Refund an order.", func(context.Context, orderIn) (string, error) {
 		return "refunded", nil
-	})
+	}, core.NoApproval())
 	agent := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"42"}`, ID: "c1"}),
 		wefttest.Fail(core.ErrStreamIdle),
@@ -492,7 +492,7 @@ func TestRequestsGap(t *testing.T) {
 		Msg string `json:"msg"`
 	}) (string, error) {
 		return in.Msg, nil
-	})
+	}, core.NoApproval())
 	one := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "echo", Args: `{"msg":"hi"}`, ID: "c1"}),
 		wefttest.Say("done"),
@@ -572,12 +572,12 @@ func TestRequestsParams(t *testing.T) {
 		wefttest.ToolCalls(wefttest.Call{Name: "noop", Args: `{}`, ID: "k1"}),
 		wefttest.Say("researched"),
 	), append([]core.Option{core.Name("researcher"), core.Instructions("research"),
-		core.Tool("noop", "Do nothing.", func(context.Context, struct{}) (string, error) { return "ok", nil })}, prov...)...)
+		core.Tool("noop", "Do nothing.", func(context.Context, struct{}) (string, error) { return "ok", nil }, core.NoApproval())}, prov...)...)
 	parent := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "research", Args: `{"prompt":"go"}`, ID: "c_sub"}),
 		wefttest.Say("done"),
 	), append([]core.Option{core.Name("lead"), core.Instructions("lead"),
-		core.Subagent("research", "Research.", child)}, prov...)...)
+		core.Subagent("research", "Research.", child, core.NoApproval())}, prov...)...)
 	if _, err := parent.Generate(ctx, core.RunID("r_par"), core.Prompt("go")); err != nil {
 		t.Fatal(err)
 	}

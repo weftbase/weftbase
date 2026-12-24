@@ -123,12 +123,12 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847960007000000",
+              "endTimeUnixNano": "1790848020007000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "invoke_agent lead",
               "spanId": "5ba0000000000001",
-              "startTimeUnixNano": "1790847960000000000",
+              "startTimeUnixNano": "1790848020000000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -209,13 +209,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847960002000000",
+              "endTimeUnixNano": "1790848020002000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000002",
-              "startTimeUnixNano": "1790847960001000000",
+              "startTimeUnixNano": "1790848020001000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -272,13 +272,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847960004000000",
+              "endTimeUnixNano": "1790848020004000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "name": "execute_tool helper",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000003",
-              "startTimeUnixNano": "1790847960003000000",
+              "startTimeUnixNano": "1790848020003000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -365,13 +365,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847960006000000",
+              "endTimeUnixNano": "1790848020006000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000001",
               "spanId": "5ba0000000000004",
-              "startTimeUnixNano": "1790847960005000000",
+              "startTimeUnixNano": "1790848020005000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -488,7 +488,7 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847960011000000",
+              "endTimeUnixNano": "1790848020011000000",
               "flags": 257,
               "kind": "SPAN_KIND_INTERNAL",
               "links": [
@@ -500,7 +500,7 @@
               ],
               "name": "invoke_agent helper",
               "spanId": "5ba0000000000005",
-              "startTimeUnixNano": "1790847960008000000",
+              "startTimeUnixNano": "1790848020008000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },
@@ -587,13 +587,13 @@
                   }
                 }
               ],
-              "endTimeUnixNano": "1790847960010000000",
+              "endTimeUnixNano": "1790848020010000000",
               "flags": 257,
               "kind": "SPAN_KIND_CLIENT",
               "name": "chat script",
               "parentSpanId": "5ba0000000000005",
               "spanId": "5ba0000000000006",
-              "startTimeUnixNano": "1790847960009000000",
+              "startTimeUnixNano": "1790848020009000000",
               "status": {
                 "code": "STATUS_CODE_OK"
               },

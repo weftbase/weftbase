@@ -267,7 +267,7 @@ func write(t *testing.T, db obsdb.DB, bs ...obsdb.Batch) {
 // leaves each table as if the session had never been written — no row
 // of it anywhere, search and rollup rows, spans and records with no run
 // row included, and every other session's rows (one of the same id in
-// another namespace, a fork that repeats its turn ids, a helper's child)
+// another namespace, a fork that repeats its turn ids, a subagent's child)
 // untouched, with the stored agent configuration they share.
 func TestDeleteSessionTables(t *testing.T) {
 	ctx := context.Background()
@@ -356,7 +356,7 @@ func TestSweepTables(t *testing.T) {
 func TestSweepKeepsNewerSessions(t *testing.T) {
 	const later = 240 * time.Hour
 	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
-		for _, name := range []string{"session_namespaces", "session_forked", "helper_child"} {
+		for _, name := range []string{"session_namespaces", "session_forked", "subagent_child"} {
 			b := withApp(readCase(t, filepath.Join(contractDir, name)))
 			keys, part := split(b)
 			if len(keys) < 2 {
@@ -442,7 +442,7 @@ func TestSweepTurnWhole(t *testing.T) {
 		helper := pipelineAgent(p, "helper", wefttest.Script(wefttest.Say("yes")))
 		def := obsdbtest.Define(t, "asker", pipelineAgent(p, "asker", wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{Name: "ask", ID: "c1", Args: `{"prompt":"p"}`}), wefttest.Say("done")),
-			core.Subagent("ask", "Ask the helper.", helper)))
+			core.Subagent("ask", "Ask the helper.", helper, core.NoApproval())))
 		h := obsdbtest.NewIdleThreads(t, []*thread.Definition{def})
 		h.Run()
 		h.Send(h.Start("", "s_long", def), "go")
@@ -484,7 +484,7 @@ func TestSweepTurnWhole(t *testing.T) {
 // session along.
 func TestDeleteRunsOneByOne(t *testing.T) {
 	eachStore(t, func(t *testing.T, open func(t *testing.T) (obsdb.DB, func() tables)) {
-		for _, name := range []string{"helper_child", "session_nested"} {
+		for _, name := range []string{"subagent_child", "session_nested"} {
 			db, read := open(t)
 			write(t, db, withApp(readCase(t, contractDir+"/"+name)))
 			for {
@@ -504,13 +504,13 @@ func TestDeleteRunsOneByOne(t *testing.T) {
 	})
 }
 
-// TestSweepWaitingHelper: a session whose helper waits for a person stays
+// TestSweepWaitingSubagent: a session whose subagent waits for a person stays
 // with it.
-func TestSweepWaitingHelper(t *testing.T) {
+func TestSweepWaitingSubagent(t *testing.T) {
 	b := captured(t, func(ctx context.Context, p *otel.Pipeline) {
 		clerk := obsdbtest.Define(t, "clerk", pipelineAgent(p, "clerk", wefttest.Script(wefttest.ToolCalls(callOrder("issue_refund", "r1"))), asks("issue_refund", core.RequireApproval())))
 		boss := obsdbtest.Define(t, "boss", pipelineAgent(p, "boss", wefttest.Script(
-			wefttest.ToolCalls(wefttest.Call{Name: "delegate", ID: "d1", Args: `{"prompt":"refund"}`}))), thread.Helper("delegate", "Ask the clerk.", clerk))
+			wefttest.ToolCalls(wefttest.Call{Name: "delegate", ID: "d1", Args: `{"prompt":"refund"}`}))), thread.Subagent("delegate", "Ask the clerk.", clerk, thread.ToolPolicy(core.NoApproval())))
 		h := obsdbtest.NewIdleThreads(t, []*thread.Definition{boss})
 		h.Run()
 		h.Send(h.Start("", "s_boss", boss), "go")

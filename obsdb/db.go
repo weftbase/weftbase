@@ -155,7 +155,7 @@ type DB interface {
 	// stands for (a call answered by a later wake, whose span names a
 	// step and no run) with the app log records under them. Another
 	// session is never touched: not one of the same id in another
-	// namespace, not a fork that shares a turn id, not a helper child
+	// namespace, not a fork that shares a turn id, not a subagent child
 	// (a session of its own). Stored agent configurations (ManifestStore)
 	// are shared content and stay. The app's own conversation store is
 	// not obsdb's and is never touched. ErrNotFound when nothing carries
@@ -173,7 +173,7 @@ type DB interface {
 	// calls started, a run's tree, the runs that resume one another; one
 	// that is younger or running keeps the rest. What waits for a person
 	// is kept however old: a parked run none resumed, and every run of a
-	// session that waits (SessionRow.Waiting) or whose helper does. A run
+	// session that waits (SessionRow.Waiting) or whose subagent does. A run
 	// canceled while it waited leaves no record of that: over tells which of
 	// the parked runs it is given wait no more (nil: as they are stored). It
 	// works in passes of at most SweepBatch groups, so a large backlog
@@ -494,7 +494,7 @@ type RunRow struct {
 	// weft.caller.call.id; weft's record contract §2): another
 	// agent's Generate inside a handler. A link, never parenthood:
 	// ParentRunID names a Subagent's parent alone, the run whose usage
-	// includes this one's. "" when none, a helper's child
+	// includes this one's. "" when none, a subagent's child
 	// session's runs included: they name their caller by session
 	// (weft.session.parent and weft.session.parent_call).
 	CallerRunID, CallerCallID string
@@ -781,7 +781,7 @@ type SessionQuery struct {
 
 // SessionRow is one session as its turns make it (Turn). Its own runs
 // are those carrying its key that no run started (neither ParentRunID
-// nor CallerRunID); a helper's child session is a session of its own,
+// nor CallerRunID); a subagent's child session is a session of its own,
 // its lineage on ParentSession.
 type SessionRow struct {
 	Namespace, ID, PublicID, Agent string // Key is the pair
@@ -791,7 +791,7 @@ type SessionRow struct {
 	// Waiting is what the newest turn waits for, nil when it does not.
 	Waiting *Waiting
 	// Usage and DelegatedUsage are the turns' (Turn.Usage): a Subagent
-	// child is counted once, a helper's child session apart, a Generate
+	// child is counted once, a subagent's child session apart, a Generate
 	// inside a tool in neither. Bill and DelegatedBill are the two by
 	// model, GeneratedBill the Generates.
 	Usage, DelegatedUsage              core.Usage

@@ -13,23 +13,23 @@
       "status": "succeeded",
       "agent": "refunds",
       "run_count": 2,
-      "first_run_id": "run_0000000000000000000000000K",
-      "last_run_id": "run_0000000000000000000000000M",
+      "first_run_id": "run_0000000000000000000000000P",
+      "last_run_id": "run_0000000000000000000000000Q",
       "steps": 4,
       "issues": 0,
-      "started": "2026-12-24T21:10:13.628042062Z",
-      "finished": "2026-12-24T21:10:24.115086364Z",
-      "last_seen": "2026-12-24T21:10:24.115230337Z",
+      "started": "2026-12-24T22:04:43.141944191Z",
+      "finished": "2026-12-24T22:04:53.635211629Z",
+      "last_seen": "2026-12-24T22:04:53.635389357Z",
       "waits": [
         {
-          "approval_id": "appr_0000000000000000000000000C",
+          "approval_id": "appr_0000000000000000000000000E",
           "call_id": "call_issue_refund_16",
           "tool": "issue_refund",
-          "run_id": "run_0000000000000000000000000K",
+          "run_id": "run_0000000000000000000000000P",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-24T21:10:15.980764693Z",
-          "closed_at": "2026-12-24T21:10:21.010134238Z",
+          "requested_at": "2026-12-24T22:04:45.494376983Z",
+          "closed_at": "2026-12-24T22:04:50.531008444Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
@@ -45,7 +45,7 @@
               "applied": true,
               "who": "key_00000000000000000000000001",
               "actor_name": "bootstrap",
-              "at": "2026-12-24T21:10:21.010134238Z"
+              "at": "2026-12-24T22:04:50.531008444Z"
             }
           ],
           "not_recorded": [
@@ -59,8 +59,8 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 5456,
-      "waited_ms": 5030,
+      "duration_ms": 5454,
+      "waited_ms": 5038,
       "usage": {
         "input_tokens": 2730,
         "output_tokens": 192
@@ -78,7 +78,7 @@
       },
       "input": "Refund order #1042, the kettle arrived cracked.",
       "input_known": true,
-      "reply": "Done: $64.00 was refunded for order #1042 and the customer was notified.",
+      "reply": "Done: $64.00 was refunded for order #1042, and the order has a note of it.",
       "approvals_outcome": "approved",
       "tool_calls": 3,
       "marks": []
@@ -90,13 +90,13 @@
       "status": "succeeded",
       "agent": "refunds",
       "run_count": 1,
-      "first_run_id": "run_0000000000000000000000000Z",
-      "last_run_id": "run_0000000000000000000000000Z",
+      "first_run_id": "run_00000000000000000000000012",
+      "last_run_id": "run_00000000000000000000000012",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T21:10:24.15302184Z",
-      "finished": "2026-12-24T21:10:24.65438196Z",
-      "last_seen": "2026-12-24T21:10:24.654498481Z",
+      "started": "2026-12-24T22:04:53.679127269Z",
+      "finished": "2026-12-24T22:04:54.180432208Z",
+      "last_seen": "2026-12-24T22:04:54.180604976Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {

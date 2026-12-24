@@ -389,7 +389,7 @@ func TestCostSubagentRealRun(t *testing.T) {
 	parent := core.New(namedModel{wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "research", Args: `{"task":"look"}`, ID: "c_r"}),
 		wefttest.Say("done"),
-	), "parent-m"}, core.Name("orders"), core.Subagent("research", "Research.", child),
+	), "parent-m"}, core.Name("orders"), core.Subagent("research", "Research.", child, core.NoApproval()),
 		core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider()))
 	res, err := parent.Generate(ctx, core.Prompt("go"))
 	if err != nil {
@@ -488,7 +488,7 @@ func TestCostNestedGenerate(t *testing.T) {
 			return "", err
 		}
 		return r.Text(), nil
-	})
+	}, core.NoApproval())
 	parent := core.New(namedModel{wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "ask", Args: `{"q":"help"}`}),
 		wefttest.Say("done"),

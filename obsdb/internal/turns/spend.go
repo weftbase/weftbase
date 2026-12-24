@@ -46,7 +46,7 @@ type span struct{ from, to time.Time }
 // session it started was open, whatever else ran meanwhile. A wait no
 // record closed is not counted, nor what of a closed one it shares with
 // the one the turn waits in.
-func (t *turn) time(helpers map[obsdb.SessionKey][]obsdb.SessionEvent) {
+func (t *turn) time(subagents map[obsdb.SessionKey][]obsdb.SessionEvent) {
 	ended, stored := map[string]time.Time{}, map[string]bool{}
 	var waits []span
 	for _, r := range t.Runs {
@@ -76,8 +76,8 @@ func (t *turn) time(helpers map[obsdb.SessionKey][]obsdb.SessionEvent) {
 		}
 	}
 	add(t.Approvals)
-	for _, k := range startedBy(t.events, helpers) {
-		add(approvals(k, helpers[k], nil))
+	for _, k := range startedBy(t.events, subagents) {
+		add(approvals(k, subagents[k], nil))
 	}
 
 	// Where the turn stops being measured: its end, or the wait it is in.
@@ -113,7 +113,7 @@ func (t *turn) time(helpers map[obsdb.SessionKey][]obsdb.SessionEvent) {
 	}
 }
 
-// startedBy are the sessions the helper calls among events started, and
+// startedBy are the sessions the subagent calls among events started, and
 // those theirs did.
 func startedBy(events []obsdb.SessionEvent, of map[obsdb.SessionKey][]obsdb.SessionEvent) (out []obsdb.SessionKey) {
 	for _, e := range events {

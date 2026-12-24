@@ -1,11 +1,11 @@
 {
   "a": {
-    "run_id": "run_0000000000000000000000000R",
+    "run_id": "run_0000000000000000000000000V",
     "steps": 2,
     "status": "succeeded"
   },
   "b": {
-    "run_id": "run_0000000000000000000000000P",
+    "run_id": "run_0000000000000000000000000S",
     "steps": 1,
     "status": "succeeded"
   },
@@ -19,22 +19,22 @@
       "changed": true,
       "a": {
         "status": "ok",
-        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000015",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [
           {
-            "name": "notify_customer",
+            "name": "note_order",
             "args": {
-              "message": "Your refund of $64.00 is on its way.",
+              "note": "Refund of $64.00 issued.",
               "order_id": "1042"
             }
           }
         ],
         "tool_results": [
           {
-            "call_id": "call_notify_customer_17",
-            "name": "notify_customer",
-            "content": "{\"sent\":true}",
+            "call_id": "call_note_order_17",
+            "name": "note_order",
+            "content": "{\"noted\":true}",
             "is_error": false
           }
         ],
@@ -48,7 +48,7 @@
       },
       "b": {
         "status": "ok",
-        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000015",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [],
         "tool_results": [],
@@ -77,11 +77,11 @@
       "changed": true,
       "a": {
         "status": "ok",
-        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000015",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [],
         "tool_results": [],
-        "text": "Done: $64.00 was refunded for order #1042 and the customer was notified.",
+        "text": "Done: $64.00 was refunded for order #1042, and the order has a note of it.",
         "usage": {
           "input_tokens": 905,
           "output_tokens": 52

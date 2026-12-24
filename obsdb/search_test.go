@@ -61,6 +61,15 @@ func TestMessagesText(t *testing.T) {
 	if got, ok := obsdb.PromptText(turn, true); !ok || got != "Can I get a refund?" {
 		t.Errorf("PromptText(input) = %q, %v; want the last user text", got, ok)
 	}
+	// What weft tells the model of a call's late answer is no user's word.
+	news := `{"role":"user","content":[{"type":"text","text":"` + obsdb.NewsPrefix + `pay {} (call c1)."}]}`
+	told := []byte(`[{"role":"user","content":[{"type":"text","text":"Pay it"}]},` + news + `]`)
+	if got, ok := obsdb.PromptText(told, true); !ok || got != "Pay it" {
+		t.Errorf("PromptText(input that ends with weft's news) = %q, %v; want the user's", got, ok)
+	}
+	if got, ok := obsdb.PromptText([]byte(`[`+news+`]`), false); ok {
+		t.Errorf("PromptText(weft's news alone) = %q; want none", got)
+	}
 	if got, _ := obsdb.PromptText(turn, false); got != "Where is order 1?" {
 		t.Errorf("PromptText(not input) = %q; want the first user text", got)
 	}

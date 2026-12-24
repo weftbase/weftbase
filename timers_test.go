@@ -150,7 +150,7 @@ func TestSteerEndToEnd(t *testing.T) {
 		started <- struct{}{}
 		<-gate
 		return "ok", nil
-	})
+	}, core.NoApproval())
 	model := wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "wait"}), wefttest.Say("done"))
 	serveAgents(t, app, digestA, core.New(model, core.Name("slow"), wait))
 	_, run := postJSON(t, ts.URL+"/v1/runs", map[string]any{"agent": "slow", "input": map[string]any{"prompt": "go"}})

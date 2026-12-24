@@ -28,10 +28,10 @@ type heldCall struct {
 	ApprovalID string `json:"approval_id,omitempty"`
 	CallID     string `json:"call_id"`
 	Tool       string `json:"tool,omitempty"`
-	// SessionID is set for a call of a helper session: HelperCallID is
+	// SessionID is set for a call of a subagent session: SubagentCallID is
 	// the call of this turn that started it.
-	SessionID    string `json:"session_id,omitempty"`
-	HelperCallID string `json:"helper_call_id,omitempty"`
+	SessionID      string `json:"session_id,omitempty"`
+	SubagentCallID string `json:"subagent_call_id,omitempty"`
 	// RunID and Step are where this turn asked for it (Step in the
 	// turn's numbers); null when the records do not say.
 	RunID string `json:"run_id,omitempty"`
@@ -103,10 +103,10 @@ const (
 
 // heldOf is an approval of a weft session.
 func heldOf(a obsdb.Approval) heldCall {
-	h := heldCall{WaitID: a.ID, CallID: a.CallID, Tool: a.Tool, HelperCallID: a.Helper, RunID: a.Run, State: string(a.State),
+	h := heldCall{WaitID: a.ID, CallID: a.CallID, Tool: a.Tool, SubagentCallID: a.Subagent, RunID: a.Run, State: string(a.State),
 		RequestedAt: a.Requested, ExpiresAt: a.Expires, ClosedAt: a.Closed, ArgsSHA256: a.ArgsSHA256, RevisionOf: a.Revises,
 		ApproversNeeded: a.Needed, ApproversCounted: a.Approved, Decisions: []heldDecision{}}
-	if a.Helper != "" {
+	if a.Subagent != "" {
 		h.SessionID = a.Session.ID
 	}
 	if a.Step >= 0 {
@@ -359,7 +359,7 @@ func sessionDecisions(rec obsdb.RunRow, approvals []obsdb.Approval) *decisionDoc
 	out := decisionDoc{Source: "session", Calls: []decidedCall{}}
 	by := map[string][]obsdb.ApprovalDecision{} // by wait id
 	for _, a := range approvals {
-		if a.Run != rec.ID || a.Helper != "" {
+		if a.Run != rec.ID || a.Subagent != "" {
 			continue
 		}
 		c := decidedCall{CallID: a.CallID, Name: a.Tool, Outcome: string(a.State)}

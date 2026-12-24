@@ -109,7 +109,7 @@ const (
 	attrSessionID    = "weft.session.id"
 	attrNamespace    = "weft.session.namespace"
 	attrPublicID     = "weft.session.public_id"
-	attrParent       = "weft.session.parent" // on what a helper session writes: the session that started it
+	attrParent       = "weft.session.parent" // on what a subagent session writes: the session that started it
 	attrTurn         = "weft.turn"
 	attrAgentName    = "gen_ai.agent.name"
 	attrRecord       = "weft.record"

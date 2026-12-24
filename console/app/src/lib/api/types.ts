@@ -841,7 +841,7 @@ export interface SessionRow extends SessionRef, CostFields {
   waiting?: Waiting
   /** What the turns and their Subagent children spent. */
   usage: Usage
-  /** Apart from usage: the helper sessions its turns started (one level
+  /** Apart from usage: the subagent sessions its turns started (one level
    * down). */
   delegated_usage?: Usage
   delegated_cost?: CostFields
@@ -965,9 +965,9 @@ export interface HeldCall {
   approval_id?: string
   call_id: string
   tool?: string
-  /** A call of a helper session, and this turn's call that started it. */
+  /** A call of a subagent session, and this turn's call that started it. */
   session_id?: string
-  helper_call_id?: string
+  subagent_call_id?: string
   /** Where this turn asked for it (step: in the turn); null when the
    * records do not say. */
   run_id?: string
@@ -1080,7 +1080,7 @@ export interface TurnRow extends CostFields {
   last_seen: string
   waiting?: Waiting
   /** Every call a decision was asked for, then the open ones of the
-   * helper sessions its calls started. */
+   * subagent sessions its calls started. */
   waits: HeldCall[]
   prompt_preview?: string
   model?: ModelInfo
@@ -1104,7 +1104,7 @@ export interface TurnRow extends CostFields {
    * (waiting.oldest). */
   waited_ms: number
   usage: Usage
-  /** Apart from usage: the helper sessions its calls started. */
+  /** Apart from usage: the subagent sessions its calls started. */
   delegated_usage?: Usage
   delegated_cost?: CostFields
   /** Apart from usage: the model calls its tools made. */
@@ -1138,7 +1138,7 @@ export interface CallLine {
   /** null: no record says that it started. */
   started: string | null
   finished: string | null
-  /** The run or the helper session it started. */
+  /** The run or the subagent session it started. */
   child: {
     run_id?: string
     session_id?: string

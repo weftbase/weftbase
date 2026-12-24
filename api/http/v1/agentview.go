@@ -66,6 +66,8 @@ type registeredTool struct {
 	InputSchema     json.RawMessage `json:"input_schema"`
 	Timeout         string          `json:"timeout"`
 	RequireApproval bool            `json:"require_approval"`
+	NoApproval      bool            `json:"no_approval"`
+	AllowAlways     bool            `json:"allow_always"`
 	ReplayPolicy    string          `json:"replay_policy"`
 	Sequential      bool            `json:"sequential"`
 	Subagent        string          `json:"subagent"`
@@ -253,7 +255,8 @@ func diffManifests(a, b loaded) versionDiff {
 		var fields []string
 		for name, differs := range map[string]bool{
 			"description": old.Description != t.Description, "input_schema": !bytes.Equal(old.InputSchema, t.InputSchema),
-			"needs_approval": old.RequireApproval != t.RequireApproval, "timeout": old.Timeout != t.Timeout,
+			"needs_approval": old.RequireApproval != t.RequireApproval, "no_approval": old.NoApproval != t.NoApproval,
+			"allow_always": old.AllowAlways != t.AllowAlways, "timeout": old.Timeout != t.Timeout,
 			"replay_policy": old.ReplayPolicy != t.ReplayPolicy, "sequential": old.Sequential != t.Sequential,
 			"subagent": old.Subagent != t.Subagent,
 		} {

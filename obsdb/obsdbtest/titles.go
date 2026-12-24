@@ -48,7 +48,10 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				for k, v := range extra {
 					m[k] = v
 				}
-				recs = append(recs, record(id, "messages", "", 0, msgs(textMsg("user", tr.prompt), textMsg("assistant", "ok")), m))
+				// A call's late answer, which weft tells the model as a user
+				// message: nobody typed it.
+				recs = append(recs, record(id, "messages", "", 0, msgs(textMsg("user", tr.prompt), textMsg("user", obsdb.NewsPrefix+"pay (call c1).")), m),
+					record(id, "messages", "", 1, msgs(textMsg("assistant", "ok")), extra))
 			}
 			for i := range recs {
 				recs[i].Time = at(tr.start + time.Duration(i)*time.Millisecond)
@@ -106,6 +109,7 @@ func sessionTitles(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{q: "units a-17", want: []string{"s_title"}},               // the first prompt, two terms
 			{q: "B-2", want: nil},                                      // a later turn's prompt is not the title
 			{q: "acme 8812", want: nil},                                // terms AND
+			{q: "earlier call", want: nil},                             // weft's words
 			{q: "trip", want: []string{"s_off"}},                       // a content-off session, by its title
 			{q: "8812", want: []string{"s_plain"}},                     // by its first prompt
 			{q: "s_pl", want: []string{"s_plain"}},                     // by its id

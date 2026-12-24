@@ -413,8 +413,7 @@ func (r *Runner) send(a wire.Ack) {
 //
 // The worker that reads it may serve another AgentVersion than the one
 // that wrote it (a run past its maximum pin age migrates), so it may be
-// built with another weft. A build on weft 0.24 wrote the transcript
-// alone, as "messages", which decodes into the same field.
+// built with another weft.
 func checkpointOf(res *core.RunResult) (json.RawMessage, error) {
 	cp := *res
 	cp.Steps, cp.ToolApprovals = nil, nil
@@ -435,7 +434,6 @@ func resumeOption(rs *wire.Resume) (core.RunOption, error) {
 	if err := json.Unmarshal(rs.Checkpoint, &parked); err != nil {
 		return nil, fmt.Errorf("worker: checkpoint: %w", err)
 	}
-	parked.ID = rs.ResumeOf // a weft 0.24 checkpoint names no run
 	ds := make([]core.Decision, len(rs.Decisions))
 	for i, d := range rs.Decisions {
 		switch d.Decision {

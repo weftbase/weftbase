@@ -116,11 +116,11 @@ func deepDelegation(t *testing.T, url string, n int) []string {
 	ops := core.New(wefttest.Script(repeat(
 		wefttest.ToolCalls(wefttest.Call{Name: "worker", Args: `{"prompt":"count A-17 in Lyon"}`, ID: "call_worker"}),
 		wefttest.Say("Lyon holds 42 units of A-17."))...),
-		append(prov, core.Name("ops-manager"), core.Subagent("worker", "Count stock.", worker))...)
+		append(prov, core.Name("ops-manager"), core.Subagent("worker", "Count stock.", worker, core.NoApproval()))...)
 	director := core.New(wefttest.Script(repeat(
 		wefttest.ToolCalls(wefttest.Call{Name: "ops_manager", Args: `{"prompt":"how many A-17 in Lyon?"}`, ID: "call_ops"}),
 		wefttest.Say("We have 42 units of A-17 in Lyon."))...),
-		append(prov, core.Name("director"), core.Subagent("ops_manager", "Ask operations.", ops))...)
+		append(prov, core.Name("director"), core.Subagent("ops_manager", "Ask operations.", ops, core.NoApproval()))...)
 	var ids []string
 	for range n {
 		res, err := director.Generate(ctx, core.Prompt("How many A-17 do we have in Lyon?"))

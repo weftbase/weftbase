@@ -41,15 +41,15 @@ func (m acme) Info() core.ModelInfo { return core.ModelInfo{Provider: "acme", Na
 //	        try 2, the answer                   big    10k / 1k   $0.20
 //	turn 2  step 0, asks the Subagent           big    20k / 1k   $0.30
 //	          the Subagent (researcher)         small 100k / 10k  $0.20
-//	        step 1, asks the helper             big    30k / 1k   $0.40
-//	          the helper's session (analyst)    mid   300k / 10k  $0.80
+//	        step 1, asks the subagent             big    30k / 1k   $0.40
+//	          the subagent's session (analyst)    mid   300k / 10k  $0.80
 //	        step 2, asks a refund, denied       big    10k / 1k   $0.20
 //	        step 3, the answer                  big    10k / 1k   $0.20
 //	        the summary, asked for after it     sum     1M / 10k  $3.30
 //	turn 3  step 0, looks something up          big    10k / 1k   $0.20
 //	        step 1, canceled in the call        big      0 /  0   $0
 //
-// The turns come to 0.20, 1.30 and 0.20, the session to 1.70. The helper
+// The turns come to 0.20, 1.30 and 0.20, the session to 1.70. The subagent
 // (0.80) and the summary (3.30) are beside it: 5.80 was spent in all.
 func TestSessionBill(t *testing.T) {
 	use := func(kin, kout int64) core.Usage {
@@ -72,13 +72,13 @@ func TestSessionBill(t *testing.T) {
 			wefttest.Say("No refund.").WithUsage(use(10, 1)),
 			call("lookup_order", "l1", `{"order_id":"A-1002"}`).WithUsage(use(10, 1)), wefttest.Hang(),
 		), "big"}, core.Instructions("You are a support agent."), lookupTool(),
-			core.Subagent("research", "Research an order.", researcher), asks("issue_refund", core.RequireApproval()),
+			core.Subagent("research", "Research an order.", researcher, core.NoApproval()), asks("issue_refund", core.RequireApproval()),
 			core.Tap(func(_ context.Context, ev core.Event) {
 				if _, ok := ev.(core.StepStart); ok {
 					starts <- struct{}{}
 				}
 			})),
-			thread.Helper("analyse", "Delegate a market analysis.", analyst),
+			thread.Subagent("analyse", "Delegate a market analysis.", analyst, thread.ToolPolicy(core.NoApproval())),
 			thread.Compaction(thread.CompactionConfig{KeepRecent: 200, SummaryModel: acme{wefttest.Script(
 				wefttest.Say("SUMMARY: refused.").WithUsage(use(1000, 10))), "sum"}}))
 		h := obsdbtest.NewIdleThreads(t, []*thread.Definition{def})
@@ -148,7 +148,7 @@ func TestSessionBill(t *testing.T) {
 		ask("sessions?q=s_bill", &list)
 		for _, d := range []billDoc{doc, list.Sessions[0]} {
 			is("the session", d.bill(), 190, 16, "1.70")
-			is("its helpers", bill{d.DelegatedUsage, d.DelegatedCost.USD}, 300, 10, "0.80")
+			is("its subagents", bill{d.DelegatedUsage, d.DelegatedCost.USD}, 300, 10, "0.80")
 			is("its summaries", bill{d.SummarizerUsage, d.SummarizerCost.USD}, 1000, 10, "3.30")
 			if d.Turns != 3 || d.Runs != 8 {
 				t.Errorf("%d turns, %d runs; want 3 and 8", d.Turns, d.Runs)

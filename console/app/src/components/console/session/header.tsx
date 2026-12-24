@@ -163,9 +163,9 @@ export const runsIn = (s: Pick<SessionDetail, "here" | "service">) =>
 const placeOf = (r: RunDetail | undefined) =>
   r && runsIn({ here: !!r.agent_version, service: r.service })
 
-/** withoutHelpers: that the sessions under this one spent more, which its
+/** withoutSubagents: that the sessions under this one spent more, which its
  * own figures leave out. */
-const withoutHelpers = (s: SessionDetail) => {
+const withoutSubagents = (s: SessionDetail) => {
   const { input_tokens, output_tokens } = s.delegated_sessions_usage
   if (input_tokens + output_tokens === 0) return ""
   const theirs = cost({
@@ -173,8 +173,8 @@ const withoutHelpers = (s: SessionDetail) => {
     cost_known: s.delegated_sessions_cost_known,
   })
   return theirs === "unknown"
-    ? " without its helpers"
-    : ` without its helpers' ${theirs}`
+    ? " without its child sessions"
+    : ` without its child sessions' ${theirs}`
 }
 
 /** Figures: the page's totals in one line that wraps. A figure nobody
@@ -204,7 +204,7 @@ function Figures({
   const used = usage.input_tokens + usage.output_tokens
   const bill: CostLike = facts ?? turn
   const price = cost(bill)
-  const helpers = facts ? withoutHelpers(facts) : ""
+  const subagents = facts ? withoutSubagents(facts) : ""
   const version = turn.agent_version
   const issues = turns?.reduce((n, t) => n + t.issues, 0)
   const figures: { text: string; title?: string }[] = [
@@ -230,7 +230,7 @@ function Figures({
         title: `${tokens(usage.input_tokens)} in, ${tokens(usage.output_tokens)} out`,
       },
       {
-        text: `${price === "unknown" ? "cost unknown" : price}${helpers}`,
+        text: `${price === "unknown" ? "cost unknown" : price}${subagents}`,
         title: costNote(bill),
       }
     )

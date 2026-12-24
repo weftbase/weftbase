@@ -93,7 +93,7 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		emit(ctx, otellog.SeverityInfo, "looking up order "+in.OrderID, attribute.String("order_id", in.OrderID))
 		emit(ctx, otellog.SeverityWarn, "orders cache miss", attribute.String("cache", "orders"))
 		return "order shipped", nil
-	})
+	}, core.NoApproval())
 	agent := core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"order_id":"42"}`}),
 		wefttest.Say("Order 42 shipped this morning."),
@@ -302,7 +302,7 @@ func TestTranscriptStepsFromARealRun(t *testing.T) {
 	}
 	lookup := core.Tool("lookup_order", "Look up an order.", func(context.Context, orderIn) (string, error) {
 		return "order shipped", nil
-	})
+	}, core.NoApproval())
 	refund := core.Tool("refund", "Refund an order.", func(context.Context, orderIn) (string, error) {
 		return "refunded", nil
 	}, core.RequireApproval())
@@ -344,7 +344,7 @@ func TestTranscriptStepsFromARealRun(t *testing.T) {
 	// and refund (it parks); the resume approves the refund.
 	echo := core.Tool("echo", "Echo.", func(context.Context, orderIn) (string, error) {
 		return "echoed", nil
-	})
+	}, core.NoApproval())
 	partial := core.New(wefttest.Script(
 		wefttest.ToolCalls(
 			wefttest.Call{Name: "echo", Args: `{"order_id":"9"}`, ID: "c_echo"},
@@ -605,10 +605,10 @@ func TestProblemCountersFromARealRun(t *testing.T) {
 	type in struct {
 		OrderID string `json:"order_id"`
 	}
-	boom := core.Tool("charge", "Charge.", func(context.Context, in) (string, error) { panic("card service exploded") })
+	boom := core.Tool("charge", "Charge.", func(context.Context, in) (string, error) { panic("card service exploded") }, core.NoApproval())
 	big := core.Tool("history", "History.", func(context.Context, in) (string, error) {
 		return strings.Repeat("event; ", 20), nil
-	}, core.MaxResultBytes(10))
+	}, core.MaxResultBytes(10), core.NoApproval())
 	rm := core.Tool("delete", "Delete.", func(context.Context, in) (string, error) { return "deleted", nil },
 		core.ApprovalRule(func(context.Context, core.ToolCallPart) core.Verdict { return core.AutoDeny("not allowed") }))
 	backup := backupModel{wefttest.Script(

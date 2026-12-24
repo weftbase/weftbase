@@ -11,7 +11,7 @@ import type { Window } from "@/lib/search"
 // The Tools tab: every tool once, with the agents that have it and
 // whether it needs approval, so "who can call issue_refund?" has one
 // answer. Calls, denied calls, failure rate and p50 are over the window.
-// A call that started a helper session counts as no tool's call.
+// A call that started a subagent session counts as no tool's call.
 
 /** Which of an agent's versions have the tool, as "v1 prod, v2 staging". */
 const versionsOf = (a: ToolRow["agents"][number]) =>

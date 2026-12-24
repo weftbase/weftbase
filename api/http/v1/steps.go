@@ -234,7 +234,7 @@ type stepToolCall struct {
 	Pending    bool            `json:"pending,omitempty"`
 	// Approvals are what was asked about the call and decided, the
 	// approval an edit opened after the one it closed; of a call that
-	// started a helper session, that session's open ones.
+	// started a subagent session, that session's open ones.
 	Approvals []heldCall `json:"approvals,omitempty"`
 	Badge     string     `json:"badge,omitempty"`
 
@@ -1150,7 +1150,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		if turn != nil {
 			for _, a := range turn.Approvals {
 				if a.Run == id && a.Step == first+n-sr.first() {
-					made.call(cmp.Or(a.Helper, a.CallID), a.Tool).hold(heldOf(a))
+					made.call(cmp.Or(a.Subagent, a.CallID), a.Tool).hold(heldOf(a))
 				}
 			}
 		}

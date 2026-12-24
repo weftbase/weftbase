@@ -60,7 +60,7 @@ func Warehouse(speed Speed) *core.Agent {
 			Supplier string `json:"supplier"`
 		}) (string, error) {
 			return `{"valid_until":"2026-12-31"}`, nil
-		}, core.Idempotent()))
+		}, core.Idempotent(), core.NoApproval()))
 
 	return core.New(NewModel(core.ModelInfo{Provider: "openai", Name: "gpt-4o"}, speed, map[string][]Beat{
 		AskRestock: {
@@ -100,15 +100,15 @@ func Warehouse(speed Speed) *core.Agent {
 			SKU string `json:"sku"`
 		}) (string, error) {
 			return fmt.Sprintf(`{"sku":%q,"in_stock":3}`, in.SKU), nil
-		}, core.Idempotent()),
+		}, core.Idempotent(), core.NoApproval()),
 		Slow(speed, 500*time.Millisecond, "supplier_price", "The usual supplier's price for a product.", func(_ context.Context, in struct {
 			SKU      string `json:"sku"`
 			Quantity int    `json:"quantity"`
 		}) (string, error) {
 			return fmt.Sprintf(`{"sku":%q,"quantity":%d,"supplier":"Kiln & Co.","each_usd":38.00}`, in.SKU, in.Quantity), nil
-		}, core.Idempotent()),
-		Slow(speed, 600*time.Millisecond, "book_dock", "Book the loading dock for a day.", bookDock),
-		core.Tool("pay_invoice", "Pay an invoice from the store's account.", payInvoice, core.Timeout(2*time.Second)),
+		}, core.Idempotent(), core.NoApproval()),
+		Slow(speed, 600*time.Millisecond, "book_dock", "Book the loading dock for a day.", bookDock, core.NoApproval()),
+		core.Tool("pay_invoice", "Pay an invoice from the store's account.", payInvoice, core.Timeout(2*time.Second), core.RequireApproval()),
 		Slow(speed, 700*time.Millisecond, "place_order", "Order goods from a supplier.", func(context.Context, struct {
 			Supplier string  `json:"supplier"`
 			SKU      string  `json:"sku"`
@@ -117,7 +117,7 @@ func Warehouse(speed Speed) *core.Agent {
 		}) (string, error) {
 			return `{"state":"ordered"}`, nil
 		}, core.RequireApproval()),
-		core.Subagent("ask_supplier", "Ask one supplier for a price.", supplier),
+		core.Subagent("ask_supplier", "Ask one supplier for a price.", supplier, core.NoApproval()),
 	)
 }
 
@@ -157,7 +157,7 @@ func Labels(speed Speed, crash string) *core.Agent {
 			Day string `json:"day"`
 		}) (string, error) {
 			return `["1042","1077","1090"]`, nil
-		}, core.Idempotent()),
+		}, core.Idempotent(), core.NoApproval()),
 		core.Tool("print_labels", "Print the labels of some orders.", func(ctx context.Context, in struct {
 			Orders []string `json:"orders"`
 		}) (string, error) {
@@ -170,7 +170,7 @@ func Labels(speed Speed, crash string) *core.Agent {
 					return "", err
 				}
 			}
-		}),
+		}, core.NoApproval()),
 	)
 }
 
@@ -183,7 +183,7 @@ func Stocktake(shelves int) *core.Agent {
 		core.MaxSteps(shelves+1),
 		core.Tool("count_shelf", "Count the pieces on a shelf.", func(_ context.Context, in shelf) (shelf, error) {
 			return shelf{Shelf: in.Shelf, Pieces: in.Shelf * 7 % 23}, nil
-		}, core.Idempotent()),
+		}, core.Idempotent(), core.NoApproval()),
 	)
 }
 

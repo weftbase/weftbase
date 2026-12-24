@@ -16,14 +16,14 @@ import (
 // (obsdb.SessionEventKind). Of the receipts a store may leave out those
 // that are not dropped.
 var EventKinds = []string{"receipt", "interrupt", "approval.request", "approval.decision", "grant.mint", "grant.use",
-	helperCall, helperResult, obsdb.RecordCompaction}
+	subagentCall, subagentResult, obsdb.RecordCompaction}
 
-// HelperCalls is the kind of Facts.ParentCalls.
-var HelperCalls = []string{helperCall}
+// SubagentCalls is the kind of Facts.ParentCalls.
+var SubagentCalls = []string{subagentCall}
 
 const (
-	helperCall   = "helper.call"
-	helperResult = "helper.result"
+	subagentCall   = "subagent.call"
+	subagentResult = "subagent.result"
 )
 
 const (
@@ -48,21 +48,21 @@ type Facts struct {
 	Calls []Call
 	// Events are the sessions' events of EventKinds.
 	Events []obsdb.SessionEvent
-	// Helpers are every run of the sessions these sessions started.
-	Helpers []obsdb.RunRow
-	// ParentCalls are the HelperCalls of the sessions that started these
+	// Subagents are every run of the sessions these sessions started.
+	Subagents []obsdb.RunRow
+	// ParentCalls are the SubagentCalls of the sessions that started these
 	// (Parents).
 	ParentCalls []obsdb.SessionEvent
 
 	// What read adds. Answered are the runs one of whose calls was the
 	// turn's answer; Ledger the sessions' runs as the ledger has them;
-	// Children the helper sessions whose answer a turn has not got;
-	// HelperEvents the approvals of every session these started, at any
+	// Children the subagent sessions whose answer a turn has not got;
+	// SubagentEvents the approvals of every session these started, at any
 	// depth, and the calls that started them.
-	Answered     map[string]bool
-	Ledger       []obsdb.LedgerRun
-	Children     map[obsdb.SessionKey]*session
-	HelperEvents map[obsdb.SessionKey][]obsdb.SessionEvent
+	Answered       map[string]bool
+	Ledger         []obsdb.LedgerRun
+	Children       map[obsdb.SessionKey]*session
+	SubagentEvents map[obsdb.SessionKey][]obsdb.SessionEvent
 }
 
 // Parents are the sessions that started the ones runs are of.
@@ -127,14 +127,14 @@ func fold(keys []obsdb.SessionKey, f Facts, sc scope, now time.Time) []*session 
 	runs := groupBy(f.Runs, obsdb.RunRow.Session)
 	events := groupBy(f.Events, func(e obsdb.SessionEvent) obsdb.SessionKey { return e.Session })
 	ledger := groupBy(f.Ledger, func(r obsdb.LedgerRun) obsdb.SessionKey { return obsdb.SessionKey{ID: r.Session} })
-	helpers := groupBy(f.Helpers, func(r obsdb.RunRow) obsdb.SessionKey {
+	subagents := groupBy(f.Subagents, func(r obsdb.RunRow) obsdb.SessionKey {
 		return obsdb.SessionKey{Namespace: r.Namespace, ID: r.Meta[metaParent]}
 	})
 	out := make([]*session, len(keys))
 	for i, k := range keys {
 		s := &session{row: obsdb.SessionRow{Namespace: k.Namespace, ID: k.ID}}
 		s.turns = foldTurns(k, runs[k], events[k], ledger[k], f, now)
-		s.delegate(helpers[k], events[k], sc)
+		s.delegate(subagents[k], events[k], sc)
 		s.summarize(events[k], sc)
 		for _, e := range f.ParentCalls {
 			if s.row.ParentSession != "" && e.Session == s.row.Parent() && childOf(e) == k.ID {
@@ -284,7 +284,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 		if t.Status == "" {
 			t.Approvals = approvals(key, t.events, grants)
 			t.stand(i < len(out)-1, f.Children, now)
-			t.time(f.HelperEvents)
+			t.time(f.SubagentEvents)
 		}
 	}
 	return out
@@ -515,10 +515,10 @@ func (t *turn) stand(later bool, children map[obsdb.SessionKey]*session, now tim
 
 // status is how a turn that has a run stands by its runs and the records
 // that ended it; open is whether its last step asked for calls and
-// nothing says what came of them: unknown, as far as this goes. weft
-// exports no word for the end of a turn, so the turns a limit or a stop
-// condition ended are told from those whose next step was lost by
-// nothing stored.
+// nothing says what came of them: unknown, as far as this goes. weft's
+// own word for a turn's end (weft.thread.turn.end) is sent at most once
+// and is not read here, so the turns a limit or a stop condition ended
+// are told from those whose next step was lost by nothing stored.
 func status(t *turn, last obsdb.RunRow, later bool) (s obsdb.TurnStatus, open bool) {
 	switch {
 	case last.Status == obsdb.StatusSucceeded && last.StoppedBy != callsReturned && last.Pending == 0:
@@ -555,9 +555,9 @@ func endsTurn(e obsdb.SessionEvent) bool {
 	return json.Unmarshal(e.Body, &b) == nil && (b.Target == "run" || b.Target == "boundary")
 }
 
-// childOf is the session a helper.call event started, "" for any other.
+// childOf is the session a subagent.call event started, "" for any other.
 func childOf(e obsdb.SessionEvent) string {
-	if obsdb.SessionEventKind(e) != helperCall {
+	if obsdb.SessionEventKind(e) != subagentCall {
 		return ""
 	}
 	var b struct {
@@ -567,7 +567,7 @@ func childOf(e obsdb.SessionEvent) string {
 	return b.Child
 }
 
-// delegate gives each turn what the sessions its helper calls started
+// delegate gives each turn what the sessions its subagent calls started
 // spent, and the session what all of them did — under a scope those of
 // the turns in it.
 func (s *session) delegate(runs []obsdb.RunRow, events []obsdb.SessionEvent, sc scope) {

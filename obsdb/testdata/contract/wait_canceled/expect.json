@@ -1,7 +1,7 @@
 {
   "case": "wait_canceled",
   "description": "a waiting turn canceled by hand, a waiting turn a new message interrupted, and the turn that answered",
-  "comment": "weft records nothing for a waiting turn canceled by hand: turn 1 and its wait read as ended because turn 2 began.",
+  "comment": "weft records that the cancel closed the wait: turn 1 reads as cancelled. Turn 2 reads as ended, by the message that interrupted it.",
   "runs": [
     {
       "id": "a1100000000000000000000000000001",
@@ -62,8 +62,8 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "started": "2026-10-01T09:30:00.004Z",
-      "finished": "2026-10-01T09:30:00.018Z",
-      "last_seen": "2026-10-01T09:30:00.018Z",
+      "finished": "2026-10-01T09:30:00.02Z",
+      "last_seen": "2026-10-01T09:30:00.02Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "tool_calls",
@@ -109,8 +109,8 @@
       "manifest_hash": "3a21f00000000000000000000000000000000000000000000000000000000001",
       "weft_version": "v0.0.0-contract",
       "started": "2026-10-01T09:30:00.008Z",
-      "finished": "2026-10-01T09:30:00.03Z",
-      "last_seen": "2026-10-01T09:30:00.03Z",
+      "finished": "2026-10-01T09:30:00.034Z",
+      "last_seen": "2026-10-01T09:30:00.034Z",
       "status": "succeeded",
       "steps": 1,
       "stop_reason": "stop",
@@ -157,9 +157,10 @@
         "input_tokens": 30,
         "output_tokens": 15
       },
-      "ended_turns": 2,
+      "ended_turns": 1,
+      "cancelled_turns": 1,
       "outcomes": [
-        "ended",
+        "cancelled",
         "ended",
         "succeeded"
       ]
@@ -169,7 +170,7 @@
     {
       "session": "s_canceled",
       "turn": 1,
-      "status": "ended",
+      "status": "cancelled",
       "steps": 1,
       "runs": [
         {

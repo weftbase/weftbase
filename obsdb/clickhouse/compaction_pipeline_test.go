@@ -49,7 +49,7 @@ func TestCompactionBackendsAgree(t *testing.T) {
 			Msg string `json:"msg"`
 		}) (string, error) {
 			return in.Msg, nil
-		}),
+		}, core.NoApproval()),
 		core.PrepareStep(func(_ context.Context, step int, req core.ModelRequest) (core.ModelRequest, error) {
 			if step == 3 {
 				m := req.Messages

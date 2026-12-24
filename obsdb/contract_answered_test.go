@@ -65,7 +65,7 @@ func TestAnsweringModel(t *testing.T) {
 		agent := pipelineAgent(p, "asker", acme{wefttest.Script(call("ask", "c1", `{"prompt":"p"}`), wefttest.Fail(boom), wefttest.Fail(boom)), "big"},
 			core.WrapModel(mw.Fallback(acme{wefttest.Script(call("lookup_order", "c2", `{"order_id":"A-1"}`), wefttest.Fail(boom)), "small"},
 				zeta{wefttest.Script(wefttest.Say("done").WithUsage(one))})),
-			lookupTool(), core.Subagent("ask", "Ask the helper.", helper))
+			lookupTool(), core.Subagent("ask", "Ask the helper.", helper, core.NoApproval()))
 		mustRun(t, ctx, agent, core.Prompt("go"), core.Metadata(map[string]string{"weft.session.id": "s_answered", "weft.turn": "1"}))
 	})
 	root := ""

@@ -67,7 +67,7 @@ type turnRow struct {
 	Waiting  *waitingDoc `json:"waiting,omitempty"`
 	// Waits are the turn's calls a decision was asked for, decided or
 	// not, in the order they were asked about, and after them the open
-	// ones of the helper sessions its calls started.
+	// ones of the subagent sessions its calls started.
 	Waits         []heldCall `json:"waits"`
 	PromptPreview string     `json:"prompt_preview,omitempty"`
 	// Model is the last run's, absent for a turn that never ran.
@@ -92,7 +92,7 @@ type turnRow struct {
 }
 
 // apartFields is what a turn's or a session's calls started and usage
-// leaves out, each priced as cost_usd is: the helper sessions' runs
+// leaves out, each priced as cost_usd is: the subagent sessions' runs
 // (their own rows have the same calls) and the runs of a Generate inside
 // a handler, each with its Subagent children. Absent when none ran.
 type apartFields struct {
@@ -152,7 +152,7 @@ func (m *turnMarks) mark(ev obsdb.SessionEvent) {
 	switch obsdb.SessionEventKind(ev) {
 	case obsdb.RecordCompaction:
 		m.Compactions++
-	case "helper.call":
+	case "subagent.call":
 		m.Delegated++
 	case "interrupt":
 		var f struct {
@@ -169,7 +169,7 @@ func (m *turnMarks) mark(ev obsdb.SessionEvent) {
 }
 
 // turnMarkKinds are the session events turnMarks is read from.
-var turnMarkKinds = []string{obsdb.RecordCompaction, "helper.call", "interrupt"}
+var turnMarkKinds = []string{obsdb.RecordCompaction, "subagent.call", "interrupt"}
 
 // turnPage is one page of a session's turns with what every view of it
 // needs.

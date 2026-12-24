@@ -1379,7 +1379,7 @@ paths:
         sessions' compactions; a model with no price makes the cost null.
         A denied tool call that never ran counts in denials and in no
         calls.
-        A call that started a helper session counts in no tool's calls:
+        A call that started a subagent session counts in no tool's calls:
         its records do not name the tool.
       x-weftbase-action: runs.read
       parameters:
@@ -1557,7 +1557,7 @@ paths:
       operationId: listTools
       summary: Every tool once, with the agents and versions that offer it and its calls in the window
       description: >-
-        calls are the calls that ran, denied those refused. A call that started a helper session is in
+        calls are the calls that ran, denied those refused. A call that started a subagent session is in
         neither: its records do not name the tool. stats is GET /v1/stats?by=tool's
         group of the same key.
       x-weftbase-action: agents.read
@@ -2507,8 +2507,8 @@ components:
         approval_id: { type: string, description: "The ledger's approval: /v1/approvals/{id}." }
         call_id: { type: string }
         tool: { type: string, description: Absent when it is not recorded. }
-        session_id: { type: string, description: The helper session whose call it is; absent for the turn's own. }
-        helper_call_id: { type: string, description: The call of this turn that started that session. }
+        session_id: { type: string, description: The subagent session whose call it is; absent for the turn's own. }
+        subagent_call_id: { type: string, description: The call of this turn that started that session. }
         run_id: { type: string, description: The run whose step asked for the call; absent when the records do not say. }
         step: { type: [integer, "null"], description: "That step, in the turn's numbers; null when the records do not say." }
         state:
@@ -2833,7 +2833,7 @@ components:
         finished: { type: [string, "null"], format: date-time, description: "Null until it is over, and when no end is stored." }
         last_seen: { type: string, format: date-time }
         waiting: { $ref: "#/components/schemas/Waiting" }
-        waits: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "Its calls a decision was asked for, decided or not, in the order they were asked about; after them the open ones of the helper sessions its calls started." }
+        waits: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "Its calls a decision was asked for, decided or not, in the order they were asked about; after them the open ones of the subagent sessions its calls started." }
         prompt_preview: { type: string }
         model:
           type: object
@@ -2958,7 +2958,7 @@ components:
         finished: { type: [string, "null"], format: date-time }
         child:
           type: [object, "null"]
-          description: The run or the helper session it started.
+          description: The run or the subagent session it started.
           properties:
             run_id: { type: string }
             session_id: { type: string }
@@ -3047,7 +3047,7 @@ components:
               span: { $ref: "#/components/schemas/StepSpan" }
               child_run_id: { type: string }
               pending: { type: boolean, description: It waits for a person. }
-              approvals: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "What was asked about it and decided; of a call that started a helper session, that session's open ones." }
+              approvals: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: "What was asked about it and decided; of a call that started a subagent session, that session's open ones." }
               badge: { type: string }
         children: { type: array, items: { $ref: "#/components/schemas/StepChild" } }
         usage: { $ref: "#/components/schemas/Usage" }
@@ -4130,7 +4130,7 @@ components:
       properties:
         session_id: { type: string }
         namespace: { type: string, description: "The session's; absent for the empty one." }
-        turn_key: { type: string, description: "The turn that changed; absent when it is the session itself, or a helper session it started (what that one waits for, this one does)." }
+        turn_key: { type: string, description: "The turn that changed; absent when it is the session itself, or a subagent session it started (what that one waits for, this one does)." }
     BackfillErrorFrame:
       type: object
       description: "`event: backfill_error`: a resume could not read a run's stored frames."

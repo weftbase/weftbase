@@ -238,7 +238,7 @@ func opening(ctx context.Context, src Source, ss []*session) (map[string]string,
 }
 
 // read folds the sessions of keys that are there, in their order, with
-// what the helper sessions they wait for say. A helper has none of its
+// what the subagent sessions they wait for say. A subagent has none of its
 // own.
 func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, now time.Time) ([]*session, error) {
 	if len(keys) == 0 {
@@ -249,7 +249,7 @@ func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, no
 		return nil, err
 	}
 	var children []obsdb.SessionKey
-	for _, h := range openHelpers(f.Events) {
+	for _, h := range openSubagents(f.Events) {
 		children = append(children, h.child)
 	}
 	if len(children) > 0 {
@@ -266,15 +266,15 @@ func read(ctx context.Context, src Source, keys []obsdb.SessionKey, sc scope, no
 			f.Children[s.row.Key()] = s
 		}
 	}
-	if f.HelperEvents, err = helperEvents(ctx, src, f.Events); err != nil {
+	if f.SubagentEvents, err = subagentEvents(ctx, src, f.Events); err != nil {
 		return nil, err
 	}
 	return readFacts(ctx, src, keys, f, sc, now)
 }
 
-// helperEvents reads the approvals and the helper calls of the sessions
+// subagentEvents reads the approvals and the subagent calls of the sessions
 // events started, level by level.
-func helperEvents(ctx context.Context, src Source, events []obsdb.SessionEvent) (map[obsdb.SessionKey][]obsdb.SessionEvent, error) {
+func subagentEvents(ctx context.Context, src Source, events []obsdb.SessionEvent) (map[obsdb.SessionKey][]obsdb.SessionEvent, error) {
 	out := map[obsdb.SessionKey][]obsdb.SessionEvent{}
 	for {
 		var next []obsdb.SessionKey
@@ -299,7 +299,7 @@ func helperEvents(ctx context.Context, src Source, events []obsdb.SessionEvent) 
 
 // waitKinds say when a session waited for a person, and which sessions
 // it started.
-var waitKinds = []string{"approval.request", "approval.decision", helperCall}
+var waitKinds = []string{"approval.request", "approval.decision", subagentCall}
 
 func readFacts(ctx context.Context, src Source, keys []obsdb.SessionKey, f Facts, sc scope, now time.Time) (_ []*session, err error) {
 	if f.Answered, err = answered(ctx, src, f.Runs); err != nil {

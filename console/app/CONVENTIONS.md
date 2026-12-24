@@ -388,7 +388,7 @@ captured documents (`src/test/session.test.ts`):
 |---|---|
 | `summaryParts(turn, now)` | The collapsed line: `4 steps · 3 tools · 10.5s · $0.01`. |
 | `turnNote(turn, endedBy?)` | In words, why a turn has no reply (failed, cancelled, ended early, unknown, dropped, rolled back, running). |
-| `turnMarkers(turn)` | The one-line markers of a turn, each thing told once: a call a decision was asked for and what came of it, from the turn's `waits` ("Waited 3.0s · refund approved by Support desk (API key)"; an edited call and the approval that went on from it are one line; no wait wording under 100 ms), a grant, a steered message with its text, compactions, forks, helper sessions. Records that repeat the turn's closing sentence are not lines. |
+| `turnMarkers(turn)` | The one-line markers of a turn, each thing told once: a call a decision was asked for and what came of it, from the turn's `waits` ("Waited 3.0s · refund approved by Support desk (API key)"; an edited call and the approval that went on from it are one line; no wait wording under 100 ms), a grant, a steered message with its text, compactions, forks, subagent sessions. Records that repeat the turn's closing sentence are not lines. |
 | `openCalls(turn)` | What the turn waits for now: each call, how many must approve, when it expires, and the decision to take, or, when `answer.here` is not true, who can take it. |
 | `buildItems(view, { forkedFrom })` | The page's items in order: "earlier turns", where a fork came from, turns, session-level records, and a line per range of turns the server holds no record of. A turn is shown by its position (1, 2, 3…) and linked (`?turn=`) by its `key`. |
 | `outcomeStrip(sessionRow)` | The list's dots, one per turn. |

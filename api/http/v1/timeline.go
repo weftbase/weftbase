@@ -49,13 +49,15 @@ const (
 var timelineLanes = []string{laneApprovals, laneGrants, laneCompaction, laneSteerQueue, laneBranchFork, laneDelegation}
 
 // laneOf is the lane of a mark's kind (obsdb.SessionEventKind):
-// approval.* approvals; grant.* grants; a compaction marker, uncompact
+// approval.* approvals, and call.resolve, a person's answer to a call
+// whose outcome was unknown; grant.* grants; a compaction marker, uncompact
 // and pin compaction; a receipt, an interrupt and a rewind steer /
 // queue (the busy policies' outcomes); branch, fork and label branch /
-// fork (the tree's navigation); helper.* delegation.
+// fork (the tree's navigation); subagent.* delegation. The rest,
+// a turn's end (turn.end) with it, is other.
 func laneOf(kind string) string {
 	switch {
-	case strings.HasPrefix(kind, "approval."):
+	case strings.HasPrefix(kind, "approval."), kind == "call.resolve":
 		return laneApprovals
 	case strings.HasPrefix(kind, "grant."):
 		return laneGrants
@@ -65,7 +67,7 @@ func laneOf(kind string) string {
 		return laneSteerQueue
 	case kind == "branch", kind == "fork", kind == "label":
 		return laneBranchFork
-	case strings.HasPrefix(kind, "helper."):
+	case strings.HasPrefix(kind, "subagent."):
 		return laneDelegation
 	}
 	return laneOther

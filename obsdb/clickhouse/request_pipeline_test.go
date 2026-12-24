@@ -81,7 +81,7 @@ func TestRequestRecordsBackendsAgree(t *testing.T) {
 			Msg string `json:"msg"`
 		}) (string, error) {
 			return in.Msg, nil
-		}),
+		}, core.NoApproval()),
 		core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider()))
 	res, err := agt.Generate(ctx, core.Prompt("go"))
 	if err != nil {

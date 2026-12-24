@@ -24,7 +24,19 @@ const ROLE: Record<string, string> = {
   tool: "Tool",
 }
 
+/** The start of a user message weft writes itself: a call's late answer. */
+const NEWS = "[weft] News about an earlier call whose outcome was unknown: "
+
 const str = (v: unknown) => (typeof v === "string" ? v : undefined)
+
+function roleOf(m: Message) {
+  const [first] = m.content
+  return m.role === "user" &&
+    first?.type === "text" &&
+    str(first.text)?.startsWith(NEWS)
+    ? "weft"
+    : (ROLE[m.role] ?? m.role)
+}
 
 /** parse returns the JSON value of a string that holds an object or an
  * array, else undefined. */
@@ -254,7 +266,7 @@ export function MessageView({
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="table-head">{ROLE[message.role] ?? message.role}</span>
+      <span className="table-head">{roleOf(message)}</span>
       {message.content.length === 0 ? (
         <span className="text-xs text-subtle-foreground">(no content)</span>
       ) : (

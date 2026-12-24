@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 
 import { CallIcon } from "./call-icon"
 import { LongText } from "./long-text"
-import { InSession, childSession, useHelperTurns } from "./helper"
+import { InSession, childSession, useSubagentTurns } from "./subagent"
 import { MarkerLine, SessionLink } from "./marker"
 import { reasonOf } from "./model"
 import type { Marker } from "./model"
@@ -387,7 +387,7 @@ function Call({
 }) {
   const { session } = useWorkspace()
   const child = c.child?.run_id
-  const helper = childSession(c, session)
+  const subagent = childSession(c, session)
   const agent = c.child?.agent ?? c.name
   // The run in the address is this call's, or one started under it.
   const leads =
@@ -401,7 +401,7 @@ function Call({
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-start">
-        {(child || helper) && (
+        {(child || subagent) && (
           <button
             type="button"
             aria-expanded={open}
@@ -465,15 +465,15 @@ function Call({
           )}
         </button>
       </div>
-      {(child || helper) && open && (
+      {(child || subagent) && open && (
         <div
           role="group"
           aria-label={`Steps of ${agent}`}
           className="ml-3 flex flex-col gap-1 border-l pl-2"
         >
           {child && <NestedSteps run={child} call={c} turnKey={place.turn} />}
-          {helper && (
-            <InSession session={helper}>
+          {subagent && (
+            <InSession session={subagent}>
               <SessionSteps />
             </InSession>
           )}
@@ -486,7 +486,7 @@ function Call({
 /** SessionSteps: the turns of a session a call started. */
 function SessionSteps() {
   const session = useSession()
-  const { turns, earlier, error } = useHelperTurns()
+  const { turns, earlier, error } = useSubagentTurns()
   if (error && !turns) return <ErrorState error={error} what="Its session" />
   if (!turns) return <LoadingRows rows={2} />
   const one = turns.length === 1 && earlier === 0

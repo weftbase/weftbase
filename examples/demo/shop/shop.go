@@ -215,30 +215,30 @@ func Support(release int, speed Speed) *core.Agent {
 		NewModel(core.ModelInfo{Provider: "acme", Name: "acme-billing-ft-1"}, speed, billingPlays),
 		core.Name("billing"),
 		core.Instructions("You audit charges on an order and explain them."),
-		Slow(speed, 700*time.Millisecond, "list_charges", "List the charges on an order.", listCharges),
+		Slow(speed, 700*time.Millisecond, "list_charges", "List the charges on an order.", listCharges, core.NoApproval()),
 	)
 	opts := []core.Option{
 		core.Name("support"),
 		core.Instructions("You are the support agent of an online kitchenware store. Prices are in USD."),
 		core.MaxSteps(4),
-		Slow(speed, 450*time.Millisecond, "lookup_order", "Look up an order by id.", lookupOrder),
-		Slow(speed, 1200*time.Millisecond, "track_shipment", "Ask the carrier where a shipment is.", trackShipment),
-		Slow(speed, 600*time.Millisecond, "search_catalog", "Search the product catalog.", searchCatalog),
-		Slow(speed, 300*time.Millisecond, "check_inventory", "Stock of a product by SKU.", checkInventory),
-		Slow(speed, 350*time.Millisecond, "shipping_quote", "Shipping price to a city.", shippingQuote),
-		Slow(speed, 900*time.Millisecond, "update_address", "Change an order's delivery address.", updateAddress),
-		Slow(speed, 200*time.Millisecond, "export_orders", "Export a customer's orders as CSV.", exportOrders),
-		core.Subagent("billing", "Ask the billing specialist about charges on an order.", billing),
+		Slow(speed, 450*time.Millisecond, "lookup_order", "Look up an order by id.", lookupOrder, core.NoApproval()),
+		Slow(speed, 1200*time.Millisecond, "track_shipment", "Ask the carrier where a shipment is.", trackShipment, core.NoApproval()),
+		Slow(speed, 600*time.Millisecond, "search_catalog", "Search the product catalog.", searchCatalog, core.NoApproval()),
+		Slow(speed, 300*time.Millisecond, "check_inventory", "Stock of a product by SKU.", checkInventory, core.NoApproval()),
+		Slow(speed, 350*time.Millisecond, "shipping_quote", "Shipping price to a city.", shippingQuote, core.NoApproval()),
+		Slow(speed, 900*time.Millisecond, "update_address", "Change an order's delivery address.", updateAddress, core.NoApproval()),
+		Slow(speed, 200*time.Millisecond, "export_orders", "Export a customer's orders as CSV.", exportOrders, core.NoApproval()),
+		core.Subagent("billing", "Ask the billing specialist about charges on an order.", billing, core.NoApproval()),
 	}
 	if release >= 2 {
-		opts = append(opts, Slow(speed, 250*time.Millisecond, "handoff_to_human", "Open a ticket for a human agent.", handoff))
+		opts = append(opts, Slow(speed, 250*time.Millisecond, "handoff_to_human", "Open a ticket for a human agent.", handoff, core.NoApproval()))
 	}
 	return core.New(NewModel(core.ModelInfo{Provider: "openai", Name: "gpt-4o-mini"}, speed, supportPlays), opts...)
 }
 
 // Refunds is the refunds agent: it looks an order up and issues the
 // refund, which needs a person's approval. Release 2 can also offer
-// store credit, and its instructions say so.
+// store credit, which needs one too, and its instructions say so.
 func Refunds(release int, speed Speed) *core.Agent {
 	instructions := "You process refund requests for an online kitchenware store. Amounts are in USD."
 	if release >= 2 {
@@ -247,13 +247,13 @@ func Refunds(release int, speed Speed) *core.Agent {
 	opts := []core.Option{
 		core.Name("refunds"),
 		core.Instructions(instructions),
-		Slow(speed, 450*time.Millisecond, "lookup_order", "Look up an order by id.", lookupOrder),
+		Slow(speed, 450*time.Millisecond, "lookup_order", "Look up an order by id.", lookupOrder, core.NoApproval()),
 		Slow(speed, 800*time.Millisecond, "issue_refund", "Refund an order to its payment method.", issueRefund, core.RequireApproval()),
-		Slow(speed, 300*time.Millisecond, "notify_customer", "Email the customer.", notifyCustomer),
+		Slow(speed, 300*time.Millisecond, "note_order", "Write a note on an order.", noteOrder, core.NoApproval()),
 		Slow(speed, 500*time.Millisecond, "close_account", "Close a customer's account for good.", closeAccount, core.RequireApproval()),
 	}
 	if release >= 2 {
-		opts = append(opts, Slow(speed, 300*time.Millisecond, "offer_store_credit", "Offer store credit instead of a refund.", storeCredit))
+		opts = append(opts, Slow(speed, 300*time.Millisecond, "give_store_credit", "Give store credit instead of a refund.", storeCredit, core.RequireApproval()))
 	}
 	return core.New(NewModel(core.ModelInfo{Provider: "anthropic", Name: "claude-sonnet-4-6"}, speed, refundsPlays), opts...)
 }
@@ -283,7 +283,7 @@ var supportPlays = map[string][]Beat{
 	},
 	AskExport: {
 		Calls(600*time.Millisecond, 401, 29, Tool("export_orders", `{"year":2023}`)),
-		Say(900*time.Millisecond, 520, 33, "Your 2023 orders are on their way to your inbox."),
+		Say(900*time.Millisecond, 520, 33, "Your 2023 orders are ready to download."),
 	},
 	// The provider is overloaded: the model call itself fails.
 	AskOutage: {
@@ -323,19 +323,19 @@ var billingPlays = map[string][]Beat{
 func refundPlay(order, amount, reason, done string) []Beat {
 	issue := Calls(1100*time.Millisecond, 655, 57, Tool("issue_refund",
 		fmt.Sprintf(`{"order_id":%q,"amount_usd":%s,"reason":%q}`, order, amount, reason)))
-	notify := Calls(800*time.Millisecond, 790, 48, Tool("notify_customer",
-		fmt.Sprintf(`{"order_id":%q,"message":"Your refund of $%s is on its way."}`, order, amount)))
-	notify.denied = "I could not refund order #" + order + ": a reviewer declined the request."
+	note := Calls(800*time.Millisecond, 790, 48, Tool("note_order",
+		fmt.Sprintf(`{"order_id":%q,"note":"Refund of $%s issued."}`, order, amount)))
+	note.denied = "I could not refund order #" + order + ": a reviewer declined the request."
 	return []Beat{
 		Calls(800*time.Millisecond, 380, 35, Tool("lookup_order", fmt.Sprintf(`{"order_id":%q}`, order))),
 		issue,
-		notify,
+		note,
 		Say(1200*time.Millisecond, 905, 52, done),
 	}
 }
 
 var refundsPlays = map[string][]Beat{
-	AskRefund:   refundPlay("1042", "64.00", "arrived damaged", "Done: $64.00 was refunded for order #1042 and the customer was notified."),
+	AskRefund:   refundPlay("1042", "64.00", "arrived damaged", "Done: $64.00 was refunded for order #1042, and the order has a note of it."),
 	AskRefund77: refundPlay("1077", "129.00", "duplicate charge", "Done: the duplicate $129.00 charge on order #1077 was refunded."),
 	AskRefund90: refundPlay("1090", "212.50", "changed mind", "Done: $212.50 was refunded for order #1090."),
 	AskThanks:   {Say(500*time.Millisecond, 1040, 12, "You're welcome.")},
@@ -358,8 +358,9 @@ var refundsPlays = map[string][]Beat{
 	AskPolicy: {Say(700*time.Millisecond, 380, 24, "You have 30 days from the delivery, and the return is free.")},
 	// Only release 2 has the tool.
 	AskCredit: {
-		Calls(800*time.Millisecond, 460, 44, Tool("offer_store_credit", `{"order_id":"1077","amount_usd":129.00}`)),
-		Say(900*time.Millisecond, 590, 30, "Yes: $129.00 of store credit is on your account."),
+		Calls(800*time.Millisecond, 460, 44, Tool("give_store_credit", `{"order_id":"1077","amount_usd":129.00}`)),
+		Say(900*time.Millisecond, 590, 30, "Yes: $129.00 of store credit is on your account.").
+			OrDenied("The store credit was not approved."),
 	},
 	// Two calls that each need a person, one after the other: the run
 	// parks twice.
@@ -375,7 +376,7 @@ var refundsPlays = map[string][]Beat{
 
 // ── Tools ────────────────────────────────────────────────────────────
 
-// slow is a tool that takes wait (scaled by speed) before it answers.
+// Slow is a tool that takes wait (scaled by speed) before it answers.
 func Slow[In any](speed Speed, wait time.Duration, name, desc string, fn func(context.Context, In) (string, error), opts ...core.ToolOption) *core.ToolDef {
 	return core.Tool(name, desc, func(ctx context.Context, in In) (string, error) {
 		if err := speed.Sleep(ctx, wait); err != nil {
@@ -451,7 +452,7 @@ func exportOrders(ctx context.Context, _ struct {
 	case <-ctx.Done():
 		return "", ctx.Err()
 	case <-time.After(30 * time.Second):
-		return `{"rows":318,"sent_to":"customer inbox"}`, nil
+		return `{"rows":318,"state":"ready"}`, nil
 	}
 }
 
@@ -475,11 +476,11 @@ func issueRefund(ctx context.Context, in struct {
 	return fmt.Sprintf(`{"refund_id":"re_%s","amount_usd":%.2f,"state":"settled"}`, in.OrderID, in.AmountUSD), nil
 }
 
-func notifyCustomer(_ context.Context, in struct {
+func noteOrder(_ context.Context, in struct {
 	OrderID string `json:"order_id"`
-	Message string `json:"message"`
+	Note    string `json:"note"`
 }) (string, error) {
-	return `{"sent":true}`, nil
+	return `{"noted":true}`, nil
 }
 
 func closeAccount(ctx context.Context, in struct {

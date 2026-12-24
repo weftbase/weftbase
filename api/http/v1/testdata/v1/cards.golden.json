@@ -131,7 +131,8 @@
               "name": "status",
               "args": {}
             },
-            "approvers": 1
+            "approvers": 1,
+            "allow_always": false
           }
         },
         {
@@ -497,7 +498,8 @@
                 "name": "status",
                 "args": {}
               },
-              "approvers": 1
+              "approvers": 1,
+              "allow_always": false
             }
           },
           {
@@ -701,7 +703,8 @@
               "name": "status",
               "args": {}
             },
-            "approvers": 1
+            "approvers": 1,
+            "allow_always": false
           }
         },
         {
@@ -1075,7 +1078,8 @@
                 "name": "status",
                 "args": {}
               },
-              "approvers": 1
+              "approvers": 1,
+              "allow_always": false
             }
           },
           {
@@ -1276,7 +1280,8 @@
               "name": "deploy",
               "args": {}
             },
-            "approvers": 1
+            "approvers": 1,
+            "allow_always": false
           }
         },
         {
@@ -1642,7 +1647,8 @@
                 "name": "deploy",
                 "args": {}
               },
-              "approvers": 1
+              "approvers": 1,
+              "allow_always": false
             }
           },
           {

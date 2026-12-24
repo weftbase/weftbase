@@ -25,6 +25,7 @@ import (
 	"github.com/weftbase/weft/otel"
 	"github.com/weftbase/weft/thread"
 	"github.com/weftbase/weft/thread/threadtest"
+	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
@@ -53,10 +54,10 @@ func newSessions(t *testing.T, ctx context.Context, start time.Time, defs []*thr
 var farOff = time.Date(2100, 1, 1, 9, 0, 0, 0, time.UTC)
 
 // asks is a tool of one order whose every call a person approves.
-func asks(name string, policy core.CallPolicy) *core.ToolDef {
+func asks(name string, opts ...core.ToolOption) *core.ToolDef {
 	return core.Tool(name, "Asks a person first.", func(_ context.Context, in lookupIn) (string, error) {
 		return name + " done for " + in.OrderID, nil
-	}, policy)
+	}, opts...)
 }
 
 func callOrder(name, id string) wefttest.Call {
@@ -79,7 +80,7 @@ func approvalsCase(id string) func(*testing.T, context.Context, *otel.Pipeline, 
 			t.Fatal(err)
 		}
 		def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(script...),
-			core.Instructions("You are a support agent."), asks("issue_refund", core.RequireApproval())))
+			core.Instructions("You are a support agent."), asks("issue_refund", core.RequireApproval(), core.AllowAlways())))
 		h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def}, thread.ApproverKeys(ring))
 		s := h.Start("", id, def, thread.PublicID("pub_"+id), thread.Metadata(map[string]string{"arena.batch": "b_contract"}))
 		who := thread.Actor("agent-7")
@@ -204,15 +205,15 @@ func runWaitQuorum(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpC
 	return nil
 }
 
-// runHelperChild: a turn that delegates to a child session.
-func runHelperChild(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+// runSubagentChild: a turn that delegates to a child session.
+func runSubagentChild(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 	analyst := obsdbtest.Define(t, "market-analyst", pipelineAgent(p, "market-analyst",
 		wefttest.Script(wefttest.Say("ACME: P/E 18.2, momentum +12%.").WithUsage(core.Usage{InputTokens: 300, OutputTokens: 30})),
 		core.Instructions("You analyse markets.")))
 	lead := obsdbtest.Define(t, "investment-lead", pipelineAgent(p, "investment-lead", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "market_analyst", ID: "d1", Args: `{"prompt":"Analyse ACME"}`}),
 		wefttest.Say("Recommend ACME.")), core.Instructions("You lead investments.")),
-		thread.Helper("market_analyst", "Delegate a market analysis.", analyst))
+		thread.Subagent("market_analyst", "Delegate a market analysis.", analyst, thread.ToolPolicy(core.NoApproval())))
 	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{lead})
 	s := h.Start("", "s_lead", lead, thread.PublicID("pub_lead"))
 	h.Ask(s, "Analyse ACME and recommend.")
@@ -234,12 +235,12 @@ func runSessionNested(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *ot
 			return "", err
 		}
 		return res.Text(), nil
-	})
+	}, core.NoApproval())
 	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "research", ID: "q1", Args: `{"prompt":"When did A-1002 ship?"}`}),
 		wefttest.ToolCalls(wefttest.Call{Name: "translate", ID: "f1", Args: `{"text":"It left on Monday."}`}),
 		wefttest.Say("Il est parti lundi.")),
-		core.Instructions("You are a support agent."), translate, core.Subagent("research", "Research an order.", child)))
+		core.Instructions("You are a support agent."), translate, core.Subagent("research", "Research an order.", child, core.NoApproval())))
 	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
 	h.Ask(h.Start("", "s_nested", def), "When did A-1002 ship? In French.")
 	return nil
@@ -379,7 +380,7 @@ func runThreadGrants(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otl
 			return core.AutoDeny("never from chat")
 		}
 		return core.AskApprover()
-	}))
+	}), core.AllowAlways())
 	def := obsdbtest.Define(t, "sre", pipelineAgent(p, "sre", wefttest.Script(
 		command("c1", "kubectl get pods"), command("c2", "ls"), command("c3", "rm -rf /srv/old"), command("c4", "mkfs /dev/sda"),
 		wefttest.Say("Pods and the directory listed; the rest was refused."),
@@ -415,7 +416,7 @@ func runThreadBusy(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpC
 		entered <- struct{}{}
 		<-release
 		return "4120", nil
-	}, core.Idempotent())
+	}, core.Idempotent(), core.NoApproval())
 	check := wefttest.ToolCalls(callOrder("check_metric", "m1"))
 	def := obsdbtest.Define(t, "warroom", pipelineAgent(p, "warroom", wefttest.Script(
 		check, wefttest.Say("EU only: rps 4120."), // turn 1, steered
@@ -459,7 +460,7 @@ func (summaryNamed) Info() core.ModelInfo {
 func runThreadCompaction(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
 	fetch := core.Tool("fetch_doc", "Fetch a document.", func(_ context.Context, in lookupIn) (string, error) {
 		return strings.Repeat(in.OrderID+" notes. ", 400), nil
-	})
+	}, core.NoApproval())
 	def := obsdbtest.Define(t, "research", pipelineAgent(p, "research", wefttest.Script(
 		wefttest.ToolCalls(callOrder("fetch_doc", "f1")), wefttest.Say("Read raft."),
 		wefttest.ToolCalls(callOrder("fetch_doc", "f2")), wefttest.Say("Read crdt."), wefttest.Say("Back at raft.")),
@@ -504,6 +505,29 @@ func runThreadHeld(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpC
 	return nil
 }
 
+// runCallResolved: a refund whose outcome nobody knew, a person who says it
+// was done, and a turn whose model reads that as weft's own message.
+func runCallResolved(t *testing.T, ctx context.Context, p *otel.Pipeline, _ *otlpCapture) []string {
+	refund := core.Tool("issue_refund", "Refund an order.", func(context.Context, lookupIn) (string, error) {
+		return "", fmt.Errorf("%w: the bank did not answer", core.ErrOutcomeUnknown)
+	}, core.NoApproval())
+	def := obsdbtest.Define(t, "support", pipelineAgent(p, "support", wefttest.Script(
+		wefttest.ToolCalls(callOrder("issue_refund", "r1")), wefttest.Say("I could not confirm the refund."), wefttest.Say("It is paid.")),
+		core.Instructions("You are a support agent."), refund))
+	h := newSessions(t, ctx, fixtureEpoch, []*thread.Definition{def})
+	s := h.Start("", "s_resolved", def)
+	h.Ask(s, "Refund A-1002, please.")
+	calls, err := s.UnknownCalls(ctx)
+	h.Must(err)
+	if len(calls) != 1 {
+		t.Fatalf("%d unknown calls, want one", len(calls))
+	}
+	h.Must(h.Storage.UnknownCall(calls[0].ID).Done(ctx, "refund re_123, 40 EUR", thread.Actor("lea")))
+	h.Idle()
+	h.Ask(s, "Is it paid now?")
+	return nil
+}
+
 // sessionGenCases are the session cases; their fixture minutes follow
 // genCases' own.
 func sessionGenCases() []genCase {
@@ -516,7 +540,7 @@ func sessionGenCases() []genCase {
 		{name: "wait_open", session: true, dest: content, run: runWaitOpen},
 		{name: "wait_canceled", session: true, dest: content, run: runWaitCanceled},
 		{name: "wait_quorum", session: true, dest: content, run: runWaitQuorum},
-		{name: "helper_child", session: true, dest: content, run: runHelperChild},
+		{name: "subagent_child", session: true, dest: content, run: runSubagentChild},
 		{name: "session_nested", session: true, dest: content, run: runSessionNested},
 		{name: "step_retried", session: true, dest: content, run: runStepRetried},
 		{name: "session_forked", session: true, dest: content, run: runSessionForked},
@@ -528,6 +552,7 @@ func sessionGenCases() []genCase {
 		{name: "thread_busy", session: true, dest: content, run: runThreadBusy},
 		{name: "thread_compaction", session: true, dest: content, run: runThreadCompaction},
 		{name: "thread_held", session: true, dest: content, run: runThreadHeld},
+		{name: "call_resolved", session: true, dest: content, run: runCallResolved},
 	}
 }
 
@@ -535,12 +560,13 @@ func sessionGenCases() []genCase {
 // "<run id> <kind> <weft.content> <body without at and kind>", the run
 // id empty (the line starts with a space) for a record filed under none.
 type threadLine struct {
-	time uint64
-	s    string
+	session obsdb.SessionKey
+	time    uint64
+	text    string
 }
 
 // newThreadLine builds a threadLine from a stored or exported record.
-func newThreadLine(t testing.TB, where string, ns uint64, runID, content, body string) (threadLine, string) {
+func newThreadLine(t testing.TB, where string, ns uint64, session obsdb.SessionKey, runID, content, body string) (threadLine, string) {
 	t.Helper()
 	var m map[string]any
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
@@ -550,28 +576,24 @@ func newThreadLine(t testing.TB, where string, ns uint64, runID, content, body s
 	kind := fmt.Sprint(m["kind"])
 	delete(m, "kind")
 	bb, _ := json.Marshal(m)
-	return threadLine{ns, fmt.Sprintf("%s %v %s %s", runID, kind, content, bb)}, kind
+	return threadLine{session, ns, fmt.Sprintf("%s %v %s %s", runID, kind, content, bb)}, kind
 }
 
 // sortThreadLines orders a case's thread records by time, a tie by the
 // line itself: the same order from logs.json and from either backend.
-func sortThreadLines(lines []threadLine) []string {
+func sortThreadLines(lines []threadLine) []threadLine {
 	sort.SliceStable(lines, func(i, j int) bool {
 		if lines[i].time != lines[j].time {
 			return lines[i].time < lines[j].time
 		}
-		return lines[i].s < lines[j].s
+		return lines[i].text < lines[j].text
 	})
-	var out []string
-	for _, l := range lines {
-		out = append(out, l.s)
-	}
-	return out
+	return lines
 }
 
 // threadRecordsOf reads a case's thread records from its logs.json:
 // "<run id> <kind> <weft.content> <body without at>", in arrival order.
-func threadRecordsOf(t testing.TB, dir string) []string {
+func threadRecordsOf(t testing.TB, dir string) []threadLine {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(dir, "logs.json"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -591,7 +613,8 @@ func threadRecordsOf(t testing.TB, dir string) []string {
 				if kvString(r.Attributes, "weft.record") != "thread" {
 					continue
 				}
-				l, kind := newThreadLine(t, dir, r.GetTimeUnixNano(), kvString(r.Attributes, "weft.run.id"),
+				l, kind := newThreadLine(t, dir, r.GetTimeUnixNano(),
+					obsdb.SessionKey{Namespace: kvString(r.Attributes, "weft.session.namespace"), ID: kvString(r.Attributes, "weft.session.id")}, kvString(r.Attributes, "weft.run.id"),
 					kvString(r.Attributes, "weft.content"), r.GetBody().GetStringValue())
 				if want := "weft.thread." + kind; r.GetEventName() != want {
 					t.Errorf("%s: a thread record of kind %v has event name %q", dir, kind, r.GetEventName())
@@ -617,7 +640,7 @@ func TestThreadRecordKindsHaveFixtures(t *testing.T) {
 			continue
 		}
 		for _, l := range threadRecordsOf(t, filepath.Join(contractDir, d.Name())) {
-			f := strings.SplitN(l, " ", 3) // run id ("" for a record filed under none), kind, …
+			f := strings.SplitN(l.text, " ", 3) // run id ("" for a record filed under none), kind, …
 			seen[f[1]] = true
 			if !slices.Contains(kinds, f[1]) {
 				t.Errorf("%s holds session record kind %q, which weft does not write", d.Name(), f[1])

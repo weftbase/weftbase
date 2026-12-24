@@ -45,10 +45,10 @@ func TestSearchRefundFailedAcrossRealRuns(t *testing.T) {
 	}
 	issueRefund := core.Tool("issue_refund", "Refund an order.", func(context.Context, in) (string, error) {
 		return "ok", nil
-	})
+	}, core.NoApproval())
 	lookup := core.Tool("lookup_order", "Look up an order.", func(context.Context, in) (string, error) {
 		return "the refund failed upstream", nil // a tool result: never searched
-	})
+	}, core.NoApproval())
 	run := func(name, prompt string, turns ...wefttest.Step) string {
 		t.Helper()
 		agent := core.New(wefttest.Script(turns...), core.Name(name),

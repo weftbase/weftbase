@@ -70,7 +70,7 @@ func Concierge(ctx context.Context, speed Speed) (*core.Agent, error) {
 		// fails goes to the backup model. Fenced or cut arguments are
 		// repaired before a tool sees them.
 		core.WrapModel(mw.Fallback(backup), mw.Retry(mw.MaxRetries(1), mw.BaseDelay(0)), mw.RepairJSON()),
-		Slow(speed, 500*time.Millisecond, "product_reviews", "Customer reviews of a product.", productReviews, core.MaxResultBytes(240)),
+		Slow(speed, 500*time.Millisecond, "product_reviews", "Customer reviews of a product.", productReviews, core.MaxResultBytes(240), core.NoApproval()),
 	}
 	for _, t := range inventory {
 		opts = append(opts, t)
@@ -106,7 +106,7 @@ func inventoryTools(ctx context.Context, speed Speed) ([]*core.ToolDef, error) {
 	if err != nil {
 		return nil, err
 	}
-	return mcp.Tools(ctx, sess, mcp.Server("inventory"), mcp.Transport("memory"), mcp.Prefix("inventory_"))
+	return mcp.Tools(ctx, sess, mcp.Server("inventory"), mcp.Transport("memory"), mcp.Prefix("inventory_"), mcp.Policy(core.NoApproval()))
 }
 
 // Reports builds a report slowly. Its build serves it one run at a time
@@ -121,7 +121,7 @@ func Reports(speed Speed) *core.Agent {
 			return "", err
 		}
 		return `{"orders":1284,"revenue_usd":96412.50,"refunds_usd":1873.00}`, nil
-	})
+	}, core.NoApproval())
 	return core.New(NewModel(core.ModelInfo{Provider: "google", Name: "gemini-2.5-flash"}, speed, map[string][]Beat{
 		AskReport: {
 			Calls(500*time.Millisecond, 240, 22, Tool("build_report", `{"month":"2026-10"}`)),

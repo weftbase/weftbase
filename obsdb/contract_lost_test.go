@@ -121,7 +121,7 @@ func TestLostUsage(t *testing.T) {
 		helper := pipelineAgent(p, "helper", acme{wefttest.Script(wefttest.Say("yes").WithUsage(million(1))), "big"})
 		agent := pipelineAgent(p, "asker", small(
 			wefttest.ToolCalls(wefttest.Call{Name: "ask", ID: "c1", Args: `{"prompt":"p"}`}).WithUsage(million(1)), wefttest.Say("done").WithUsage(million(1))),
-			core.Subagent("ask", "Ask the helper.", helper))
+			core.Subagent("ask", "Ask the helper.", helper, core.NoApproval()))
 		mustRun(t, ctx, agent, core.Prompt("go"), core.Metadata(map[string]string{"weft.session.id": "s_lost", "weft.turn": "1"}))
 	})
 	child := func(attrs map[string]any) bool { return strings.Contains(fmt.Sprint(attrs["weft.run.id"]), "/") }

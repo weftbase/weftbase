@@ -76,7 +76,7 @@ func freshDSN(t *testing.T, open func(dsn string) *DB) *DB {
 }
 
 // TestOlderSchemaRefused: a database an earlier Weftbase wrote — its
-// history of epoch "rebuild" (weft 0.27's records), or with no epoch
+// history of epoch "weft-0.28" or "rebuild" (0.27's records), or with no epoch
 // column — does not open: the error names that database and says what to
 // do, and nothing is created in it.
 func TestOlderSchemaRefused(t *testing.T) {
@@ -84,6 +84,10 @@ func TestOlderSchemaRefused(t *testing.T) {
 		"rebuild": {
 			`CREATE TABLE obsdb_migrations (version UInt32, name String, epoch String, applied_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY version`,
 			`INSERT INTO obsdb_migrations (version, name, epoch) VALUES (1, '0001_init.sql', 'rebuild')`,
+		},
+		"weft-0.28": {
+			`CREATE TABLE obsdb_migrations (version UInt32, name String, epoch String, applied_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY version`,
+			`INSERT INTO obsdb_migrations (version, name, epoch) VALUES (4, '0004_x.sql', 'weft-0.28')`,
 		},
 		"no epoch": {
 			`CREATE TABLE obsdb_migrations (version UInt32, name String, applied_at DateTime DEFAULT now()) ENGINE = MergeTree ORDER BY version`,

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/weftbase/weft/core"
 
@@ -156,7 +157,7 @@ func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.Tr
 			}
 			for _, m := range msgs {
 				switch {
-				case b.Input && m.Role == core.RoleUser:
+				case b.Input && m.Role == core.RoleUser && !strings.HasPrefix(m.Text(), obsdb.NewsPrefix):
 					t.Input, t.InputKnown = m.Text(), true // the last user message of the input wins
 				case !b.Input && m.Role == core.RoleAssistant:
 					for _, part := range m.Content {
@@ -174,7 +175,7 @@ func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.Tr
 	}
 	for i := range t.Waits {
 		h := &t.Waits[i]
-		if h.Args == nil && h.HelperCallID == "" && h.RevisionOf == "" {
+		if h.Args == nil && h.SubagentCallID == "" && h.RevisionOf == "" {
 			if h.Args = args[[2]string{h.RunID, h.CallID}]; h.Args == nil && !slices.Contains(h.NotRecorded, partArgs) {
 				h.NotRecorded = append(h.NotRecorded, partArgs)
 			}

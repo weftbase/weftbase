@@ -160,7 +160,7 @@ func TestShutdownBoundedWhileHeartbeatBlocked(t *testing.T) {
 		entered <- struct{}{}
 		<-release
 		return "ok", nil
-	})
+	}, core.NoApproval())
 	const open = 3
 	var runs sync.WaitGroup
 	defer runs.Wait()

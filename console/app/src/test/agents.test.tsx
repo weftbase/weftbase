@@ -266,7 +266,7 @@ it("says that an agent below waits", async () => {
   expect(screen.getByRole("button", { name: "Go to customs" })).toBeTruthy()
 })
 
-it("opens a helper session in place, and a step of it on its own page", async () => {
+it("opens a subagent session in place, and a step of it on its own page", async () => {
   const { router, search } = await open(BUYER)
   const fold = await screen.findByRole("button", {
     name: "Show the steps of freight",
@@ -306,7 +306,7 @@ it("shows a family of 200 agents, and says that there are more", async () => {
   expect(read.filter((u) => /family/.test(u))).toHaveLength(1)
 })
 
-it("says that the head's figures are without the helper sessions", async () => {
+it("says that the head's figures are without the subagent sessions", async () => {
   const usage = (n: number) => ({ input_tokens: n, output_tokens: 0 })
   const session = {
     ...sessionDesk,
@@ -323,6 +323,8 @@ it("says that the head's figures are without the helper sessions", async () => {
   await open("/sessions/buyer?namespace=back-office")
   const figures = screen.getByRole("list", { name: "Figures" })
   await waitFor(() =>
-    expect(text(figures)).toContain("$0.0010 without its helpers' $0.0002")
+    expect(text(figures)).toContain(
+      "$0.0010 without its child sessions' $0.0002"
+    )
   )
 })

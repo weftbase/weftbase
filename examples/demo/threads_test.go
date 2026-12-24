@@ -85,8 +85,8 @@ func TestDeskStory(t *testing.T) {
 			t.Fatal(err)
 		}
 		children++
-		if c.Key != child.Key() || c.Helper != "price_check" || c.State != answered {
-			t.Errorf("the helper's child = %+v", c)
+		if c.Key != child.Key() || c.Subagent != "price_check" || c.State != answered {
+			t.Errorf("the subagent's child = %+v", c)
 		}
 	}
 	if children != 1 {

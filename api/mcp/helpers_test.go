@@ -112,7 +112,7 @@ type orderIn struct {
 func ordersAgent(m core.Model, opts ...core.Option) *core.Agent {
 	lookup := core.Tool("lookup_order", "Look up an order.", func(context.Context, orderIn) (string, error) {
 		return "order 42 shipped", nil
-	})
+	}, core.NoApproval())
 	return core.New(m, append([]core.Option{core.Name("orders"), core.Instructions("You are a support agent."), lookup}, opts...)...)
 }
 

@@ -16,6 +16,7 @@ import {
   callStories,
   heldMarker,
   markMarkers,
+  recordText,
   offPath,
   openCalls,
   outcomeStrip,
@@ -154,12 +155,12 @@ describe("the summary line", () => {
     ])
   })
 
-  it("puts the wait, the helper sessions and the runs in the tooltip", () => {
+  it("puts the wait, the subagent sessions and the runs in the tooltip", () => {
     expect(summaryTitle(refunds.turns[0])).toMatch(
       /^[\d,]+ tokens in, \d+ out\nThe time it waited .* own time\n2 runs$/
     )
     expect(summaryTitle(desk.turns[11])).toMatch(
-      /Helper sessions, not in these figures: \d+ tokens in, \d+ out, \S+/
+      /Subagent sessions, not in these figures: \d+ tokens in, \d+ out, \S+/
     )
   })
 })
@@ -540,21 +541,47 @@ describe("a session's records (the server's golden)", () => {
     expect(markMarkers([use], told)).toEqual([])
   })
 
-  it("gives a helper's answer to the call that started it", () => {
+  it("gives a subagent's answer to the call that started it", () => {
     const of = (kind: string, child_session: string, state?: string) => ({
       ...marks[0],
       kind,
       fields: { call_id: "call_1", child_session, state },
     })
     const got = markMarkers([
-      of("helper.call", "h1"),
-      of("helper.call", "h2"),
-      of("helper.result", "h1", "completed"),
+      of("subagent.call", "h1"),
+      of("subagent.call", "h2"),
+      of("subagent.result", "h1", "completed"),
     ])
     expect(got.map((m) => [m.session, m.facts.length])).toEqual([
       ["h1", got[1].facts.length + 1],
       ["h2", got[1].facts.length],
     ])
+  })
+
+  it("shows no line for the end of a turn, and one for a person's answer to a call", () => {
+    const of = (kind: string, state: string, reason?: string) => ({
+      ...marks[0],
+      kind,
+      fields: { state, reason },
+    })
+    expect(
+      markMarkers([
+        of("turn.end", "answered"),
+        of("call.resolve", "conflict"),
+      ]).map((m) => m.text)
+    ).toEqual([
+      "A person said what came of a call: the tool's own answer came later and says otherwise, check it",
+    ])
+    // The list of all records still says how it ended.
+    expect(recordText(of("turn.end", "answered")).text).toBe(
+      "The turn ended with an answer"
+    )
+    expect(recordText(of("turn.end", "failed", "max_steps")).text).toBe(
+      "The turn failed: it reached its step limit"
+    )
+    expect(recordText(of("turn.end", "canceled", "canceled")).text).toBe(
+      "The turn was cancelled"
+    )
   })
 
   it("keeps two uses of a grant apart that have one call id", () => {
@@ -735,8 +762,8 @@ describe("the desk conversation (a capture from the demo)", () => {
     )
   })
 
-  it("a helper session is one line that leads to it", () => {
-    expect(lines(12)).toEqual(["Handed to a helper session: it answered"])
+  it("a subagent session is one line that leads to it", () => {
+    expect(lines(12)).toEqual(["Handed to a subagent session: it answered"])
     expect(turns[11].markers[0].session).toBe(
       (familyDesk as unknown as Family).nodes[2].session_id
     )

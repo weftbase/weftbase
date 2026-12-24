@@ -32,10 +32,10 @@ func (b *buffer) String() string {
 }
 
 func refusal(s string) bool {
-	return strings.Contains(s, "weft v0.24.2") && strings.Contains(s, "rebuild it")
+	return strings.Contains(s, "weft v0.28.1") && strings.Contains(s, "rebuild it")
 }
 
-// TestABuildOnAnOldWeftIsRefused: a new build made with weft before 0.27
+// TestABuildOnAnOldWeftIsRefused: a new build made with weft before 0.29
 // is refused with a sentence in every place a person looks, and is not
 // started again.
 func TestABuildOnAnOldWeftIsRefused(t *testing.T) {

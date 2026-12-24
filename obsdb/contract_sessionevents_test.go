@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb"
@@ -26,7 +25,7 @@ import (
 // conformance table (obsdbtest's SessionEvents) pins it. Every other session
 // the backend could have filed one under — each weft.session.id the case's
 // input carries, each session it lists, and the empty id — must hold none.
-func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []string) {
+func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []threadLine) {
 	t.Helper()
 	er, ok := db.(obsdb.SessionEventReader)
 	if !ok {
@@ -35,42 +34,38 @@ func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []s
 		}
 		t.Fatalf("%s: the backend reads no session events", backend)
 	}
-	bySession := map[string][]string{}
-	var order []string
+	bySession := map[obsdb.SessionKey][]string{}
+	var order []obsdb.SessionKey
 	for _, l := range want {
-		i := strings.Index(l, "{")
-		var body struct {
-			Session string `json:"session"`
+		if l.session.ID == "" {
+			t.Fatalf("%s: a session record names no session: %s", dir, l.text)
 		}
-		if i < 0 || json.Unmarshal([]byte(l[i:]), &body) != nil || body.Session == "" {
-			t.Fatalf("%s: a thread_records line names no session: %s", dir, l)
+		if _, seen := bySession[l.session]; !seen {
+			order = append(order, l.session)
 		}
-		if _, seen := bySession[body.Session]; !seen {
-			order = append(order, body.Session)
-		}
-		bySession[body.Session] = append(bySession[body.Session], l)
+		bySession[l.session] = append(bySession[l.session], l.text)
 	}
 	// The sessions no line names: an empty expectation for each.
-	others := map[string]bool{"": true}
-	for _, sid := range inputSessionIDs(t, dir) {
-		others[sid] = true
+	others := map[obsdb.SessionKey]bool{{}: true}
+	for _, id := range inputSessionIDs(t, dir) {
+		others[obsdb.SessionKey{ID: id}] = true
 	}
 	page, err := db.Sessions(context.Background(), obsdb.SessionQuery{Limit: 500})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range page.Sessions {
-		others[r.ID] = true
+		others[obsdb.SessionKey{Namespace: r.Namespace, ID: r.ID}] = true
 	}
-	for _, sid := range slices.Sorted(maps.Keys(others)) {
-		if _, named := bySession[sid]; !named {
-			order = append(order, sid)
+	for k := range others {
+		if _, named := bySession[k]; !named {
+			order = append(order, k)
 		}
 	}
-	for _, sid := range order {
+	for _, key := range order {
 		var got []string
 		for offset := 0; ; {
-			page, err := er.SessionEvents(context.Background(), obsdb.SessionEventQuery{Session: obsdb.SessionKey{ID: sid}, Offset: offset, Limit: obsdb.MaxSessionEventLimit})
+			page, err := er.SessionEvents(context.Background(), obsdb.SessionEventQuery{Session: key, Offset: offset, Limit: obsdb.MaxSessionEventLimit})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -80,10 +75,10 @@ func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []s
 				}
 				var body map[string]any
 				if err := json.Unmarshal(e.Body, &body); err != nil {
-					t.Fatalf("%s: session %s: a stored thread record's body is not JSON: %v", backend, sid, err)
+					t.Fatalf("%s: session %v: a stored thread record's body is not JSON: %v", backend, key, err)
 				}
 				if e.Name != "weft.thread."+fmt.Sprint(body["kind"]) {
-					t.Errorf("%s: session %s: event name %q for kind %v", backend, sid, e.Name, body["kind"])
+					t.Errorf("%s: session %v: event name %q for kind %v", backend, key, e.Name, body["kind"])
 				}
 				delete(body, "at")
 				kind := body["kind"]
@@ -96,10 +91,10 @@ func checkSessionEvents(t testing.TB, backend, dir string, db obsdb.DB, want []s
 				break
 			}
 		}
-		if !slices.Equal(got, bySession[sid]) {
+		if !slices.Equal(got, bySession[key]) {
 			g, _ := json.MarshalIndent(got, "", "  ")
-			w, _ := json.MarshalIndent(bySession[sid], "", "  ")
-			t.Errorf("%s: session %q's events differ from %s/logs.json's\n got: %s\nwant: %s", backend, sid, dir, g, w)
+			w, _ := json.MarshalIndent(bySession[key], "", "  ")
+			t.Errorf("%s: session %v's events differ from %s/logs.json's\n got: %s\nwant: %s", backend, key, dir, g, w)
 		}
 	}
 }
@@ -115,8 +110,8 @@ func inputSessionIDs(t testing.TB, dir string) []string {
 		case map[string]any:
 			if x["key"] == "weft.session.id" {
 				if val, ok := x["value"].(map[string]any); ok {
-					if sid, ok := val["stringValue"].(string); ok {
-						seen[sid] = true
+					if key, ok := val["stringValue"].(string); ok {
+						seen[key] = true
 					}
 				}
 			}

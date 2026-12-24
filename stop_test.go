@@ -47,7 +47,7 @@ func TestShutdownAnswersWhileTheRunsEnd(t *testing.T) {
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
-	})
+	}, core.NoApproval())
 	serveAgents(t, app, digestA, core.New(wefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: "hold"}), wefttest.Say("done")), core.Name("slow"), hold))
 	start := map[string]any{"agent": "slow", "input": map[string]any{"prompt": "go"}}
 	_, run := postJSON(t, ts.URL+"/v1/runs", start)

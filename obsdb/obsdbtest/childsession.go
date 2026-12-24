@@ -9,7 +9,7 @@ import (
 	"github.com/weftbase/weftbase/obsdb"
 )
 
-// childSession (weft's record contract §2): a helper's child
+// childSession (weft's record contract §2): a subagent's child
 // session is a session of its own. The lead's run lead has a core
 // Subagent child (weft.parent.*, the lead's session id inherited) and
 // two Generates inside a handler (weft.caller.*, the session id

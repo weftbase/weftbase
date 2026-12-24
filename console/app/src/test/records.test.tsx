@@ -219,7 +219,7 @@ it("names the step of a record's own call, not of another with its id", async ()
     asked(1, "approval.request", { wait_id: "w2" }),
     // No record says which of the two it is.
     asked(2, "approval.request", {}),
-    asked(3, "helper.call", { child_session: "h" }),
+    asked(3, "subagent.call", { child_session: "h" }),
   ]
   await open(RECORDS, "grid")
   await waitFor(() => expect(rows()).toHaveLength(4))

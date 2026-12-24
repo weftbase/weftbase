@@ -213,11 +213,21 @@ func MessagesText(body []byte) []MessageText {
 	return out
 }
 
+// NewsPrefix starts a user message weft writes itself: the late answer of
+// a call the model had read as unknown. No person said it.
+const NewsPrefix = "[weft] News about an earlier call whose outcome was unknown: "
+
+// asks is whether m has words of whoever runs the agent.
+func (m MessageText) asks() bool {
+	return m.Role == "user" && m.Text != "" && !strings.HasPrefix(m.Text, NewsPrefix)
+}
+
 // PromptText is the turn's own prompt as one messages record body
 // holds it. The input record (weft.messages.input: what the run was
 // fed — on a continued conversation the whole history, the turn's
 // question last) gives its last user message with non-empty text; any
-// other record its first. A record with no user text gives none.
+// other record its first. A record with no user text gives none, and
+// what weft wrote itself (NewsPrefix) is no user's.
 //
 // A run's prompt (TurnPrompt) is its input record's when that holds
 // one, else the lowest-index record's that does — so a message steered
@@ -240,14 +250,14 @@ func PromptText(body []byte, input bool) (string, bool) {
 	msgs := MessagesText(body)
 	if input {
 		for i := len(msgs) - 1; i >= 0; i-- {
-			if msgs[i].Role == "user" && msgs[i].Text != "" {
+			if msgs[i].asks() {
 				return msgs[i].Text, true
 			}
 		}
 		return "", false
 	}
 	for _, m := range msgs {
-		if m.Role == "user" && m.Text != "" {
+		if m.asks() {
 			return m.Text, true
 		}
 	}
@@ -269,7 +279,7 @@ func TurnPrompt(input, next []byte) (string, bool) {
 			if m.Role == "assistant" {
 				break
 			}
-			if m.Role == "user" && m.Text != "" {
+			if m.asks() {
 				return m.Text, true
 			}
 		}

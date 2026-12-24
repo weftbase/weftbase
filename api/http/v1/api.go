@@ -1117,18 +1117,18 @@ func (s *Server) markRuns(ctx context.Context, rows []runRow) *treeHole {
 			slices.SortFunc(runs, func(a, b int) int { return rows[a].Started.Compare(rows[b].Started) })
 		}
 		read := 0
-		var helpers []obsdb.SessionEvent
+		var subagents []obsdb.SessionEvent
 		total, err := eachEvent(ctx, er, obsdb.SessionEventQuery{Session: sid, TurnKeys: slices.Collect(maps.Keys(turns)), Kinds: turnMarkKinds},
 			turnMarksPages*obsdb.MaxSessionEventLimit, func(ev obsdb.SessionEvent) {
 				read++
-				if obsdb.SessionEventKind(ev) == "helper.call" {
-					helpers = append(helpers, ev)
+				if obsdb.SessionEventKind(ev) == "subagent.call" {
+					subagents = append(subagents, ev)
 					return
 				}
 				runs := turns[ev.TurnKey]
 				rows[runs[len(runs)-1]].mark(ev)
 			})
-		for _, ev := range helpers {
+		for _, ev := range subagents {
 			if i := s.askedBy(ctx, rows, turns[ev.TurnKey], ev); i >= 0 {
 				rows[i].mark(ev)
 			}
@@ -1143,7 +1143,7 @@ func (s *Server) markRuns(ctx context.Context, rows []runRow) *treeHole {
 	return capHole(min(skipped, len(rows)))
 }
 
-// askedBy is which of a turn's runs asked for a helper.call: the last
+// askedBy is which of a turn's runs asked for a subagent.call: the last
 // one ended before the record whose messages hold the call; -1 when none
 // of the page's does.
 func (s *Server) askedBy(ctx context.Context, rows []runRow, runs []int, ev obsdb.SessionEvent) int {

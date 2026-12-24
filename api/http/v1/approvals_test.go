@@ -51,7 +51,7 @@ func newHeldAgent(t *testing.T, db obsdb.DB, content *otel.ContentConfig, script
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = p.Shutdown(context.Background()) })
-	free := core.Tool("look", "Looks an order up.", func(context.Context, struct{}) (string, error) { return "found\nmore", nil })
+	free := core.Tool("look", "Looks an order up.", func(context.Context, struct{}) (string, error) { return "found\nmore", nil }, core.NoApproval())
 	return &heldAgent{ledgerFixture: f, t: t, p: p, agent: core.New(wefttest.Script(script...), core.Name("support"),
 		core.TracerProvider(p.TracerProvider()), core.LoggerProvider(p.LoggerProvider()), core.MaxSteps(50),
 		free, heldTool("refund", core.RequireApproval()), heldTool("email", core.RequireApproval()))}

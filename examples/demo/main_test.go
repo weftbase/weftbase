@@ -119,18 +119,18 @@ func tally(rows []any, key string) map[string]int {
 // What the first batch leaves in /v1, by the scripts of the scenes.
 const (
 	// Runs of the desk's sessions, one per model step: 18 of the desk
-	// (12 turns, 6 of them of two steps), 2 of its fork, 2 of its helper.
+	// (12 turns, 6 of them of two steps), 2 of its fork, 2 of its subagent.
 	deskRuns = 22
 	// The back office's: the small orders 6, the import costs 2 and 2 of
-	// the freight helper, the hold 1.
+	// the freight subagent, the hold 1.
 	officeRuns = 11
 	// The other logical runs: support 14 (two of them the rollout's),
 	// refunds 10, warehouse 6, reports 2, concierge, payouts, labels and
 	// the derived recommender.
 	shopRuns = 36
-	// Every run: with 7 resumes and the subagents', 2 of billing, 9 of
+	// Every run: with 9 resumes and the subagents', 2 of billing, 9 of
 	// supplier-quotes, 1 each of loyalty, customs and tariffs.
-	allRuns = deskRuns + officeRuns + shopRuns + 21
+	allRuns = deskRuns + officeRuns + shopRuns + 23
 )
 
 // The demo boots, plays its first batch with no scripted latency, and
@@ -320,7 +320,7 @@ func TestDemo(t *testing.T) {
 		}
 		// calls_returned: the turns' first steps that asked for a tool
 		// (wrap, wrap again, summary, stock, ship, late, points, match),
-		// the fork's last and the helper's first.
+		// the fork's last and the subagent's first.
 		if got := tally(runs, "stopped_by"); got["calls_returned"] != 10 || got["final_answer"] != deskRuns-10 {
 			t.Errorf("the desk's runs stopped by %v", got)
 		}
@@ -422,10 +422,10 @@ func TestDemo(t *testing.T) {
 
 	t.Run("approvals", func(t *testing.T) {
 		inbox := getAny(t, c, "/v1/approvals")
-		// 13: seven refunds decided (four of them denied), the account
-		// closure, the payout that expired, three refunds and the kettle
-		// order left pending, which come first.
-		if at(inbox, "pending") != 4.0 || at(inbox, "total") != 13.0 || at(inbox, "approvals", 3, "status") != "pending" {
+		// 15: seven refunds decided (four of them denied), the account
+		// closure, the store credit, the invoice, the payout that expired,
+		// three refunds and the kettle order left pending, which come first.
+		if at(inbox, "pending") != 4.0 || at(inbox, "total") != 15.0 || at(inbox, "approvals", 3, "status") != "pending" {
 			t.Fatalf("approvals = %v", inbox)
 		}
 		pending := find(list(inbox, "approvals"), func(a any) bool { return at(a, "args", "reason") == "duplicate charge" })
@@ -439,7 +439,7 @@ func TestDemo(t *testing.T) {
 				t.Errorf("decided approval = %v", a)
 			}
 		}
-		if states["approved"] != 4 || states["denied"] != 4 || states["expired"] != 1 {
+		if states["approved"] != 6 || states["denied"] != 4 || states["expired"] != 1 {
 			t.Errorf("decided approvals = %v", states)
 		}
 		expired := find(list(inbox, "approvals"), func(a any) bool { return at(a, "status") == "expired" })
@@ -606,7 +606,7 @@ func TestDemo(t *testing.T) {
 			}
 		}
 		agent := getAny(t, c, "/v1/agents/refunds")
-		if at(agent, "placement") != "local" || at(agent, "version_list", 0, "changes", "tools_added", 0) != "offer_store_credit" ||
+		if at(agent, "placement") != "local" || at(agent, "version_list", 0, "changes", "tools_added", 0) != "give_store_credit" ||
 			at(agent, "by_label", "prod", "number") != 1.0 || at(agent, "newest", "manifest", "tools", 1, "needs_approval") != true ||
 			at(agent, "version_list", 0, "manifest_drift", "drift") != false {
 			t.Errorf("agent refunds = %v", agent)
@@ -732,15 +732,15 @@ func TestDemo(t *testing.T) {
 		has := func(rows []any, s any) bool {
 			return find(rows, func(r any) bool { return at(r, "session_id") == at(s, "session_id") }) != nil
 		}
-		// The desk, its fork and its helper's session, by namespace.
+		// The desk, its fork and its subagent's session, by namespace.
 		mine := rows("namespace=" + deskNamespace)
 		if len(mine) != 3 || len(rows("namespace=")) != 12 || len(rows("")) != 19 {
 			t.Errorf("sessions: %d of the desk's namespace, %d of none, %d in all", len(mine), len(rows("namespace=")), len(rows("")))
 		}
 		desk := find(mine, func(s any) bool { return at(s, "agent") == "desk" && num(s, "turns") == 12 })
 		fork := find(mine, func(s any) bool { return at(s, "agent") == "desk" && num(s, "turns") == 2 })
-		helper := find(mine, func(s any) bool { return at(s, "agent") == "price-checker" })
-		if desk == nil || fork == nil || helper == nil {
+		subagent := find(mine, func(s any) bool { return at(s, "agent") == "price-checker" })
+		if desk == nil || fork == nil || subagent == nil {
 			t.Fatalf("the desk's sessions = %v", mine)
 		}
 		// A session is named by its namespace and its id.
@@ -748,7 +748,7 @@ func TestDemo(t *testing.T) {
 		if err := c.get(ctx, "/v1/sessions/"+id, nil); err == nil || !strings.Contains(err.Error(), "404") {
 			t.Errorf("the desk's session read outside its namespace: %v, want 404", err)
 		}
-		// Its own spending, apart from its helper's and its summary's.
+		// Its own spending, apart from its subagent's and its summary's.
 		doc := getAny(t, c, "/v1/sessions/"+id+"?namespace="+deskNamespace)
 		if at(doc, "runs") != 18.0 || at(doc, "status") != "succeeded" || at(doc, "waiting") != nil || at(doc, "ended_turns") != 2.0 ||
 			num(doc, "usage", "input_tokens") != 9410 || num(doc, "usage", "output_tokens") != 514 ||
@@ -760,12 +760,12 @@ func TestDemo(t *testing.T) {
 		if !slices.Equal(list(doc, "outcomes"), outcomes) {
 			t.Errorf("the desk's outcomes = %v, want %v", at(doc, "outcomes"), outcomes)
 		}
-		// The helper's session says whose call began it.
+		// The subagent's session says whose call began it.
 		d := list(getAny(t, c, "/v1/sessions/"+id+"/family?namespace="+deskNamespace), "nodes")
-		if i := slices.IndexFunc(d, func(n any) bool { return at(n, "session_id") == at(helper, "session_id") }); i < 0 || at(d, i, "from", "session_id") != id ||
-			at(helper, "parent_session") != id || at(helper, "parent_turn") != 12.0 || at(helper, "turns") != 1.0 || at(helper, "runs") != 2.0 ||
-			num(helper, "usage", "input_tokens") != 370 {
-			t.Errorf("the helper's session = %v, the family %v", helper, d)
+		if i := slices.IndexFunc(d, func(n any) bool { return at(n, "session_id") == at(subagent, "session_id") }); i < 0 || at(d, i, "from", "session_id") != id ||
+			at(subagent, "parent_session") != id || at(subagent, "parent_turn") != 12.0 || at(subagent, "turns") != 1.0 || at(subagent, "runs") != 2.0 ||
+			num(subagent, "usage", "input_tokens") != 370 {
+			t.Errorf("the subagent's session = %v, the family %v", subagent, d)
 		}
 		if at(fork, "status") != "waiting" || at(fork, "waiting", "count") != 1.0 || at(fork, "waiting", "oldest") == nil || at(fork, "waiting", "expires") == nil {
 			t.Errorf("the fork's session = %v", fork)
@@ -776,7 +776,7 @@ func TestDemo(t *testing.T) {
 				t.Errorf("sessions?q=%s does not find the desk session", q)
 			}
 		}
-		for query, want := range map[string]any{"status=waiting": fork, "awaiting=1": fork, "lineage=fork": fork, "lineage=child": helper, "compacted=1": desk} {
+		for query, want := range map[string]any{"status=waiting": fork, "awaiting=1": fork, "lineage=fork": fork, "lineage=child": subagent, "compacted=1": desk} {
 			if got := rows("namespace=" + deskNamespace + "&" + query); len(got) != 1 || !has(got, want) {
 				t.Errorf("sessions?%s = %v", query, got)
 			}
@@ -819,7 +819,7 @@ func TestDemo(t *testing.T) {
 			}
 		}
 		for _, kind := range []string{"approval.request", "approval.decision", "grant.mint", "grant.use", "receipt", "compaction",
-			"interrupt:interrupt", "interrupt:rollback", "rewind", "helper.call", "helper.result", "fork"} {
+			"interrupt:interrupt", "interrupt:rollback", "rewind", "subagent.call", "subagent.result", "fork"} {
 			if marks[kind] == nil {
 				t.Errorf("no %s mark in the conversation: %v", kind, slices.Sorted(maps.Keys(marks)))
 			}
@@ -879,7 +879,7 @@ func TestDemo(t *testing.T) {
 			t.Errorf("the turn with two waits = %v", at(late, "waits"))
 		}
 		// The subagent's run is in its turn, under the call that made it,
-		// and in the turn's usage; the helper is a session beside it.
+		// and in the turn's usage; the subagent is a session beside it.
 		points, match := byInput(deskPoints), byInput(deskMatch)
 		if doc := read(desk, "/turns/"+str(points, "key"), ""); len(list(doc, "nested")) != 1 || at(doc, "nested", 0, "agent") != "loyalty" || at(doc, "nested", 0, "parent_step") != 0.0 {
 			t.Errorf("the subagent's turn: nested %v", at(doc, "nested"))
@@ -888,7 +888,7 @@ func TestDemo(t *testing.T) {
 			t.Errorf("the subagent's turn = %v", points)
 		}
 		if num(match, "usage", "input_tokens") != 620+700 || num(match, "delegated_usage", "input_tokens") != 140+230 || at(match, "delegated_sessions") != 1.0 {
-			t.Errorf("the helper's turn = %v", match)
+			t.Errorf("the subagent's turn = %v", match)
 		}
 		// The fork begins after the turn it was forked at, and waits on a
 		// call that only the app can answer.
@@ -1007,7 +1007,7 @@ func TestDemo(t *testing.T) {
 				t.Errorf("run %v is still listed after the delete", at(r, "id"))
 			}
 		}
-		if at(getAny(t, c, "/v1/approvals"), "total") != 11.0 {
+		if at(getAny(t, c, "/v1/approvals"), "total") != 13.0 {
 			t.Error("the deleted chain's approvals are still listed")
 		}
 		// A session with its runs.
@@ -1015,7 +1015,7 @@ func TestDemo(t *testing.T) {
 		if err := c.do(ctx, "DELETE", "/v1/sessions/"+str(ref, "session_id"), nil, &del); err != nil || at(del, "ledger_runs") != 3.0 || at(del, "approvals") != 1.0 {
 			t.Errorf("deleting the refunds session: %v %v", del, err)
 		}
-		if at(getAny(t, c, "/v1/approvals"), "total") != 10.0 {
+		if at(getAny(t, c, "/v1/approvals"), "total") != 12.0 {
 			t.Error("the deleted session's approval is still listed")
 		}
 	})

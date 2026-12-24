@@ -86,7 +86,7 @@ func agentThrough(t *testing.T, p *otel.Pipeline) (*core.RunResult, string) {
 	}) (string, error) {
 		time.Sleep(30 * time.Millisecond)
 		return "done:" + in.Note, nil
-	})
+	}, core.NoApproval())
 	agt := core.New(
 		wefttest.Script(
 			wefttest.Think("plan", wefttest.ToolCalls(wefttest.Call{Name: "slow", Args: `{"note":"one"}`})),

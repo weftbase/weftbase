@@ -133,7 +133,7 @@ func TestHeartbeatKeepsLongToolRunning(t *testing.T) {
 		close(started)
 		<-release
 		return "done", nil
-	})
+	}, core.NoApproval())
 	agt := core.New(
 		wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{Name: "slow"}),
@@ -227,7 +227,7 @@ func TestKill9ShowsInterrupted(t *testing.T) {
 		"\t\tweftotel.Heartbeat(50 * time.Millisecond),\n" +
 		"\t)\n\tdefer shutdown()\n" +
 		"\tslow := weft.Tool(\"slow\", \"Outlives the process.\", func(ctx context.Context, _ struct{}) (string, error) {\n" +
-		"\t\ttime.Sleep(10 * time.Minute)\n\t\treturn \"never\", nil\n\t})\n" +
+		"\t\ttime.Sleep(10 * time.Minute)\n\t\treturn \"never\", nil\n\t}, weft.NoApproval())\n" +
 		"\tagt := weft.New(\n" +
 		"\t\twefttest.Script(wefttest.ToolCalls(wefttest.Call{Name: \"slow\"}), wefttest.Say(\"late\")),\n" +
 		"\t\tweft.Name(\"victim\"),\n" +

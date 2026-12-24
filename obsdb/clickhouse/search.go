@@ -61,7 +61,7 @@ func searchWindowed(extra string) string {
 // index, place). A transport duplicate repeats a row with the same
 // text, so no aggregate needs FINAL.
 const (
-	userText    = `Role = 'user' AND Txt != ''`
+	userText    = `(Role = 'user' AND Txt != '' AND NOT startsWith(Txt, '` + obsdb.NewsPrefix + `'))` // MessageText.asks
 	inRecord    = `IsIn AND Pos = InPos`
 	boundary    = `argMaxIf(Role = 'assistant' AND HasCall, I, ` + inRecord + `)`
 	resumed     = boundary + ` AND countIf(Qual) > 0`

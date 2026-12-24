@@ -124,7 +124,7 @@ func recordDiffRunTo(t *testing.T, url, runID, third string, calls int, meta map
 				return third, nil
 			}
 			return "order " + in.OrderID + " shipped", nil
-		})
+		}, core.NoApproval())
 		var turns []wefttest.Step
 		for k := range calls {
 			id := strconv.Itoa(k)
@@ -317,9 +317,9 @@ func TestDiffMarks(t *testing.T) {
 		if sub {
 			child := core.New(wefttest.Script(wefttest.Say("the carrier lost it")),
 				append([]core.Option{core.Name("researcher")}, prov...)...)
-			tool = core.Subagent("research", "Research an order.", child)
+			tool = core.Subagent("research", "Research an order.", child, core.NoApproval())
 		} else {
-			tool = core.Tool("research", "Research an order.", func(context.Context, in) (string, error) { return "the carrier lost it", nil })
+			tool = core.Tool("research", "Research an order.", func(context.Context, in) (string, error) { return "the carrier lost it", nil }, core.NoApproval())
 		}
 		return core.New(wefttest.Script(
 			wefttest.ToolCalls(wefttest.Call{Name: "research", Args: `{"prompt":"why is order 42 late?"}`, ID: "c_r"}),
@@ -613,7 +613,7 @@ func recordReplayOf(t *testing.T, url, source, runID string) {
 	withPipeline(t, url, true, func(prov []core.Option) {
 		lookup := core.Tool("lookup_order", "Look up an order.", func(_ context.Context, in diffOrderIn) (string, error) {
 			return "order " + in.OrderID + " shipped", nil
-		})
+		}, core.NoApproval())
 		agent := core.New(wefttest.Script(wefttest.Say("all looked up").WithUsage(core.Usage{})),
 			append([]core.Option{core.Name("orders"), core.Instructions("You are a support agent."), lookup}, prov...)...)
 		prefix := []core.Message{
@@ -731,7 +731,7 @@ func recordFork(t *testing.T, url, runID, ff string, prefix []core.Message, turn
 	withPipeline(t, url, true, func(prov []core.Option) {
 		lookup := core.Tool("lookup_order", "Look up an order.", func(_ context.Context, in diffOrderIn) (string, error) {
 			return "order " + in.OrderID + " shipped", nil
-		})
+		}, core.NoApproval())
 		for i := range turns {
 			turns[i] = turns[i].WithUsage(core.Usage{})
 		}

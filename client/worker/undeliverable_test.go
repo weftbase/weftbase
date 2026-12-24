@@ -59,7 +59,7 @@ func TestParkOnArgumentsThatAreNotJSON(t *testing.T) {
 // them in its checkpoint, and whose next one says hello.
 func parkAfter(n int) *core.Agent {
 	big := strings.Repeat("x", n)
-	read := core.Tool("read", "Read a file.", func(context.Context, struct{}) (string, error) { return big, nil }, core.MaxResultBytes(0))
+	read := core.Tool("read", "Read a file.", func(context.Context, struct{}) (string, error) { return big, nil }, core.MaxResultBytes(0), core.NoApproval())
 	gate := core.Tool("gate", "Ask first.", func(context.Context, struct{}) (string, error) { return "", nil }, core.RequireApproval())
 	return core.New(wefttest.Script(
 		wefttest.ToolCalls(wefttest.Call{Name: "read"}),
@@ -143,7 +143,7 @@ func TestNewRunnerRefusesAQuorum(t *testing.T) {
 	sub := core.New(wefttest.Script(), core.Name("payer"), quorum("pay"))
 	for name, a := range map[string]*core.Agent{
 		"own tool":        core.New(wefttest.Script(), core.Name("desk"), quorum("pay")),
-		"subagent's tool": core.New(wefttest.Script(), core.Name("desk"), core.Subagent("delegate", "Delegate a payment.", sub)),
+		"subagent's tool": core.New(wefttest.Script(), core.Name("desk"), core.Subagent("delegate", "Delegate a payment.", sub, core.NoApproval())),
 	} {
 		_, err := NewRunner(wire.Build{Digest: digest}, []AgentSpec{Spec(a)})
 		if err == nil {
