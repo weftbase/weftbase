@@ -187,6 +187,7 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 		{"a step's messages", stepMessagesSQL, []any{steps}, "records_step (run_id=? AND kind=? AND step>? AND step<?)"},
 		{"a step's start", stepEventsSQL, []any{steps}, "records_step (run_id=? AND kind=? AND step>? AND step<?)"},
 		{"a step's events", stepEventsSQL, []any{steps}, "records_key (run_id=? AND kind=? AND pos>? AND pos<?)"},
+		{"steered messages", steeredSQL, []any{ids}, "records_steered (run_id=?)"},
 		{"transcripts", transcriptsSQL, []any{ids, ids}, "records_key"},
 		{"call spans", `SELECT ` + spanColumns + ` FROM spans ` + callSpansOf, []any{ids, "t"}, "spans_run"},
 		{"a turn's markers", `SELECT body FROM session_events WHERE namespace = ? AND session_id = ? AND turn_key = ?`, []any{"", "s_1", "t"}, "session_events_turn"},

@@ -295,7 +295,7 @@ agents; weftbase stores, places and governs them.**
 - **Sessions**: the list, a session's turns (`at=` answers the page that
   holds one), a session as a conversation (one entry per turn, with its waits and the session's own
   marks: approvals, grants, steered and queued messages, compaction,
-  forks), the timeline, the entries, export. A weft session is shown from
+  forks; a message sent into a run Weftbase holds is one of them), the timeline, the entries, export. A weft session is shown from
   what it reports; its approvals are read here and answered in its app.
 - **The family of agents**: `/v1/sessions/{id}/family` and
   `/v1/runs/{id}/family` list every session and run that worked together,

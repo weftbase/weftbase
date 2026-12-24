@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/weftbase/weft/core"
@@ -770,6 +771,32 @@ func (s sessions) stepEvents(ctx context.Context, ids []string, from, to []int64
 		WHERE RunId IN (?) AND Kind = 'event' AND Pos >= `+ofRun+` AND Pos <= `+ofRun+` ORDER BY RunId, Pos`, ids, ids, los, ids, his); err != nil {
 		return err
 	}
+	return scanEvents(rs, out)
+}
+
+func (d *DB) Steered(ctx context.Context, runs []string) (_ map[string][]obsdb.PosEvent, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	out := map[string][]obsdb.PosEvent{}
+	for len(runs) > 0 {
+		n := idChunk(runs)
+		rs, err := d.conn.Query(ctx, `SELECT RunId, Pos, Time, Body, Content, TruncatedBytes, Model FROM weft_records FINAL
+			WHERE RunId IN (?) AND Kind = 'event' AND EventType = 'steered' ORDER BY RunId, Pos`, runs[:n])
+		if err != nil {
+			return nil, err
+		}
+		if err := scanEvents(rs, out); err != nil {
+			return nil, err
+		}
+		runs = runs[n:]
+	}
+	return out, nil
+}
+
+// scanEvents reads events by run, and closes rs.
+func scanEvents(rs driver.Rows, out map[string][]obsdb.PosEvent) error {
 	defer func() { _ = rs.Close() }()
 	for rs.Next() {
 		var id string

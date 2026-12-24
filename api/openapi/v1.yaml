@@ -3043,7 +3043,10 @@ components:
         holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
     SessionMark:
       type: object
-      description: One record of the session's state log.
+      description: >-
+        One record of the session's state log. A message sent into a run Weftbase holds is one too, from the run's own
+        event (record: event, kind: receipt; fields: input steer, state delivered, run_id, step), once the run was given
+        it: one that was accepted and not delivered yet, or never, is in no trace. The entries do not list it.
       required: [at, record, kind, event, lane, turn_key, turn, content_mark, fields]
       properties:
         at: { type: string, format: date-time }

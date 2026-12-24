@@ -20,3 +20,6 @@ CREATE INDEX span_stats_run ON span_stats(run_id, op, step, provider, model,
 -- The calls something went wrong in, of a turn of thousands.
 CREATE INDEX spans_problem ON spans(trace_id, step, run_id)
   WHERE step >= 0 AND (status_code = 2 OR instr(attrs, '"weft.tool.truncated_bytes"') > 0 OR instr(attrs, '"weft.tool.args_repaired"') > 0);
+
+-- The messages a running run was given.
+CREATE INDEX records_steered ON records(run_id, pos) WHERE kind = 'event' AND event_type = 'steered';

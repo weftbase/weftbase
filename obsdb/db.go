@@ -56,6 +56,10 @@ type DB interface {
 	// range per run; a run with no record of its steps, or unknown, is
 	// absent.
 	StepRecords(ctx context.Context, steps []RunSteps) (map[string]StepRecords, error)
+	// Steered are the steered events of several runs, by run and in
+	// order: the messages a running run was given. A run with none, or
+	// unknown, is absent.
+	Steered(ctx context.Context, runs []string) (map[string][]PosEvent, error)
 	// Compactions returns the compactions a run's records name (weft's ADR
 	// 0028 §8): every run-scope view in index order, then the session
 	// markers thread filed under the run's turn, in emission order — what a reader needs to draw the compaction and

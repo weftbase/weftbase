@@ -472,3 +472,51 @@ func TestADecisionOfATurnNamesTheKey(t *testing.T) {
 		}
 	}
 }
+
+// A message sent into a running run Weftbase holds is a mark of its turn,
+// as one steered into a session of an app is.
+func TestASteeredMessageIsAMark(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		look := wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1", Args: `{}`})
+		a := newHeldAgent(t, db, &otel.ContentConfig{}, look, wefttest.Say("Done."))
+		run, err := a.ledger.Admit(context.Background(), a.s, events.System,
+			sessions.AdmitRequest{Agent: "support", SessionID: "s1", Input: wire.Input{Prompt: "Look."}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.exec(run, core.Prompt("Look."), wefttest.SteerAt(0, core.User("Only March."), core.User("In euros.")))
+		var conv conversationDoc
+		a.as(t, a.s, "/v1/sessions/s1/conversation", &conv)
+		var line timelineDoc
+		a.as(t, a.s, "/v1/sessions/s1/timeline", &line)
+		if len(conv.Turns) != 1 || line.MarksTotal != 2 || line.Turns[0].Marks != 2 {
+			t.Fatalf("%d turns, the timeline has %d marks, want 1 and 2", len(conv.Turns), line.MarksTotal)
+		}
+		for where, marks := range map[string][]sessionEntry{"conversation": conv.Turns[0].Marks, "timeline": line.Marks} {
+			if len(marks) != 2 {
+				t.Fatalf("%s: %d marks, want one a message", where, len(marks))
+			}
+			for i, text := range []string{"Only March.", "In euros."} {
+				m := marks[i]
+				if m.Kind != "receipt" || m.Record != "event" || m.Event != "steered" || m.Lane != laneSteerQueue || m.TurnKey == nil || *m.TurnKey != conv.Turns[0].Key ||
+					m.Fields["input"] != "steer" || m.Fields["state"] != "delivered" || m.Fields["step"] != float64(0) || m.Content["text"] != text || m.At.IsZero() {
+					t.Errorf("%s: mark %d = %+v", where, i, m)
+				}
+			}
+		}
+	})
+	t.Run("no content", func(t *testing.T) {
+		a := newHeldAgent(t, sqliteDB(t), nil, wefttest.Say("Hm."), wefttest.Say("Done."))
+		run, err := a.ledger.Admit(context.Background(), a.s, events.System,
+			sessions.AdmitRequest{Agent: "support", SessionID: "s1", Input: wire.Input{Prompt: "Look."}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.exec(run, core.Prompt("Look."), wefttest.SteerAt(0, core.User("Only March.")))
+		var conv conversationDoc
+		a.as(t, a.s, "/v1/sessions/s1/conversation", &conv)
+		if ms := conv.Turns[0].Marks; len(ms) != 1 || ms[0].Fields["state"] != "delivered" || ms[0].Content != nil || ms[0].ContentMark != "stripped" {
+			t.Errorf("marks = %+v, want one that says its text was left out", ms)
+		}
+	})
+}

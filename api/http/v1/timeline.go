@@ -242,6 +242,55 @@ func markOf(e obsdb.SessionEvent) sessionEntry {
 	return out
 }
 
+// steerMarks are the messages sent into the turns' runs while they ran,
+// each as the receipt a weft session records of one. A session's step
+// (calls_returned) is given none: its messages wait in the session.
+func (s *Server) steerMarks(ctx context.Context, turns []obsdb.Turn, each func(turn int, m sessionEntry)) error {
+	var runs []string
+	of := map[string]int{}
+	for i, t := range turns {
+		for _, r := range t.Runs {
+			if r.StoppedBy != stoppedCallsReturned {
+				runs, of[r.ID] = append(runs, r.ID), i
+			}
+		}
+	}
+	if len(runs) == 0 {
+		return nil
+	}
+	steered, err := s.db.Steered(ctx, runs)
+	if err != nil {
+		return err
+	}
+	for _, id := range runs {
+		for _, e := range steered[id] {
+			var ev struct {
+				Step     int            `json:"step"`
+				Messages []core.Message `json:"messages"`
+			}
+			if err := json.Unmarshal(e.Event, &ev); err != nil {
+				return fmt.Errorf("run %s: steered event %d: %w", id, e.Pos, err)
+			}
+			t := &turns[of[id]]
+			m := sessionEntry{At: e.Time, Record: "event", Kind: "receipt", Event: "steered", Lane: laneSteerQueue, TurnKey: &t.Key,
+				ContentMark: e.Content, Fields: map[string]any{"input": "steer", "state": "delivered", "run_id": id, "step": ev.Step}}
+			if t.Number > 0 {
+				m.Turn = &t.Number
+			}
+			if len(ev.Messages) == 0 { // left out with the content
+				each(of[id], m)
+			}
+			for _, msg := range ev.Messages {
+				m.Content = map[string]any{"text": msg.Text()}
+				each(of[id], m)
+			}
+		}
+	}
+	return nil
+}
+
+func byTime(a, b sessionEntry) int { return a.At.Compare(b.At) }
+
 // markReader makes marks that agree with the turns they are filed under:
 // a request says how its approval stands, and the use of a grant which
 // way it decided, which the record of weft 0.28.0 does not (it says
@@ -335,6 +384,14 @@ func (s *Server) serveSessionTimeline(w http.ResponseWriter, r *http.Request, id
 		dbError(w, r, "session events", id, err)
 		return
 	}
+	if err := s.steerMarks(r.Context(), p.turns, func(_ int, m sessionEntry) {
+		doc.Marks = append(doc.Marks, m)
+		doc.MarksTotal++
+	}); err != nil {
+		dbError(w, r, "session", id, err)
+		return
+	}
+	slices.SortStableFunc(doc.Marks, byTime)
 	for i := range p.rows {
 		doc.Turns[i].turnRow = p.rows[i]
 	}

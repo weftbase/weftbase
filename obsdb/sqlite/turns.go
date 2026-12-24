@@ -501,6 +501,23 @@ func (d *DB) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (_ map[str
 	return turns.StepRecords(ctx, d.sessions(), steps)
 }
 
+const steeredSQL = `SELECT run_id, pos, time_ns, body, attrs FROM records INDEXED BY records_steered
+	WHERE run_id IN (SELECT value FROM json_each(?)) AND kind = 'event' AND event_type = 'steered' ORDER BY run_id, pos`
+
+func (d *DB) Steered(ctx context.Context, runs []string) (_ map[string][]obsdb.PosEvent, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	rs, err := d.reads.QueryContext(ctx, steeredSQL, jsonList(runs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	out := map[string][]obsdb.PosEvent{}
+	return out, scanEvents(rs, func(run string, e obsdb.PosEvent) { out[run] = append(out[run], e) })
+}
+
 // The reads of StepRecords, each of a JSON list of obsdb.RunSteps, every
 // one on the index of its steps (0002).
 const (
