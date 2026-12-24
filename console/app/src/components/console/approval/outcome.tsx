@@ -21,12 +21,6 @@ const TEXT: Partial<
   },
 }
 
-export function approvalOutcomeText(
-  outcome: ApprovalsOutcome | undefined
-): string | undefined {
-  return outcome ? TEXT[outcome]?.label : undefined
-}
-
 export function ApprovalOutcome({
   outcome,
   className,

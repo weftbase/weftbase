@@ -54,16 +54,19 @@ const typing = (el: EventTarget | null) =>
     el.isContentEditable)
 
 /** SearchInput: the list's search box. Typing commits after 250 ms and
- * on Enter; Esc clears. "/" focuses it from anywhere on the page. */
+ * on Enter; Esc clears. "/" focuses it from anywhere on the page, but
+ * for a box inside a detail (`slash={false}`): the page has its own. */
 export function SearchInput({
   value,
   onChange,
   placeholder = "Search",
+  slash = true,
   className,
 }: {
   value: string | undefined
   onChange: (value: string | undefined) => void
   placeholder?: string
+  slash?: boolean
   className?: string
 }) {
   const [text, setText] = React.useState(value ?? "")
@@ -89,6 +92,7 @@ export function SearchInput({
   }, [text])
 
   React.useEffect(() => {
+    if (!slash) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "/" && !e.metaKey && !e.ctrlKey && !typing(e.target)) {
         e.preventDefault()
@@ -98,7 +102,7 @@ export function SearchInput({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  }, [slash])
 
   return (
     <div
@@ -137,7 +141,7 @@ export function SearchInput({
           <XIcon className="size-3.5" />
         </button>
       ) : (
-        <Kbd size="sm">/</Kbd>
+        slash && <Kbd size="sm">/</Kbd>
       )}
     </div>
   )

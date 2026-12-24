@@ -221,7 +221,8 @@ function Compare({ a, b }: { a: string; b: string }) {
           ))}
           <CompareTimeline
             items={itemsOf(model, search.all === true)}
-            runs={{ a, b }}
+            // A step's number counts from its chain's first run.
+            runs={{ a: A?.runs[0].id ?? a, b: B?.runs[0].id ?? b }}
             onShowAll={() => set({ all: true })}
           />
         </section>

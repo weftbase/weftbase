@@ -12,9 +12,10 @@ import type {
 import { DASH, cost, costNote, count, dateTime, tokens } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { SessionLink } from "./marker"
-import { apartOf, costWords, forkOrigin } from "./model"
-import { OutcomeStrip } from "./outcome-strip"
+import { SessionLink } from "../marker"
+import { apartOf, costWords, forkOrigin } from "../model"
+import { OutcomeStrip } from "../outcome-strip"
+import { Frame } from "./frame"
 
 function Group({
   title,
@@ -25,7 +26,7 @@ function Group({
 }) {
   return (
     <section className="flex flex-col gap-1.5 border-b px-3 py-3 last:border-b-0">
-      <h2 className="table-head">{title}</h2>
+      <h3 className="table-head">{title}</h3>
       <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-2 gap-y-1 text-xs">
         {children}
       </dl>
@@ -75,19 +76,17 @@ function statusWords(s: SessionRow): string {
   return extra.join(" · ")
 }
 
-/** SessionRail: the session's facts, beside the conversation. A fact
+/** SessionFacts: the session's facts, when nothing is chosen. A fact
  * that is not known has no row. Each fact lives here once: the agent and
  * the version it runs, how the turns went, the totals, when, the ids,
  * and where the session came from. */
-export function SessionRail({
+export function SessionFacts({
   session,
   newest,
-  className,
 }: {
   session: SessionDetail
   /** The newest loaded turn: the version the session runs now. */
   newest: ConversationTurn | undefined
-  className?: string
 }) {
   const s = session
   const v = newest?.agent_version
@@ -115,10 +114,7 @@ export function SessionRail({
   })
   const used = s.usage.input_tokens + s.usage.output_tokens
   return (
-    <aside
-      aria-label="Session facts"
-      className={cn("flex flex-col text-xs", className)}
-    >
+    <Frame title="This session">
       <Group title="Agent">
         {s.agent && (
           <Row label="Agent">
@@ -267,7 +263,7 @@ export function SessionRail({
                   session_id: s.parent_session,
                   namespace: s.namespace,
                 }}
-                turn={s.parent_turn_key}
+                at={{ turn: s.parent_turn_key }}
               />
             </Row>
           )}
@@ -287,6 +283,6 @@ export function SessionRail({
           )}
         </Group>
       )}
-    </aside>
+    </Frame>
   )
 }

@@ -15,7 +15,7 @@ export interface Stat {
 
 // The stat strip: one bordered container, equal cells split by hairlines,
 // a small muted label over a plain larger value. No cards inside it and
-// none around it. Used on the overview (4 cells) and the run page (6).
+// none around it. Used on the overview (4 cells).
 export function StatStrip({
   stats,
   className,

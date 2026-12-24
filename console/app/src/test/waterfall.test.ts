@@ -9,9 +9,7 @@ import {
   buildStructure,
   buildTrace,
   defaultCollapsed,
-  failingNode,
   gist,
-  landingSelection,
   statsOf,
   summarySegments,
   visibleRows,
@@ -26,10 +24,8 @@ import {
   ticks,
   zoomAt,
 } from "@/components/console/trace-waterfall/scale"
-import { liveCalls } from "@/components/console/run/use-run"
-import type { PosEvent, Span, SpansDoc, TraceDetail } from "@/lib/api/types"
+import type { Span, SpansDoc, TraceDetail } from "@/lib/api/types"
 
-import eventsOk from "./fixtures/events-ok.json"
 import spansSub from "./fixtures/spans-sub.json"
 import spansTree from "./fixtures/spans-tree.json"
 import trace from "./fixtures/trace.json"
@@ -536,69 +532,6 @@ describe("rows", () => {
   })
 })
 
-describe("landing selection", () => {
-  const failed = [
-    span("invoke_agent", "a", 0, 4000, {
-      span_id: "r",
-      run: "r",
-      status: "error",
-    }),
-    span("chat", "m", 0, 1000, {
-      span_id: "m0",
-      parent_span_id: "r",
-      run: "r",
-    }),
-    span("execute_tool", "t", 1000, 2000, {
-      span_id: "t0",
-      parent_span_id: "r",
-      run: "r",
-      status: "error",
-    }),
-    span("chat", "m", 2000, 3000, {
-      span_id: "m1",
-      parent_span_id: "r",
-      run: "r",
-    }),
-    span("execute_tool", "t", 3000, 4000, {
-      span_id: "t1",
-      parent_span_id: "r",
-      run: "r",
-      status: "error",
-    }),
-  ]
-  it("a failed run lands on the failed call that ended last", () => {
-    const m = buildTrace({ spans: failed, rootRunId: "r" })
-    expect(failingNode(m)!.id).toBe("t1")
-    expect(landingSelection(m, "failed")).toBe("t1")
-  })
-  it("a run that failed with no failed call lands on its agent", () => {
-    const m = buildTrace({ spans: [failed[0], failed[1]], rootRunId: "r" })
-    expect(landingSelection(m, "failed")).toBe("r")
-  })
-  it("a waiting run lands on the open wait", () => {
-    const { spans } = chainSpans()
-    const m = buildTrace({
-      spans: spans.filter((s) => s.run_id === "r1"),
-      rootRunId: "r1",
-      waits: [{ run: "r1", from: T0 + 2000, to: null }],
-      now: T0 + 60_000,
-    })
-    expect(landingSelection(m, "waiting")).toBe("a2")
-    expect(m.byId.get("a2")!.end).toBe(T0 + 60_000)
-  })
-  it("anything else lands on nothing", () => {
-    const m = buildTrace({ spans: failed, rootRunId: "r" })
-    for (const s of [
-      "succeeded",
-      "running",
-      "cancelled",
-      "interrupted",
-      "queued",
-    ])
-      expect(landingSelection(m, s)).toBeUndefined()
-  })
-})
-
 describe("statsOf", () => {
   const { spans, waits, WAIT } = chainSpans()
   const m = buildTrace({ spans, rootRunId: "r1", chain: ["r1", "r2"], waits })
@@ -652,7 +585,7 @@ describe("a denied call", () => {
       secondary: "denied",
     })
     expect(gist(n)).toBe("Tool call issue_refund · denied, did not run")
-    expect(failingNode(m)).toBeUndefined()
+    expect(m.nodes.some((x) => x.failed)).toBe(false)
   })
   it("is a tool call that was denied when a layer refused it on the way", () => {
     const m = model({})
@@ -757,29 +690,6 @@ describe("scale and ticks", () => {
     const [c, d] = zoomAt(900, 1000, 1000, 2, 1000)
     expect(d).toBe(1000)
     expect(d - c).toBe(200)
-  })
-})
-
-describe("liveCalls", () => {
-  const events = (eventsOk as unknown as { events: PosEvent[] }).events
-  it("reports nothing in flight for a finished run", () => {
-    expect(liveCalls("r_ok", "m", events, [])).toEqual([])
-  })
-  it("reports the call that has started and has no span yet", () => {
-    const upTo = (type: string) =>
-      events.slice(0, events.findIndex((e) => e.event.type === type) + 1)
-    const afterStep = liveCalls("r_ok", "script", upTo("step_start"), [])
-    expect(afterStep).toHaveLength(1)
-    expect(afterStep[0]).toMatchObject({
-      kind: "model",
-      label: "script",
-      step: 0,
-    })
-    if (events.some((e) => e.event.type === "tool_start")) {
-      const afterTool = liveCalls("r_ok", "script", upTo("tool_start"), [])
-      expect(afterTool).toHaveLength(1)
-      expect(afterTool[0].kind).toBe("tool")
-    }
   })
 })
 
@@ -992,7 +902,7 @@ describe("a call whose outcome nobody recorded", () => {
       unknown: [call],
     })
     expect(m.byId.get("t0")).toMatchObject({ kind: "unknown", failed: false })
-    expect(failingNode(m)).toBeUndefined()
+    expect(m.nodes.some((x) => x.failed)).toBe(false)
     expect(statsOf(m).failed).toBe(0)
     expect(gist(m.byId.get("t0")!)).toBe("Tool call pay · outcome unknown")
   })

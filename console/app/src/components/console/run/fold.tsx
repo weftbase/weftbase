@@ -112,6 +112,7 @@ export function Facts({
     (r): r is readonly [string, React.ReactNode] =>
       !!r &&
       r[1] !== undefined &&
+      r[1] !== false &&
       r[1] !== null &&
       r[1] !== "" &&
       // A fact nobody knows is not a fact: the row is left out.

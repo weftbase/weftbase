@@ -39,7 +39,7 @@ describe("routes", () => {
     ["/runs?status=failed&agent=billing-refund", "/runs/"],
     ["/runs?tab=traces", "/runs/"],
     ["/runs/r_ok", "/runs/$runId"],
-    ["/runs/r_ok?tab=raw&span=0102", "/runs/$runId"],
+    ["/runs/r_ok?view=timeline&step=2", "/runs/$runId"],
     ["/sessions", "/sessions/"],
     ["/sessions/s_orders", "/sessions/$sessionId"],
     ["/traces/0102030405060708090a0b0c0d0e0f10", "/traces/$traceId"],
@@ -132,7 +132,7 @@ describe("routes", () => {
   it("one id in two namespaces is two addresses", () => {
     const router = routerAt("/")
     const href = (s: SessionRef, turn?: string) =>
-      router.buildLocation(sessionLink(s, turn)).href
+      router.buildLocation(sessionLink(s, { turn })).href
     const here = href({ session_id: "s/1" })
     const there = href({ session_id: "s/1", namespace: "storefront" })
     expect(here).toBe("/sessions/s%2F1")
@@ -157,7 +157,7 @@ describe("routes", () => {
       "12345678901234567890123456789012",
     ]) {
       const { href } = routerAt("/").buildLocation(
-        sessionLink({ session_id: "s" }, key)
+        sessionLink({ session_id: "s" }, { turn: key })
       )
       const search = routerAt(href).latestLocation.search
       expect(validateSession(search as Record<string, unknown>).turn).toBe(key)

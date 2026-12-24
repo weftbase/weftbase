@@ -23,6 +23,7 @@ import type {
   Conversation,
   DiffDoc,
   EventsPage,
+  IssuesPage,
   LedgerRun,
   LogsPage,
   Meta,
@@ -56,6 +57,22 @@ import type {
 /** undefined and "" are left out; null sends the key with an empty value
  * (the server reads `parent=` as "top-level runs only"). */
 export type Query = Record<string, string | number | boolean | null | undefined>
+
+/** A page of steps: from an index, or the newest (`tail`). At most 200. */
+export interface StepsQuery {
+  from?: number
+  tail?: boolean
+  limit?: number
+  /** Only the steps that called a tool whose name holds this. */
+  tool?: string
+  /** With the spans of the page's steps. */
+  spans?: boolean
+}
+const stepsParams = ({ tail, spans, ...page }: StepsQuery): Query => ({
+  ...page,
+  tail: tail ? 1 : undefined,
+  include: spans ? "spans" : undefined,
+})
 
 /** seg percent-encodes one path segment, "/" included. */
 export function seg(id: string): string {
@@ -240,6 +257,11 @@ export const api = {
   transcript: (id: string, step?: number) =>
     get<Transcript>(`${run(id)}/transcript`, { step }),
   step: (id: string, n: number) => get<StepDoc>(`${run(id)}/steps/${n}`),
+  /** A run's steps, one line each, counted from its first. */
+  runSteps: (id: string, page: StepsQuery = {}) =>
+    get<StepLines>(`${run(id)}/steps`, stepsParams(page)),
+  runIssues: (id: string, page: { limit?: number; offset?: number }) =>
+    get<IssuesPage>(`${run(id)}/issues`, page),
   requests: (id: string, step?: number) =>
     get<RequestsPage>(`${run(id)}/requests`, { step }),
   /** One page of a run's logs from index `from` (a page's `next_from`
@@ -297,8 +319,9 @@ export const api = {
    * first; paged by turn (limit at most 100). */
   conversation: (
     s: SessionRef,
-    /** tail: the newest page, in one request, whatever the offset. */
-    page: { offset?: number; limit?: number; tail?: boolean } = {}
+    /** tail: the newest page, in one request, whatever the offset. at: the
+     * page that holds this turn, by its key. */
+    page: { offset?: number; limit?: number; tail?: boolean; at?: string } = {}
   ) =>
     get<Conversation>(`${session(s)}/conversation`, {
       ...inNamespace(s),
@@ -307,16 +330,18 @@ export const api = {
   /** One turn, by its key, and what its runs started. */
   turn: (s: SessionRef, key: string) =>
     get<TurnDoc>(`${session(s)}/turns/${seg(key)}`, inNamespace(s)),
-  /** A turn's steps, one line each (limit at most 200). */
-  turnSteps: (
-    s: SessionRef,
-    key: string,
-    page: { from?: number; limit?: number } = {}
-  ) =>
+  /** A turn's steps, one line each. */
+  turnSteps: (s: SessionRef, key: string, page: StepsQuery = {}) =>
     get<StepLines>(`${session(s)}/turns/${seg(key)}/steps`, {
       ...inNamespace(s),
-      ...page,
+      ...stepsParams(page),
     }),
+  /** Step `n` of a turn, as the turn counts it, assembled. */
+  turnStep: (s: SessionRef, key: string, n: number) =>
+    get<StepDoc>(`${session(s)}/turns/${seg(key)}/steps/${n}`, inNamespace(s)),
+  /** What went wrong in a session, oldest first. */
+  sessionIssues: (s: SessionRef, page: { limit?: number; offset?: number }) =>
+    get<IssuesPage>(`${session(s)}/issues`, { ...inNamespace(s), ...page }),
   sessionExportUrl: (s: SessionRef) =>
     buildUrl(`${session(s)}/export`, { ...inNamespace(s), format: "jsonl" }),
   /** Delete a session, its turns and what they recorded. Cannot be undone. */

@@ -15,13 +15,13 @@ import {
 import type { LucideIcon } from "lucide-react"
 import * as React from "react"
 
-import { DecideForm } from "@/components/console/approval/decide"
 import { JsonView } from "@/components/console/json-view"
 import type { SessionRef } from "@/lib/api/types"
 import { sessionLink } from "@/lib/search"
+import type { Selection } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
-import type { Marker, MarkerKind, OpenWait } from "./model"
+import type { Marker, MarkerKind } from "./model"
 
 const ICON: Record<MarkerKind, LucideIcon> = {
   wait: HourglassIcon,
@@ -123,77 +123,19 @@ function MarkerFacts({
 
 export function SessionLink({
   session,
-  turn,
+  at,
 }: {
   session: SessionRef
-  /** Open at this turn (its key). */
-  turn?: string
+  /** What is chosen in it. */
+  at?: Selection
 }) {
   return (
     <Link
-      {...sessionLink(session, turn)}
+      {...sessionLink(session, at)}
       className="inline-flex max-w-full items-center gap-1 font-mono text-xs underline-offset-2 hover:underline"
     >
       <span className="truncate">{session.session_id}</span>
       <ArrowRightIcon aria-hidden className="size-3 flex-none" />
     </Link>
-  )
-}
-
-/** OpenWaitBox: the turn waits for a decision now. The line, then each
- * waiting call: its exact arguments, how many must approve, when it
- * expires, and the decision, or who can take it. */
-export function OpenWaitBox({
-  wait,
-  namespace,
-}: {
-  wait: OpenWait
-  namespace: string | undefined
-}) {
-  return (
-    <section
-      aria-label="Waiting for a decision"
-      className="flex min-w-0 flex-col gap-2 rounded-alert border border-warning/40 bg-warning-muted p-3"
-    >
-      <p className="flex items-center gap-1.5 text-xs">
-        <HourglassIcon
-          aria-hidden
-          className="size-3.5 flex-none text-warning-foreground"
-        />
-        <span className="font-medium">{wait.text}</span>
-      </p>
-      {wait.calls.map((c) => (
-        <div key={c.key} className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">
-            {c.call.session_id ? "A helper session wants" : "The agent wants"}{" "}
-            to call{" "}
-            <span className="font-mono font-medium text-foreground">
-              {c.call.tool ?? "a tool that is not recorded"}
-            </span>
-            {c.noArgs ? `. ${c.noArgs}` : " with these arguments."}
-          </span>
-          {c.call.session_id && (
-            <SessionLink
-              session={{ session_id: c.call.session_id, namespace }}
-            />
-          )}
-          <span className="text-xs text-muted-foreground">
-            {[c.approvers, c.expires].filter(Boolean).join(" · ")}
-          </span>
-          {c.decide ? (
-            <DecideForm approval={c.decide} showArgs={!c.noArgs} />
-          ) : (
-            <>
-              {!c.noArgs && (
-                <JsonView value={c.call.args} depth={3} className="bg-card" />
-              )}
-              <p className="text-xs text-muted-foreground">
-                It cannot be decided here. {c.elsewhere}
-              </p>
-            </>
-          )}
-        </div>
-      ))}
-    </section>
   )
 }

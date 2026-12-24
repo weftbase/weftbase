@@ -7,12 +7,12 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ErrorState } from "@/components/console/empty-state"
-import { chainRefetch } from "@/components/console/run/use-run"
 import { approvalReason, approvalState } from "@/lib/approval-view"
 import { ApiError, actionError, isUnavailable } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { OUTBOX_EVENTS } from "@/lib/api/hub"
-import type { RunRow, StatsTotal } from "@/lib/api/types"
+import { partsRefetch } from "@/lib/api/run-parts"
+import type { RunDetail, RunRow, StatsTotal } from "@/lib/api/types"
 import { runsCount } from "@/lib/runs"
 import { figuresOf } from "@/lib/stats"
 
@@ -148,13 +148,19 @@ describe("the outbox events followed", () => {
 
 describe("a waiting run page", () => {
   it("looks again every 30 s only while the outbox stream is down", () => {
-    const waiting = { status: "waiting", last: {} } as never
-    expect(chainRefetch(waiting, "live")).toBe(false)
-    expect(chainRefetch(waiting, "reconnecting")).toBe(30_000)
-    expect(chainRefetch(waiting, "connecting")).toBe(30_000)
-    expect(
-      chainRefetch({ status: "succeeded", last: {} } as never, "reconnecting")
-    ).toBe(false)
+    const run = (status: string, over = {}) =>
+      [{ id: "r", status, ...over }] as unknown as RunDetail[]
+    expect(partsRefetch(run("waiting"), "live")).toBe(false)
+    expect(partsRefetch(run("waiting"), "reconnecting")).toBe(30_000)
+    expect(partsRefetch(run("waiting"), "connecting")).toBe(30_000)
+    expect(partsRefetch(run("succeeded"), "reconnecting")).toBe(false)
+    // Queued, or its last records are still on their way: every second.
+    expect(partsRefetch(run("queued", { ledger_only: true }), "live")).toBe(
+      1000
+    )
+    expect(partsRefetch(run("succeeded", { settling: true }), "live")).toBe(
+      1000
+    )
   })
 })
 

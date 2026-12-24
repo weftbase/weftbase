@@ -28,8 +28,8 @@ import {
   turnNote,
 } from "@/components/console/session/model"
 import type { Item } from "@/components/console/session/model"
-import { deleteError } from "@/components/console/session/session-menu"
-import { turnTraceInput } from "@/components/console/session/turn-trace"
+import { deleteError } from "@/components/console/session/menu"
+import { timelineOf } from "@/components/console/session/timeline-input"
 import { ApiError } from "@/lib/api/errors"
 import {
   loadSessions,
@@ -202,17 +202,18 @@ describe("a turn of several runs", () => {
   it("is one trace: its runs are one root, its wait is a row", () => {
     const t = refunds.turns[0]
     const [head, last] = [t.first_run_id!, t.last_run_id!]
-    const input = turnTraceInput({
-      doc: {
-        session_id: refunds.session_id,
-        turn: t,
-        nested: [],
-        compactions: [],
+    const step = (n: number, run_id: string) =>
+      ({ step: n, run_id, restarts: [], calls: [], model: {} }) as never
+    const { trace: input } = timelineOf({
+      turn: t,
+      page: {
+        total: 2,
+        prev_from: null,
+        next_from: null,
+        steps: [step(0, head), step(1, last)],
       },
-      runs: [head, last],
-      spans: [],
-      pageOf: new Map(),
-      events: {},
+      nested: [],
+      compactions: [],
     })
     expect(input.rootRunId).toBe(head)
     expect(input.chain).toEqual([head, last])
@@ -226,6 +227,27 @@ describe("a turn of several runs", () => {
     ])
     expect(input.costs?.get(head)?.cost_usd).toBe(t.cost_usd)
     expect(input.running).toBe(false)
+  })
+})
+
+describe("the time of a turn that goes on after a wait", () => {
+  it("does not count the wait as work, and one shared time once", () => {
+    const [w] = refunds.turns[0].waits
+    const T0 = Date.parse("2026-01-01T00:00:00Z")
+    const held = (from: number, to: number): HeldCall => ({
+      ...w,
+      requested_at: new Date(T0 + from).toISOString(),
+      closed_at: new Date(T0 + to).toISOString(),
+    })
+    const t = turn({
+      status: "running",
+      started: new Date(T0).toISOString(),
+      finished: null,
+      duration_ms: null,
+      waited_ms: 0,
+      waits: [held(2000, 9000), held(2000, 12_000)],
+    })
+    expect(turnTimes(t, T0 + 15_000)).toEqual({ own: 5000, waited: 10_000 })
   })
 })
 
@@ -963,10 +985,18 @@ describe("the windowed conversation", () => {
 
   it("a refused delete says what to do", () => {
     expect(
-      deleteError(new ApiError(409, "run_active", "session has an active run"))
+      deleteError(
+        "session",
+        new ApiError(409, "run_active", "session has an active run")
+      )
     ).toBe(
       "A run of this session is still going. Cancel it first, then delete."
     )
-    expect(deleteError(new ApiError(500, "internal", "boom"))).toBe("boom")
+    expect(deleteError("run", new ApiError(409, "run_active", "x"))).toBe(
+      "This run is still going. Cancel it first, then delete."
+    )
+    expect(deleteError("run", new ApiError(500, "internal", "boom"))).toBe(
+      "boom"
+    )
   })
 })

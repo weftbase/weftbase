@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils"
 // changed, someone else decided) is said in a sentence.
 //
 // Self-contained: it sends the decision and refreshes every run,
-// session and approvals query. Used by the run page's callout and by
+// session and approvals query. Used by the inspector of a session or a run and by
 // the approvals inbox.
 //
 //   <DecideForm approval={a} onDecided={(a) => …} />
