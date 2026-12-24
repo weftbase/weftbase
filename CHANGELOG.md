@@ -5,7 +5,7 @@ release may change the API, the wire formats and the data folder, and its
 entry says so. It has its own version line, independent of weft's
 (`weftbase version` prints both).
 
-## v0.2.0 (RELEASE DATE)
+## v0.2.0 (2026-12-25)
 
 The first release of the Weftbase server, with a new version of its client
 module. Both are built on weft v0.29.0.
