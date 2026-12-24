@@ -1,12 +1,8 @@
 import { Link } from "@tanstack/react-router"
-import {
-  ArrowRightIcon,
-  ClockIcon,
-  ExternalLinkIcon,
-  InfoIcon,
-} from "lucide-react"
+import { ArrowRightIcon, ExternalLinkIcon, InfoIcon } from "lucide-react"
 import * as React from "react"
 
+import { TimeLeft } from "@/components/console/approval/time-left"
 import { CopyId } from "@/components/console/copy-id"
 import { useNow } from "@/components/console/relative-time"
 import { LivePill, StatusBadge } from "@/components/console/status"
@@ -75,10 +71,6 @@ export function WorkspaceHeader({
 }) {
   const { session } = useWorkspace()
   const now = Math.max(useNow(), Date.now())
-  const expires =
-    turn.status === "waiting" && turn.waiting?.expires
-      ? Date.parse(turn.waiting.expires) - now
-      : undefined
   const link = appUrl(runs.at(0)?.meta["weft.page_url"])
   const { go } = head
   return (
@@ -99,11 +91,8 @@ export function WorkspaceHeader({
           </span>
         </h1>
         <StatusBadge state={turn.status} />
-        {expires !== undefined && (
-          <span className="flex items-center gap-1 text-xs font-medium text-warning-foreground">
-            <ClockIcon aria-hidden className="size-3.5" />
-            {expires > 0 ? `${duration(expires)} left` : "Time is over"}
-          </span>
+        {turn.status === "waiting" && (
+          <TimeLeft expires={turn.waiting?.expires} />
         )}
         <CopyId id={id} label={session ? "session id" : "run id"} />
         {stream !== "connecting" && <LivePill state={stream} />}

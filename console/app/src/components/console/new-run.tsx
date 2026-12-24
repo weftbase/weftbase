@@ -61,7 +61,7 @@ export function NewRun({
       <DialogTrigger asChild>
         <Button size="sm" variant={variant}>
           <PlayIcon />
-          New run
+          <span className="max-[720px]:sr-only">New run</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">

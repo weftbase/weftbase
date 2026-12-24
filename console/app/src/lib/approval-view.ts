@@ -1,4 +1,4 @@
-// How an approval reads in a list. Pure.
+// How an approval reads in a line. Pure.
 
 import type { Approval } from "./api/types"
 
@@ -24,56 +24,34 @@ export function argsSummary(args: unknown): string {
     .join(" · ")
 }
 
-export type ApprovalTone = "waiting" | "good" | "bad" | "neutral"
-
 /** Why an approval was cancelled (its `reason`), in a sentence. */
-export const CANCEL_REASON: Record<string, string> = {
+const CANCEL_REASON: Record<string, string> = {
   user: "The run was cancelled while this call waited for a decision.",
   version_retired:
     "The agent version was retired while this call waited for a decision.",
 }
 
-/** approvalReason: an approval's reason for a line of text. A
- * cancellation's reason is a code the server picks from two. */
-export function approvalReason(
-  a: Pick<Approval, "status" | "reason">
-): string | undefined {
-  if (!a.reason) return undefined
-  if (a.status !== "cancelled") return a.reason
-  if (a.reason === "user") return "the run was cancelled"
-  if (a.reason === "version_retired") return "its version was retired"
-  return a.reason.replace(/_/g, " ")
-}
-
-/** The word and tone of an approval's status; `title` says more where
- * the word alone does not (a cancelled approval's reason). */
+/** The word for an approval's status, and why it was cancelled. */
 export function approvalState(a: Pick<Approval, "status" | "reason">): {
   label: string
-  tone: ApprovalTone
-  title?: string
+  why?: string
 } {
   switch (a.status) {
     case "pending":
-      return { label: "Pending", tone: "waiting" }
+      return { label: "Waits" }
     case "approved":
-      return { label: "Approved", tone: "good" }
+      return { label: "Approved" }
     case "denied":
-      return { label: "Denied", tone: "bad" }
+      return { label: "Refused" }
     case "resolved":
-      return { label: "Answered", tone: "neutral" }
+      return { label: "Answered by hand" }
     case "expired":
-      return { label: "Expired", tone: "neutral" }
+      return { label: "Not decided in time" }
     case "cancelled":
       return {
-        label:
-          a.reason === "version_retired"
-            ? "Cancelled · version retired"
-            : "Cancelled",
-        tone: "neutral",
-        title: a.reason ? (CANCEL_REASON[a.reason] ?? a.reason) : undefined,
+        label: "Cancelled",
+        why: a.reason && (CANCEL_REASON[a.reason] ?? a.reason),
       }
-    default:
-      return { label: a.status, tone: "neutral" }
   }
 }
 
@@ -81,7 +59,7 @@ export function approvalState(a: Pick<Approval, "status" | "reason">): {
  * and the labels on it now ("v2 staging"). undefined when the approval
  * carries none (a run the server did not admit). */
 export function approvalVersion(
-  v: Approval["agent_version"]
+  v: Approval["agent_version"] | undefined
 ): { id: string; number: number; labels: string[] } | undefined {
   if (!v?.id || !v.number) return undefined
   return { id: v.id, number: v.number, labels: v.labels ?? [] }

@@ -29,6 +29,16 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
     ],
   },
   {
+    title: "A call that waits for a decision",
+    keys: [
+      [["a"], "Approve it: asks first"],
+      [["d"], "Refuse it: asks for a reason first"],
+      [["Enter"], "Yes, run it"],
+      [["Ctrl", "Enter"], "Send the refusal"],
+      [["Esc"], "Take the answer back; then to the queue"],
+    ],
+  },
+  {
     title: "A session or a run",
     keys: [
       [["n"], "Next problem"],

@@ -33,14 +33,15 @@ reference implementations of everything below.
 | An id | `CopyId` (`copy-id.tsx`) | Click copies. Shows the id's end; `full` for all of it. `useCopy()` for other copy buttons. |
 | JSON | `JsonView` (`json-view.tsx`) | `value`, `depth` (levels open). Collapsible, copyable. |
 | A time | `RelativeTime`, `useNow()` (`relative-time.tsx`) | One shared 10 s clock. `sentence` where it ends a sentence ("now" reads "just now"). Use `useNow()` for the duration of something still going. |
-| Who did something | `actorText(actor, me)`, `useMe()` (`lib/actor.ts`) | "you" for the signed-in principal, "operator op_maria", "API key …4HH1", "system". Every actor printed goes through it. |
+| Who did something | `actorText(actor, me)`, `useMe()` (`lib/actor.ts`) | "you" for the signed-in principal, "operator op_maria", "Support desk (API key)" when the server names the key (`{...a.actor, name: a.actor_name}`), "API key …4HH1" when it does not, "system". Every actor printed goes through it. |
 | Main + detail | `SplitPane` (`split-pane.tsx`) | `id` (remembers the width), `detail` (null closes it; main goes full width). Divider: drag, ←/→. `gutter` makes the divider a 12px gap between two bordered containers. In a pane too narrow for `minMain` beside the detail, the detail is a sheet of at most 420px: over the main area, or with `minBeside` beside it while the main area keeps that much (a raw trace: the selected row stays readable). |
 | A trace | `TraceWaterfall` (`trace-waterfall/`) | See "Waterfall: the component" below. |
-| Deciding an approval | `DecideForm` (`approval/decide.tsx`) | `approval` (a pending one's `id`, `args`, `args_sha256`), `onDecided?`, `showArgs?`. Approve / Deny with a reason / More → "Answer for the tool". Sends the approval's own `args_sha256`; says a 409 in a sentence; refreshes runs, sessions and approvals. |
+| Deciding an approval | `DecisionCard` (`approval/card.tsx`) | `id`, `known?` (the approval as a list has it: enough to decide by when its own document cannot be read), `variant` (`page`, `inspector`), `onNext?`. Key it by the id. What it was drawn with stays: a live update changes its state, never the call it is about, and a decision sends the id and `args_sha256` it was drawn with. `a` and `d` only open the question in its foot (`approval/decide.tsx`); every sentence of it is in `approval/words.ts`. `AppCard` (`approval/app-card.tsx`) shows a call that an app answers: no buttons. |
+| The time left to decide | `TimeLeft`, `useLeft(expires)` (`approval/time-left.tsx`) | "14 min left". It moves by its own timer and is no live region. |
 | Parts of a detail | `Fold`, `Inline`, `Facts`, `Text`, `Muted` (`run/fold.tsx`); `Messages`, `Value` (`run/messages.tsx`) | A remembered collapsible section; a small disclosure; label/value rows; a conversation with tool calls folded to one line; recorded content as JSON or text. |
 | ⌘K | `CommandMenu` (`command-menu.tsx`) | Pages, New run, agents; a run, session or public id jumps there (`lib/jump.ts`; a public id that only runs carry jumps to the run); else a run search. It filters its own rows (`shouldFilter={false}`): add a group there when a new kind of thing becomes findable. `?` opens `ShortcutsSheet` (`shortcuts.tsx`): list a new key there. |
 | Runs columns | `RUN_COLUMNS`, `RUN_COLUMNS_OF_AGENT`, `runColumns({ sort, onSort })` (`run-columns.tsx`) | Reuse for any list of runs (a session's turns, an agent's activity). Every cell reads the row through `lib/runs.ts` (`rowStatus`, `rowTimes`, `rowTokens`, `rowCost`, …), which uses the row's `chain` when it has one. |
-| A switch between a few views | `Segmented` (`segmented.tsx`) | `options: {label, link, active}[]`; each option is a link (a time window, what a table groups by). |
+| A switch between a few views | `Segmented` (`segmented.tsx`) | `options: {label, link, active, count?}[]`; the chosen one has a border and weight; each option is a link (a time window, what a table groups by). |
 | Bars over time | `RunsChart` (`runs-chart.tsx`) | `series` of `OutcomeBucket` (stats `by=total`), stacked by outcome in a fixed order, 2px gaps, legend + hover readout + a table for screen readers. Colours: `--chart-succeeded/cancelled/waiting/failed/open`. |
 | A trend in a table cell | `Sparkline` (`sparkline.tsx`) | `points: {total, failed}[]`, `label`. Shape only; the row's cells carry the numbers. |
 | Top bar "New run" | `NewRun` (`new-run.tsx`) | The one "New run": a button and its dialog (agent, version or label, input → `api.admit` → the run's page). `agent` presets the agent (the shell passes the agent whose page is open); `open` / `onOpenChange` control it (the command menu opens it that way), leave them out and it keeps its own state. |
@@ -142,19 +143,19 @@ partly priced sum).
   received an `id:` yet (no Last-Event-ID to send) the hooks refetch. Records are
   de-duplicated on (run, kind, pos).
 
-The inventory and the inbox: `q.agentsSummary(since)`, `q.agent(name)`,
+The inventory and the approvals: `q.agentsSummary(since)`, `q.agent(name)`,
 `q.tools(since)`, `q.approvals(query)` (one short page, a count),
-`q.approvalsList(query)` (the inbox: `useInfiniteQuery`, 50 a page by
-`offset`, "Load more"), `q.statsTotal(since)`,
+`q.approvalsList(query)` (the queue: `useInfiniteQuery`, 50 a page by
+`offset`, "Load more"), `q.appWaits(query)` (the calls that wait in the
+apps' own sessions; a tenant's key may not ask), `q.statsTotal(since)`,
 `q.statsAll(by, since)` (model and tool breakdowns count subagent runs),
 `q.options(by)` (what a filter's select offers: 30 days, not live).
 `useApprovalsLive()` (mounted once by the shell) keeps `["approvals"]`
 current from the outbox stream (`streamEvents` in `stream.ts`,
-`GET /v1/events`) and raises the one toast: not for an approval that is
-already on screen (the inbox, or that run's page; `approvalOnScreen` in
-`app-shell.tsx`), up for 6 s, one at a time, and not again for 5 s
-after it went. Toasts sit at the bottom left of the content area
-(`ui/sonner.tsx`): beside the sidebar, above a page's bottom bar.
+`GET /v1/events`); `useDecidedLive(id, run)` keeps one decided approval
+current while its run goes on. `WaitNotice` (`approval/notice.tsx`) in the
+top bar says how many calls wait, always in the same place; nothing pops
+up over the page.
 
 Runs lists are logical runs (a park and its resumes are one row: the
 server's default; `chains=0` would list every run, and `api.runs` never
@@ -193,7 +194,7 @@ windows are `Range` (`1h | 24h | 7d | 30d`); turn one into `since` with
 Validators already exist for the overview (`range`, `by`), the runs
 list (every filter, `sort`), the workspace
 (`view`, `turn`, `run`, `step`, `call`; a session also `namespace`), agents (`tab`, `range`; `v` on one
-agent), approvals (`id`, `status`, `agent`, `tool`, `run`) and a raw
+agent), approvals (`id`, `status`: none is the calls that wait, `agent`, `tool`, `run`) and a raw
 trace (`span`).
 
 ## Waterfall: lanes and kinds

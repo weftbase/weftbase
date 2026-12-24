@@ -18,6 +18,7 @@
 //   ["agents", "summary", since]  ["agent", name]  ["tools", since]
 //   ["diff", a, b]
 //   ["approvals", "pages", query]  infinite, pages of ApprovalsPage
+//   ["approvals", "app", query]  the calls that wait in the apps
 //   ["session", namespace, id, "conversation"]  the windowed conversation
 //   ["session", namespace, id, "turn", key]     one turn's timeline
 //   ["session", namespace, id, "family"]  ["run", id, "family"]
@@ -236,7 +237,6 @@ export const q = {
       tool?: string
       run?: string
       limit?: number
-      include?: "app"
     } = {}
   ) =>
     queryOptions({
@@ -246,7 +246,22 @@ export const q = {
   approval: (id: string) =>
     queryOptions({
       queryKey: ["approvals", "one", id],
-      queryFn: () => api.approval(id),
+      // One that is no longer looked at is not waited for: the arrows go
+      // through a queue faster than it is read.
+      queryFn: ({ signal }) => api.approval(id, signal),
+    }),
+  /** The calls that wait in the apps' own sessions, a list of their own.
+   * A tenant's key may not ask for them (403). */
+  appWaits: (query: { agent?: string; tool?: string }) =>
+    queryOptions({
+      queryKey: ["approvals", "app", query],
+      queryFn: () =>
+        api.approvals({
+          ...query,
+          status: "pending",
+          limit: 1,
+          include: "app",
+        }),
     }),
 
   agentsSummary: (since?: string) =>
@@ -279,7 +294,7 @@ export const q = {
       queryFn: () => api.diff(a, b),
       retry: false,
     }),
-  /** The Approvals inbox: pages on demand ("Load more"), by offset.
+  /** The approvals queue: pages on demand ("Load more"), by offset.
    * Under ["approvals"], so the outbox stream keeps every loaded page
    * current. */
   approvalsList: (
@@ -288,7 +303,6 @@ export const q = {
       agent?: string
       tool?: string
       run?: string
-      include?: "app"
     } = {}
   ) =>
     infiniteQueryOptions({
@@ -341,7 +355,7 @@ async function runsWithPublicId(
 }
 
 const ISSUES_PAGE = 100
-/** Rows per page of the Approvals inbox. */
+/** Rows per page of the approvals queue. */
 export const APPROVALS_PAGE = 50
 /** The key of q.conversationWindow(s). */
 export const conversationKey = (s: SessionRef) =>

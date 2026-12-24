@@ -7,7 +7,7 @@ import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { ErrorState } from "@/components/console/empty-state"
-import { approvalReason, approvalState } from "@/lib/approval-view"
+import { approvalState } from "@/lib/approval-view"
 import { ApiError, actionError, isUnavailable } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { OUTBOX_EVENTS } from "@/lib/api/hub"
@@ -125,15 +125,12 @@ describe("503 unavailable", () => {
 
 describe("a cancelled approval", () => {
   it("says why: the run was cancelled, or its version retired", () => {
+    const user = approvalState({ status: "cancelled", reason: "user" })
+    expect(user.label).toBe("Cancelled")
+    expect(user.why).toMatch(/run was cancelled/)
     expect(
-      approvalState({ status: "cancelled", reason: "user" }).title
-    ).toMatch(/run was cancelled/)
-    const retired = approvalState({
-      status: "cancelled",
-      reason: "version_retired",
-    })
-    expect(retired.label).toMatch(/version retired/)
-    expect(retired.title).toMatch(/retired/)
+      approvalState({ status: "cancelled", reason: "version_retired" }).why
+    ).toMatch(/version was retired/)
   })
 })
 
@@ -171,19 +168,5 @@ describe("stats by=total", () => {
     expect(
       figuresOf({ ...t, queued: 3, waiting: 0, running: 0 }).runs.hint
     ).toBe("3 queued")
-  })
-})
-
-describe("a cancelled approval's reason in a line", () => {
-  it("is words, not the server's code", () => {
-    expect(approvalReason({ status: "cancelled", reason: "user" })).toBe(
-      "the run was cancelled"
-    )
-    expect(
-      approvalReason({ status: "cancelled", reason: "version_retired" })
-    ).toBe("its version was retired")
-    expect(approvalReason({ status: "denied", reason: "too much" })).toBe(
-      "too much"
-    )
   })
 })

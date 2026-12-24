@@ -145,7 +145,7 @@ export function TurnBlock({ item }: { item: TurnItem }) {
         ))
       )}
 
-      {item.wait?.calls
+      {item.open
         .filter((c) => c.call.session_id)
         .map((c) => (
           <p

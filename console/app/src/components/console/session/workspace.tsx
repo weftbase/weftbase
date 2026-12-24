@@ -10,6 +10,7 @@ import {
 } from "@/components/console/empty-state"
 import { LinkTabs, Page, PageHeader } from "@/components/console/page-header"
 import { SplitPane } from "@/components/console/split-pane"
+import { useWidth } from "@/components/console/use-width"
 import { Button } from "@/components/ui/button"
 import { STATUS_LABEL } from "@/lib/api/status"
 import { useSteps } from "@/lib/api/steps"
@@ -401,20 +402,6 @@ const viewLink = (view: RunSearch["view"]) =>
     search: ((was: object) => ({ ...was, view })) as never,
     resetScroll: false,
   }) as const
-
-/** useWidth: the width of an element; undefined until it is known. */
-function useWidth(ref: React.RefObject<HTMLElement | null>) {
-  const [width, setWidth] = React.useState<number>()
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === "undefined") return
-    setWidth(el.clientWidth)
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
-  return width
-}
 
 /** Unread: the page of a session or a run before it is read, when it
  * cannot be, or while there is nothing of it. */

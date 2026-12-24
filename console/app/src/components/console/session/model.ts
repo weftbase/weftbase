@@ -543,45 +543,30 @@ export function heldMarker(
   }
 }
 
-/** The calls of a turn that wait for a decision now. */
-export interface OpenWait {
-  /** "Waiting 4.0s for approval of issue_refund". */
-  text: string
-  calls: OpenCall[]
-}
-
+/** A call that waits for a decision now. */
 export interface OpenCall {
   key: string
   call: HeldCall
   /** "1 approval needed", "2 approvals needed, 1 so far"… */
   approvers: string
-  /** "Expires 24 Dec 2026, 18:45". Undefined when the server names no
-   * expiry. */
+  /** "24 Dec 2026, 18:45". Undefined when the server names no expiry. */
   expires?: string
   /** What to say instead of the arguments when they are not recorded. */
   noArgs?: string
   /** Set when Weftbase can take the answer: what the decision is of. */
-  decide?: Pick<Approval, "id" | "args" | "args_sha256">
+  decide?: Pick<Approval, "id" | "tool" | "args" | "args_sha256" | "expires_at">
   /** Set when it cannot: who can. */
   elsewhere?: string
 }
 
-/** openWait: what a turn waits for, or undefined when it does not. */
-export function openWait(
+/** openCalls: the calls that wait for a decision, oldest first. */
+export const openCalls = (
   t: Pick<ConversationTurn, "waits">,
-  now: number,
   me?: ActorLike
-): OpenWait | undefined {
-  const open = callStories(t.waits).filter((s) => newest(s).state === "waiting")
-  if (open.length === 0) return undefined
-  const since = open
-    .map((s) => Date.parse(newest(s).requested_at ?? ""))
-    .filter((x) => !Number.isNaN(x))
-  const tools = [...new Set(open.map((s) => toolText(newest(s))))].join(", ")
-  const what = open.length > 1 ? `${open.length} approvals` : "approval"
-  return {
-    text: `Waiting ${since.length ? `${shortDuration(Math.max(0, now - Math.min(...since)))} ` : ""}for ${what} of ${tools}`,
-    calls: open.map((story) => {
+): OpenCall[] =>
+  callStories(t.waits)
+    .filter((s) => newest(s).state === "waiting")
+    .map((story) => {
       const call = newest(story)
       const missing = call.not_recorded ?? []
       const editors = names(
@@ -594,8 +579,10 @@ export function openWait(
         call.answer?.here && call.approval_id && call.args_sha256
           ? {
               id: call.approval_id,
+              tool: call.tool ?? "a tool",
               args: call.args,
               args_sha256: call.args_sha256,
+              expires_at: call.expires_at,
             }
           : undefined
       return {
@@ -609,14 +596,14 @@ export function openWait(
                 ? `, ${call.approvers_counted} so far`
                 : ""),
         expires: call.expires_at
-          ? `Expires ${dateTime(call.expires_at)}`
+          ? dateTime(call.expires_at)
           : missing.includes("expires_at")
-            ? "When it expires is not recorded"
+            ? "not recorded"
             : undefined,
         noArgs:
           call.args !== undefined
             ? undefined
-            : story.length > 1
+            : call.revision_of
               ? `The arguments were edited${by(editors)}; the new ones are not recorded.`
               : "The arguments are not recorded.",
         decide,
@@ -625,9 +612,7 @@ export function openWait(
           : (call.answer?.reason ??
             "Weftbase cannot take this decision; who can is not recorded."),
       }
-    }),
-  }
-}
+    })
 
 // ── The session's records ───────────────────────────────────────────
 
@@ -885,7 +870,7 @@ const saidByNote = (t: ConversationTurn, m: SessionMark) =>
 /** turnMarkers: everything that happened inside a turn besides the
  * model's work, in time order: the calls a decision was asked for and
  * what came of them, and the session's records. What still waits is not
- * here (openWait). */
+ * here (openCalls). */
 export function turnMarkers(t: ConversationTurn, me?: ActorLike): Marker[] {
   const told = new Set(
     t.waits.flatMap((w) => (w.wait_id ? [w.wait_id, w.call_id] : [w.call_id]))
@@ -936,7 +921,8 @@ export type Item =
        * shown. (The session's own numbers can repeat or be missing.) */
       position: number
       markers: Marker[]
-      wait?: OpenWait
+      /** The calls of it that wait for a decision. */
+      open: OpenCall[]
       note: TurnNote | null
       offPath: boolean
       /** What the turn says of its steps: another one means they may
@@ -978,7 +964,6 @@ export const skippedText = (s: SkippedTurn): string =>
  * no record of. */
 export function buildItems(
   c: ConversationView,
-  now: number,
   { me, forkedFrom }: { me?: ActorLike; forkedFrom?: string } = {}
 ): Item[] {
   const items: Item[] = []
@@ -1031,7 +1016,7 @@ export function buildItems(
       turn,
       position: positions.get(turn.key)!,
       markers: turnMarkers(turn, me),
-      wait: openWait(turn, now, me),
+      open: openCalls(turn, me),
       note: turnNote(turn, endedBy),
       offPath: offPath(turn),
       revision: revisionOf(turn),

@@ -1,6 +1,6 @@
 // Who did something, said once and the same way everywhere: "you" for
-// the signed-in operator, "operator op_maria", "API key …4HH1",
-// "system". Every screen that prints an actor uses actorText.
+// the signed-in operator, "operator op_maria", "Support desk (API key)",
+// "API key …4HH1", "system". Every screen that prints an actor uses actorText.
 
 import { useQuery } from "@tanstack/react-query"
 
@@ -9,6 +9,8 @@ import { q } from "./api/queries"
 export interface ActorLike {
   kind?: string
   id?: string
+  /** What a key is called, when the server says. */
+  name?: string
 }
 
 /** actorText names an actor. `me` is the signed-in principal (useMe):
@@ -35,10 +37,14 @@ export function actorText(
   if (me?.id && me.id === a.id && (me.kind ?? "") === (a.kind ?? me.kind))
     return "you"
   if (a.kind === "key")
-    return `API key …${a.id.length > 4 ? a.id.slice(-4) : a.id}`
+    return a.name
+      ? `${a.name} (API key)`
+      : `API key …${a.id.length > 4 ? a.id.slice(-4) : a.id}`
   // An operator whose id is the word itself has no name to add.
   if (a.kind === "operator")
-    return a.id === "operator" ? "an operator" : `operator ${a.id}`
+    return a.id === "operator"
+      ? "someone signed in to the Console"
+      : `operator ${a.id}`
   return a.id
 }
 

@@ -18,8 +18,13 @@ describe("actorText", () => {
     expect(actorText({ kind: "operator", id: "op_maria" }, me)).toBe(
       "operator op_maria"
     )
-    // The Console's operator has no name of its own: not "operator operator".
-    expect(actorText({ kind: "operator", id: "operator" })).toBe("an operator")
+    // The Console's operator has no name of its own.
+    expect(actorText({ kind: "operator", id: "operator" })).toBe(
+      "someone signed in to the Console"
+    )
+    expect(actorText({ kind: "key", id: "key_1", name: "Support desk" })).toBe(
+      "Support desk (API key)"
+    )
     expect(
       actorText({ kind: "key", id: "key_01M72SZH8MCMM23A2A16X04HH1" }, me)
     ).toBe("API key …4HH1")

@@ -609,3 +609,9 @@
     }
   }
 }
+
+/* outline-none also takes the style from the ring a class asks for on
+   focus, and the ring is not drawn. In no layer, so that it wins. */
+[class*="focus-visible:outline-2"]:focus-visible {
+  outline-style: solid;
+}

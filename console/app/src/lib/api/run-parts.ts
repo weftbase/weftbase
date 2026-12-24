@@ -26,14 +26,17 @@ export const statusOf = (parts: readonly RunDetail[]) => {
   return (last.chain ?? last).status
 }
 
-/** stepParts: where the steps of each part start in the whole. */
+/** stepParts: where the steps of each part start in the whole. A part
+ * that is in the ledger only has none to read yet. */
 export function stepParts(parts: readonly RunDetail[]): RunPart[] {
   let before = 0
-  return parts.map((r) => {
-    const part = { id: r.id, before }
-    before += r.steps
-    return part
-  })
+  return parts
+    .filter((r) => !r.ledger_only)
+    .map((r) => {
+      const part = { id: r.id, before }
+      before += r.steps
+      return part
+    })
 }
 
 /** chosenBy: how the version a part ran on was chosen. A part that goes

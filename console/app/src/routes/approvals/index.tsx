@@ -1,191 +1,171 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query"
-import { Link, createFileRoute } from "@tanstack/react-router"
-import { CircleCheckIcon, XIcon } from "lucide-react"
+import { createFileRoute } from "@tanstack/react-router"
+import { ArrowLeftIcon, CircleCheckIcon, XIcon } from "lucide-react"
 import * as React from "react"
 
-import { DecideForm } from "@/components/console/approval/decide"
-import { CopyId } from "@/components/console/copy-id"
-import { DataTable } from "@/components/console/data-table"
-import type { Column } from "@/components/console/data-table"
+import { AppCard } from "@/components/console/approval/app-card"
+import { DecisionCard } from "@/components/console/approval/card"
+import {
+  NoAppWaits,
+  Queue,
+  appRow,
+  hereRow,
+} from "@/components/console/approval/queue"
+import type { QueueRow } from "@/components/console/approval/queue"
+import { DetailBoundary } from "@/components/console/detail-boundary"
 import {
   EmptyState,
   ErrorState,
   LoadingRows,
 } from "@/components/console/empty-state"
 import { FilterBar, FilterSelect } from "@/components/console/filter-bar"
-import { JsonView } from "@/components/console/json-view"
 import { Page, PageHeader } from "@/components/console/page-header"
-import { RelativeTime } from "@/components/console/relative-time"
-import { SplitPane } from "@/components/console/split-pane"
+import { Segmented } from "@/components/console/segmented"
+import { useWidth } from "@/components/console/use-width"
 import { Button } from "@/components/ui/button"
-import { actorText, useMe } from "@/lib/actor"
-import type { ActorLike } from "@/lib/actor"
 import { q } from "@/lib/api/queries"
-import type { Approval } from "@/lib/api/types"
-import {
-  CANCEL_REASON,
-  approvalState,
-  approvalVersion,
-  argsSummary,
-} from "@/lib/approval-view"
-import type { ApprovalTone } from "@/lib/approval-view"
-import { count, dateTime } from "@/lib/format"
+import { approvalState } from "@/lib/approval-view"
+import { count } from "@/lib/format"
 import {
   APPROVAL_STATUSES,
   useSetSearch,
   validateApprovals,
 } from "@/lib/search"
 import type { ApprovalsSearch } from "@/lib/search"
-import { cn } from "@/lib/utils"
 
-// Approvals: the inbox of tool calls that wait on, or were decided by, a
-// person. Pending first (oldest first: they block a run), decided below.
-// Selecting one shows the request, the exact arguments and the decision.
+// Approvals: the calls that wait for a decision, what expires first at
+// the top, and beside them the card of the one that is shown. The calls
+// that were decided are the other view.
 export const Route = createFileRoute("/approvals/")({
   validateSearch: validateApprovals,
   head: () => ({ meta: [{ title: "Approvals · weftbase" }] }),
   component: ApprovalsPage,
 })
 
-const DOT: Record<ApprovalTone, string> = {
-  waiting: "bg-warning",
-  good: "bg-success",
-  bad: "bg-danger",
-  neutral: "bg-neutral",
-}
+/** Narrower than this, the page is the queue or the card. */
+const BOTH_FROM = 720
 
-function State({ approval }: { approval: Approval }) {
-  const s = approvalState(approval)
-  return (
-    <span className="inline-flex min-w-0 items-center gap-1.5" title={s.title}>
-      <span
-        aria-hidden
-        className={cn("size-2 flex-none rounded-full", DOT[s.tone])}
-      />
-      <span className="truncate">{s.label}</span>
-    </span>
-  )
-}
-
-const STATUS_LABEL: Record<(typeof APPROVAL_STATUSES)[number], string> = {
-  pending: "Pending",
-  decided: "Decided",
-  approved: "Approved",
-  denied: "Denied",
-  resolved: "Answered",
-  expired: "Expired",
-  cancelled: "Cancelled",
-}
-
-const columns = (me: ActorLike | undefined): Column<Approval>[] => [
-  {
-    key: "status",
-    header: "Status",
-    width: "100px",
-    cell: (a) => <State approval={a} />,
-  },
-  {
-    key: "agent",
-    header: "Agent",
-    width: "minmax(88px, 140px)",
-    cell: (a) => <span className="font-medium">{a.agent}</span>,
-  },
-  {
-    key: "tool",
-    header: "Wants to call",
-    width: "minmax(110px, 160px)",
-    mono: true,
-    cell: (a) => a.tool,
-  },
-  {
-    key: "args",
-    header: "With",
-    width: "minmax(160px, 1fr)",
-    muted: true,
-    cell: (a) => argsSummary(a.args) || "no arguments",
-  },
-  {
-    key: "who",
-    hideBelow: 700,
-    header: "Decided by",
-    width: "minmax(96px, 150px)",
-    muted: true,
-    cell: (a) =>
-      a.status === "pending" ? (
-        "—"
-      ) : (
-        <span title={a.actor?.id || undefined}>
-          {actorText(a.actor, me) ?? "—"}
-        </span>
-      ),
-  },
-  {
-    key: "when",
-    hideBelow: 480,
-    header: "When",
-    width: "84px",
-    align: "right",
-    muted: true,
-    cell: (a) => <RelativeTime time={a.decided_at ?? a.requested_at} />,
-  },
-]
+const OUTCOMES = APPROVAL_STATUSES.filter((s) => s !== "decided")
 
 function ApprovalsPage() {
   const search = Route.useSearch()
   const set = useSetSearch<ApprovalsSearch>(Route.fullPath)
-  const me = useMe()
-  const cols = React.useMemo(() => columns(me), [me])
-  // Pages on demand, in the server's order (pending first, oldest first;
-  // then decided, newest first). The outbox stream refetches the loaded
-  // pages; an approval that moved between two of them meanwhile is shown
-  // once.
-  const list = useInfiniteQuery(
-    q.approvalsList({
-      status: search.status,
-      agent: search.agent,
-      tool: search.tool,
-      run: search.run,
-    })
-  )
-  const head = list.data?.pages.at(0)
-  const agents = useQuery(q.agentsSummary())
-  const tools = useQuery(q.tools())
-  const agentNames = (agents.data?.agents ?? []).map((a) => a.name)
-  const toolNames = (tools.data?.tools ?? [])
-    .filter(
-      (t) =>
-        t.needs_approval ||
-        t.agents.some((a) => a.versions.some((v) => v.needs_approval))
-    )
-    .map((t) => t.name)
-  for (const [xs, v] of [
-    [agentNames, search.agent],
-    [toolNames, search.tool],
-  ] as const)
-    if (v && !xs.includes(v)) xs.push(v)
-  const filtered = Boolean(
-    search.status || search.agent || search.tool || search.run
-  )
-  const rows = React.useMemo(() => {
-    const seen = new Set<string>()
-    return (list.data?.pages ?? [])
-      .flatMap((p) => p.approvals)
-      .filter((a) => !seen.has(a.id) && seen.add(a.id))
-  }, [list.data])
+  const { id, agent, tool, run } = search
+  const waiting = search.status === undefined
+  // Another view or filter is another list: its first call is shown.
+  const filter = (f: Omit<ApprovalsSearch, "id">) =>
+    set({ ...f, id: undefined })
 
-  // Esc closes the detail.
-  const close = React.useEffectEvent(() => set({ id: undefined }))
+  const list = useInfiniteQuery(
+    q.approvalsList({ status: search.status ?? "pending", agent, tool, run })
+  )
+  const project = useQuery(q.meta()).data?.principal.all_tenants
+  const apps = useQuery({
+    ...q.appWaits({ agent, tool }),
+    enabled: waiting && !run && project === true,
+  })
+  const head = list.data?.pages.at(0)
+  const more = apps.data?.app_waits_more === true
+  const listed = React.useMemo(() => {
+    const seen = new Set<string>()
+    return [
+      // A call may have moved between two pages meanwhile.
+      ...(list.data?.pages ?? [])
+        .flatMap((p) => p.approvals.map(hereRow))
+        .filter((r) => !seen.has(r.key) && seen.add(r.key)),
+      ...(waiting ? (apps.data?.app_waits ?? []).map(appRow) : []),
+    ]
+  }, [list.data, apps.data, waiting])
+  const rows = useKept(listed, id)
+  const shown = rows.find((r) => r.key === id)
+  const settled = !!head && (apps.fetchStatus === "idle" || !!apps.data)
+
+  // ── What is shown, and the focus ────────────────────────────────────
+  const root = React.useRef<HTMLDivElement>(null)
+  const queue = React.useRef<HTMLElement>(null)
+  const width = useWidth(root)
+  const both = width === undefined || width >= BOTH_FROM
+  /** The card that is to take the focus. */
+  const [toCard, setToCard] = React.useState<string>()
+  /** The row that is to take it, once the queue is there again. */
+  const back = React.useRef<string>(undefined)
+
+  // On a page with room for both, the first call is shown at once. It is
+  // then in the address, and stays when the list moves.
+  const first = rows.at(0)?.key
+  const pick = React.useEffectEvent(() => set({ id: first }))
+  const empty = both && width !== undefined && settled && !id && !!first
   React.useEffect(() => {
-    if (!search.id) return
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement | null
-      if (e.key !== "Escape" || el?.closest("[role=dialog],[role=menu]")) return
-      if (el && ["INPUT", "TEXTAREA"].includes(el.tagName)) return
-      close()
+    if (empty) pick()
+  }, [empty])
+
+  const rowOf = (key: string | undefined) =>
+    Array.from(
+      queue.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []
+    ).at(rows.findIndex((r) => r.key === key))
+  React.useEffect(() => {
+    if (id || back.current === undefined) return
+    rowOf(back.current)?.focus()
+    back.current = undefined
+  })
+  const close = () => {
+    if (both) rowOf(id)?.focus()
+    else {
+      back.current = id
+      set({ id: undefined })
     }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [search.id])
+  }
+
+  const move = (to: number) => {
+    const next = rows[Math.min(rows.length - 1, Math.max(0, to))]
+    setToCard(undefined)
+    rowOf(next.key)?.focus()
+    if (both && next.key !== id) set({ id: next.key })
+  }
+  const onKey = React.useEffectEvent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+    if (document.querySelector("[role=dialog], [role=menu], [role=listbox]"))
+      return
+    const el = document.activeElement
+    if (e.key === "Escape") {
+      if (!id || el?.closest("input, textarea, select")) return
+      close()
+    } else {
+      const inQueue = queue.current?.contains(el)
+      if ((!inQueue && el !== document.body) || rows.length === 0) return
+      const focused = el?.closest("[data-row]")
+      const at = focused
+        ? rows.findIndex((r) => rowOf(r.key) === focused)
+        : rows.findIndex((r) => r.key === id)
+      if (e.key === "ArrowDown" || e.key === "j") move(at + 1)
+      else if (e.key === "ArrowUp" || e.key === "k") move(at - 1)
+      else if (focused && e.key === "Home") move(0)
+      else if (focused && e.key === "End") move(rows.length - 1)
+      else return
+    }
+    e.preventDefault()
+  })
+  React.useEffect(() => {
+    const on = (e: KeyboardEvent) => onKey(e)
+    window.addEventListener("keydown", on)
+    return () => window.removeEventListener("keydown", on)
+  }, [])
+
+  // The next call that waits here: the one after this in the queue, and
+  // after the last the first.
+  const at = rows.findIndex((r) => r.key === id)
+  const next = [...rows.slice(at + 1), ...rows.slice(0, Math.max(0, at))].find(
+    (r) => r.here && r.approval.status === "pending"
+  )?.key
+  const show = (key: string) => {
+    setToCard(key)
+    set({ id: key })
+  }
+
+  const here = head?.pending
+  const inApps = apps.data?.app_waits?.length
+  const filtered = Boolean(agent || tool || run)
+  const total = head?.total ?? 0
 
   return (
     <Page
@@ -193,313 +173,304 @@ function ApprovalsPage() {
       header={
         <PageHeader
           title="Approvals"
+          status={
+            <Segmented
+              label="Show"
+              options={[
+                {
+                  label: "Waiting",
+                  active: waiting,
+                  count: here,
+                  link: view(search, undefined),
+                },
+                {
+                  label: "Decided",
+                  active: !waiting,
+                  link: view(search, "decided"),
+                },
+              ]}
+            />
+          }
           meta={
-            head && (
-              <span>
-                {head.pending === 0
-                  ? "nothing waiting"
-                  : `${count(head.pending)} waiting`}
+            waiting &&
+            !!inApps && (
+              <span className="truncate">
+                {count(inApps)}
+                {more ? " or more" : ""} in{" "}
+                {inApps === 1 ? "its app" : "their apps"}
               </span>
             )
           }
         />
       }
       bar={
-        <FilterBar
-          right={
-            head && (
-              <span className="font-mono tabular-nums">
-                {count(head.total)}{" "}
-                {head.total === 1 ? "approval" : "approvals"}
-              </span>
-            )
-          }
-        >
-          <FilterSelect
-            label="Status"
-            value={search.status}
-            options={APPROVAL_STATUSES.map((s) => ({
-              value: s,
-              label: STATUS_LABEL[s],
-            }))}
-            onChange={(status) => set({ status })}
-          />
-          <FilterSelect
-            label="Agent"
-            value={search.agent}
-            options={agentNames.sort().map((n) => ({ value: n, label: n }))}
-            onChange={(agent) => set({ agent })}
-          />
-          <FilterSelect
-            label="Tool"
-            value={search.tool}
-            options={toolNames.sort().map((n) => ({ value: n, label: n }))}
-            onChange={(tool) => set({ tool })}
-          />
-          {search.run && (
-            <span className="inline-flex h-6 flex-none items-center gap-1 rounded-sm bg-muted pr-0.5 pl-2 text-xs">
-              one run&apos;s approvals
-              <button
-                type="button"
-                aria-label="Show every run's approvals"
-                onClick={() => set({ run: undefined })}
-                className="flex size-5 items-center justify-center rounded-sm text-subtle-foreground hover:bg-background hover:text-foreground"
-              >
-                <XIcon className="size-3" />
-              </button>
+        <Filters search={search} onChange={filter}>
+          {head && filtered && (
+            <span className="font-mono tabular-nums">
+              {count(total)} {total === 1 ? "call" : "calls"}
             </span>
           )}
-        </FilterBar>
+        </Filters>
       }
     >
-      <SplitPane
-        id="approvals"
-        defaultWidth={460}
-        detail={
-          search.id ? (
-            <Detail
-              key={search.id}
-              id={search.id}
-              listed={rows.find((a) => a.id === search.id)}
-              onClose={() => set({ id: undefined })}
-            />
-          ) : null
-        }
-      >
-        {list.error ? (
-          <ErrorState error={list.error} what="Approvals" />
-        ) : !head ? (
-          <LoadingRows />
-        ) : rows.length === 0 ? (
-          filtered ? (
-            <EmptyState
-              title="No approvals match these filters"
-              action={
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() =>
-                    set({
-                      status: undefined,
-                      agent: undefined,
-                      tool: undefined,
-                      run: undefined,
-                    })
+      <div ref={root} className="flex h-full min-h-0">
+        {(both || !id) && (
+          <div
+            className={
+              both
+                ? "w-[clamp(240px,34%,340px)] flex-none overflow-y-auto border-r"
+                : "min-w-0 flex-1 overflow-y-auto"
+            }
+          >
+            {list.error && !head ? (
+              <ErrorState
+                error={list.error}
+                what="Approvals"
+                onRetry={() => void list.refetch()}
+              />
+            ) : !settled ? (
+              <LoadingRows />
+            ) : (
+              <>
+                {rows.length === 0 && (
+                  <Nothing
+                    filtered={filtered}
+                    waiting={waiting}
+                    onClear={() =>
+                      filter({
+                        agent: undefined,
+                        tool: undefined,
+                        run: undefined,
+                      })
+                    }
+                  />
+                )}
+                <Queue
+                  ref={queue}
+                  rows={rows}
+                  shown={id}
+                  linkOf={(key) => ({
+                    to: "/approvals",
+                    search: { ...search, id: key },
+                    // Back leads from the card to the queue where the page
+                    // is one or the other.
+                    replace: both,
+                  })}
+                  onOpen={(key, keyboard) =>
+                    setToCard(keyboard || !both ? key : undefined)
                   }
                 >
-                  Clear filters
-                </Button>
-              }
-            />
-          ) : (
-            <EmptyState
-              icon={CircleCheckIcon}
-              title="Nothing is waiting on you"
-            >
-              A tool call appears here when an agent needs a person&apos;s
-              decision before running it.
-            </EmptyState>
-          )
-        ) : (
-          <DataTable
-            label="Approvals"
-            columns={cols}
-            rows={rows}
-            rowKey={(a) => a.id}
-            selectedKey={search.id}
-            rowLink={(a) => ({
-              to: "/approvals",
-              search: { ...search, id: a.id },
-              replace: true,
-            })}
-            footer={
-              list.hasNextPage ? (
-                <>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={list.isFetchingNextPage}
-                    onClick={() => void list.fetchNextPage()}
-                  >
-                    {list.isFetchingNextPage ? "Loading…" : "Load more"}
-                  </Button>
-                  <span>
-                    {count(rows.length)} of {count(head.total)}
-                  </span>
-                </>
-              ) : undefined
-            }
-          />
+                  <LoadMore
+                    key={JSON.stringify({ ...search, id: undefined })}
+                    more={list.hasNextPage}
+                    busy={list.isFetchingNextPage}
+                    onMore={() => void list.fetchNextPage()}
+                  />
+                </Queue>
+                {waiting && !run && (project === false || apps.error) && (
+                  <NoAppWaits tenant={project === false} />
+                )}
+                {more && (
+                  <p className="px-4 py-2 text-xs text-muted-foreground">
+                    More calls wait in their apps than are listed here.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         )}
-      </SplitPane>
+        {id && (
+          <div className="min-w-0 flex-1 overflow-y-auto">
+            {!both && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mx-2 mt-2"
+                onClick={close}
+              >
+                <ArrowLeftIcon />
+                All approvals
+              </Button>
+            )}
+            <DetailBoundary key={id}>
+              {isApp(id) ? (
+                settled && (
+                  <AppCard
+                    wait={
+                      shown?.here === false && !shown.over
+                        ? shown.wait
+                        : undefined
+                    }
+                    focus={toCard === id}
+                  />
+                )
+              ) : (
+                <DecisionCard
+                  id={id}
+                  known={shown?.here ? shown.approval : undefined}
+                  variant="page"
+                  focus={toCard === id}
+                  onNext={
+                    waiting ? (next ? () => show(next) : null) : undefined
+                  }
+                />
+              )}
+            </DetailBoundary>
+          </div>
+        )}
+      </div>
     </Page>
   )
 }
 
-function Row({
-  label,
+/** The key of a call in an app has its session in it (appRow). */
+const isApp = (key: string) => key.includes("/")
+
+const view = (search: ApprovalsSearch, status: "decided" | undefined) =>
+  ({
+    to: "/approvals",
+    search: { ...search, status, id: undefined },
+  }) as const
+
+/** useKept: the rows, and among them the shown one: it keeps its place
+ * when a live update takes it off the list. */
+function useKept(listed: QueueRow[], id: string | undefined): QueueRow[] {
+  const kept = React.useRef<{ row: QueueRow; at: number }>(undefined)
+  // What the shown one is now: its card reads it.
+  const now = useQuery({ ...q.approval(id ?? ""), enabled: false }).data
+  const at = listed.findIndex((r) => r.key === id)
+  if (at >= 0) kept.current = { row: listed[at], at }
+  const last = kept.current
+  if (at >= 0 || !last || last.row.key !== id) return listed
+  const row: QueueRow = last.row.here
+    ? { ...last.row, approval: now ?? last.row.approval }
+    : { ...last.row, over: true }
+  return listed.toSpliced(last.at, 0, row)
+}
+
+function Filters({
+  search,
+  onChange,
   children,
 }: {
-  label: string
+  search: ApprovalsSearch
+  onChange: (f: Omit<ApprovalsSearch, "id">) => void
   children: React.ReactNode
 }) {
+  const agents = useQuery(q.agentsSummary())
+  const tools = useQuery(q.tools())
+  const options = (names: string[], chosen: string | undefined) =>
+    [...new Set(chosen ? [...names, chosen] : names)]
+      .sort()
+      .map((n) => ({ value: n, label: n }))
   return (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children}</dd>
-    </>
-  )
-}
-
-/** The version the run ran, as the run page names it: "v2" and the
- * labels on it. It opens that version on the agent's page. */
-function Version({ approval: a }: { approval: Approval }) {
-  const v = approvalVersion(a.agent_version)
-  if (!v) return null
-  return (
-    <Link
-      to="/agents/$name"
-      params={{ name: a.agent }}
-      search={{ v: v.number }}
-      title={`Version ${v.number} of ${a.agent} · ${v.id}`}
-      className="inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 font-mono text-xs hover:bg-muted"
-    >
-      v{v.number}
-      {v.labels.length > 0 && (
-        <span className="font-sans text-subtle-foreground">
-          {v.labels.join(", ")}
+    <FilterBar right={children}>
+      {search.status && (
+        <FilterSelect
+          label="Outcome"
+          value={search.status === "decided" ? undefined : search.status}
+          options={OUTCOMES.map((s) => ({
+            value: s,
+            label: approvalState({ status: s }).label,
+          }))}
+          onChange={(status) => onChange({ status: status ?? "decided" })}
+        />
+      )}
+      <FilterSelect
+        label="Agent"
+        value={search.agent}
+        options={options(
+          (agents.data?.agents ?? []).map((a) => a.name),
+          search.agent
+        )}
+        onChange={(agent) => onChange({ agent })}
+      />
+      <FilterSelect
+        label="Tool"
+        value={search.tool}
+        options={options(
+          (tools.data?.tools ?? [])
+            .filter(
+              (t) =>
+                t.needs_approval ||
+                t.agents.some((a) => a.versions.some((v) => v.needs_approval))
+            )
+            .map((t) => t.name),
+          search.tool
+        )}
+        onChange={(tool) => onChange({ tool })}
+      />
+      {search.run && (
+        <span className="inline-flex h-6 flex-none items-center gap-1 rounded-sm bg-muted pr-0.5 pl-2 text-xs">
+          one run&apos;s approvals
+          <button
+            type="button"
+            aria-label="Show every run's approvals"
+            onClick={() => onChange({ run: undefined })}
+            className="flex size-5 items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <XIcon className="size-3" />
+          </button>
         </span>
       )}
-    </Link>
+    </FilterBar>
   )
 }
 
-function Detail({
-  id,
-  listed,
-  onClose,
+function Nothing({
+  filtered,
+  waiting,
+  onClear,
 }: {
-  id: string
-  /** The approval as the list holds it, when it does. */
-  listed: Approval | undefined
-  onClose: () => void
+  filtered: boolean
+  waiting: boolean
+  onClear: () => void
 }) {
-  const me = useMe()
-  const one = useQuery({ ...q.approval(id), enabled: !listed })
-  const a = listed ?? one.data
-  if (!a)
-    return one.error ? (
-      <ErrorState error={one.error} what="This approval" />
-    ) : (
-      <LoadingRows rows={4} />
+  if (filtered)
+    return (
+      <EmptyState
+        title="No call matches these filters"
+        action={
+          <Button size="sm" variant="secondary" onClick={onClear}>
+            Clear filters
+          </Button>
+        }
+      />
     )
-  const pending = a.status === "pending"
-  const who = actorText(a.actor, me)
+  return waiting ? (
+    <EmptyState icon={CircleCheckIcon} title="Nothing waits for you">
+      A call appears here when an agent asks a person before it runs a tool.
+    </EmptyState>
+  ) : (
+    <EmptyState title="Nothing was decided yet" />
+  )
+}
+
+/** LoadMore: it stays when there is no more, so that the focus on it is
+ * not lost. */
+function LoadMore({
+  more,
+  busy,
+  onMore,
+}: {
+  more: boolean
+  busy: boolean
+  onMore: () => void
+}) {
+  const [used, setUsed] = React.useState(false)
+  if (!more && !used) return null
   return (
-    <section aria-label="Approval" className="flex flex-col text-sm">
-      <header className="flex h-10 flex-none items-center gap-2 border-b px-3">
-        <h2 className="min-w-0 truncate font-mono text-xs font-semibold">
-          {a.tool}
-        </h2>
-        <State approval={a} />
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Close"
-          title="Close (Esc)"
-          onClick={onClose}
-          className="ml-auto"
-        >
-          <XIcon />
-        </Button>
-      </header>
-      <div className="flex flex-col gap-3 p-3">
-        <p>
-          <Link
-            to="/agents/$name"
-            params={{ name: a.agent }}
-            className="font-medium underline-offset-4 hover:underline"
-          >
-            {a.agent}
-          </Link>{" "}
-          {pending ? "wants to call" : "asked to call"}{" "}
-          <span className="font-mono text-xs font-medium">{a.tool}</span> with
-          exactly these arguments.
-        </p>
-        <JsonView value={a.args} depth={4} />
-        {pending ? (
-          <DecideForm approval={a} showArgs={false} />
-        ) : (
-          <p
-            className={cn(
-              "rounded-input border px-2 py-1.5 text-sm",
-              a.status === "denied" && "border-danger/30 bg-danger-muted",
-              a.status === "approved" && "border-success/30 bg-success-muted"
-            )}
-          >
-            <span className="font-medium">{approvalState(a).label}</span>
-            {who && who !== "system" && <> by {who}</>}
-            {a.decided_at && (
-              <>
-                {" "}
-                <RelativeTime time={a.decided_at} sentence />
-              </>
-            )}
-            .
-          </p>
-        )}
-        <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
-          {/* An expiry's reason only says that it expired; a
-              cancellation's is a word the server picks from two. */}
-          {a.reason && a.status !== "expired" && (
-            <Row label="Reason">
-              {a.status === "cancelled"
-                ? (CANCEL_REASON[a.reason] ?? a.reason)
-                : a.reason}
-            </Row>
-          )}
-          {a.content && (
-            <Row label="Answer given">
-              <span className="font-mono whitespace-pre-wrap">{a.content}</span>
-            </Row>
-          )}
-          <Row label="Run">
-            <Link
-              to="/runs/$runId"
-              params={{ runId: a.run_id }}
-              className="font-medium underline-offset-4 hover:underline"
-            >
-              Open the run
-            </Link>
-            <CopyId id={a.run_id} label="run id" className="ml-1" />
-          </Row>
-          {a.resumed_by && (
-            <Row label="Continued as">
-              <CopyId id={a.resumed_by} label="run id" className="-ml-1" />
-            </Row>
-          )}
-          {approvalVersion(a.agent_version) && (
-            <Row label="Version">
-              <Version approval={a} />
-            </Row>
-          )}
-          <Row label="Asked">
-            <span title={dateTime(a.requested_at)}>
-              <RelativeTime time={a.requested_at} />
-            </span>
-          </Row>
-          {a.status === "pending" && (
-            <Row label="Expires">
-              {a.expires_at
-                ? `${dateTime(a.expires_at)}, denied if nobody decides`
-                : "never"}
-            </Row>
-          )}
-          <Row label="Call">
-            <span className="font-mono">{a.call_id}</span>
-          </Row>
-        </dl>
-      </div>
-    </section>
+    <Button
+      size="sm"
+      variant="ghost"
+      className="m-2 self-center"
+      aria-disabled={!more || busy}
+      onClick={() => {
+        setUsed(true)
+        if (more && !busy) onMore()
+      }}
+    >
+      {busy ? "Loading…" : more ? "Load more" : "That is all of them"}
+    </Button>
   )
 }

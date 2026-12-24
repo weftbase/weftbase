@@ -7,7 +7,12 @@ import { Facts, Fold, Inline, Muted, Text } from "@/components/console/run/fold"
 import { Messages, newFrom } from "@/components/console/run/messages"
 import { Badge } from "@/components/ui/badge"
 import { q } from "@/lib/api/queries"
-import { stepQuery, stepRequest, stepRequestBadge } from "@/lib/api/steps"
+import {
+  stepQuery,
+  stepRequest,
+  stepRequestBadge,
+  toolsOf,
+} from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
 import type { Message, StepDoc, StepLine, Transcript } from "@/lib/api/types"
 import { cost, costNote, count, dateTime, duration, tokens } from "@/lib/format"
@@ -17,7 +22,6 @@ import { LongText } from "../long-text"
 import { costWords } from "../model"
 import { stepTitle } from "../words"
 import { useWorkspace } from "../workspace-context"
-import { toolsOf } from "./call"
 import type { StepProps } from "./call"
 import { RunConfiguration } from "./configuration"
 import { Frame } from "./frame"

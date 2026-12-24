@@ -17,7 +17,7 @@ import {
   heldMarker,
   markMarkers,
   offPath,
-  openWait,
+  openCalls,
   outcomeStrip,
   positionOfTurn,
   sessionTitle,
@@ -164,14 +164,14 @@ describe("the summary line", () => {
 
 describe("a turn of several runs", () => {
   it("is one turn, with one line for the call that waited", () => {
-    const items = buildItems(view(refunds), NOW)
+    const items = buildItems(view(refunds))
     expect(items.map((i) => i.type)).toEqual(["turn", "turn"])
     const [first] = turnsOf(items)
     expect(first.turn.run_count).toBe(2)
     expect(first.markers.map((m) => m.text)).toEqual([
       "Waited 5.0s · issue_refund approved by API key …0001",
     ])
-    expect(first.wait).toBeUndefined()
+    expect(first.open).toEqual([])
     expect(first.note).toBeNull()
   })
 
@@ -257,13 +257,13 @@ describe("a turn that waits", () => {
   it("says what waits, and takes the decision only when it can be taken here", () => {
     const t = waiting.turns[1]
     const [w] = t.waits
-    const open = openWait(t, Date.parse(w.requested_at!) + 5000)!
-    expect(open.text).toBe("Waiting 5.0s for approval of issue_refund")
-    expect(open.calls.length).toBe(1)
-    const [call] = open.calls
+    const open = openCalls(t)
+    expect(open.length).toBe(1)
+    const [call] = open
     expect(w.answer).toEqual({ here: true })
     expect(call.decide).toEqual({
       id: w.approval_id,
+      tool: "issue_refund",
       args: { order_id: "1077", amount_usd: 129, reason: "duplicate charge" },
       args_sha256: w.args_sha256,
     })
@@ -281,17 +281,17 @@ describe("a turn that waits", () => {
     const t = fork.turns[1]
     const [w] = t.waits
     expect(w.answer?.here).toBe(false)
-    const [call] = openWait(t, NOW)!.calls
+    const [call] = openCalls(t)
     expect(call.decide).toBeUndefined()
     expect(call.elsewhere).toContain("the app answers it with weft")
     expect(call.approvers).toBe("1 approval needed")
-    expect(call.expires).toMatch(/^Expires \d/)
+    expect(call.expires).toMatch(/^\d/)
   })
 
   it("counts the approvals and says what is not recorded", () => {
     const [w] = fork.turns[1].waits
     const of = (over: Partial<HeldCall>) =>
-      openWait({ waits: [{ ...w, ...over }] }, NOW)!.calls[0]
+      openCalls({ waits: [{ ...w, ...over }] })[0]
     expect(of({ approvers_needed: 3, approvers_counted: 1 }).approvers).toBe(
       "3 approvals needed, 1 so far"
     )
@@ -300,7 +300,7 @@ describe("a turn that waits", () => {
     )
     expect(
       of({ expires_at: undefined, not_recorded: ["expires_at"] }).expires
-    ).toBe("When it expires is not recorded")
+    ).toBe("not recorded")
     expect(of({ args: undefined }).noArgs).toBe(
       "The arguments are not recorded."
     )
@@ -456,7 +456,7 @@ describe("a turn without a reply says why", () => {
 
 describe("a turn with no run", () => {
   it("a queued one is a turn that waits for a worker", () => {
-    const items = turnsOf(buildItems(view(queued), NOW))
+    const items = turnsOf(buildItems(view(queued)))
     expect(items.map((t) => t.position)).toEqual([1, 2, 3])
     const last = items[2]
     expect(last.turn.status).toBe("queued")
@@ -473,7 +473,7 @@ describe("a turn with no run", () => {
   it("a dropped message claims nothing", () => {
     const t = { ...queued.turns[2], status: "dropped" as const }
     expect(summaryParts(t, NOW)).toEqual([])
-    const [item] = turnsOf(buildItems(view(queued, { turns: [t] }), NOW))
+    const [item] = turnsOf(buildItems(view(queued, { turns: [t] })))
     expect(item.note?.text).toContain("dropped")
   })
 })
@@ -555,7 +555,7 @@ const untimed = (lines: string[]) =>
   lines.map((l) => l.replace(/^Waited \d+\.\ds/, "Waited"))
 
 describe("the desk conversation (a capture from the demo)", () => {
-  const items = buildItems(view(desk), NOW)
+  const items = buildItems(view(desk))
   const turns = turnsOf(items)
   const lines = (position: number) =>
     turns[position - 1].markers.map((m) => m.text)
@@ -579,13 +579,12 @@ describe("the desk conversation (a capture from the demo)", () => {
 
   it("counts from the page's offset, not by the session's numbers", () => {
     const paged = turnsOf(
-      buildItems(view(desk, { offset: 5, turns: desk.turns.slice(5) }), NOW)
+      buildItems(view(desk, { offset: 5, turns: desk.turns.slice(5) }))
     )
     expect(paged.map((t) => t.position)).toEqual([6, 7, 8, 9, 10, 11, 12])
     const renumbered = turnsOf(
       buildItems(
-        view(desk, { turns: desk.turns.map((t) => ({ ...t, turn: 0 })) }),
-        NOW
+        view(desk, { turns: desk.turns.map((t) => ({ ...t, turn: 0 })) })
       )
     )
     expect(renumbered.map((t) => t.position)).toEqual(
@@ -660,14 +659,14 @@ describe("the desk conversation (a capture from the demo)", () => {
 
 describe("the fork of it", () => {
   it("says where it came from, once, above its first turn", () => {
-    const items = buildItems(view(fork), NOW)
+    const items = buildItems(view(fork))
     expect(items.map((i) => i.type)).toEqual(["origin", "turn", "turn"])
     expect(items[0]).toMatchObject({ session: desk.session_id, turn: 1 })
     expect(turnsOf(items).map((t) => t.position)).toEqual([1, 2])
   })
 
   it("the session's own row says it when no turn is missing", () => {
-    const items = buildItems(view(fork, { skipped: [] }), NOW, {
+    const items = buildItems(view(fork, { skipped: [] }), {
       forkedFrom: "s_origin#e_1",
     })
     expect(items[0]).toMatchObject({
@@ -699,14 +698,13 @@ describe("the conversation's items", () => {
           at: refunds.turns[1].started,
           fact_at: undefined,
         })),
-      }),
-      NOW
+      })
     )
     expect(items.map((i) => i.type)).toEqual(["turn", "turn", "mark", "mark"])
   })
 
   it("offers the earlier turns when the page starts later", () => {
-    const items = buildItems(view(failed, { offset: 6, totalTurns: 9 }), NOW)
+    const items = buildItems(view(failed, { offset: 6, totalTurns: 9 }))
     expect(items[0]).toEqual({ type: "older", key: "older", count: 6 })
     expect(items[1].type).toBe("turn")
   })
@@ -724,8 +722,7 @@ describe("the conversation's items", () => {
             note: "this server holds no record of these turns",
           },
         ],
-      }),
-      NOW
+      })
     )
     expect(items.map((i) => i.type)).toEqual(["turn", "gap", "turn"])
     expect(items[1]).toMatchObject({
