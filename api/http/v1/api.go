@@ -64,7 +64,7 @@ func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error)
 	case errors.Is(err, obsdb.ErrNotFound):
 		msg := "no " + noun + " " + id
 		if strings.HasPrefix(r.URL.Path, "/v1/sessions/") && !r.URL.Query().Has("namespace") {
-			msg += " (outside any namespace: name a session's own with ?namespace=)"
+			msg += " without a namespace; if it has one, add ?namespace= and its name to the address"
 		}
 		notFound(w, r, msg)
 	case errors.Is(err, errLedger):

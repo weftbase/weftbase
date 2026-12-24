@@ -1920,7 +1920,7 @@ components:
         requested_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time, description: "When the server denies it unless someone decided before; absent when it waits without end." }
         outcome: { type: string, enum: [approve, deny, resolve], description: Set once decided (expired reads deny). }
-        reason: { type: string, description: "The decider's reason; a cancelled approval's is its run's cancel cause (user, version_retired)." }
+        reason: { type: string, description: "The decider's reason; a cancelled approval's is the one its run was cancelled with, else the cancel cause (user, version_retired)." }
         content: { type: string }
         decided_at: { type: string, format: date-time }
         actor:
@@ -2166,7 +2166,7 @@ components:
         server_version: { type: string }
         capabilities:
           type: array
-          description: The optional features that are on (ingest, clickhouse; later workers, approvals, tenants).
+          description: The optional features that are on (ingest, clickhouse).
           items: { type: string }
         capabilities_off: { type: array, items: { $ref: "#/components/schemas/CapabilityOff" } }
         principal: { $ref: "#/components/schemas/Principal" }

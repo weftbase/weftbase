@@ -342,8 +342,11 @@ func TestDroppedOnlySession(t *testing.T) {
 		if pub.SessionID != "s_drop" || row.Status != "dropped" || row.Turns != 1 || row.PublicID != "pub_drop" {
 			t.Errorf("session = %s, want one dropped turn and its public id", body)
 		}
-		if code, _, body := get(t, h, "/weftbase/v1/sessions/s_drop"); code != http.StatusNotFound || !strings.Contains(body, "?namespace=") {
-			t.Errorf("without its namespace = %d %s, want 404 saying a namespace can be named", code, body)
+		// The Console shows this sentence too, and its address takes the
+		// same parameter.
+		want := "no session s_drop without a namespace; if it has one, add ?namespace= and its name to the address"
+		if code, _, body := get(t, h, "/weftbase/v1/sessions/s_drop"); code != http.StatusNotFound || !strings.Contains(body, want) {
+			t.Errorf("without its namespace = %d %s, want 404: %s", code, body, want)
 		}
 	})
 }

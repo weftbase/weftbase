@@ -108,21 +108,27 @@ func TestTurnNumbersSkipDeletedTurns(t *testing.T) {
 }
 
 // A parked run that ends without resuming writes one approval.cancelled
-// per pending approval, with the chain's first run.
+// per pending approval, with the chain's first run. The record keeps the
+// reason the cancel was given, and without one the cancel's cause.
 func TestCancelWritesApprovalEvents(t *testing.T) {
-	f := setup(t)
-	ctx := context.Background()
-	run := f.parkOn(t, refund, email)
-	if _, err := f.l.Cancel(ctx, f.s, alice, run.ID, ""); err != nil {
-		t.Fatal(err)
-	}
-	if ts := strings.Join(f.typesOf(t, "approval"), ","); ts != "approval.requested,approval.requested,approval.cancelled,approval.cancelled" {
-		t.Errorf("approval events = %s", ts)
-	}
-	page, _ := f.l.Approvals(ctx, f.s, sessions.ApprovalQuery{RunID: run.ID})
-	for _, a := range page.Approvals {
-		if a.Status != sessions.ApprovalCancelled || a.Reason != wire.CauseUser || a.DecidedAt == nil {
-			t.Errorf("approval = %+v", a)
+	for given, want := range map[string]string{"": wire.CauseUser, "the customer withdrew": "the customer withdrew"} {
+		f := setupAt(t, filepath.Join(t.TempDir(), "control.db"), nil)
+		ctx := context.Background()
+		run := f.parkOn(t, refund, email)
+		if _, err := f.l.Cancel(ctx, f.s, alice, run.ID, given); err != nil {
+			t.Fatal(err)
+		}
+		if ts := strings.Join(f.typesOf(t, "approval"), ","); ts != "approval.requested,approval.requested,approval.cancelled,approval.cancelled" {
+			t.Errorf("approval events = %s", ts)
+		}
+		page, _ := f.l.Approvals(ctx, f.s, sessions.ApprovalQuery{RunID: run.ID})
+		if len(page.Approvals) != 2 {
+			t.Fatalf("approvals = %+v, want 2", page.Approvals)
+		}
+		for _, a := range page.Approvals {
+			if a.Status != sessions.ApprovalCancelled || a.Reason != want || a.DecidedAt == nil {
+				t.Errorf("cancelled with %q: approval = %+v, want the reason %q", given, a, want)
+			}
 		}
 	}
 }

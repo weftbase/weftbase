@@ -233,8 +233,9 @@ func (l *Ledger) resumeDecided(tx store.Tx, s tenant.Scope, actor events.Actor, 
 
 // cancelApprovals closes the pending records of a parked run that ended
 // without resuming (cancelled by a person, or its version retired), each
-// with its approval.cancelled event; cause is the run's cancel cause.
-func (l *Ledger) cancelApprovals(tx store.Tx, s tenant.Scope, actor events.Actor, run Run, cause string) error {
+// with its approval.cancelled event; cause is the run's cancel cause,
+// reason what the record says.
+func (l *Ledger) cancelApprovals(tx store.Tx, s tenant.Scope, actor events.Actor, run Run, cause, reason string) error {
 	as, err := l.approvalsOf(tx, s, run.ID)
 	if err != nil {
 		return err
@@ -245,11 +246,11 @@ func (l *Ledger) cancelApprovals(tx store.Tx, s tenant.Scope, actor events.Actor
 			continue
 		}
 		if _, err := store.Exec(tx, `UPDATE approvals SET status = ?, reason = ?, decided_at = ? WHERE id = ? AND status = ?`,
-			ApprovalCancelled, cause, now, a.ID, ApprovalPending); err != nil {
+			ApprovalCancelled, reason, now, a.ID, ApprovalPending); err != nil {
 			return err
 		}
 		t := parseTS(now)
-		a.Status, a.Reason, a.DecidedAt = ApprovalCancelled, cause, &t
+		a.Status, a.Reason, a.DecidedAt = ApprovalCancelled, reason, &t
 		if err := l.emitApproval(tx, s, actor, EventApprovalCancelled, a, run.chain(), map[string]any{"cancel_cause": cause}); err != nil {
 			return err
 		}

@@ -928,8 +928,12 @@ func (l *Ledger) end(tx store.Tx, s tenant.Scope, actor events.Actor, run *Run, 
 		}
 	} else if run.Status == StatusParked {
 		// A parked run that ends (cancelled) takes its open approvals
-		// with it.
-		if err := l.cancelApprovals(tx, s, actor, *run, cause); err != nil {
+		// with it. They keep the reason a person gave, else the cause.
+		reason := cause
+		if cause == wire.CauseUser {
+			reason = cmp.Or(ack.Error, cause)
+		}
+		if err := l.cancelApprovals(tx, s, actor, *run, cause, reason); err != nil {
 			return err
 		}
 	}
