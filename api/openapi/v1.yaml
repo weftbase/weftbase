@@ -4,7 +4,7 @@ info:
   version: v1
   description: |
     The public /v1 surface of a Weftbase server: the one door for the
-    Console, the CLI, `weftbase mcp`, SDKs and customers. It
+    Console, the CLI, `weftbase mcp` and your own code. It
     holds every route of the server, its health routes, the Console
     sign-in and OTLP ingest included.
 
@@ -380,7 +380,7 @@ paths:
 
         Reads of the trace store under a tenant's key are not
         tenant-scoped (the ledger's fields and its own rows
-        are): see the CHANGELOG. A control store that cannot be read is
+        are): CHANGELOG.md, "Known limits". A control store that cannot be read is
         503 unavailable, never a page that guesses.
       x-weftbase-action: runs.read
       parameters:

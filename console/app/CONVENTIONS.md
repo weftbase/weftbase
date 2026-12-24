@@ -108,7 +108,6 @@ partly priced sum).
   every `LIST_MS` (5 s); the stats at most every `STATS_MS` (30 s) and
   on focus; a run or session page's own data at most once a second.
   Filter options (`q.options(by)`, `["options", by]`) are not live.
-  An idle page on a busy project stays well under one request a second.
   Follow the key shapes at the top of `queries.ts` or the stream
   will not find your query: anything about one run lives under
   `["run", id, …]`, one session under `["session", namespace, id, …]`

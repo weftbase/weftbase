@@ -10,15 +10,20 @@ ingest and the Console.
 **weft runs agents; weftbase stores, places and governs them.** weftbase
 imports weft; weft never imports weftbase.
 
-> **Status: the server has no release yet.** Build it from a clone. It is
-> built on weft v0.28.1. What is in it and what is not:
-> [`CHANGELOG.md`](CHANGELOG.md). What a run, a turn and a session
-> are, their statuses and costs, and the design:
-> [`docs/architecture.md`](docs/architecture.md).
+> **v0.2.0 is the first release.** It is built on weft v0.28.1. Before
+> 1.0 a minor release may change the API and the data folder. What it can
+> do and its known limits: [`CHANGELOG.md`](CHANGELOG.md). The words (run,
+> turn, session, status, cost) and the design:
+> [`docs/architecture.md`](docs/architecture.md). Guides:
+> [weftbase.ai](https://weftbase.ai/docs/weftbase/).
+
+**Do not give a customer a key.** Weftbase does not keep your customers'
+data apart yet, and every secret key and every person signed in to the
+Console may see and do everything.
 
 ## Quick start: the demo
 
-From a clone (nothing else beside it is needed):
+It needs Go 1.26 and Git:
 
 ```sh
 git clone https://github.com/weftbase/weftbase && cd weftbase
@@ -27,7 +32,7 @@ go run ./examples/demo
 
 It starts a node on `http://127.0.0.1:7331` over a throwaway data
 directory and compiles the agents of a make-believe kitchenware store
-into five programs, which the node runs as child processes. It deploys
+into six programs, which the node runs as child processes. It deploys
 two of the agents twice, so two versions of each serve side by side. It
 plays a first batch of runs, moves the live label of `support` from
 version 1 to version 2 and back, and then starts a new run every few
@@ -53,13 +58,12 @@ Press Enter in its terminal for a fresh sign-in link.
 An agent is a Go program of its own. You write it with weft and hand it
 to `worker.Serve`; Weftbase starts it, sends it runs, restarts it when it
 crashes and keeps every version you deploy. This guide needs Go and no
-model key. Run it from the directory that holds your clone of this
-repository.
+model key.
 
 **1. Install the command.**
 
 ```sh
-(cd weftbase && go install ./cmd/weftbase)   # into $(go env GOPATH)/bin: have it on your PATH
+go install github.com/weftbase/weftbase/cmd/weftbase@v0.2.0   # into $(go env GOPATH)/bin: have it on your PATH
 ```
 
 **2. Write the agent.**
@@ -68,13 +72,8 @@ repository.
 mkdir support && cd support
 go mod init example.com/support
 go get github.com/weftbase/weft@v0.28.1
-go mod edit -replace github.com/weftbase/weftbase/client=../weftbase/client
+go get github.com/weftbase/weftbase/client@v0.2.0
 ```
-
-The `replace` line is needed until the client module has a new tag:
-`client/v0.1.0`, the only one so far, is built on weft v0.24.2, and a node
-of today refuses an agent built with it. Until then the agent is built
-with the client in your clone.
 
 Put this in `main.go`:
 
@@ -104,6 +103,10 @@ func lookup(ctx context.Context, in order) (string, error) {
 // model stands in for a real one, so that you need no key yet: it asks
 // for the order, then repeats what the tool said.
 type model struct{}
+
+// Info names the model. This one costs nothing; the cost of a model
+// without a name is unknown.
+func (model) Info() weft.ModelInfo { return wefttest.Script().Info() }
 
 func (model) Stream(ctx context.Context, req weft.ModelRequest) iter.Seq2[weft.ModelEvent, error] {
 	turn := wefttest.ToolCalls(wefttest.Call{Name: "lookup_order", Args: `{"id":"1042"}`})
@@ -178,7 +181,7 @@ stays: the node starts it again for a run that names it or waits on it.
 
 `weftbase serve --build ./support` is the same node for a server: every
 role, no bootstrap key file (it imports the one in
-`WEFTBASE_BOOTSTRAP_KEY`). [`docs/cli.md`](docs/cli.md) has every flag.
+`WEFTBASE_BOOTSTRAP_KEY`, a `wb_sk_test_…` key you choose). [`docs/cli.md`](docs/cli.md) has every flag.
 
 ### Calls that wait for a person
 
@@ -186,26 +189,41 @@ A tool with `weft.RequireApproval()` does not run until somebody decides.
 The Console shows the call, and so does the API:
 
 ```sh
-curl -H "$AUTH" "$API/approvals?status=pending"
+curl -H "$AUTH" "$API/approvals?status=pending"      # id and args_sha256
 curl -H "$AUTH" $API/approvals/appr_…/decision -d '{"decision":"approve","args_sha256":"…"}'
 ```
+
+The first answer counts. When no reply came to yours, send the same one
+again: it is no error if it counted already.
 
 ### Only the traces
 
 You can start with less: an app that runs its agents itself, or any app
 that uses OpenTelemetry, can report to a node and be looked at in the
-Console. A weft app needs one line, and the same `replace` as above:
+Console. A weft app needs one line, from the client module:
 
 ```go
 import "github.com/weftbase/weftbase/client/exporter"
 
-defer exporter.Install()() // WEFTBASE_URL + WEFTBASE_TOKEN, else the running `weftbase dev` on this machine
+defer exporter.Install()() // WEFTBASE_URL + WEFTBASE_TOKEN, else the `weftbase dev` started in this folder
 ```
 
+Any other app sets the standard OpenTelemetry variables:
+
 ```sh
-OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7331/otlp   # any other app, plus an Authorization header with the key
-weftbase dev -- go run ./cmd/app      # the node and your app together, restarted on every .go save
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:7331/otlp
+export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer%20$(cat .weftbase/bootstrap.key)"
 ```
+
+`weftbase dev` sets all of these for a command it starts, and starts it
+again when you save a `.go` file:
+
+```sh
+weftbase dev -- go run ./cmd/app
+```
+
+A call that waits in such an app is shown in Weftbase and answered in the
+app.
 
 `api/openapi/v1.yaml` is the whole contract.
 
@@ -216,7 +234,7 @@ minutes; a session lasts 12 hours from its last use. For a fresh link
 from a running node:
 
 ```sh
-weftbase signin                                               # beside `weftbase dev`: no flag needed
+weftbase signin                                               # in the folder of a running `weftbase dev`
 weftbase signin --url http://127.0.0.1:7331 --token wb_sk_…   # any node, with a secret key
 weftbase signout --all                                        # end every Console session and unused link
 ```
@@ -232,8 +250,7 @@ outlives its 30-day cap.
 | `github.com/weftbase/weftbase` | the server: kernel, domains, stores, `/v1`, the Console, the CLI |
 | `github.com/weftbase/weftbase/client` | what your app imports: `exporter` (send traces), `worker` (serve agents as a build), `rest` (call `/v1`), `wire` (the worker protocol), `discovery`, `ulid` |
 
-The client module imports weft, the standard library and OpenTelemetry
-only, so an agent build never compiles the server.
+An agent build never compiles the server.
 
 ## Layout
 
@@ -260,27 +277,22 @@ Both modules require weft at its published version (v0.28.1), which the
 module proxy serves. The committed `go.work` joins `.` and `./client`
 only; to build against a weft checkout beside this repository, add it
 locally and do not commit it (`go work use ../weft ../weft/core`). In
-the workspace the server uses `./client`; without it (`GOWORK=off`) the
-server uses the client tag its `go.mod` requires. `make gowork-off` builds
-that way, as a release does. It fails until the next client tag, because
-`client/v0.1.0` does not compile with weft v0.28.1.
+the workspace the server uses `./client`; without it (`GOWORK=off`) it
+uses the client tag its `go.mod` requires.
 
 ```sh
 make build vet test    # both modules, race tests
 make check             # those plus the layering, client-deps and vocabulary checks
-make tenancy           # one tenant's key against another's data, on every route
+make tenancy           # the cross-tenant tests
 make api-check         # the OpenAPI contract against the route table
 make mcp-check         # `weftbase mcp` end to end against a real server
 make demo              # go run ./examples/demo
 make tidy              # both modules; never commit a replace
 ```
 
-Every gate is described in [`docs/testing.md`](docs/testing.md). Tests never
-call a model: `make offline` runs them under
-`WEFT_MODEL_REQUESTS=deny`. ClickHouse tests are gated on
-`WEFT_CLICKHOUSE_DSN` (`make clickhouse` runs every gated package and
-fails on a gated skip; see `obsdb/clickhouse/README.md`). The Console
-has its own checks (`make console-check`, `console/app/README.md`).
+Tests never call a model. Every gate, ClickHouse's and the release's
+steps are in [`docs/testing.md`](docs/testing.md); the Console has a
+README of its own ([`console/app`](console/app/README.md)).
 
 ## License
 

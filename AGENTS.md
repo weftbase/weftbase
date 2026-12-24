@@ -1,8 +1,8 @@
 # weftbase: guide for coding agents and contributors
 
 The short map. The words (run, turn, session, status, cost) and the design
-are in `docs/architecture.md`; what is not in this version is in
-`CHANGELOG.md`. Weftbase is built on weft v0.28.1.
+are in `docs/architecture.md`; the known limits are in `CHANGELOG.md`.
+Weftbase is built on weft v0.28.1.
 weft's own `AGENTS.md` maps the framework.
 
 ## Modules
@@ -71,4 +71,4 @@ make api-check    # the OpenAPI spec against the route table
 
 ClickHouse: `make clickhouse` with `WEFT_CLICKHOUSE_DSN` set; it fails
 when a test skips for want of the variable. `docs/testing.md` has the
-`docker run` line and every other gate.
+`docker run` line, every other gate and the steps of a release.

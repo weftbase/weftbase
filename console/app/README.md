@@ -78,7 +78,7 @@ Overview (tiles, runs by outcome, Needs attention, the Breakdown table,
 one window switch), Runs (chains folded, "+ Filter", sortable headers,
 the Traces tab), Agents (the inventory, the Tools tab, an agent's
 capabilities, versions and Move label), Approvals (the queue and the
-card of the call that is shown) and Settings are complete and live, as are the command menu
+card of the call that is shown) and Settings, beside the command menu
 (⌘K) and the shortcuts sheet (`?`). A session
 (`src/routes/sessions/$sessionId.tsx`, parts in
 `src/components/console/session/`) is one page: an outline of its turns
@@ -92,13 +92,9 @@ run of no session has the same page. A raw trace
 (`src/routes/runs/$runId_.compare.tsx`, `src/lib/compare.ts`, on
 `GET /v1/diff`).
 
-## Left out on purpose
+## Not in the Console
 
-Variants, matrices and experiments of the old try-it page; re-executing
-a run (edit and run again, run again from a step, rerun a child); save
-as test; breakpoints; the runtimes page; the in-page embed; comparing
-more than two runs; the loop and agent graph views and the "order"
-scale; the critical-path flag; the live "peek" pane; per-browser pricing
-edits; the glossary; the Audit page (no backend yet). The server has no
-routes for most of these, and each made the debugging view harder to
-read.
+Running a session or a run again from a step; saving a run as a test;
+experiments and breakpoints; comparing more than two runs; a drawing of
+the agent graph; editing prices; an audit page. The server has no routes
+for them.

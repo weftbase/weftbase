@@ -1,6 +1,6 @@
 # obsdb/clickhouse
 
-The hosted backend of `obsdb` (ADR 0024): the observability
+The ClickHouse backend of `obsdb` (ADR 0024): the observability
 schema as ClickHouse tables that a stock OTel Collector can also feed.
 
 ```go
@@ -82,8 +82,7 @@ now plus that offset minus the window, so a host clock that drifts from
 the server's moves no run across it. A failed `system.tables` read
 keeps the last window known for a minute (logged at Debug), a read the
 caller cancelled holds nothing; with none known yet, or a window past
-about 100 years (DateTime's range), the reads cut nothing, as before
-the cut existed.
+about 100 years (DateTime's range), the reads cut nothing.
 
 A run's metadata (`RunRow.Meta`, and everything that filters or scopes
 by it: the tag filters, session titles) is
@@ -120,7 +119,7 @@ cut short leaves the run listed and a retry finishes it. The TTLs stay
 as they are: the server's retention is additive.
 
 The read-time status `parked` (`RunQuery.Status = obsdb.StatusParked`,
-`/v1/runs?status=parked`) is an anti-join: a run with pending calls
+`/v1/runs?status=waiting`) is an anti-join: a run with pending calls
 whose id no row's `ResumedFrom` names. That `NOT IN (SELECT
 ResumedFrom … WHERE ResumedFrom <> '')` set is built from the
 `ResumedFrom` column of every `weft_runs` row — `idx_resumed_from` (a

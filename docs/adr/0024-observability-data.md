@@ -1,6 +1,6 @@
 # ADR 0024 — Observability data: OTel out, one identity chain
 
-- Status: decided (2026-09-30; the owner decided D1–D13 the same evening)
+- Status: decided (2026-09-30; the owner decided D1–D12 the same evening)
 - Overtaken since: the embedded setup and `weft/runtime` are gone (an agent
   is always its own program), and some names changed; today's design is
   `docs/architecture.md`
@@ -37,7 +37,7 @@ embedded setup with no live lane, a gap detector that `Nested` and deltas
 would break, a replay claim that was false because the run's input is
 never observed, a per-run override with no mechanism, breakpoints without
 handles, and a runtime link that would invert the module arrows). The
-owner decided all of them the same evening (D1–D13 below), and allowed
+owner decided all of them the same evening (D1–D12 below), and allowed
 breaking changes outright: everything is early phase, `store` is deleted
 rather than deprecated, Studio's backend is rewritten, consumers are
 ported in the same change, and no data migrates.
@@ -63,7 +63,7 @@ never imports `obsdb`/`otel`/`runtime`; `obsdb` never imports
 none of them. Studio ingests OTLP and serves one API; the devtools panel
 and the Studio UI are both clients of it.
 
-### The decisions D1–D13
+### The decisions D1–D12
 
 **D1 — the run's repaired input is the first `messages` record; a
 session's context is stored once per turn.** The loop repairs the input
@@ -207,11 +207,6 @@ and Studio reads records.
 
 **D12 — the playground's remaining open questions are post-v1.** None
 blocks the first version.
-
-**D13 — hmm is out of scope and is not changed in any way.** This
-programme covers weft (root, thread, obsdb, otel, runtime, studio) and
-weft-arena only. hmm keeps building against the published `store/v0.1.0`
-tag and resolves it from the module proxy once the directory is gone.
 
 ### The record contract: one identity chain, two counters
 
@@ -482,8 +477,7 @@ remaining work is streaming live output to the app's own users and
   trace API as the core's one dependency; `Metadata`, the event and
   messages records, capture through `Install`, and the manifest hash on
   the run span join the observer's outputs.
-- `weft-arena` and Studio port onto `obsdb` before `store` is deleted;
-  hmm does not (D13).
+- Studio ports onto `obsdb` before `store` is deleted.
 - Every attribute name above is pinned by a named-constant block and
   tests, like ADR 0016's span keys; changing one is an amendment to this
   ADR.

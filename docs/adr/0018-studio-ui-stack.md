@@ -16,8 +16,7 @@ That fits T1 (a runs list and a run page), but T1 is only the first of five
 tiers. The features catalog commits Studio to a live view, run diffs, a fork
 editor, a playground, eval matrices, an approvals inbox and an analyst
 agent (about 90 features). Writing that in vanilla JS means building our own
-component system, router, data cache and accessibility layer. The arena's
-single-file `index.html` already shows the cost of doing that.
+component system, router, data cache and accessibility layer.
 
 Nothing about the *users'* side changes: Studio has to install with
 `go install`/`go get`, run offline, need no Node or Bun at runtime, and
@@ -98,11 +97,6 @@ mount as one `http.Handler`.
   written by hand in Go and mirrored in `studio/web/src/lib/api.ts`. A
   golden test pins the Go side, and the TS side type-checks against
   recorded fixtures of the same responses.
-- The arena's vanilla UI is prior art to port (trace view, playground,
-  engine pill), not code to reuse.
-- `brand/README.md` still describes v5 (IBM Plex, near-black). Studio follows
-  the landing page (v6: Geist, paper/ink, one vermilion thread). The brand
-  README should be updated to v6 separately.
 
 ## Rejected
 

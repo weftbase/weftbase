@@ -3,12 +3,11 @@
 Weftbase is the agent-native backend for agents built with weft. Agents
 are versioned, deployable units: an agent is always a program of its
 own, never code inside the server. Runs reach those programs through a
-durable queue. Tenancy and approvals are built for embedding in a customer's own
-product. It is not a database-as-a-service: the store exists to serve
-agents, their runs, sessions and approvals.
+durable queue.
 
 This page has the words Weftbase uses, its rules and how it is built.
-What is not in this version is in [`CHANGELOG.md`](../CHANGELOG.md).
+What it does not do, and its limits, are in
+[`CHANGELOG.md`](../CHANGELOG.md).
 
 ## The words
 
@@ -76,8 +75,8 @@ stored `weft.Subagent` runs come to: then such a run is lost or was
 deleted, and nothing says which model it used. Statistics follow the same
 rule, but count the model calls whose spans are stored: a step known only
 by its event makes its run's usage unknown there. One loss leaves no sign: a `weft.Subagent` run of a session's step,
-because the step's usage never held its tokens. A logical run's `chain` has the whole bill of its runs, their
-`weft.Subagent` runs included.
+because the step's usage never held its tokens. A logical run's `chain`
+has the whole bill of its runs, their `weft.Subagent` runs included.
 
 ### Time
 
@@ -114,7 +113,7 @@ runs: only the newest, at most 200,000, were read.
 - A tool that needs more than one approver (`weft.RequireApprovers`) is
   refused on Weftbase: an approval here is one decision.
 - A tenant's key reads every tenant's traces: [CHANGELOG.md](../CHANGELOG.md),
-  "Not in this version".
+  "Known limits".
 
 A query parameter that `/v1` does not declare is a 400 that names it.
 
@@ -156,15 +155,15 @@ interface and the kernel wires it.
   registry…) with its types, service and repository interface. HTTP
   handlers live in `api/`, never in a domain.
 - **One event outbox.** Every state change writes an `events` row in the
-  same transaction as the change. Audit, webhooks, SSE and the Console
-  read from it.
+  same transaction as the change. `GET /v1/events` and the Console read
+  from it.
 - **Store is authoritative.** No in-memory state that a restart or the
   next node cannot rebuild.
 - **Tenant scope everywhere.** Every tenant-scoped row carries
   `(project_id, env, tenant_id)`. A `tenant.Scope` is built only in
   `authz` and `tenant`; every repository method takes one.
 - **The public `/v1` API is the only door.** The Console, the CLI,
-  `weftbase mcp`, SDKs and customers all use it. OTLP ingest is at
+  `weftbase mcp` and your own code all use it. OTLP ingest is at
   `/otlp/v1/{traces,logs}`.
 - **Scale by role from one binary.** `weftbase serve
   --roles=api,ingest,scheduler,supervisor`.

@@ -190,7 +190,7 @@ func scope(t *testing.T, project, env, ten string) tenant.Scope {
 	return s
 }
 
-// knownTenantGap is the known limit (CHANGELOG, "Not in this version"):
+// knownTenantGap is the known limit (CHANGELOG, "Known limits"):
 // the trace store is not tenant-scoped, so these routes show a tenant's
 // credential another tenant's traces. Each entry says what is seen. The
 // suite fails when a route that is not here leaks, and when one that is

@@ -9,8 +9,8 @@ nothing the server does not serve, and never writes: every tool is a GET.
 ## 1. Set it up: three commands
 
 ```sh
-go install ./cmd/weftbase                                     # in a clone of this repository: the server has no release yet
-weftbase dev                                                  # or: weftbase dev -- go run ./cmd/app
+go install github.com/weftbase/weftbase/cmd/weftbase@v0.2.0
+weftbase dev                                                  # in your project's folder; or: weftbase dev -- go run ./cmd/app
 claude mcp add weft -- weftbase mcp                           # Claude Code: the tools appear as mcp__weft__*
 ```
 
@@ -19,10 +19,11 @@ lists the tools it has.
 
 `weftbase dev` (or `weftbase dev -- go run ./cmd/app`, which runs the server and your app together)
 listens on `127.0.0.1:7331` and writes the discovery file `dev.json`
-with its URL and its API key (the bootstrap key). `weftbase mcp`, started by Claude Code with no
-flags, reads that file and talks to that server with that token. Your
-app finds the same server the same way (`exporter.Install()`), so its runs
-are already there.
+with its URL and its API key (the bootstrap key) into `./.weftbase`.
+`weftbase mcp`, started by Claude Code with no flags, reads that file and
+talks to that server with that token, so start Claude Code in the same
+folder. Your app finds the same server the same way
+(`exporter.Install()`), so its runs are already there.
 
 To name a server yourself:
 
@@ -163,8 +164,7 @@ run a1100000000000000000000000000001 step 0: ok (tool_calls); tool calls: lookup
 {"run_id":"a1100000000000000000000000000001","step":0,"status":"ok","reason":"tool_calls","started":"2026-10-01T09:07:00.002Z","finished":"2026-10-01T09:07:00.01Z","latency_ms":1,"model":{"provider":"wefttest","requested":"script","answered…
 ```
 
-**It succeeded, but a child failed.** The arena's `sub.failed`, built
-in the check on scripted models: the shipping-quote subagent's
+**It succeeded, but a child failed.** The shipping-quote subagent's
 provider is down, the parent reads `SUBAGENT_FAILED` and answers with a
 fallback. The run succeeded; `first_error` is the child's own, naming
 the child run and its step:
@@ -178,8 +178,8 @@ digest:
   child c5b0000000000000000000000000f001/0/q1 (shipping-quoter) ← shipping_quote: failed (model_error) "weft: run failed at step 0: model stream: carrier API outage: DHL rates unavailable"
 ```
 
-The arena's `agentic.chaos` — six reviewers in one step, every
-failure shape at once — reads each child's outcome in the digest:
+Six reviewers in one step, each ending in another way: the digest has
+each child's outcome:
 
 ```text
 > explain_failure {"id":"c5b0000000000000000000000000c405"}

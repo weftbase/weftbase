@@ -62,8 +62,8 @@ A node serves one project and one environment, and refuses a credential
 of another before any route runs: the suite wants the 401 of a
 credential nobody has, on every route.
 
-The trace store is not tenant-scoped yet ([CHANGELOG.md](../CHANGELOG.md),
-"Not in this version"). The routes where that shows are listed in the
+The trace store is not tenant-scoped ([CHANGELOG.md](../CHANGELOG.md),
+"Known limits"). The routes where that shows are listed in the
 test, in `knownTenantGap`. The test fails when another route leaks to a
 tenant's key, and when a listed one no longer does: take it off the list
 then.
@@ -121,10 +121,8 @@ without `go.work`, against the client module at the tag `go.mod`
 requires. The client module must also build alone and be tidy.
 
 It fails while the server needs a change of `client/` that no
-`client/vX.Y.Z` tag holds. That is so now: `go.mod` requires
-`client/v0.1.0`, which is built on weft v0.24.2 and does not compile
-with weft v0.28.1. It passes again when the next client tag exists and
-`go.mod` requires it.
+`client/vX.Y.Z` tag holds. It passes again when the next client tag exists
+and `go.mod` requires it: steps 3 and 4 of [a release](#a-release).
 
 ## 5. `make stress`
 
@@ -146,9 +144,34 @@ make stress STRESS_PKGS=./worker/hub STRESS_COUNT=5
   `console/dist`, then `make console-check`. After a change of what `/v1`
   answers, `make console-fixtures` takes the Console's test data again.
 
-## Before a release
+## A release
 
-- Everything above, with `make stress` at its default packages and count.
-- `make mcp-check`.
-- `client/vX.Y.Z` is tagged first and `go.mod` requires it. Then
-  `make tidy` leaves no diff and `make gowork-off` passes.
+The server and the client module are two Go modules in one repository, so a
+release has two tags. The client is first, because the server's `go.mod`
+requires it. In this order, for `vX.Y.Z`:
+
+1. **The gates.** Everything above, `make stress` at its default packages and
+   count, and `make mcp-check`.
+2. **The version and the words**, in one commit:
+   - `Version` in `internal/release/release.go`;
+   - `server_version` in `api/http/v1/testdata/v1/meta.golden.json`,
+     `meta-retention.golden.json` and `console/app/src/test/fixtures/meta.json`;
+   - the entry in `CHANGELOG.md`, with the day in place of `RELEASE DATE`;
+   - the install lines: `README.md` (two, and the status line) and
+     `docs/mcp-recipe.md` (one).
+     `git grep -nF "$(git describe --tags --abbrev=0 --match 'v*')"` finds
+     what still names the last release.
+3. **The client.** Tag that commit `client/vX.Y.Z` and push the tag. Nothing
+   in `client/` names its own version.
+4. **The server requires it.** `GOWORK=off go get
+   github.com/weftbase/weftbase/client@vX.Y.Z`, then `make tidy`: `go.mod`
+   and `go.sum` change, and neither has a `replace`. Commit.
+5. **`make gowork-off`** passes, and CI is green on that commit.
+6. **The server.** Tag it `vX.Y.Z` and push the tag.
+7. **Try it as a user.** In an empty folder, with no `go.work` above it,
+   follow the README's "Your first agent". `weftbase version` prints
+   `vX.Y.Z`.
+8. **The GitHub release** of `vX.Y.Z` has the CHANGELOG's entry as its text.
+
+A tag that was pushed is never moved: the module proxy keeps what it saw
+first. No workflow names a version or makes a release.
