@@ -14,8 +14,8 @@ imports weft; weft never imports weftbase.
 > 1.0 a minor release may change the API and the data folder. What it can
 > do and its known limits: [`CHANGELOG.md`](CHANGELOG.md). The words (run,
 > turn, session, status, cost) and the design:
-> [`docs/architecture.md`](docs/architecture.md). Guides:
-> [weftbase.ai](https://weftbase.ai/docs/weftbase/).
+> [`docs/architecture.md`](docs/architecture.md). The command line:
+> [`docs/cli.md`](docs/cli.md).
 
 **Do not give a customer a key.** Weftbase does not keep your customers'
 data apart yet, and every secret key and every person signed in to the

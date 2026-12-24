@@ -32,7 +32,8 @@ go run ./examples/demo
 
 The [README](https://github.com/weftbase/weftbase/blob/v0.2.0/README.md)
 builds a first agent;
-[weftbase.ai](https://weftbase.ai/docs/weftbase/) has the guides.
+[`docs/`](https://github.com/weftbase/weftbase/tree/v0.2.0/docs) has the
+command line, the MCP server and the design.
 
 ### What it can do
 
@@ -136,9 +137,11 @@ of a development build.
    empty database. The trace store of an older development build is refused
    when the node starts.
 
-To keep your keys, versions and labels,
-[weftbase.ai](https://weftbase.ai/docs/weftbase/data-and-upgrades/) says
-which file may stay.
+To keep your keys, versions and labels, keep `control.db` in the old data
+folder and move only `traces.db`, `traces.db-wal` and `traces.db-shm` out of
+it. A `control.db` is refused if agents ran inside the server's own process,
+which is no longer possible: then move it away too, with its `-wal` and
+`-shm` files.
 
 ### If you use client/v0.1.0
 
