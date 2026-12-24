@@ -1,4 +1,4 @@
-import { STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL } from "@/lib/api/status"
 import type { SessionRow, TurnStatus } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
@@ -47,7 +47,7 @@ export function OutcomeStrip({
         <span
           key={i}
           data-outcome={d}
-          title={STATUS_LABEL[d]}
+          title={SESSION_LABEL[d]}
           className={cn("size-1.5 rounded-full", DOT[d])}
         />
       ))}

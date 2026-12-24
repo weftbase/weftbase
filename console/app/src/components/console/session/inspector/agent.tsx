@@ -24,7 +24,7 @@ export function InspectAgent({
     <Frame
       title={n.agent}
       hint={n.kind === "session" ? "a session" : "a run"}
-      state={<StatusBadge state={n.status} />}
+      state={<StatusBadge state={n.status} session={n.kind === "session"} />}
     >
       <div className="border-b px-3 py-2.5">
         <Button

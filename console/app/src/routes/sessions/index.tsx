@@ -22,7 +22,7 @@ import { runsIn } from "@/components/console/session/header"
 import { LivePill, StatusDot } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { q } from "@/lib/api/queries"
-import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_HINT } from "@/lib/api/status"
 import type { SessionRow } from "@/lib/api/types"
 import { cost, costNote, count } from "@/lib/format"
 import {
@@ -44,7 +44,7 @@ export const Route = createFileRoute("/sessions/")({
 })
 
 const STATE_LABEL: Record<(typeof SESSION_STATES)[number], string> = {
-  ...STATUS_LABEL,
+  ...SESSION_LABEL,
   waiting: "Waiting on a person",
   failed: "Has a failed turn",
 }
@@ -56,12 +56,12 @@ const COLUMNS: Column<SessionRow>[] = [
     width: "clamp(104px, 20vw, 192px)",
     cell: (s) => (
       <span className="flex min-w-0 items-center gap-1.5">
-        <StatusDot state={s.status} />
+        <StatusDot state={s.status} session />
         <span
           className="w-[72px] flex-none truncate"
           title={STATUS_HINT[s.status]}
         >
-          {STATUS_LABEL[s.status]}
+          {SESSION_LABEL[s.status]}
         </span>
         <OutcomeStrip session={s} className="max-[720px]:hidden" />
       </span>

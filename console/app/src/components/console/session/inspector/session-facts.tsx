@@ -3,7 +3,7 @@ import * as React from "react"
 
 import { CopyId } from "@/components/console/copy-id"
 import { RelativeTime } from "@/components/console/relative-time"
-import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_HINT } from "@/lib/api/status"
 import type {
   ConversationTurn,
   SessionDetail,
@@ -210,7 +210,7 @@ export function SessionFacts({
         {runsIn(s) && <Row label="Runs in">{runsIn(s)}</Row>}
         <Row label="Status">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <span title={STATUS_HINT[s.status]}>{STATUS_LABEL[s.status]}</span>
+            <span title={STATUS_HINT[s.status]}>{SESSION_LABEL[s.status]}</span>
             <OutcomeStrip session={s} />
           </span>
         </Row>

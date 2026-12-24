@@ -18,7 +18,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
+import { SESSION_LABEL, STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
 import type { TurnStatus } from "@/lib/api/types"
 import { cn } from "@/lib/utils"
 
@@ -96,20 +96,24 @@ const STYLE: Record<
  * word (a command menu row, a strip of turns). In a table use Status. */
 export function StatusDot({
   state,
+  session = false,
   cause,
   className,
 }: {
   state: TurnStatus
+  /** Of a session or a turn of one, not of a run. */
+  session?: boolean
   /** Why, when there is a cause: "max_steps", "by user". */
   cause?: string
   className?: string
 }) {
+  const label = (session ? SESSION_LABEL : STATUS_LABEL)[state]
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           role="img"
-          aria-label={STATUS_LABEL[state]}
+          aria-label={label}
           className={cn(
             "inline-block size-2 flex-none rounded-full",
             STYLE[state].dot,
@@ -118,7 +122,7 @@ export function StatusDot({
         />
       </TooltipTrigger>
       <TooltipContent side="right">
-        {STATUS_LABEL[state]}: {cause ?? STATUS_HINT[state]}
+        {label}: {cause ?? STATUS_HINT[state]}
       </TooltipContent>
     </Tooltip>
   )
@@ -165,9 +169,12 @@ export function Status({
 /** StatusBadge: icon + word, for headers and detail rows. */
 export function StatusBadge({
   state,
+  session = false,
   className,
 }: {
   state: TurnStatus
+  /** Of a session or a turn of one, not of a run. */
+  session?: boolean
   className?: string
 }) {
   const s = STYLE[state]
@@ -185,7 +192,7 @@ export function StatusBadge({
         aria-hidden
         className={cn("size-3", state === "running" && "animate-spin")}
       />
-      {STATUS_LABEL[state]}
+      {(session ? SESSION_LABEL : STATUS_LABEL)[state]}
     </span>
   )
 }

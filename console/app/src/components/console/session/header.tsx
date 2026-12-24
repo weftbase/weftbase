@@ -92,7 +92,7 @@ export function WorkspaceHeader({
             {title}
           </span>
         </h1>
-        <StatusBadge state={turn.status} />
+        <StatusBadge state={turn.status} session={!!session} />
         {turn.status === "waiting" && (
           <TimeLeft expires={turn.waiting?.expires} />
         )}

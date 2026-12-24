@@ -738,7 +738,7 @@ describe("the list", () => {
     const strip = outcomeStrip(deskSession)
     expect(strip.dots.length).toBe(12)
     expect(strip.earlier).toBe(0)
-    expect(strip.title).toBe("12 turns: 10 succeeded, 2 ended")
+    expect(strip.title).toBe("12 turns: 10 answered, 2 ended early")
   })
 
   it("shows a failed turn inside a session that ended well", () => {
@@ -746,7 +746,7 @@ describe("the list", () => {
       (x) => x.failed_turns === 1 && x.status === "succeeded"
     )!
     expect(outcomeStrip(s).dots).toEqual(["succeeded", "failed", "succeeded"])
-    expect(outcomeStrip(s).title).toBe("3 turns: 2 succeeded, 1 failed")
+    expect(outcomeStrip(s).title).toBe("3 turns: 2 answered, 1 failed")
   })
 
   it("keeps the server's words", () => {

@@ -41,7 +41,7 @@ export function InspectRun({
   runId?: string
   revision: string
 }) {
-  const { chosen, choose } = useWorkspace()
+  const { session, chosen, choose } = useWorkspace()
   const steps = useSteps(of, { revision, enabled: runId !== undefined })
   const run = useQuery({ ...q.run(runId ?? ""), enabled: !!runId })
   const lines = steps.data?.steps ?? []
@@ -50,7 +50,7 @@ export function InspectRun({
     <Frame
       title={title}
       hint={chosen.run ? "started by a call" : undefined}
-      state={<StatusBadge state={status} />}
+      state={<StatusBadge state={status} session={!!session && !chosen.run} />}
     >
       {f.err && (
         <div

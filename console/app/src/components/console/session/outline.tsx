@@ -149,7 +149,9 @@ function Branch({ item, startOpen }: { item: TurnItem; startOpen: boolean }) {
           <span className="min-w-0 flex-1 truncate font-medium">
             {turn.input || "(no message)"}
           </span>
-          {turn.status !== "succeeded" && <StatusDot state={turn.status} />}
+          {turn.status !== "succeeded" && (
+            <StatusDot state={turn.status} session={!!session} />
+          )}
         </Row>
       )}
       {open && w && (

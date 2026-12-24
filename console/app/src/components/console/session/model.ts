@@ -7,6 +7,7 @@
 
 import { actorText } from "@/lib/actor"
 import type { ConversationView } from "@/lib/api/sessions"
+import { SESSION_LABEL } from "@/lib/api/status"
 import { revisionOf } from "@/lib/api/steps"
 import type {
   Approval,
@@ -1114,7 +1115,7 @@ export interface OutcomeStrip {
   dots: TurnStatus[]
   /** Older turns the strip leaves out. */
   earlier: number
-  /** "3 turns: 2 succeeded, 1 failed". */
+  /** "3 turns: 2 answered, 1 failed". */
   title: string
 }
 
@@ -1131,7 +1132,9 @@ export function outcomeStrip(
   const total = s.turns
   const counts = new Map<TurnStatus, number>()
   for (const d of all) counts.set(d, (counts.get(d) ?? 0) + 1)
-  const parts = [...counts].map(([k, n]) => `${n} ${k}`)
+  const parts = [...counts].map(
+    ([k, n]) => `${n} ${SESSION_LABEL[k].toLowerCase()}`
+  )
   return {
     dots,
     earlier: Math.max(0, total - dots.length),

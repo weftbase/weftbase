@@ -193,7 +193,7 @@ it("shows every agent under the one that asked it, with its own figures", async 
     "4",
   ])
   expect(text(rows[1])).toMatch(
-    /freight.*Succeeded.*1 agent below failed.*Asked: Freight for 40 kettles\..*Answered: Shipping is \$310\.00\./
+    /freight.*Answered.*1 agent below failed.*Asked: Freight for 40 kettles\..*Answered: Shipping is \$310\.00\./
   )
   expect(text(rows[3])).toMatch(/tariffs.*Failed.*SUBAGENT_FAILED/)
   expect(text(rows[3])).toMatch(/120 tokens/)

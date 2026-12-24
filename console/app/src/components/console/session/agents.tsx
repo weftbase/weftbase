@@ -181,7 +181,7 @@ function Row({
           <span className="min-w-0 truncate text-sm font-semibold">
             {n.agent}
           </span>
-          <StatusBadge state={n.status} />
+          <StatusBadge state={n.status} session={n.kind === "session"} />
           {failed > 0 && (
             <span className="text-xs font-medium text-danger-foreground">
               {plural(failed, "agent")} below failed

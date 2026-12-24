@@ -719,7 +719,31 @@ it("lists the sessions with where they run and what they are of", async () => {
     "an app",
     "an app",
   ])
+  // A session is a conversation, not a job.
+  expect(rows[0][0]).toBe("Answered")
+  expect(rows[2][0]).toBe("Waiting")
+  const dot = within(table).getAllByRole("img", { name: "Answered" })
+  expect(dot).toHaveLength(3)
   expect(rows[0][1]).toMatch(/Returning the kettle.*My kettle leaks\./)
   expect(rows[2][1].match(/Same/g)).toHaveLength(1)
   expect(rows[3][1]).toMatch(/fork of ses_a/)
+})
+
+it("says of a session what its head says, and of a run what a run does", async () => {
+  turns = [turn({ key: "k1", position: 1 })]
+  issues = []
+  await open("/sessions/s")
+  await screen.findAllByText("Answered", { selector: "p" })
+  expect(text(document.body)).toContain("Answered")
+  expect(text(document.body)).not.toMatch(/succeeded/i)
+  cleanup()
+  turns = [turn({ key: "k1", position: 1, status: "running", finished: null })]
+  await open("/sessions/s")
+  await screen.findAllByText("Working")
+  expect(text(document.body)).not.toMatch(/Running/)
+  cleanup()
+  runs.r1 = { status: "succeeded", steps: 0 }
+  steps.r1 = []
+  await open("/runs/r1")
+  await screen.findAllByText("Succeeded")
 })
