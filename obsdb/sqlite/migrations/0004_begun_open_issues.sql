@@ -52,3 +52,15 @@ CREATE INDEX spans_issue ON spans(run_id) WHERE run_id <> '' AND (status_code = 
   OR instr(attrs, '"weft.attempt.layer":"fallback"') > 0 OR instr(attrs, '"weft.tap.panics"') > 0);
 CREATE INDEX records_failed ON records(run_id, pos)
   WHERE kind = 'event' AND event_type = 'tool_finish' AND instr(body, '"is_error":true') > 0;
+
+-- A call that was cut off is a problem of its run: it may have done its
+-- work. The set stays sorted, as the writer keeps it.
+WITH cut AS (
+  SELECT run_id, 'tool_failed:' || span_id AS token FROM spans
+  WHERE run_id <> '' AND status_code = 2 AND json_extract(attrs, '$."gen_ai.operation.name"') = 'execute_tool'
+    AND json_extract(attrs, '$."error.type"') IN ('context.Canceled', 'context.DeadlineExceeded')
+    AND coalesce(json_extract(attrs, '$."weft.tool.denied"'), 0) NOT IN (1, 'true')
+)
+UPDATE runs SET problems = (SELECT json_group_array(token) FROM (
+  SELECT token FROM cut WHERE cut.run_id = runs.run_id UNION SELECT value FROM json_each(CASE WHEN runs.problems = '' THEN '[]' ELSE runs.problems END) ORDER BY 1))
+WHERE run_id IN (SELECT run_id FROM cut);

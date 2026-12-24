@@ -163,8 +163,10 @@ export interface TurnNote {
  * error a run was given by another has it further in). Every error shown
  * beside a step's label goes through it. */
 export const reasonOf = (err: string | null | undefined) =>
-  err?.replace(LOST, "").replace(/weft: run failed at step \d+: /g, "") ||
-  undefined
+  err
+    ?.replace(LOST, "")
+    .replace(/weft: run failed at step \d+: /g, "")
+    .replace(/(agent "[^"]*" failed) at step \d+/g, "$1") || undefined
 export const LOST = /^worker_lost: /
 
 const ERROR_KIND: Record<string, string> = {

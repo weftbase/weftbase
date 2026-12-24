@@ -76,7 +76,6 @@ var fixtureTable = map[string]source{
 	"agents-summary.json":         route("/v1/agents?include=summary"),
 	"approvals.json":              route("/v1/approvals"),
 	"runs-chains.json":            route("/v1/runs?limit=100"),
-	"runs-outcomes.json":          route("/v1/runs?stopped_by=parked"), // the runs that waited for a person
 	"sessions-demo.json":          route("/v1/sessions"),
 	"stats-agent-outcomes.json":   route("/v1/stats?by=agent&buckets=4"),
 	"tools.json":                  route("/v1/tools"),

@@ -1361,6 +1361,9 @@ export interface StatsGroup extends CostFields {
   /** Model calls; by=tool, the tool calls that ran. */
   calls: number
   failed_calls: number
+  /** by=tool: calls that were cut off or lost their answer. They are in
+   * calls, not in failed_calls nor in failure_rate. */
+  unknown_calls?: number
   /** Compactions a model summarized: no calls, but in the tokens and the
    * cost. */
   summaries?: number
@@ -1720,6 +1723,8 @@ export interface ToolRow {
     /** The calls that ran. */
     calls: number
     failed_calls: number
+    /** Cut off, or their answer was lost: in calls alone. */
+    unknown_calls?: number
     failure_rate: number | null
     /** The calls refused, those that never ran included. */
     denied: number

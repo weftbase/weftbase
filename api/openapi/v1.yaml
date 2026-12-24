@@ -2422,7 +2422,7 @@ components:
         children_unknown: { type: boolean, description: "The runs under it could not be read: children_count is not known." }
         attempts_retried: { type: integer, description: Tries of a model call that failed and were followed by another. }
         fallbacks: { type: integer, description: Model calls a fallback model answered. }
-        tool_errors: { type: integer, description: "Tool calls that failed; a refused call is denied." }
+        tool_errors: { type: integer, description: "Tool calls that failed, were cut off or lost their answer; a refused call is denied." }
         denied: { type: integer, description: Calls a person or a rule refused. }
         truncated: { type: integer, description: Tool results cut at the agent's cap. }
         repaired: { type: integer, description: Calls whose arguments the library repaired. }
@@ -2850,7 +2850,7 @@ components:
         ended_by: { $ref: "#/components/schemas/EndedBy" }
         attempts_retried: { type: integer, description: Tries of a model call that failed and were followed by another. }
         fallbacks: { type: integer, description: Model calls a fallback model answered. }
-        tool_errors: { type: integer, description: "Tool calls that failed; a refused call is denied." }
+        tool_errors: { type: integer, description: "Tool calls that failed, were cut off or lost their answer; a refused call is denied." }
         denied: { type: integer, description: Calls a person or a rule refused. }
         truncated: { type: integer, description: Tool results cut at the agent's cap. }
         repaired: { type: integer, description: Calls whose arguments the library repaired. }

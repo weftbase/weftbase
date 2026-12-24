@@ -9,7 +9,8 @@ SELECT ProjectId, Env, TenantId, RunId, Time AS Started, Time AS LastSeen,
 FROM weft_records
 WHERE Step >= 0 AND (EventType IN ('step_start', 'step_finish') OR Kind = 'request' AND Pos >= 0 OR Kind = 'messages' AND Pos >= 0 AND Input = 0 AND Reason = '');
 
--- The view of 0001, with StepBegun.
+-- The view of 0001, with StepBegun; a call that was cut off is a problem
+-- of its run.
 ALTER TABLE weft_runs_traces_mv MODIFY QUERY
 WITH if(mapContains(SpanAttributes, 'gen_ai.operation.name'),
        SpanAttributes['gen_ai.operation.name'] = 'invoke_agent',
@@ -110,7 +111,7 @@ SELECT
         if(SpanName = 'attempt' AND op = '',
            concat('attempt:', SpanId, ':', ParentSpanId, ':', toString(toInt64OrZero(SpanAttributes['weft.attempt.index'])), ':', if(isError, '1', '0')), ''),
         if(SpanName = 'attempt' AND op = '' AND NOT isError AND SpanAttributes['weft.attempt.layer'] = 'fallback', concat('fallback_answer:', SpanId), ''),
-        if(op = 'execute_tool' AND isError AND SpanAttributes['weft.tool.denied'] != 'true' AND SpanAttributes['error.type'] NOT IN ('RETRY', 'context.Canceled', 'context.DeadlineExceeded'), concat(if(SpanAttributes['error.type'] = 'DENIED', 'denied:', 'tool_failed:'), SpanId), ''),
+        if(op = 'execute_tool' AND isError AND SpanAttributes['weft.tool.denied'] != 'true' AND SpanAttributes['error.type'] != 'RETRY', concat(if(SpanAttributes['error.type'] = 'DENIED', 'denied:', 'tool_failed:'), SpanId), ''),
         if(op = 'execute_tool' AND toInt64OrZero(SpanAttributes['weft.tool.truncated_bytes']) > 0, concat('truncated:', SpanId), ''),
         if(op = 'execute_tool' AND SpanAttributes['weft.tool.args_repaired'] = 'true', concat('repaired:', SpanId), ''),
         if(op = 'invoke_agent' AND toInt64OrZero(SpanAttributes['weft.run.denied']) > 0,
@@ -150,4 +151,17 @@ WHERE SpanAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'
   AND arrayAll(k -> ifNull(toFloat64OrNull(SpanAttributes[k]) BETWEEN 0 AND 50000, 1), ['weft.step.index', 'weft.run.steps'])
   AND arrayAll(k -> ifNull(toFloat64OrNull(SpanAttributes[k]) BETWEEN 0 AND 2147483647, 1), ['weft.turn', 'weft.tool.seq', 'weft.run.pending'])
   AND SpanAttributes['weft.step.index'] != ''
+GROUP BY ProjectId, Env, TenantId, SpanAttributes['weft.run.id'];
+
+INSERT INTO weft_runs (ProjectId, Env, TenantId, RunId, Started, LastSeen, Problems, IsRun)
+SELECT ProjectId, Env, TenantId, SpanAttributes['weft.run.id'], min(Timestamp), max(Timestamp), groupUniqArray(concat('tool_failed:', SpanId)), 0
+FROM otel_traces
+WHERE SpanAttributes['weft.run.id'] != '' AND ResourceAttributes['weft.record.v'] IN ('', '2')
+  AND arrayAll(k -> length(SpanAttributes[k]) <= 128, ['weft.session.id', 'weft.session.namespace'])
+  AND arrayAll(k -> length(SpanAttributes[k]) <= 1024, ['weft.run.id', 'weft.parent.run.id', 'weft.parent.call.id', 'weft.caller.run.id', 'weft.caller.call.id',
+    'weft.forked_from', 'weft.resumed_from', 'weft.session.public_id', 'weft.session.parent'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(SpanAttributes[k]) BETWEEN 0 AND 50000, 1), ['weft.step.index', 'weft.run.steps'])
+  AND arrayAll(k -> ifNull(toFloat64OrNull(SpanAttributes[k]) BETWEEN 0 AND 2147483647, 1), ['weft.turn', 'weft.tool.seq', 'weft.run.pending'])
+  AND SpanAttributes['gen_ai.operation.name'] = 'execute_tool' AND StatusCode IN ('Error', 'STATUS_CODE_ERROR') AND SpanAttributes['weft.tool.denied'] != 'true'
+  AND SpanAttributes['error.type'] IN ('context.Canceled', 'context.DeadlineExceeded')
 GROUP BY ProjectId, Env, TenantId, SpanAttributes['weft.run.id'];

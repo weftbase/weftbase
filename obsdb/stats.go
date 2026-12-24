@@ -230,8 +230,7 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     (execute_tool spans) for tool; a call a resume denied
 //     (weft.tool.denied, never run) is none.
 //     FailedCalls: those that failed — status Error; for a tool call
-//     the record contract's tool_errors rule (DENIED, RETRY and the
-//     context errors are no failure) without the UnknownCalls.
+//     every error but DENIED and RETRY, without the UnknownCalls.
 //     UnknownCalls (tool): those whose error is one of UnknownOutcomes.
 //   - Retried: the model calls that took more than one attempt (their
 //     attempt spans' highest weft.attempt.index above 1); 0 for tool.

@@ -890,6 +890,9 @@ func errorTypeAndProblems(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		b := obsdb.Batch{Spans: []obsdb.Span{
 			root("p_cancel", '1', 2, map[string]any{"error.type": "context.Canceled"}),
 			root("p_deadline", '2', 2, map[string]any{"error.type": "context.DeadlineExceeded"}),
+			// The calls the cancel and the deadline cut off.
+			mk2("p_cancel", '7', "execute_tool pay", 2, map[string]any{"gen_ai.operation.name": "execute_tool", "error.type": "context.Canceled"}),
+			mk2("p_deadline", '8', "execute_tool pay", 2, map[string]any{"gen_ai.operation.name": "execute_tool", "error.type": "context.DeadlineExceeded"}),
 			root("p_steps", '3', 2, map[string]any{"error.type": "max_steps"}),
 			root("p_ok", '4', 1, map[string]any{"weft.run.denied": int64(2)}),
 			// Call 8: two failed attempts retried, the third answers (2).
@@ -933,8 +936,8 @@ func errorTypeAndProblems(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			id, errType string
 			p           obsdb.Problems
 		}{
-			{"p_cancel", "cancelled", obsdb.Problems{}},
-			{"p_deadline", "cancelled", obsdb.Problems{}},
+			{"p_cancel", "cancelled", obsdb.Problems{ToolErrors: 1}},
+			{"p_deadline", "cancelled", obsdb.Problems{ToolErrors: 1}},
 			{"p_steps", "max_steps", obsdb.Problems{}},
 			{"p_ok", "", obsdb.Problems{AttemptsRetried: 4, Fallbacks: 1, ToolErrors: 2, Denied: 5, Truncated: 1}},
 		} {

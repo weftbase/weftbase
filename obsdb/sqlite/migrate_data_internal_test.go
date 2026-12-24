@@ -89,15 +89,19 @@ func asFirstSchema(t *testing.T, path, fresh string) {
 		}
 		mustExec(t, db, fmt.Sprintf(`INSERT INTO %s (%s) SELECT %s FROM fresh.%s`, table, cols, cols, table))
 	}
-	// It took a run's steps from its end alone, and a call's model from
-	// what was asked for.
+	// It took a run's steps from its end alone, a call's model from what
+	// was asked for, and a call that was cut off for no problem.
+	mustExec(t, db, `UPDATE runs SET problems = (SELECT json_group_array(value) FROM (SELECT value FROM json_each(runs.problems)
+		WHERE value NOT IN (SELECT 'tool_failed:' || span_id FROM spans WHERE json_extract(attrs, '$."error.type"') IN ('context.Canceled', 'context.DeadlineExceeded')) ORDER BY 1))
+		WHERE problems LIKE '%tool_failed:%'`)
 	mustExec(t, db, `UPDATE runs SET steps = max(
 		coalesce((SELECT max(CAST(json_extract(attrs, '$."weft.run.steps"') AS INTEGER)) FROM spans WHERE spans.run_id = runs.run_id), 0),
 		coalesce((SELECT max(CAST(json_extract(body, '$.steps') AS INTEGER)) FROM records WHERE records.run_id = runs.run_id AND event_type = 'run_finish'), 0)) WHERE derived = 0`)
 	mustExec(t, db, `UPDATE span_stats SET (provider, model) = (SELECT coalesce(json_extract(attrs, '$."gen_ai.provider.name"'), ''), coalesce(json_extract(attrs, '$."gen_ai.request.model"'), '')
 		FROM spans WHERE spans.trace_id = span_stats.trace_id AND spans.span_id = span_stats.span_id) WHERE op = 'chat'`)
 	if n := strs(t, db, `SELECT count(*) FROM runs JOIN fresh.runs AS f USING (run_id) WHERE runs.steps <> f.steps UNION ALL
-		SELECT count(*) FROM span_stats AS s JOIN fresh.span_stats AS f USING (trace_id, span_id) WHERE s.model <> f.model`); slices.Contains(n, "0") {
+		SELECT count(*) FROM span_stats AS s JOIN fresh.span_stats AS f USING (trace_id, span_id) WHERE s.model <> f.model UNION ALL
+		SELECT count(*) FROM runs JOIN fresh.runs AS f USING (run_id) WHERE runs.problems <> f.problems`); slices.Contains(n, "0") {
 		t.Fatalf("the records give the migrations nothing to change: %v", n)
 	}
 }

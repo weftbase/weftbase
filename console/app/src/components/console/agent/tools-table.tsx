@@ -5,6 +5,7 @@ import { DataTable } from "@/components/console/data-table"
 import type { Column } from "@/components/console/data-table"
 import type { ToolRow } from "@/lib/api/types"
 import { count, duration, percent } from "@/lib/format"
+import { callsFailed } from "@/lib/stats"
 import type { Window } from "@/lib/search"
 
 // The Tools tab: every tool once, with the agents that have it and
@@ -143,7 +144,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
       cell: (t) =>
         t.stats && t.stats.calls > 0 ? (
           <span
-            title={`${count(t.stats.failed_calls)} of ${count(t.stats.calls)} calls failed`}
+            title={callsFailed(t.stats)}
             className={
               t.stats.failed_calls > 0 ? "text-danger-foreground" : undefined
             }

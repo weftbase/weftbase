@@ -115,7 +115,8 @@ describe("a row of the runs list", () => {
 
   it("lists the issue counters for the one glyph", () => {
     expect(rowIssues(failed)).toEqual(["4 tool errors"])
-    expect(rowIssues(cancelled)).toEqual([])
+    // The call that the cancel cut off.
+    expect(rowIssues(cancelled)).toEqual(["1 tool error"])
   })
 
   it("has a child chip for a run that delegated", () => {
@@ -378,8 +379,11 @@ describe("the overview", () => {
     const stats = statsTool as unknown as Stats
     const rs = breakdownRows("tool", stats)
     const search = rs.find((r) => r.key === "web_search")!
-    expect(search.failureRate).toBe(0.25)
-    expect(search.failureNote).toBe("1 of 4 calls failed")
+    // One ran out of time: nobody knows whether it did its work.
+    expect(search.failureRate).toBe(0)
+    expect(search.failureNote).toBe(
+      "0 of 3 calls failed; 1 more may or may not have done its work"
+    )
     expect(search.tokens).toBeUndefined()
     expect(search.cost).toBe("—")
     expect(search.link).toEqual({ tool: "web_search", sub: true })

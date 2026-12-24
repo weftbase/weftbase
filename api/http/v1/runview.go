@@ -247,13 +247,21 @@ func (c *control) fail(err error) {
 	}
 }
 
-// unavailable answers 503 when a control-store read failed; true when
-// it did (the handler then writes nothing else).
+// traceError is a read of the trace store that failed.
+type traceError struct{ error }
+
+func (e traceError) Unwrap() error { return e.error }
+
+// unavailable answers 503 when a control-store read failed, and what
+// dbError does when one of the trace store did; true when one did (the
+// handler then writes nothing else).
 func (c *control) unavailable(w http.ResponseWriter, r *http.Request) bool {
 	if c.err == nil {
 		return false
 	}
-	if !outOfTime(w, r) {
+	if trace, ok := errors.AsType[traceError](c.err); ok {
+		dbError(w, r, "the", "trace store", trace.error)
+	} else if !outOfTime(w, r) {
 		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "the control store could not be read: "+c.err.Error())
 	}
 	return true
@@ -1148,7 +1156,8 @@ func (c *control) untracedRun(id string) (sessions.Run, bool) {
 		return lr, false
 	}
 	since, err := c.s.keptSince(c.ctx)
-	if c.fail(err); err != nil {
+	if err != nil {
+		c.fail(traceError{err})
 		return lr, false
 	}
 	end := lr

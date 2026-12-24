@@ -242,6 +242,21 @@ function agentRow(g: StatsGroup): BreakdownRow {
   }
 }
 
+/** callsFailed: the calls a failure rate is of, and those it leaves out. */
+export function callsFailed(
+  g: { calls: number; failed_calls: number; unknown_calls?: number },
+  unit = "calls"
+) {
+  const unknown = g.unknown_calls ?? 0
+  return [
+    `${count(g.failed_calls)} of ${count(g.calls - unknown)} ${unit} failed`,
+    unknown > 0 &&
+      `${count(unknown)} more may or may not have done ${unknown === 1 ? "its" : "their"} work`,
+  ]
+    .filter(Boolean)
+    .join("; ")
+}
+
 /** A row whose rate is per call (a model, a tool). */
 function callRow(
   g: StatsGroup,
@@ -256,10 +271,7 @@ function callRow(
     callsNote:
       g.denials > 0 ? `${count(g.denials)} more were refused` : undefined,
     failureRate: g.calls > 0 ? g.failure_rate : null,
-    failureNote:
-      g.calls > 0
-        ? `${count(g.failed_calls)} of ${count(g.calls)} ${unit} failed`
-        : undefined,
+    failureNote: g.calls > 0 ? callsFailed(g, unit) : undefined,
     ...ms(g.duration_ms),
     tokens: used > 0 ? tokensOf(used, g) : undefined,
     ...costOf(g, used),

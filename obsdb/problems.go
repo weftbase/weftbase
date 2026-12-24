@@ -31,9 +31,10 @@ type Problems struct {
 	Fallbacks int64
 	// ToolErrors counts the tool calls that ended in an error result:
 	// execute_tool spans with status Error, except DENIED (Denied),
-	// RETRY (core.ModelRetry: the intended repair loop) and a context
-	// error (the run's cancellation reaching the call — the run's
-	// error_type, not the tool's failure). NO_SUCH_TOOL counts. A weft
+	// RETRY (core.ModelRetry: the intended repair loop). NO_SUCH_TOOL
+	// counts, and so does a call that was cut off or lost its answer
+	// (UnknownOutcomes): it may have done its work, which a person must
+	// look at. A weft
 	// session runs the calls after the run that asked for them; they
 	// count on that run, here and in the counters below.
 	ToolErrors int64
@@ -147,7 +148,7 @@ func RunErrorType(errorType string) string {
 // by its chat span and index, so the fold counts the failed ones a later
 // attempt followed), a fallback layer's answer, an execute_tool span
 // that failed (tool_failed, or denied for error.type DENIED; none for
-// RETRY or a context error), whose result the cap cut or whose
+// RETRY), whose result the cap cut or whose
 // arguments a middleware repaired, and an
 // invoke_agent span's weft.run.denied, weft.tap.panics and
 // weft.metadata.dropped. Nil for a span that contributes none. The
@@ -181,11 +182,7 @@ func SpanProblems(s Span) []string {
 			switch et, _ := s.Attrs["error.type"].(string); et {
 			case "DENIED":
 				out = append(out, key(problemDenied))
-			case "RETRY", "context.Canceled", "context.DeadlineExceeded":
-				// RETRY is the intended repair loop (core.ModelRetry);
-				// a context error is the run's cancellation reaching the
-				// call — the run's error_type says so. Neither is the
-				// tool failing.
+			case "RETRY": // the intended repair loop (core.ModelRetry)
 			default:
 				out = append(out, key(problemToolFailed))
 			}

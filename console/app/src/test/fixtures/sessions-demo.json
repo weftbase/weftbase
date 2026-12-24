@@ -10,8 +10,8 @@
       "here": false,
       "turns": 1,
       "runs": 1,
-      "first_seen": "2026-12-24T06:15:44.433254895Z",
-      "last_seen": "2026-12-24T06:15:45.133806707Z",
+      "first_seen": "2026-12-24T21:12:26.214555132Z",
+      "last_seen": "2026-12-24T21:12:26.915710971Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 280,
@@ -36,8 +36,8 @@
       "here": false,
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-24T06:15:37.924336784Z",
-      "last_seen": "2026-12-24T06:15:44.432604132Z",
+      "first_seen": "2026-12-24T21:12:19.70424198Z",
+      "last_seen": "2026-12-24T21:12:26.213897945Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 720,
@@ -72,8 +72,8 @@
       "here": false,
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-24T06:15:38.725622241Z",
-      "last_seen": "2026-12-24T06:15:43.530587925Z",
+      "first_seen": "2026-12-24T21:12:20.505749384Z",
+      "last_seen": "2026-12-24T21:12:25.31246309Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 940,
@@ -101,8 +101,8 @@
       "here": false,
       "turns": 3,
       "runs": 6,
-      "first_seen": "2026-12-24T06:15:30.51342026Z",
-      "last_seen": "2026-12-24T06:15:37.923647257Z",
+      "first_seen": "2026-12-24T21:12:12.292777541Z",
+      "last_seen": "2026-12-24T21:12:19.703463223Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 2100,
@@ -129,13 +129,13 @@
       "here": false,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:15:29.009606734Z",
-      "last_seen": "2026-12-24T06:15:30.512132569Z",
+      "first_seen": "2026-12-24T21:12:10.78873975Z",
+      "last_seen": "2026-12-24T21:12:12.291381543Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T06:15:30.512Z",
-        "expires": "2026-12-25T06:15:30.512Z"
+        "oldest": "2026-12-24T21:12:12.291Z",
+        "expires": "2026-12-25T21:12:12.291Z"
       },
       "usage": {
         "input_tokens": 1010,
@@ -162,8 +162,8 @@
       "here": false,
       "turns": 12,
       "runs": 18,
-      "first_seen": "2026-12-24T06:15:02.766710224Z",
-      "last_seen": "2026-12-24T06:15:29.008127308Z",
+      "first_seen": "2026-12-24T21:11:44.539103865Z",
+      "last_seen": "2026-12-24T21:12:10.786934355Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 9410,
@@ -220,8 +220,8 @@
       "here": false,
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-24T06:15:26.102881514Z",
-      "last_seen": "2026-12-24T06:15:28.306370461Z",
+      "first_seen": "2026-12-24T21:12:07.881619468Z",
+      "last_seen": "2026-12-24T21:12:10.084924326Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 370,
@@ -248,8 +248,8 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:15:00.024318587Z",
-      "last_seen": "2026-12-24T06:15:02.739761839Z",
+      "first_seen": "2026-12-24T21:11:41.799217299Z",
+      "last_seen": "2026-12-24T21:11:44.513513576Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 1430,
@@ -274,8 +274,8 @@
       "here": true,
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-24T06:14:52.684763617Z",
-      "last_seen": "2026-12-24T06:15:00.00673618Z",
+      "first_seen": "2026-12-24T21:11:34.46419282Z",
+      "last_seen": "2026-12-24T21:11:41.785630398Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 830,
@@ -299,12 +299,12 @@
       "here": true,
       "turns": 1,
       "runs": 1,
-      "first_seen": "2026-12-24T06:14:50.300083966Z",
-      "last_seen": "2026-12-24T06:14:52.654494416Z",
+      "first_seen": "2026-12-24T21:11:32.081963211Z",
+      "last_seen": "2026-12-24T21:11:34.436178503Z",
       "status": "waiting",
       "waiting": {
         "count": 2,
-        "oldest": "2026-12-24T06:14:52.654494416Z"
+        "oldest": "2026-12-24T21:11:34.436178503Z"
       },
       "usage": {
         "input_tokens": 1122,
@@ -328,8 +328,8 @@
       "here": true,
       "turns": 1,
       "runs": 1,
-      "first_seen": "2026-12-24T06:14:47.688437487Z",
-      "last_seen": "2026-12-24T06:14:50.298716804Z",
+      "first_seen": "2026-12-24T21:11:29.377014023Z",
+      "last_seen": "2026-12-24T21:11:32.037185087Z",
       "status": "failed",
       "usage": {
         "input_tokens": 730,
@@ -360,13 +360,13 @@
       "here": true,
       "turns": 1,
       "runs": 1,
-      "first_seen": "2026-12-24T06:14:46.774503624Z",
-      "last_seen": "2026-12-24T06:14:47.675848107Z",
+      "first_seen": "2026-12-24T21:11:28.463756934Z",
+      "last_seen": "2026-12-24T21:11:29.365373063Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T06:14:47.675848107Z",
-        "expires": "2026-12-24T06:29:47.675848107Z"
+        "oldest": "2026-12-24T21:11:29.365373063Z",
+        "expires": "2026-12-24T21:26:29.365373063Z"
       },
       "usage": {
         "input_tokens": 440,
@@ -390,8 +390,8 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:14:38.606862763Z",
-      "last_seen": "2026-12-24T06:14:46.744762023Z",
+      "first_seen": "2026-12-24T21:11:20.307004707Z",
+      "last_seen": "2026-12-24T21:11:28.438051967Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 6480,
@@ -416,8 +416,8 @@
       "here": true,
       "turns": 1,
       "runs": 1,
-      "first_seen": "2026-12-24T06:14:34.955702487Z",
-      "last_seen": "2026-12-24T06:14:38.558132148Z",
+      "first_seen": "2026-12-24T21:11:16.661275716Z",
+      "last_seen": "2026-12-24T21:11:20.265152162Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 990,
@@ -441,8 +441,8 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:14:25.172907353Z",
-      "last_seen": "2026-12-24T06:14:34.904335824Z",
+      "first_seen": "2026-12-24T21:11:06.886104842Z",
+      "last_seen": "2026-12-24T21:11:16.613459108Z",
       "status": "failed",
       "usage": {
         "input_tokens": 4790,
@@ -468,8 +468,8 @@
       "here": true,
       "turns": 1,
       "runs": 1,
-      "first_seen": "2026-12-24T06:14:01.042728474Z",
-      "last_seen": "2026-12-24T06:14:08.702901127Z",
+      "first_seen": "2026-12-24T21:10:42.781067382Z",
+      "last_seen": "2026-12-24T21:10:50.438260695Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 2876,
@@ -493,8 +493,8 @@
       "here": true,
       "turns": 2,
       "runs": 3,
-      "first_seen": "2026-12-24T06:13:31.881460934Z",
-      "last_seen": "2026-12-24T06:13:42.91441695Z",
+      "first_seen": "2026-12-24T21:10:13.627154028Z",
+      "last_seen": "2026-12-24T21:10:24.654498481Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 3770,
@@ -518,8 +518,8 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:13:09.044873774Z",
-      "last_seen": "2026-12-24T06:13:13.146065967Z",
+      "first_seen": "2026-12-24T21:09:50.803078934Z",
+      "last_seen": "2026-12-24T21:09:54.902038034Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 2921,
@@ -543,8 +543,8 @@
       "here": true,
       "turns": 3,
       "runs": 3,
-      "first_seen": "2026-12-24T06:13:02.90472349Z",
-      "last_seen": "2026-12-24T06:13:09.03828977Z",
+      "first_seen": "2026-12-24T21:09:44.669336103Z",
+      "last_seen": "2026-12-24T21:09:50.797257241Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 4364,
@@ -569,8 +569,8 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:12:28.200092154Z",
-      "last_seen": "2026-12-24T06:12:37.015055322Z",
+      "first_seen": "2026-12-24T21:09:09.99665884Z",
+      "last_seen": "2026-12-24T21:09:18.806652723Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 1300,
@@ -594,8 +594,8 @@
       "here": true,
       "turns": 24,
       "runs": 24,
-      "first_seen": "2026-12-24T06:12:15.991078354Z",
-      "last_seen": "2026-12-24T06:12:28.19419482Z",
+      "first_seen": "2026-12-24T21:08:57.791061498Z",
+      "last_seen": "2026-12-24T21:09:09.989945506Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 29040,
@@ -641,8 +641,8 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:12:12.929411479Z",
-      "last_seen": "2026-12-24T06:12:15.990730724Z",
+      "first_seen": "2026-12-24T21:08:54.730537974Z",
+      "last_seen": "2026-12-24T21:08:57.790752702Z",
       "status": "cancelled",
       "usage": {
         "input_tokens": 1611,
@@ -667,12 +667,12 @@
       "here": true,
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T06:12:09.985290691Z",
-      "last_seen": "2026-12-24T06:12:12.897681115Z",
+      "first_seen": "2026-12-24T21:08:51.790009513Z",
+      "last_seen": "2026-12-24T21:08:54.702911652Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T06:12:12.897681115Z"
+        "oldest": "2026-12-24T21:08:54.702911652Z"
       },
       "usage": {
         "input_tokens": 2075,
@@ -696,8 +696,8 @@
       "here": true,
       "turns": 3,
       "runs": 3,
-      "first_seen": "2026-12-24T06:11:59.435684398Z",
-      "last_seen": "2026-12-24T06:12:09.979699748Z",
+      "first_seen": "2026-12-24T21:08:41.248606551Z",
+      "last_seen": "2026-12-24T21:08:51.784153245Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 5111,

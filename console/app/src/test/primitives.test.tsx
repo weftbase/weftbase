@@ -15,7 +15,7 @@ import type { Message, RunRow, RunsPage } from "@/lib/api/types"
 import { STATUS_LABEL } from "@/lib/api/status"
 
 import runs from "./fixtures/runs.json"
-import runsOutcomes from "./fixtures/runs-outcomes.json"
+import runsChains from "./fixtures/runs-chains.json"
 
 const rows = runs.runs as unknown as RunRow[]
 
@@ -152,7 +152,7 @@ describe("ApprovalOutcome", () => {
 
 describe("approvals_outcome on a runs row", () => {
   // Captured from the demo: one logical run per worst outcome.
-  const outcomes = (runsOutcomes as unknown as RunsPage).runs
+  const outcomes = (runsChains as unknown as RunsPage).runs
   const input = RUN_COLUMNS.find((c) => c.key === "input")!
   const shown = (o: string) => {
     const row = outcomes.find((r) => r.approvals_outcome === o)!

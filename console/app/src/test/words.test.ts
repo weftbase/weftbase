@@ -314,6 +314,9 @@ describe("what went wrong", () => {
         "weft: run failed at step 2: helper: weft: run failed at step 0: boom"
       )
     ).toBe("helper: boom")
+    expect(
+      reasonOf('SUBAGENT_FAILED: agent "tariffs" failed at step 1: 503')
+    ).toBe('SUBAGENT_FAILED: agent "tariffs" failed: 503')
   })
 
   it("names a kind of a newer server by its name", () => {
