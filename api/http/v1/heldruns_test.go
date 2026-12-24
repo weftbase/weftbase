@@ -3,6 +3,7 @@ package v1
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -101,6 +102,22 @@ func TestLostRunNothingIsStoredOf(t *testing.T) {
 		run := f.ok(t, "/v1/runs/"+id)
 		if typ, _ := run["error_type"].(string); run["err"] != c.err || typ != c.typ {
 			t.Errorf("%s: the run has err %v, error_type %v; want %q, %q", session, run["err"], run["error_type"], c.err, c.typ)
+		}
+	}
+}
+
+// A session says whether Weftbase ran it, and in which app it first ran.
+func TestWhereASessionRuns(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.admit(t, "s_here", "refund", 0)
+	f.traceTurn(t, f.run(t, wire.Ack{Status: wire.StatusSucceeded}), "s_here", 1, time.Now().Add(-time.Minute))
+	f.traceTurn(t, "run_apps", "s_app", 1, time.Now().Add(-time.Minute))
+	f.admit(t, "s_queued", "refund", 0) // no worker has it: no app is known
+	want := map[string]string{"s_here": "true support", "s_app": "false support", "s_queued": "true <nil>"}
+	for _, row := range append(rowsOf(f.ok(t, "/v1/sessions"), "sessions"), f.ok(t, "/v1/sessions/s_here"), f.ok(t, "/v1/sessions/s_app")) {
+		id := row["session_id"].(string)
+		if got := fmt.Sprint(row["here"], " ", row["service"]); got != want[id] {
+			t.Errorf("%s: here, service = %s; want %s", id, got, want[id])
 		}
 	}
 }

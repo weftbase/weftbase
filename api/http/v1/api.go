@@ -708,6 +708,9 @@ type sessionRow struct {
 	Namespace string `json:"namespace,omitempty"` // with id, the session's identity; absent for none
 	PublicID  string `json:"public_id"`
 	Agent     string `json:"agent"`
+	// Service is the app it first ran in; Here whether Weftbase ran it.
+	Service string `json:"service,omitempty"`
+	Here    bool   `json:"here"`
 	// Turns counts what a person counts, a dropped message included;
 	// Runs the turns' own runs (one per model step in a weft session).
 	Turns     int         `json:"turns"`
@@ -759,7 +762,7 @@ type sessionRow struct {
 
 func (s *Server) sessRow(r obsdb.SessionRow) sessionRow {
 	out := sessionRow{
-		ID: r.ID, Namespace: r.Namespace, PublicID: r.PublicID, Agent: r.Agent, Turns: r.Turns, Runs: r.Runs,
+		ID: r.ID, Namespace: r.Namespace, PublicID: r.PublicID, Agent: r.Agent, Service: r.Service, Here: r.Held, Turns: r.Turns, Runs: r.Runs,
 		FirstSeen: r.FirstSeen, LastSeen: r.LastSeen, Status: string(r.Status), Waiting: waitingOf(r.Waiting),
 		Usage: r.Usage, Derived: r.Derived, costFields: s.billCost(r.Bill).fields(), apartFields: s.apart(r.DelegatedBill, r.GeneratedBill),
 		Title: r.Title, FirstPrompt: r.FirstPrompt, ContentOff: r.ContentOff,

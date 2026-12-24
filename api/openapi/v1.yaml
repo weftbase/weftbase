@@ -2656,12 +2656,14 @@ components:
         its newest turn's. A turn's state is the run ledger's word where
         it holds the turn, here as in the outcomes, the counts and the
         filters; a turn no run is stored of yet counts as a turn.
-      required: [session_id, public_id, agent, turns, runs, first_seen, last_seen, status, usage, cost_usd, cost_known, cache]
+      required: [session_id, public_id, agent, here, turns, runs, first_seen, last_seen, status, usage, cost_usd, cost_known, cache]
       properties:
         session_id: { type: string }
         namespace: { type: string, description: Absent for the empty one. }
         public_id: { type: string }
         agent: { type: string }
+        service: { type: string, description: "The app it first ran in, by its service name; absent while none is recorded." }
+        here: { type: boolean, description: "Weftbase ran it: the run ledger holds a run of it." }
         turns: { type: integer, description: How many turns are stored. }
         runs: { type: integer, description: "How many runs its turns have: one per model step, a try that was started again included." }
         first_seen: { type: string, format: date-time }

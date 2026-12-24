@@ -383,6 +383,9 @@ func head(ctx context.Context, src Source, ss []*session) error {
 		return err
 	}
 	for _, s := range ss {
+		if s.first != nil {
+			s.row.Service = s.first.Service
+		}
 		if s.first != nil && s.first.ID == s.opened {
 			s.row.FirstPrompt = s.first.PromptPreview
 			s.row.ContentOff = obsdb.SessionContentOff(*s.first)

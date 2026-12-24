@@ -629,6 +629,7 @@ func (s *session) summarize(events []obsdb.SessionEvent, sc scope) {
 			row.CancelledTurns++
 		}
 		row.Outcomes = append(row.Outcomes, t.Status)
+		row.Held = row.Held || len(t.ledger) > 0
 		for _, r := range t.ledger {
 			if sc.holds(r) {
 				seen(r.Started, r.LastSeen)

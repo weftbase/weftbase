@@ -776,6 +776,10 @@ type SessionRow struct {
 	// Derived marks a session every run of which was built from stock
 	// spans.
 	Derived bool
+	// Service is the first run's (RunRow.Service), "" when none is stored.
+	Service string
+	// Held is whether the ledger holds a run of it (WithLedger).
+	Held bool
 	// ParentSession, ParentCall, ParentTurn and ParentTurnKey are a child
 	// session's lineage: the session that started it, in the same
 	// namespace (weft.session.parent), that session's step that did
