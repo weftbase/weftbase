@@ -201,6 +201,22 @@ func (r Run) Lost() bool {
 	return r.Status == StatusFailed && strings.HasPrefix(r.Error, ErrWorkerLost)
 }
 
+// LastHeard is when a worker was last heard of about the run, as its trace
+// has it: an end the ledger gave it later, a lost worker's or that of a
+// run that waited, is not from there. Without a worker it is UpdatedAt.
+func (r Run) LastHeard() time.Time {
+	switch {
+	case r.ParkedAt != nil:
+		return *r.ParkedAt
+	case r.Lost() && r.StartedAt != nil:
+		return *r.StartedAt
+	}
+	return r.UpdatedAt
+}
+
+// lastHeard is LastHeard in SQL.
+const lastHeard = `COALESCE(parked_at, CASE WHEN status = 'failed' AND substr(error, 1, 11) = '` + ErrWorkerLost + `' THEN started_at END, updated_at)`
+
 // Canceler delivers a cancel to whoever holds a running run (the
 // worker hub; the kernel wires it).
 type Canceler interface {
@@ -1040,7 +1056,8 @@ type AdmittedQuery struct {
 	Oldest   bool
 	// Since / Until bound created_at (zero: none), [Since, Until).
 	Since, Until time.Time
-	// Kept leaves out the runs that were over before it (zero: none).
+	// Kept leaves out the runs whose chain was over, and last heard of
+	// (Run.LastHeard), before it (zero: none).
 	Kept  time.Time
 	Limit int // default 100
 }
@@ -1085,7 +1102,10 @@ func (l *Ledger) Admitted(ctx context.Context, s tenant.Scope, q AdmittedQuery) 
 		add(`created_at < ?`, q.Until.UTC().Format(tsFormat))
 	}
 	if !q.Kept.IsZero() {
-		add(`(updated_at >= ? OR status IN ('queued', 'running') OR status = 'parked' AND resumed_by = '')`, q.Kept.UTC().Format(tsFormat))
+		at := q.Kept.UTC().Format(tsFormat)
+		add(`(`+lastHeard+` >= ? OR status IN ('queued', 'running') OR status = 'parked' AND (resumed_by = '' OR EXISTS (
+			SELECT 1 FROM runs AS c WHERE c.project_id = runs.project_id AND c.env = runs.env AND c.chain_id = runs.chain_id
+			AND (`+lastHeard+` >= ? OR status IN ('queued', 'running') OR status = 'parked' AND resumed_by = ''))))`, at, at)
 	}
 	const noWorker = ` AND started_at IS NULL AND status IN ('queued', 'failed', 'cancelled')`
 	counted, cargs := where+noWorker, slices.Clone(args)
@@ -1506,8 +1526,8 @@ func RootRunID(id string) string {
 const hasMeta = `EXISTS (SELECT 1 FROM json_each(metadata) WHERE json_each.key = ? AND json_each.value = ?)`
 
 // SessionQuery keeps the runs of one agent ("" any) whose metadata holds
-// every pair, and of their sessions those with a run in hand or one
-// changed since Since.
+// every pair, and of their sessions those with a run in hand or one last
+// heard of (Run.LastHeard) since Since.
 type SessionQuery struct {
 	Agent string
 	Meta  map[string]string
@@ -1531,7 +1551,7 @@ func (l *Ledger) Sessions(ctx context.Context, s tenant.Scope, q SessionQuery) (
 			args = append(args, k, v)
 		}
 		rows, err := store.Query(tx, `SELECT session_id, MAX(updated_at) FROM runs WHERE `+where+` AND session_id <> ''
-			GROUP BY session_id HAVING MAX(updated_at) >= ? OR MAX(status IN ('queued', 'running') OR status = 'parked' AND resumed_by = '')`,
+			GROUP BY session_id HAVING MAX(`+lastHeard+`) >= ? OR MAX(status IN ('queued', 'running') OR status = 'parked' AND resumed_by = '')`,
 			append(args, q.Since.UTC().Format(tsFormat))...)
 		if err != nil {
 			return err

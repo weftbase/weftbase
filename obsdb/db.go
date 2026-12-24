@@ -183,6 +183,12 @@ type DB interface {
 	// session's thread records once their turn is and no run of it is
 	// left.
 	Sweep(ctx context.Context, before time.Time) (int, error)
+	// KeptSince is how far back the store was cleaned: a run that was over
+	// and last heard of before it is no longer here, but for one a sweep
+	// kept with its group. It is the latest cutoff of a Sweep, one that was
+	// broken off included, or, when later, where the backend's own time to
+	// live stands; zero when nothing was cleaned.
+	KeptSince(ctx context.Context) (time.Time, error)
 	// Vacuum gives the space deletions freed back: SQLite runs VACUUM
 	// (the whole file is rewritten, other modules' tables with their
 	// contents unchanged); ClickHouse runs OPTIMIZE TABLE … FINAL on

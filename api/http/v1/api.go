@@ -954,7 +954,11 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 	// kept (or it ends): the cursor then names the last store row read,
 	// whether or not it was kept.
 	want := obsdb.LimitOf(query.Limit)
-	aq, withLedger := s.admittedQuery(ctl, query, v)
+	aq, withLedger, err := s.admittedQuery(ctl, query, v)
+	if err != nil {
+		dbError(w, r, "runs", "", err)
+		return
+	}
 	if v.status == statusQueued {
 		if !withLedger {
 			writeJSON(w, r, http.StatusOK, runsPage{Runs: []runRow{}, TotalExact: true})

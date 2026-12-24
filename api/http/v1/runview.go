@@ -966,16 +966,20 @@ const fillStorePage = 200
 // admittedQuery is the ledger's side of a list, for the runs that left no
 // trace, under the list's filters; ok false when these ask for what only a
 // trace says.
-func (s *Server) admittedQuery(ctl *control, query obsdb.RunQuery, v view) (sessions.AdmittedQuery, bool) {
+func (s *Server) admittedQuery(ctl *control, query obsdb.RunQuery, v view) (_ sessions.AdmittedQuery, ok bool, _ error) {
 	narrowed := query.PublicID != "" || query.StoppedBy != "" || query.ErrorType != "" ||
 		query.IDPrefix != "" || query.Errs != nil || query.TurnBelow > 0 || query.TurnAbove > 0 ||
 		(query.ParentRunID != "" && query.ParentRunID != "*") ||
 		query.Session.Namespace != "" // the ledger's sessions are the empty one's
 	if !ctl.controlled() || narrowed {
-		return sessions.AdmittedQuery{}, false
+		return sessions.AdmittedQuery{}, false, nil
+	}
+	since, err := s.keptSince(ctl.ctx)
+	if err != nil {
+		return sessions.AdmittedQuery{}, false, err
 	}
 	return sessions.AdmittedQuery{Agent: query.Agent, SessionID: query.Session.ID, Meta: query.Meta, Before: query.Before, BeforeID: query.BeforeID,
-		Oldest: query.Oldest, Resumes: !v.chains, Kept: s.keptSince()}, true
+		Oldest: query.Oldest, Resumes: !v.chains, Kept: since}, true, nil
 }
 
 // untracedPage is a read of the runs that left no trace.
@@ -1137,11 +1141,23 @@ func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *co
 }
 
 // serveLedgerRun answers GET /v1/runs/{id} for a run only the ledger
-// knows; false when it is not one (or the ledger could not be read:
-// ctl.err, which the caller answers).
+// knows; false when it is not one, one whose trace was deleted included (or
+// the ledger could not be read: ctl.err, which the caller answers).
 func (s *Server) serveLedgerRun(w http.ResponseWriter, r *http.Request, ctl *control, id string) bool {
 	lr, ok := ctl.ledgerRuns([]string{id})[id]
 	if !ok {
+		return false
+	}
+	since, err := s.keptSince(r.Context())
+	if err != nil {
+		dbError(w, r, "run", id, err)
+		return true
+	}
+	end := lr
+	for n := 0; end.ResumedBy != "" && n < maxLinks; n++ {
+		end = ctl.ledger[end.ResumedBy]
+	}
+	if swept(end, since) {
 		return false
 	}
 	row := ctl.ledgerRow(lr)

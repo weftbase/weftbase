@@ -152,16 +152,23 @@ func (d *DB) runsTTL(ctx context.Context) (int64, time.Duration) {
 		return r.secs, r.offset
 	}
 	r.at = after
-	r.secs, r.offset = 0, 0
+	r.offset = 0
 	if !server.IsZero() {
 		r.offset = server.Sub(before.Add(after.Sub(before) / 2))
 	}
+	r.secs = windowOf(engine)
+	return r.secs, r.offset
+}
+
+// windowOf is the window, in seconds, of weft_runs' engine_full; 0 when it
+// has none this package recognises.
+func windowOf(engine string) int64 {
 	if m := runsTTLRe.FindStringSubmatch(engine); m != nil {
 		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil && n > 0 && n <= maxRunsTTL {
-			r.secs = n
+			return n
 		}
 	}
-	return r.secs, r.offset
+	return 0
 }
 
 // readRunsEngine is the server's now and weft_runs' engine_full from
@@ -212,4 +219,28 @@ func (c runsCut) over(col string) string {
 		return ""
 	}
 	return " AND toUnixTimestamp64Nano(" + col + ") > " + strconv.FormatInt(c.afterNs, 10)
+}
+
+// KeptSince is the later of the latest cutoff a Sweep had and where
+// weft_runs' own window stands, on the server's clock. Unlike the cut it
+// fails with its read: the caller would show what is gone.
+func (d *DB) KeptSince(ctx context.Context) (since time.Time, err error) {
+	if err := d.checkOpen(); err != nil {
+		return time.Time{}, err
+	}
+	defer d.closedErr(&err)
+	var now, swept int64
+	var engine string
+	if err := d.conn.QueryRow(ctx, `SELECT toUnixTimestamp64Nano(now64(9)), engine_full,
+		assumeNotNull((SELECT max(toUnixTimestamp64Nano(Before)) FROM weft_swept))
+		FROM system.tables WHERE database = currentDatabase() AND name = 'weft_runs'`).Scan(&now, &engine, &swept); err != nil {
+		return time.Time{}, err
+	}
+	if n := windowOf(engine); n > 0 {
+		swept = max(swept, now-n*int64(time.Second))
+	}
+	if swept == 0 {
+		return time.Time{}, nil
+	}
+	return time.Unix(0, swept).UTC(), nil
 }

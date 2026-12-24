@@ -297,7 +297,8 @@ derives a run's state itself (`api/http/v1/runview.go`):
   and `placement`. The ledger's word wins where it holds the run.
   `GET /v1/runs?status=` filters on the word;
   a run that left no trace (queued, or its worker was lost before it sent
-  any) is a row from the ledger alone (`ledger_only`).
+  any) is a row from the ledger alone (`ledger_only`), until
+  [its time is over](#what-is-kept-and-what-a-delete-removes).
 - `GET /v1/runs` lists one row per chain by default (`chains=0`
   lists every run as it is), run detail
   carries `chain` (the runs, the totals, each wait with its approvals
@@ -367,7 +368,12 @@ that wait for a helper that does. Spans and records of no run go by their
 own age. On ClickHouse the tables also have a time to live of their own
 (records 30 days, spans and runs 90 days), which looks at the age alone.
 Retention does not touch the control store: ledger runs, approvals and
-events stay.
+events stay. But no list, search, statistic, session or run page shows a
+ledger run that was over before the time the trace store was cleaned to,
+with a trace or without: it reads as deleted. The trace store keeps that
+time, so a sweep of `weftbase vacuum` counts for a server without
+`--retain`. `GET /v1/runs/{id}/status` and the run's approvals still
+answer.
 
 `DELETE /v1/runs/{id}` removes the logical run: every run of its chain,
 their subagents' runs, spans, records and logs, the ledger rows and the

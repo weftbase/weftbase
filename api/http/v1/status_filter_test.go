@@ -132,7 +132,7 @@ func TestStatusFilterWords(t *testing.T) {
 // freshClickHouse opens the ClickHouse backend on a brand-new database
 // derived from WEFT_CLICKHOUSE_DSN, dropped when the test ends (the
 // helper observe/ingest's tests use, copied: another test package).
-func freshClickHouse(t testing.TB) obsdb.DB {
+func freshClickHouse(t testing.TB, with ...clickhouse.Option) obsdb.DB {
 	t.Helper()
 	base := os.Getenv("WEFT_CLICKHOUSE_DSN")
 	u, err := url.Parse(base)
@@ -161,7 +161,7 @@ func freshClickHouse(t testing.TB) obsdb.DB {
 	// on the calendar; 30 years keeps LastSeen plus the window under
 	// DateTime's 2106 ceiling.
 	const testTTL = 30 * 365 * 24 * time.Hour
-	db, err := clickhouse.Open(u.String(), clickhouse.TTL(testTTL, testTTL))
+	db, err := clickhouse.Open(u.String(), append([]clickhouse.Option{clickhouse.TTL(testTTL, testTTL)}, with...)...)
 	if err != nil {
 		_ = admin.Exec(context.Background(), fmt.Sprintf("DROP DATABASE `%s`", name))
 		t.Fatalf("open: %v", err)

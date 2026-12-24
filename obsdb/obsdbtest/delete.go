@@ -1,6 +1,7 @@
 package obsdbtest
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"hash/fnv"
@@ -344,6 +345,51 @@ func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		alive(t, db, runningKid.id, running.id)
 		if n, err := db.Sweep(ctx(), time.Now().Add(time.Hour)); err != nil || n != 0 {
 			t.Errorf("a sweep with nothing to take = %d, %v", n, err)
+		}
+	}
+}
+
+// keptSince: the store says the latest cutoff it was swept at, also when
+// the sweep had nothing to delete or came after one of a later cutoff;
+// never a moment that is still to come.
+func keptSince(open func(t *testing.T) obsdb.DB) func(*testing.T) {
+	return func(t *testing.T) {
+		db := open(t)
+		now := time.Now().UTC()
+		is := func(when string, want time.Time) {
+			t.Helper()
+			got, err := db.KeptSince(ctx())
+			// A backend's own window may stand before every cutoff here.
+			if ok := got.Equal(want) || want.IsZero() && got.Before(now.Add(-24*time.Hour)); err != nil || !ok {
+				t.Errorf("%s: KeptSince = %v, %v; want %v", when, got, err, want)
+			}
+		}
+		is("never swept", time.Time{})
+		writeDel(t, db, "ks_old", delRun{id: "ks_old", t: now.Add(-3 * time.Hour), end: "ok"})
+		c, cancel := context.WithCancel(ctx())
+		cancel()
+		if _, err := db.Sweep(c, now.Add(-2*time.Hour)); err == nil {
+			t.Fatal("a sweep whose context ended = nil error")
+		}
+		is("a sweep that never began", time.Time{})
+		for _, s := range []struct {
+			when         string
+			before, want time.Duration
+		}{
+			{"a sweep", -2 * time.Hour, -2 * time.Hour},
+			{"one of an older cutoff", -4 * time.Hour, -2 * time.Hour},
+			{"one with nothing to delete", -time.Hour, -time.Hour},
+		} {
+			if _, err := db.Sweep(ctx(), now.Add(s.before)); err != nil {
+				t.Fatal(err)
+			}
+			is(s.when, now.Add(s.want))
+		}
+		if _, err := db.Sweep(ctx(), time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := db.KeptSince(ctx()); err != nil || got.Before(now) || got.After(time.Now()) {
+			t.Errorf("a cutoff still to come: KeptSince = %v, %v; want the time of the sweep", got, err)
 		}
 	}
 }

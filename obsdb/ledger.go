@@ -55,6 +55,9 @@ type LedgerRun struct {
 	// Started is when the ledger took the run in, LastSeen when it last
 	// changed it.
 	Started, LastSeen time.Time
+	// Swept is a run whose chain was over before what the store still has:
+	// it makes no turn that nothing is stored of.
+	Swept bool
 }
 
 // Settle gives r, the stored row of the run or as much as the ledger

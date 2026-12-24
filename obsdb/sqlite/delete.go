@@ -188,6 +188,13 @@ func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	// Before the first delete: a sweep broken off has deleted some. What is
+	// still to come is not swept, whatever the cutoff.
+	if _, err := d.writer.ExecContext(ctx, `INSERT INTO swept (one, before_ns) VALUES (1, ?)
+		ON CONFLICT (one) DO UPDATE SET before_ns = max(before_ns, excluded.before_ns)`,
+		min(unixNS(before), time.Now().UnixNano())); err != nil {
+		return 0, err
+	}
 	for pass := range slices.Chunk(groups, caps.SweepBatch) {
 		if err := ctx.Err(); err != nil {
 			return n, err
@@ -209,6 +216,23 @@ func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
 		return n + extra, err
 	}
 	return n + extra, d.sweepUnowned(ctx, before)
+}
+
+// KeptSince is the latest cutoff a Sweep had.
+func (d *DB) KeptSince(ctx context.Context) (_ time.Time, err error) {
+	if err := d.checkOpen(); err != nil {
+		return time.Time{}, err
+	}
+	defer d.closedErr(&err)
+	var ns int64
+	err = d.reads.QueryRowContext(ctx, `SELECT before_ns FROM swept`).Scan(&ns)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, nil
+	}
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(0, ns).UTC(), nil
 }
 
 // sweepPassHook, when set (tests), runs between two Sweep passes, with

@@ -127,8 +127,13 @@ func TestSweepYieldsBetweenPasses(t *testing.T) {
 		delFixture(t, db, fmt.Sprintf("old_%04d", i), "", "", t0)
 	}
 	passes, landed := 0, false
+	cutoff := time.Now().Add(-time.Minute)
 	sweepPassHook = func() {
 		passes++
+		// Broken off here, it has deleted some.
+		if at, err := db.KeptSince(context.Background()); err != nil || !at.Equal(cutoff) {
+			t.Errorf("KeptSince between two passes = %v, %v; want %v", at, err, cutoff)
+		}
 		if landed {
 			return
 		}
@@ -147,7 +152,7 @@ func TestSweepYieldsBetweenPasses(t *testing.T) {
 		}
 	}
 	defer func() { sweepPassHook = nil }()
-	n, err := db.Sweep(context.Background(), time.Now().Add(-time.Minute))
+	n, err := db.Sweep(context.Background(), cutoff)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -901,7 +901,11 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 		}
 	}
 	// The runs that left no trace.
-	if q, ok := s.admittedQuery(ctl, query, view{chains: true}); ok {
+	q, ok, err := s.admittedQuery(ctl, query, view{chains: true})
+	if err != nil {
+		return pass, err
+	}
+	if ok {
 		if q.Since, q.Until, q.Limit = since, until, statsTotalRows; pass.capped {
 			q.Since = recs[len(recs)-1].Started
 		}

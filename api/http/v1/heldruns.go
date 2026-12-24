@@ -21,12 +21,8 @@ var errLedger = errors.New("the control store could not be read")
 // heldRuns is the run ledger as the reads of sessions and turns take it
 // (obsdb.Ledger), for one caller's scope.
 type heldRuns struct {
-	ledger *sessions.Ledger
-	sc     tenant.Scope
-	// since is where the trace retention stands: a turn that was over
-	// before it is one the sweeper took, and does not come back as a turn
-	// nothing is stored of. Zero without retention.
-	since time.Time
+	s  *Server
+	sc tenant.Scope
 }
 
 // withLedger gives the request's reads the ledger's word.
@@ -35,19 +31,41 @@ func (s *Server) withLedger(r *http.Request) *http.Request {
 	if s.ledger == nil || sc.IsZero() {
 		return r
 	}
-	return r.WithContext(obsdb.WithLedger(r.Context(), heldRuns{ledger: s.ledger, sc: sc, since: s.keptSince()}))
+	return r.WithContext(obsdb.WithLedger(r.Context(), heldRuns{s, sc}))
 }
 
-// keptSince is where the trace retention stands; zero without one.
-func (s *Server) keptSince() time.Time {
-	if s.retain <= 0 {
-		return time.Time{}
+// ledgerLag is how much later than a run's trace the ledger may hear that
+// it ended: a worker that is silent for longer is lost (worker/hub).
+const ledgerLag = 10 * time.Minute
+
+// keptSince is how far back the traces go, in the ledger's time: a run
+// that was over before is one whose trace was deleted, not one that left
+// none. Zero when nothing was.
+func (s *Server) keptSince(ctx context.Context) (time.Time, error) {
+	since, err := s.db.KeptSince(ctx)
+	if err != nil {
+		return time.Time{}, err
 	}
-	return s.now().Add(-s.retain)
+	if own := s.now().Add(-s.retain); s.retain > 0 && own.After(since) {
+		since = own
+	}
+	if since.IsZero() {
+		return since, nil
+	}
+	return since.Add(ledgerLag), nil
+}
+
+// swept is whether the chain that ends with end was over before since.
+func swept(end sessions.Run, since time.Time) bool {
+	return sessions.Terminal(end.Status) && end.LastHeard().Before(since)
 }
 
 func (h heldRuns) Sessions(ctx context.Context, q obsdb.LedgerQuery) ([]obsdb.SessionSeen, error) {
-	m, err := h.ledger.Sessions(ctx, h.sc, sessions.SessionQuery{Agent: q.Agent, Meta: q.Meta, Since: h.since})
+	since, err := h.s.keptSince(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.s.ledger.Sessions(ctx, h.sc, sessions.SessionQuery{Agent: q.Agent, Meta: q.Meta, Since: since})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errLedger, err)
 	}
@@ -59,20 +77,25 @@ func (h heldRuns) Sessions(ctx context.Context, q obsdb.LedgerQuery) ([]obsdb.Se
 }
 
 func (h heldRuns) Runs(ctx context.Context, ids []string) ([]obsdb.LedgerRun, error) {
-	runs, err := h.ledger.RunsOf(ctx, h.sc, ids)
+	runs, err := h.s.ledger.RunsOf(ctx, h.sc, ids)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errLedger, err)
+	}
+	if len(runs) == 0 {
+		return nil, nil
+	}
+	since, err := h.s.keptSince(ctx)
+	if err != nil {
+		return nil, err
 	}
 	last := map[string]sessions.Run{} // by chain
 	for _, r := range runs {
 		last[r.ChainID] = r
 	}
-	var out []obsdb.LedgerRun
-	for _, r := range runs {
-		if end := last[r.ChainID]; sessions.Terminal(end.Status) && end.UpdatedAt.Before(h.since) {
-			continue
-		}
-		out = append(out, heldRun(r))
+	out := make([]obsdb.LedgerRun, len(runs))
+	for i, r := range runs {
+		out[i] = heldRun(r)
+		out[i].Swept = swept(last[r.ChainID], since)
 	}
 	return out, nil
 }
@@ -88,7 +111,7 @@ func heldRun(r sessions.Run) obsdb.LedgerRun {
 }
 
 func (h heldRuns) Prompts(ctx context.Context, ids []string) (map[string]string, error) {
-	runs, err := h.ledger.ByID(ctx, h.sc, ids)
+	runs, err := h.s.ledger.ByID(ctx, h.sc, ids)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errLedger, err)
 	}

@@ -147,3 +147,37 @@ func TestSessionsCutAtTheRunsTTL(t *testing.T) {
 		t.Errorf("Search{SessionID s_mix} Total = %d, want 1", sp.Total)
 	}
 }
+
+// TestKeptSince: where weft_runs' own window stands, or a later cutoff,
+// which stands before the first delete of its sweep; an error when it
+// cannot be read.
+func TestKeptSince(t *testing.T) {
+	db := freshDB(t)
+	ctx := t.Context()
+	window := func() time.Time { return time.Now().Add(-DefaultMetaTTL) }
+	got, err := db.KeptSince(ctx)
+	if err != nil || window().Sub(got).Abs() > time.Minute {
+		t.Errorf("KeptSince = %v, %v; want the window, %v", got, err, window())
+	}
+	id := "ks"
+	if err := db.Write(ctx, obsdb.Batch{Records: []obsdb.Record{{Time: time.Now().Add(-48 * time.Hour), EventName: "weft.event", Severity: 9,
+		Attrs: map[string]any{"weft.record": "event", "weft.run.id": id, "weft.event.type": "run_start", "weft.event.pos": int64(0)},
+		Body:  `{"type":"run_start","id":"` + id + `"}`}}}); err != nil {
+		t.Fatal(err)
+	}
+	cutoff := time.Now().Add(-24 * time.Hour)
+	for n, want := range []func() time.Time{window, func() time.Time { return cutoff }} { // cut at the first statement, then at the first delete
+		if _, err := (&DB{conn: &cutConn{Conn: db.conn, n: n}}).Sweep(ctx, cutoff); !errors.Is(err, errCut) {
+			t.Fatalf("a sweep cut after %d statements: %v", n, err)
+		}
+		if got, err := db.KeptSince(ctx); err != nil || want().Sub(got).Abs() > time.Minute {
+			t.Errorf("after %d statements KeptSince = %v, %v; want %v", n, got, err, want())
+		}
+	}
+	if err := db.conn.Exec(ctx, "DROP TABLE weft_swept"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := db.KeptSince(ctx); err == nil {
+		t.Errorf("KeptSince without its table = %v, want an error", got)
+	}
+}

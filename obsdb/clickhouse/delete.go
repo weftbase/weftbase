@@ -210,6 +210,12 @@ func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
 	if err != nil {
 		return 0, err
 	}
+	// Before the first delete: a sweep broken off has deleted some. What is
+	// still to come is not swept, whatever the cutoff.
+	if err := d.conn.Exec(ctx, `INSERT INTO weft_swept (Before) SELECT fromUnixTimestamp64Nano(?)`,
+		min(before.UnixNano(), time.Now().UnixNano())); err != nil {
+		return 0, err
+	}
 	for pass := range slices.Chunk(groups, caps.SweepBatch) {
 		if err := ctx.Err(); err != nil {
 			return n, err

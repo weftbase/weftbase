@@ -317,7 +317,11 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 	if next, cut := searchCursor(query.Offset, exhausted); next != nil || cut {
 		out.NextOffset, out.Partial = next, out.Partial || cut
 	}
-	aq, withLedger := s.searchAdmitted(ctl, query, v)
+	aq, withLedger, err := s.searchAdmitted(ctl, query, v)
+	if err != nil {
+		dbError(w, r, "search", "", err)
+		return
+	}
 	if withLedger {
 		// The runs that left no trace: in start order those between the
 		// page's rows, else, as nothing they are sorted by is known, last.
@@ -371,10 +375,10 @@ const maxUntraced = 500
 
 // searchAdmitted is admittedQuery for a search: what it looks for in a
 // trace leaves out the runs without one.
-func (s *Server) searchAdmitted(ctl *control, query obsdb.SearchQuery, v view) (sessions.AdmittedQuery, bool) {
-	aq, ok := s.admittedQuery(ctl, query.RunQuery, v)
+func (s *Server) searchAdmitted(ctl *control, query obsdb.SearchQuery, v view) (sessions.AdmittedQuery, bool, error) {
+	aq, ok, err := s.admittedQuery(ctl, query.RunQuery, v)
 	aq.Since, aq.Until = query.Since, query.Until
-	return aq, ok && query.Text == "" && query.Tool == "" && query.Model == "" && query.Error == "" && query.MinTokens == 0
+	return aq, ok && query.Text == "" && query.Tool == "" && query.Model == "" && query.Error == "" && query.MinTokens == 0, err
 }
 
 // searchCursor is a filled search's next_offset: the next store row to
@@ -490,7 +494,11 @@ func (s *Server) serveCostSearch(w http.ResponseWriter, r *http.Request, srch ob
 	if next < len(hits) {
 		out.NextOffset = &next
 	}
-	aq, withLedger := s.searchAdmitted(ctl, query, v)
+	aq, withLedger, err := s.searchAdmitted(ctl, query, v)
+	if err != nil {
+		dbError(w, r, "search", "", err)
+		return
+	}
 	withLedger = withLedger && minCost == nil
 	if withLedger && next == len(hits) && (offset == 0 || offset < len(hits)) { // last, as every run of an unknown cost
 		own := ctl.untraced(c, v, aq, maxUntraced)

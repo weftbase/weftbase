@@ -291,7 +291,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 }
 
 // hold gives each turn its runs in the ledger, and returns the turns
-// nothing is stored of. A run the ledger lists is of the turn any run of
+// nothing is stored of, those that were swept aside. A run the ledger lists is of the turn any run of
 // its chain is; one that has begun and is not stored has a part in its
 // bill that nobody knows.
 func hold(key obsdb.SessionKey, ledger []obsdb.LedgerRun, turnOf map[string]*turn) (unseen []*turn) {
@@ -303,6 +303,9 @@ func hold(key obsdb.SessionKey, ledger []obsdb.LedgerRun, turnOf map[string]*tur
 	}
 	for _, r := range ledger {
 		t := byChain[r.Chain]
+		if t == nil && r.Swept {
+			continue
+		}
 		if t == nil {
 			t = &turn{Turn: obsdb.Turn{Session: key, Key: r.ID, Number: r.Turn, Started: r.Started}}
 			byChain[r.Chain] = t
