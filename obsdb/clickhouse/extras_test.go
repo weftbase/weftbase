@@ -160,10 +160,10 @@ func TestReopenIsANoop(t *testing.T) {
 	}
 	// Tenancy leads every sorting key: the key ReplacingMergeTree and
 	// AggregatingMergeTree collapse by, so an id colliding across
-	// tenants never merges (the history table aside: it is the
-	// database's own).
+	// tenants never merges (the migrations and how far back the sweeps
+	// cleaned aside: they are the database's own).
 	rows, err := conn.Query(ctx(), `SELECT name, sorting_key FROM system.tables
-		WHERE database = currentDatabase() AND engine LIKE '%MergeTree' AND name != 'obsdb_migrations' ORDER BY name`)
+		WHERE database = currentDatabase() AND engine LIKE '%MergeTree' AND name NOT IN ('obsdb_migrations', 'weft_swept') ORDER BY name`)
 	if err != nil {
 		t.Fatal(err)
 	}

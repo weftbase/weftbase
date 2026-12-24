@@ -74,7 +74,7 @@ func eachStore(t *testing.T, f func(t *testing.T, open func(t *testing.T) (obsdb
 						out = append(out, row)
 					}
 					return out, rs.Err()
-				}, `SELECT name FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%MergeTree' AND name != 'obsdb_migrations' ORDER BY name`,
+				}, `SELECT name FROM system.tables WHERE database = currentDatabase() AND engine LIKE '%MergeTree' AND name NOT IN ('obsdb_migrations', 'weft_swept') ORDER BY name`,
 					func(table string) string {
 						final := " FINAL"
 						if table == "otel_traces" || table == "otel_logs" {
@@ -87,6 +87,8 @@ func eachStore(t *testing.T, f func(t *testing.T, open func(t *testing.T) (obsdb
 	})
 }
 
+// readTables reads the tables of what was recorded: not the store's own
+// marks, its migrations and how far back it was swept.
 func readTables(t *testing.T, read func(q string) ([]string, error), names string, row func(table string) string) tables {
 	t.Helper()
 	list, err := read(names)
@@ -138,7 +140,7 @@ func sqliteTables(t *testing.T, h *sql.DB) tables {
 		}
 		return out, rs.Err()
 	}
-	return readTables(t, read, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'runs_fts_%' AND name NOT LIKE 'sqlite_%' AND name != 'obsdb_migrations' ORDER BY name`,
+	return readTables(t, read, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'runs_fts_%' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('obsdb_migrations', 'swept') ORDER BY name`,
 		func(table string) string { return `SELECT * FROM ` + table })
 }
 
