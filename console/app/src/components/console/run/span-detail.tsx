@@ -19,6 +19,7 @@ import type {
   TraceModel,
   TraceNode,
 } from "@/components/console/trace-waterfall"
+import { workOf } from "@/components/console/trace-waterfall/model"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { actorText, useMe } from "@/lib/actor"
@@ -1035,7 +1036,7 @@ function SpanDetailBody({
   // its run row, and shows as the handoff it is).
   const live =
     node.spans.length === 0 && node.kind !== "waiting" && !node.handed
-  const d = Math.max(0, node.end - node.start)
+  const d = workOf(node)
   // The run row of a child agent: its own totals.
   const childRow =
     chain && node.base === "agent" && !isRoot
@@ -1179,7 +1180,14 @@ function SpanDetailBody({
                         ...tokenCells(node.tokensIn ?? 0, node.tokensOut ?? 0),
                       ]),
                 ])
-              : some([took, started, step])
+              : some([
+                  took,
+                  started,
+                  node.ranFrom !== undefined && node.wait?.to
+                    ? ["Waited", duration(node.wait.to - node.wait.from)]
+                    : undefined,
+                  step,
+                ])
 
   const what = isHandoff
     ? "Handoff"

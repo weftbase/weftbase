@@ -98,15 +98,14 @@ func find(rows []any, is func(any) bool) any {
 	return nil
 }
 
-// ofDesk tells the runs of the desk's sessions (threads.go): its own,
-// its helper's and its subagent's.
-func ofDesk(r any) bool {
-	switch at(r, "agent") {
-	case "desk", "price-checker", "loyalty":
-		return true
-	}
-	return false
-}
+// ofApp tells the runs of the sessions an app keeps itself (threads.go,
+// office.go): the only ones with a namespace.
+func ofApp(r any) bool { return str(r, "namespace") != "" }
+
+func ofDesk(r any) bool { return at(r, "namespace") == deskNamespace }
+
+// refundTalk is the refunds conversation of two turns and one approval.
+func refundTalk(s any) bool { return at(s, "agent") == "refunds" && at(s, "runs") == 3.0 }
 
 // tally counts rows by the string at key.
 func tally(rows []any, key string) map[string]int {
@@ -122,11 +121,16 @@ const (
 	// Runs of the desk's sessions, one per model step: 18 of the desk
 	// (12 turns, 6 of them of two steps), 2 of its fork, 2 of its helper.
 	deskRuns = 22
+	// The back office's: the small orders 6, the import costs 2 and 2 of
+	// the freight helper, the hold 1.
+	officeRuns = 11
 	// The other logical runs: support 14 (two of them the rollout's),
-	// refunds 6, reports 2, concierge, payouts and the derived recommender.
-	shopRuns = 25
-	// Every run: with 6 resumes, 2 of billing and 1 of loyalty.
-	allRuns = deskRuns + shopRuns + 9
+	// refunds 10, warehouse 6, reports 2, concierge, payouts, labels and
+	// the derived recommender.
+	shopRuns = 36
+	// Every run: with 7 resumes and the subagents', 2 of billing, 9 of
+	// supplier-quotes, 1 each of loyalty, customs and tariffs.
+	allRuns = deskRuns + officeRuns + shopRuns + 21
 )
 
 // The demo boots, plays its first batch with no scripted latency, and
@@ -169,21 +173,21 @@ func TestDemo(t *testing.T) {
 	ingested, since := -1.0, time.Now()
 	for {
 		all = list(getAny(t, c, "/v1/runs?parent=*&chains=0&limit=300"), "runs")
-		unsettled := 0
+		var unsettled []any
 		for _, r := range all {
 			if s := at(r, "status"); s == "running" || s == "queued" || at(r, "settling") == true ||
 				len(list(getAny(t, c, "/v1/runs/"+url.PathEscape(str(r, "id"))+"/spans"), "spans")) == 0 {
-				unsettled++
+				unsettled = append(unsettled, at(r, "agent"))
 			}
 		}
 		if n := num(getAny(t, c, "/v1/meta"), "ingest", "accepted"); n != ingested {
 			ingested, since = n, time.Now()
 		}
-		if unsettled == 0 && len(all) >= allRuns && time.Since(since) > 2*time.Second {
+		if len(unsettled) == 0 && len(all) >= allRuns && time.Since(since) > 2*time.Second {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the batch's traces did not settle: %d rows, want %d, %d unsettled: %v", len(all), allRuns, unsettled, tally(all, "agent"))
+			t.Fatalf("the batch's traces did not settle: %d rows, want %d, unsettled %v: %v", len(all), allRuns, unsettled, tally(all, "agent"))
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -200,6 +204,8 @@ func TestDemo(t *testing.T) {
 		}
 		return out
 	}
+
+	t.Run("cases", func(t *testing.T) { checkCases(t, c) })
 
 	t.Run("placements and versions", func(t *testing.T) {
 		via := map[any]bool{}
@@ -252,7 +258,7 @@ func TestDemo(t *testing.T) {
 	t.Run("statuses", func(t *testing.T) {
 		states := map[any]int{}
 		for _, r := range chains {
-			if ofDesk(r) {
+			if ofApp(r) {
 				continue
 			}
 			states[at(r, "status")]++
@@ -260,22 +266,21 @@ func TestDemo(t *testing.T) {
 				t.Errorf("a resume is a row of its own: %v", at(r, "id"))
 			}
 		}
-		// waiting: the refund left pending. cancelled: the export. failed:
-		// the address change and the provider outage.
-		if states["waiting"] != 1 || states["cancelled"] != 1 || states["failed"] != 2 || states["succeeded"] != shopRuns-4 || len(states) != 4 {
+		// waiting: two refunds and the kettle order. cancelled: the export.
+		// failed: the address change, the provider outage, the second
+		// restocking and the labels.
+		if states["waiting"] != 3 || states["cancelled"] != 1 || states["failed"] != 4 || states["succeeded"] != shopRuns-8 || len(states) != 4 {
 			t.Errorf("statuses = %v", states)
 		}
 		failed := list(getAny(t, c, "/v1/runs?chains=1&status=failed"), "runs")
-		kinds := []string{str(failed, 0, "error_type"), str(failed, 1, "error_type")}
-		slices.Sort(kinds)
-		if len(failed) != 2 || !slices.Equal(kinds, []string{"max_steps", "model_error"}) {
+		if kinds := tally(failed, "error_type"); len(failed) != 4 || kinds["max_steps"] != 1 || kinds["model_error"] != 2 {
 			t.Errorf("status=failed = %v", kinds)
 		}
 		// The search honours chains and status as the list does.
 		found := list(getAny(t, c, "/v1/runs?q=refund&chains=1&status=succeeded"), "runs")
 		chained := 0
 		for _, r := range found {
-			if ofDesk(r) {
+			if ofApp(r) {
 				continue // an app's own run is resolved by no label
 			}
 			if at(r, "resumed_from") != nil || at(r, "status") != "succeeded" || at(r, "resolved_via") == nil {
@@ -288,7 +293,7 @@ func TestDemo(t *testing.T) {
 		if chained < 4 {
 			t.Errorf("the search folded %d chains of %d rows, want the 4 decided refunds", chained, len(found))
 		}
-		if rows := list(getAny(t, c, "/v1/runs?sort=duration&chains=1&status=failed"), "runs"); len(rows) != 2 {
+		if rows := list(getAny(t, c, "/v1/runs?sort=duration&chains=1&status=failed"), "runs"); len(rows) != 4 {
 			t.Errorf("sort=duration&status=failed: %d rows", len(rows))
 		}
 		for _, r := range list(getAny(t, c, "/v1/runs?sort=tokens&chains=1&status=succeeded&limit=300"), "runs") {
@@ -381,20 +386,20 @@ func TestDemo(t *testing.T) {
 		if rows := list(getAny(t, c, "/v1/runs?chains=1&approvals=expired"), "runs"); len(rows) != 1 || at(rows[0], "id") != at(paid, "id") {
 			t.Errorf("approvals=expired lists %d runs", len(rows))
 		}
-		if rows := list(getAny(t, c, "/v1/runs?chains=1&approvals=denied"), "runs"); len(rows) != 1 || at(rows[0], "agent") != "refunds" {
+		if rows := list(getAny(t, c, "/v1/runs?chains=1&approvals=denied"), "runs"); len(rows) != 2 || tally(rows, "agent")["refunds"] != 2 {
 			t.Errorf("approvals=denied lists %d runs", len(rows))
 		}
-		if rows := list(getAny(t, c, "/v1/runs?chains=1&approvals=pending"), "runs"); len(rows) != 1 || at(rows[0], "status") != "waiting" {
+		if rows := list(getAny(t, c, "/v1/runs?chains=1&approvals=pending"), "runs"); len(rows) != 3 || tally(rows, "status")["waiting"] != 3 {
 			t.Errorf("approvals=pending lists %d runs", len(rows))
 		}
-		for agent, want := range map[string][2]float64{"payouts": {1, 0}, "refunds": {0, 1}} {
+		for agent, want := range map[string][2]float64{"payouts": {1, 0}, "refunds": {0, 4}} {
 			total := at(getAny(t, c, "/v1/stats?by=total&since=1h&agent="+agent), "total")
 			if num(total, "approvals_expired") != want[0] || num(total, "approvals_denied") != want[1] {
 				t.Errorf("stats of %s: %v expired, %v denied, want %v", agent, at(total, "approvals_expired"), at(total, "approvals_denied"), want)
 			}
 		}
-		if total := at(getAny(t, c, "/v1/stats?by=total&since=1h"), "total"); at(total, "approvals_expired") != 1.0 || at(total, "approvals_denied") != 2.0 {
-			t.Errorf("stats: %v expired, %v denied, want 1 and 2 (a refund's and a desk session's)", at(total, "approvals_expired"), at(total, "approvals_denied"))
+		if total := at(getAny(t, c, "/v1/stats?by=total&since=1h"), "total"); at(total, "approvals_expired") != 1.0 || at(total, "approvals_denied") != 5.0 {
+			t.Errorf("stats: %v expired, %v denied, want 1 and 5 (four refunds' and a desk session's)", at(total, "approvals_expired"), at(total, "approvals_denied"))
 		}
 		if doc := getAny(t, c, "/v1/runs/"+str(paid, "id")); at(doc, "approvals_outcome") != "expired" {
 			t.Errorf("the payout's document: approvals_outcome %v", at(doc, "approvals_outcome"))
@@ -417,23 +422,24 @@ func TestDemo(t *testing.T) {
 
 	t.Run("approvals", func(t *testing.T) {
 		inbox := getAny(t, c, "/v1/approvals")
-		// 7: four refunds decided (one of them denied), the account
-		// closure, the payout that expired, and the refund left pending.
-		if at(inbox, "pending") != 1.0 || at(inbox, "total") != 7.0 || at(inbox, "approvals", 0, "status") != "pending" {
+		// 13: seven refunds decided (four of them denied), the account
+		// closure, the payout that expired, three refunds and the kettle
+		// order left pending, which come first.
+		if at(inbox, "pending") != 4.0 || at(inbox, "total") != 13.0 || at(inbox, "approvals", 3, "status") != "pending" {
 			t.Fatalf("approvals = %v", inbox)
 		}
-		pending := at(inbox, "approvals", 0)
+		pending := find(list(inbox, "approvals"), func(a any) bool { return at(a, "args", "reason") == "duplicate charge" })
 		if num(pending, "agent_version", "number") != 2 || at(pending, "agent_version", "labels", 0) != "staging" {
 			t.Errorf("the pending approval's version = %v", at(pending, "agent_version"))
 		}
 		states := map[any]int{}
-		for _, a := range list(inbox, "approvals")[1:] {
+		for _, a := range list(inbox, "approvals")[4:] {
 			states[at(a, "status")]++
 			if at(a, "actor", "kind") == nil || at(a, "resumed_by") == nil || at(a, "decided_at") == nil {
 				t.Errorf("decided approval = %v", a)
 			}
 		}
-		if states["approved"] != 4 || states["denied"] != 1 || states["expired"] != 1 {
+		if states["approved"] != 4 || states["denied"] != 4 || states["expired"] != 1 {
 			t.Errorf("decided approvals = %v", states)
 		}
 		expired := find(list(inbox, "approvals"), func(a any) bool { return at(a, "status") == "expired" })
@@ -447,7 +453,7 @@ func TestDemo(t *testing.T) {
 		if got := getAny(t, c, path); at(got, "status") != "pending" || at(got, "args", "order_id") != "1077" {
 			t.Errorf("the pending approval = %v", got)
 		}
-		if w := list(getAny(t, c, "/v1/runs?status=waiting"), "runs"); len(w) != 1 || at(w[0], "id") != at(pending, "run_id") {
+		if w := list(getAny(t, c, "/v1/runs?status=waiting"), "runs"); len(w) != 3 || find(w, func(r any) bool { return at(r, "id") == at(pending, "run_id") }) == nil {
 			t.Errorf("status=waiting = %v", w)
 		}
 	})
@@ -509,7 +515,7 @@ func TestDemo(t *testing.T) {
 	t.Run("a run with everything", func(t *testing.T) {
 		gift := find(chains, func(r any) bool { return at(r, "agent") == "concierge" })
 		if gift == nil || at(gift, "public_id") != "pub_gift_4471" || at(gift, "meta", "weft.page_url") != "https://shop.example/gifts/coffee" ||
-			num(gift, "attempts_retried") < 1 || num(gift, "fallbacks") != 1 || num(gift, "repaired") != 1 || num(gift, "truncated") != 1 ||
+			num(gift, "attempts_retried") < 1 || num(gift, "fallbacks") != 2 || num(gift, "repaired") != 1 || num(gift, "truncated") != 1 ||
 			at(gift, "stopped_by") != "output_submitted" || at(gift, "status") != "succeeded" {
 			t.Fatalf("the concierge run = %v", gift)
 		}
@@ -517,8 +523,8 @@ func TestDemo(t *testing.T) {
 		if doc := getAny(t, c, "/v1/runs/"+id); num(doc, "log_warn") < 1 || num(doc, "log_error") < 1 {
 			t.Errorf("log counts: warn %v, error %v", at(doc, "log_warn"), at(doc, "log_error"))
 		}
-		// The first model call was retried; the last one fell back to
-		// another model; the reply carries reasoning.
+		// The first model call was retried; the last one went to another
+		// model at once; the reply carries reasoning.
 		step := getAny(t, c, "/v1/runs/"+id+"/steps/0")
 		if len(list(step, "attempts")) != 2 || at(step, "tool_calls", 0, "name") != "inventory_search" || at(step, "tool_calls", 0, "args", "query") != "pour-over" {
 			t.Errorf("step 0: %d attempts, tool call %v", len(list(step, "attempts")), at(step, "tool_calls", 0))
@@ -578,9 +584,10 @@ func TestDemo(t *testing.T) {
 
 	t.Run("inventory", func(t *testing.T) {
 		agents := getAny(t, c, "/v1/agents?include=summary")
-		// Five registered; desk, its helper and its subagent, billing and
-		// recommender only seen in runs.
-		if at(agents, "totals", "agents") != 5.0 || len(list(agents, "totals", "placements")) != 1 || len(list(agents, "agents")) != 10 {
+		// Eight registered; the desk's three, the back office's four, the
+		// subagents of support and warehouse and recommender only seen in
+		// runs.
+		if at(agents, "totals", "agents") != 8.0 || len(list(agents, "totals", "placements")) != 1 || len(list(agents, "agents")) != 18 {
 			t.Errorf("agents summary totals = %v (%d rows)", at(agents, "totals"), len(list(agents, "agents")))
 		}
 		for _, a := range list(agents, "agents") {
@@ -639,7 +646,7 @@ func TestDemo(t *testing.T) {
 		}
 		// The provider outage has no usage: the cost is what is known of it.
 		tot := at(total, "total")
-		if at(tot, "failed") != 2.0 || at(tot, "runs") != float64(len(chains)) ||
+		if at(tot, "failed") != 4.0 || at(tot, "runs") != float64(len(chains)) ||
 			at(tot, "cost_usd") != nil || num(tot, "cost_partial", "usd") <= 0 || at(tot, "duration_ms", "p95") == nil || num(tot, "failure_rate") >= 0.5 {
 			t.Errorf("total = %v (rows with chains: %d)", tot, len(chains))
 		}
@@ -657,11 +664,11 @@ func TestDemo(t *testing.T) {
 	})
 
 	t.Run("stats with the desk", func(t *testing.T) {
-		// Every run of the desk's sessions counts, and none as failed,
+		// Every run of the apps' sessions counts, and none as failed,
 		// cancelled or waiting: those are words for its turns.
 		total := at(getAny(t, c, "/v1/stats?by=total&since=1h"), "total")
-		if at(total, "runs") != float64(deskRuns+shopRuns) || at(total, "succeeded") != float64(deskRuns+shopRuns-4) ||
-			at(total, "cancelled") != 1.0 || at(total, "waiting") != 1.0 || at(total, "interrupted") != 0.0 {
+		if at(total, "runs") != float64(deskRuns+officeRuns+shopRuns) || at(total, "succeeded") != float64(deskRuns+officeRuns+shopRuns-8) ||
+			at(total, "cancelled") != 1.0 || at(total, "waiting") != 3.0 || at(total, "interrupted") != 0.0 {
 			t.Errorf("total = %v", total)
 		}
 		groups := list(getAny(t, c, "/v1/stats?by=agent&since=1h"), "groups")
@@ -681,16 +688,11 @@ func TestDemo(t *testing.T) {
 			turns[str(s, "agent")] = append(turns[str(s, "agent")], num(s, "turns"))
 			slices.Sort(turns[str(s, "agent")])
 		}
-		if !slices.Equal(turns["support"], []float64{2, 3}) || !slices.Equal(turns["refunds"], []float64{2}) {
+		if !slices.Equal(turns["support"], []float64{2, 3}) || !slices.Equal(turns["refunds"], []float64{1, 1, 2, 2}) {
 			t.Errorf("session turns = %v", turns)
 		}
-		for _, s := range sessions {
-			if at(s, "agent") == "refunds" && at(s, "runs") != 3.0 {
-				t.Errorf("the refunds session: %v runs, want 3 (two turns and a resume)", at(s, "runs"))
-			}
-		}
 		// A ledger session: a park and its resume are one turn.
-		ref := find(sessions, func(s any) bool { return at(s, "agent") == "refunds" })
+		ref := find(sessions, refundTalk)
 		if at(ref, "status") != "succeeded" || at(ref, "namespace") != nil || at(ref, "delegated_usage") != nil || num(ref, "cost_usd") <= 0 {
 			t.Errorf("the refunds session = %v", ref)
 		}
@@ -732,7 +734,7 @@ func TestDemo(t *testing.T) {
 		}
 		// The desk, its fork and its helper's session, by namespace.
 		mine := rows("namespace=" + deskNamespace)
-		if len(mine) != 3 || len(rows("namespace=")) != 3 || len(rows("")) != 6 {
+		if len(mine) != 3 || len(rows("namespace=")) != 12 || len(rows("")) != 19 {
 			t.Errorf("sessions: %d of the desk's namespace, %d of none, %d in all", len(mine), len(rows("namespace=")), len(rows("")))
 		}
 		desk := find(mine, func(s any) bool { return at(s, "agent") == "desk" && num(s, "turns") == 12 })
@@ -774,13 +776,13 @@ func TestDemo(t *testing.T) {
 			}
 		}
 		for query, want := range map[string]any{"status=waiting": fork, "awaiting=1": fork, "lineage=fork": fork, "lineage=child": helper, "compacted=1": desk} {
-			if got := rows(query); len(got) != 1 || !has(got, want) {
+			if got := rows("namespace=" + deskNamespace + "&" + query); len(got) != 1 || !has(got, want) {
 				t.Errorf("sessions?%s = %v", query, got)
 			}
 		}
 		// The desk's cut turns ended, by a later message: nobody cancelled
 		// them, and they did not fail.
-		if a, b := rows("cancelled=1"), rows("failed=1"); len(a) != 0 || len(b) != 0 {
+		if a, b := rows("cancelled=1"), rows("failed=1&namespace="+deskNamespace); len(a) != 0 || len(b) != 0 {
 			t.Errorf("%d sessions with a cancelled turn, %d with a failed one, want none", len(a), len(b))
 		}
 	})
@@ -790,7 +792,7 @@ func TestDemo(t *testing.T) {
 		desk := find(sessions, func(s any) bool { return num(s, "turns") == 12 })
 		fork := find(sessions, func(s any) bool { return num(s, "turns") == 2 })
 		if desk == nil || fork == nil || !strings.HasPrefix(str(fork, "forked_from_session"), str(desk, "session_id")+"#") || !strings.HasPrefix(str(desk, "public_id"), "pub_desk_") ||
-			at(desk, "title") != "Gift wrap, this month's orders" {
+			at(desk, "title") == at(fork, "title") {
 			t.Fatalf("desk sessions = %v", sessions)
 		}
 		read := func(s any, sub, query string) map[string]any {
@@ -1004,15 +1006,15 @@ func TestDemo(t *testing.T) {
 				t.Errorf("run %v is still listed after the delete", at(r, "id"))
 			}
 		}
-		if at(getAny(t, c, "/v1/approvals"), "total") != 5.0 {
+		if at(getAny(t, c, "/v1/approvals"), "total") != 11.0 {
 			t.Error("the deleted chain's approvals are still listed")
 		}
 		// A session with its runs.
-		ref := find(list(getAny(t, c, "/v1/sessions?agent=refunds"), "sessions"), func(any) bool { return true })
+		ref := find(list(getAny(t, c, "/v1/sessions?agent=refunds"), "sessions"), refundTalk)
 		if err := c.do(ctx, "DELETE", "/v1/sessions/"+str(ref, "session_id"), nil, &del); err != nil || at(del, "ledger_runs") != 3.0 || at(del, "approvals") != 1.0 {
 			t.Errorf("deleting the refunds session: %v %v", del, err)
 		}
-		if at(getAny(t, c, "/v1/approvals"), "total") != 4.0 {
+		if at(getAny(t, c, "/v1/approvals"), "total") != 10.0 {
 			t.Error("the deleted session's approval is still listed")
 		}
 	})

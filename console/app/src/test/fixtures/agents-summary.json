@@ -5,7 +5,7 @@
       "name": "concierge",
       "labels": {},
       "versions": 1,
-      "created_at": "2026-12-24T00:52:12.635642738Z",
+      "created_at": "2026-12-24T02:47:59.611171981Z",
       "label_versions": {},
       "registered": true,
       "summary": {
@@ -20,8 +20,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.915323793Z",
-          "until": "2026-12-24T00:55:18.915323793Z",
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -29,35 +29,87 @@
           "waiting": 0,
           "failure_rate": 0,
           "turns": {
-            "count": 0,
+            "count": 1,
             "queued": 0,
             "running": 0,
             "waiting": 0,
-            "succeeded": 0,
+            "succeeded": 1,
             "failed": 0,
             "cancelled": 0,
             "interrupted": 0,
             "ended": 0,
             "unknown": 0,
             "dropped": 0,
-            "failure_rate": null,
-            "duration_ms": null
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 7656.763287,
+              "p95": 7656.763287,
+              "n": 1
+            }
           },
           "last_run_id": "run_00000000000000000000000002",
-          "last_run_at": "2026-12-24T00:54:19.618201975Z"
+          "last_run_at": "2026-12-24T02:50:06.530495254Z"
         }
       }
     },
     {
       "id": "ag_00000000000000000000000003",
-      "name": "payouts",
+      "name": "labels",
       "labels": {},
       "versions": 1,
-      "created_at": "2026-12-24T00:52:12.636160741Z",
+      "created_at": "2026-12-24T02:47:59.645575597Z",
       "label_versions": {},
       "registered": true,
       "summary": {
         "version": "agv_00000000000000000000000004",
+        "number": 1,
+        "model": {
+          "provider": "openai",
+          "name": "gpt-4o-mini"
+        },
+        "placement": "local",
+        "tools": 2,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
+          "runs": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": 1,
+          "turns": {
+            "count": 1,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 1,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 1,
+            "duration_ms": null
+          },
+          "last_run_id": "run_00000000000000000000000003",
+          "last_run_at": "2026-12-24T02:50:53.119959378Z"
+        }
+      }
+    },
+    {
+      "id": "ag_00000000000000000000000004",
+      "name": "payouts",
+      "labels": {},
+      "versions": 1,
+      "created_at": "2026-12-24T02:47:59.611305905Z",
+      "label_versions": {},
+      "registered": true,
+      "summary": {
+        "version": "agv_00000000000000000000000005",
         "number": 1,
         "model": {
           "provider": "anthropic",
@@ -68,8 +120,8 @@
         "subagents": 0,
         "needs_approval": 1,
         "stats": {
-          "since": "2026-12-23T00:55:18.915323793Z",
-          "until": "2026-12-24T00:55:18.915323793Z",
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -91,33 +143,33 @@
             "failure_rate": null,
             "duration_ms": null
           },
-          "last_run_id": "run_00000000000000000000000003",
-          "last_run_at": "2026-12-24T00:54:41.049369831Z"
+          "last_run_id": "run_00000000000000000000000004",
+          "last_run_at": "2026-12-24T02:50:29.833175783Z"
         }
       }
     },
     {
-      "id": "ag_00000000000000000000000004",
+      "id": "ag_00000000000000000000000005",
       "name": "refunds",
       "labels": {
-        "prod": "agv_00000000000000000000000005",
-        "staging": "agv_00000000000000000000000006"
+        "prod": "agv_00000000000000000000000006",
+        "staging": "agv_00000000000000000000000007"
       },
       "versions": 2,
-      "created_at": "2026-12-24T00:52:12.5608234Z",
+      "created_at": "2026-12-24T02:47:59.540729205Z",
       "label_versions": {
         "prod": {
-          "id": "agv_00000000000000000000000005",
+          "id": "agv_00000000000000000000000006",
           "number": 1
         },
         "staging": {
-          "id": "agv_00000000000000000000000006",
+          "id": "agv_00000000000000000000000007",
           "number": 2
         }
       },
       "registered": true,
       "summary": {
-        "version": "agv_00000000000000000000000006",
+        "version": "agv_00000000000000000000000007",
         "number": 2,
         "model": {
           "provider": "anthropic",
@@ -128,20 +180,20 @@
         "subagents": 0,
         "needs_approval": 2,
         "stats": {
-          "since": "2026-12-23T00:55:18.915323793Z",
-          "until": "2026-12-24T00:55:18.915323793Z",
-          "runs": 8,
-          "succeeded": 6,
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
+          "runs": 12,
+          "succeeded": 9,
           "failed": 0,
           "cancelled": 0,
-          "waiting": 2,
+          "waiting": 3,
           "failure_rate": 0,
           "turns": {
-            "count": 4,
+            "count": 8,
             "queued": 0,
             "running": 0,
-            "waiting": 1,
-            "succeeded": 3,
+            "waiting": 2,
+            "succeeded": 6,
             "failed": 0,
             "cancelled": 0,
             "interrupted": 0,
@@ -150,26 +202,26 @@
             "dropped": 0,
             "failure_rate": 0,
             "duration_ms": {
-              "p50": 501.195042,
-              "p95": 5455.796199,
-              "n": 3
+              "p50": 701.405224,
+              "p95": 5456.622807,
+              "n": 6
             }
           },
-          "last_run_id": "run_00000000000000000000000004",
-          "last_run_at": "2026-12-24T00:54:17.229090027Z"
+          "last_run_id": "run_00000000000000000000000005",
+          "last_run_at": "2026-12-24T02:51:06.245184778Z"
         }
       }
     },
     {
-      "id": "ag_00000000000000000000000005",
+      "id": "ag_00000000000000000000000006",
       "name": "reports",
       "labels": {},
       "versions": 1,
-      "created_at": "2026-12-24T00:52:12.636030053Z",
+      "created_at": "2026-12-24T02:47:59.611243386Z",
       "label_versions": {},
       "registered": true,
       "summary": {
-        "version": "agv_00000000000000000000000007",
+        "version": "agv_00000000000000000000000008",
         "number": 1,
         "model": {
           "provider": "google",
@@ -180,8 +232,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.915323793Z",
-          "until": "2026-12-24T00:55:18.915323793Z",
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
           "runs": 4,
           "succeeded": 4,
           "failed": 0,
@@ -202,13 +254,46 @@
             "dropped": 0,
             "failure_rate": 0,
             "duration_ms": {
-              "p50": 4403.557168,
-              "p95": 4404.215566,
+              "p50": 4402.237612,
+              "p95": 4403.772573,
               "n": 2
             }
           },
-          "last_run_id": "run_00000000000000000000000005",
-          "last_run_at": "2026-12-24T00:54:29.907115555Z"
+          "last_run_id": "run_00000000000000000000000006",
+          "last_run_at": "2026-12-24T02:50:18.644549107Z"
+        }
+      }
+    },
+    {
+      "id": "ag_00000000000000000000000007",
+      "name": "stocktake",
+      "labels": {},
+      "versions": 1,
+      "created_at": "2026-12-24T02:47:59.611450539Z",
+      "label_versions": {},
+      "registered": true,
+      "summary": {
+        "version": "agv_00000000000000000000000009",
+        "number": 1,
+        "model": {
+          "provider": "openai",
+          "name": "gpt-4o-mini"
+        },
+        "placement": "local",
+        "tools": 1,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
+          "runs": 0,
+          "succeeded": 0,
+          "failed": 0,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": null,
+          "turns": null,
+          "last_run_at": null
         }
       }
     },
@@ -220,7 +305,7 @@
         "staging": "agv_00000000000000000000000002"
       },
       "versions": 2,
-      "created_at": "2026-12-24T00:52:12.486539909Z",
+      "created_at": "2026-12-24T02:47:59.469841405Z",
       "label_versions": {
         "prod": {
           "id": "agv_00000000000000000000000001",
@@ -244,8 +329,8 @@
         "subagents": 1,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.915323793Z",
-          "until": "2026-12-24T00:55:18.915323793Z",
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
           "runs": 44,
           "succeeded": 39,
           "failed": 3,
@@ -266,13 +351,65 @@
             "dropped": 0,
             "failure_rate": 0.030303,
             "duration_ms": {
-              "p50": 501.272549,
-              "p95": 3554.859949,
+              "p50": 501.115705,
+              "p95": 3553.720757,
               "n": 34
             }
           },
           "last_run_id": "run_00000000000000000000000001",
-          "last_run_at": "2026-12-24T00:55:13.174717784Z"
+          "last_run_at": "2026-12-24T02:51:54.198670264Z"
+        }
+      }
+    },
+    {
+      "id": "ag_00000000000000000000000008",
+      "name": "warehouse",
+      "labels": {},
+      "versions": 1,
+      "created_at": "2026-12-24T02:47:59.611368323Z",
+      "label_versions": {},
+      "registered": true,
+      "summary": {
+        "version": "agv_0000000000000000000000000A",
+        "number": 1,
+        "model": {
+          "provider": "openai",
+          "name": "gpt-4o"
+        },
+        "placement": "local",
+        "tools": 6,
+        "subagents": 1,
+        "needs_approval": 1,
+        "stats": {
+          "since": "2026-12-23T02:52:00.000873287Z",
+          "until": "2026-12-24T02:52:00.000873287Z",
+          "runs": 6,
+          "succeeded": 4,
+          "failed": 1,
+          "cancelled": 0,
+          "waiting": 1,
+          "failure_rate": 0.2,
+          "turns": {
+            "count": 6,
+            "queued": 0,
+            "running": 0,
+            "waiting": 1,
+            "succeeded": 4,
+            "failed": 1,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0.2,
+            "duration_ms": {
+              "p50": 4004.739368,
+              "p95": 5805.010547,
+              "n": 5
+            }
+          },
+          "last_run_id": "run_00000000000000000000000007",
+          "last_run_at": "2026-12-24T02:50:52.20576137Z"
         }
       }
     },
@@ -296,8 +433,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.923285023Z",
-          "until": "2026-12-24T00:55:18.923285023Z",
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
           "runs": 20,
           "succeeded": 20,
           "failed": 0,
@@ -318,13 +455,113 @@
             "dropped": 0,
             "failure_rate": 0,
             "duration_ms": {
-              "p50": 800.536735,
-              "p95": 3606.102699,
+              "p50": 800.613472,
+              "p95": 3605.422525,
               "n": 13
             }
           },
           "last_run_id": "00000000000000000000000000000001",
-          "last_run_at": "2026-12-24T00:55:08.919475802Z"
+          "last_run_at": "2026-12-24T02:51:35.31862592Z"
+        }
+      }
+    },
+    {
+      "id": "",
+      "name": "supplier-quotes",
+      "labels": {},
+      "versions": 0,
+      "created_at": "0001-01-01T00:00:00Z",
+      "label_versions": {},
+      "registered": false,
+      "summary": {
+        "version": "",
+        "number": 0,
+        "model": {
+          "provider": "",
+          "name": ""
+        },
+        "placement": "",
+        "tools": 0,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
+          "runs": 9,
+          "succeeded": 9,
+          "failed": 0,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": 0,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
+          "last_run_id": "run_00000000000000000000000008/0/call_ask_supplier_65",
+          "last_run_at": "2026-12-24T02:50:50.575947764Z"
+        }
+      }
+    },
+    {
+      "id": "",
+      "name": "buyer",
+      "labels": {},
+      "versions": 0,
+      "created_at": "0001-01-01T00:00:00Z",
+      "label_versions": {},
+      "registered": false,
+      "summary": {
+        "version": "",
+        "number": 0,
+        "model": {
+          "provider": "",
+          "name": ""
+        },
+        "placement": "",
+        "tools": 0,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
+          "runs": 9,
+          "succeeded": 9,
+          "failed": 0,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": 0,
+          "turns": {
+            "count": 5,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 5,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 1802.397804,
+              "p95": 6509.790843,
+              "n": 5
+            }
+          },
+          "last_run_id": "00000000000000000000000000000002",
+          "last_run_at": "2026-12-24T02:51:49.942814659Z"
         }
       }
     },
@@ -348,8 +585,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.923285023Z",
-          "until": "2026-12-24T00:55:18.923285023Z",
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
           "runs": 3,
           "succeeded": 2,
           "failed": 1,
@@ -371,8 +608,60 @@
             "failure_rate": null,
             "duration_ms": null
           },
-          "last_run_id": "run_00000000000000000000000006/0/call_billing_13",
-          "last_run_at": "2026-12-24T00:53:08.586452464Z"
+          "last_run_id": "run_00000000000000000000000009/0/call_billing_13",
+          "last_run_at": "2026-12-24T02:48:55.540805872Z"
+        }
+      }
+    },
+    {
+      "id": "",
+      "name": "freight",
+      "labels": {},
+      "versions": 0,
+      "created_at": "0001-01-01T00:00:00Z",
+      "label_versions": {},
+      "registered": false,
+      "summary": {
+        "version": "",
+        "number": 0,
+        "model": {
+          "provider": "",
+          "name": ""
+        },
+        "placement": "",
+        "tools": 0,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
+          "runs": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": 0,
+          "turns": {
+            "count": 1,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 1,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": 0,
+            "duration_ms": {
+              "p50": 4806.634721,
+              "p95": 4806.634721,
+              "n": 1
+            }
+          },
+          "last_run_id": "00000000000000000000000000000003",
+          "last_run_at": "2026-12-24T02:51:48.339172115Z"
         }
       }
     },
@@ -396,8 +685,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.923285023Z",
-          "until": "2026-12-24T00:55:18.923285023Z",
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
           "runs": 2,
           "succeeded": 2,
           "failed": 0,
@@ -418,13 +707,61 @@
             "dropped": 0,
             "failure_rate": 0,
             "duration_ms": {
-              "p50": 2202.943919,
-              "p95": 2202.943919,
+              "p50": 2202.614313,
+              "p95": 2202.614313,
               "n": 1
             }
           },
-          "last_run_id": "00000000000000000000000000000002",
-          "last_run_at": "2026-12-24T00:55:06.713053245Z"
+          "last_run_id": "00000000000000000000000000000004",
+          "last_run_at": "2026-12-24T02:51:33.114132923Z"
+        }
+      }
+    },
+    {
+      "id": "",
+      "name": "customs",
+      "labels": {},
+      "versions": 0,
+      "created_at": "0001-01-01T00:00:00Z",
+      "label_versions": {},
+      "registered": false,
+      "summary": {
+        "version": "",
+        "number": 0,
+        "model": {
+          "provider": "",
+          "name": ""
+        },
+        "placement": "",
+        "tools": 0,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
+          "runs": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": 0,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
+          "last_run_id": "maaaaaaaaaaaaaaaaaaaaaaaaab.call_ask_customs_50/0/call_ask_customs_50",
+          "last_run_at": "2026-12-24T02:51:44.934858963Z"
         }
       }
     },
@@ -448,8 +785,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.923285023Z",
-          "until": "2026-12-24T00:55:18.923285023Z",
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -471,8 +808,56 @@
             "failure_rate": null,
             "duration_ms": null
           },
-          "last_run_id": "maaaaaaaaaaaaaaaaaaaaaaaaab.call_loyalty_37/0/call_loyalty_37",
-          "last_run_at": "2026-12-24T00:55:02.505039208Z"
+          "last_run_id": "maaaaaaaaaaaaaaaaaaaaaaaaac.call_loyalty_45/0/call_loyalty_45",
+          "last_run_at": "2026-12-24T02:51:28.90608497Z"
+        }
+      }
+    },
+    {
+      "id": "",
+      "name": "tariffs",
+      "labels": {},
+      "versions": 0,
+      "created_at": "0001-01-01T00:00:00Z",
+      "label_versions": {},
+      "registered": false,
+      "summary": {
+        "version": "",
+        "number": 0,
+        "model": {
+          "provider": "",
+          "name": ""
+        },
+        "placement": "",
+        "tools": 0,
+        "subagents": 0,
+        "needs_approval": 0,
+        "stats": {
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
+          "runs": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "cancelled": 0,
+          "waiting": 0,
+          "failure_rate": 1,
+          "turns": {
+            "count": 0,
+            "queued": 0,
+            "running": 0,
+            "waiting": 0,
+            "succeeded": 0,
+            "failed": 0,
+            "cancelled": 0,
+            "interrupted": 0,
+            "ended": 0,
+            "unknown": 0,
+            "dropped": 0,
+            "failure_rate": null,
+            "duration_ms": null
+          },
+          "last_run_id": "maaaaaaaaaaaaaaaaaaaaaaaaab.call_ask_customs_50/0/call_ask_customs_50/0/call_ask_tariffs_49",
+          "last_run_at": "2026-12-24T02:51:45.535627329Z"
         }
       }
     },
@@ -496,8 +881,8 @@
         "subagents": 0,
         "needs_approval": 0,
         "stats": {
-          "since": "2026-12-23T00:55:18.923285023Z",
-          "until": "2026-12-24T00:55:18.923285023Z",
+          "since": "2026-12-23T02:52:00.013219294Z",
+          "until": "2026-12-24T02:52:00.013219294Z",
           "runs": 1,
           "succeeded": 1,
           "failed": 0,
@@ -519,15 +904,15 @@
             "failure_rate": null,
             "duration_ms": null
           },
-          "last_run_id": "otel-00000000000000000000000000000003-0000000000000001",
-          "last_run_at": "2026-12-24T00:54:37.868045209Z"
+          "last_run_id": "otel-00000000000000000000000000000005-0000000000000001",
+          "last_run_at": "2026-12-24T02:50:26.653920168Z"
         }
       }
     }
   ],
   "totals": {
-    "agents": 5,
-    "tools": 18,
+    "agents": 8,
+    "tools": 27,
     "placements": [
       "local"
     ]

@@ -22,7 +22,7 @@ import (
 
 // Set at link time: go build -ldflags "-X main.agents=support -X main.release=2".
 var (
-	agents  = "support" // support, refunds or extras
+	agents  = "support" // support, refunds, extras or labels
 	release = "1"
 )
 
@@ -55,7 +55,11 @@ func serve() error {
 		opts = append(opts,
 			worker.Agent(concierge),
 			worker.Agent(shop.Reports(speed), worker.Concurrency(1)),
-			worker.Agent(shop.Payouts(speed)))
+			worker.Agent(shop.Payouts(speed)),
+			worker.Agent(shop.Warehouse(speed)),
+			worker.Agent(shop.Stocktake(9_999)))
+	case "labels": // alone, since its process does not outlive its run
+		opts = append(opts, worker.Agent(shop.Labels(speed, os.Getenv("DEMO_CRASH"))))
 	default:
 		opts = append(opts, worker.Agent(shop.Support(rel, speed)))
 	}

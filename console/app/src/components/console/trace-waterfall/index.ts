@@ -1,13 +1,14 @@
 // The trace waterfall. CONVENTIONS.md, "Waterfall", documents the props.
 export { TraceWaterfall } from "./waterfall"
 export type { TraceWaterfallProps } from "./waterfall"
+export type { Measure } from "./measure"
 export { useTraceView } from "./use-trace-view"
-export type { Playback, TraceView } from "./use-trace-view"
+export type { TraceView } from "./use-trace-view"
 export {
   buildTrace,
   failingNode,
   landingSelection,
-  statsAt,
+  statsOf,
   waitingNode,
 } from "./model"
 export type {
@@ -18,4 +19,5 @@ export type {
   TraceNode,
   TraceStats,
   TraceWait,
+  UnknownCall,
 } from "./model"

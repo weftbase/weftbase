@@ -15,6 +15,7 @@ import (
 	"iter"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/weftbase/weft/core"
@@ -57,6 +58,10 @@ const (
 	AskRefund90 = "Refund order #1090 in full, I changed my mind."
 	AskClose    = "Refund order #1077 and close my account."
 	AskInvoice  = "Can you resend the invoice for order #1090?"
+	AskBoth     = "Orders #1042 and #1077 both arrived damaged. Please refund them."
+	AskThree    = "Refund my last three orders: #1042, #1077 and #1090."
+	AskPolicy   = "How long do I have to return a pan?"
+	AskCredit   = "Can I have store credit for order #1077 instead?"
 )
 
 // Reply is the final answer the scripted model gives to prompt: what a
@@ -126,11 +131,10 @@ func Calls(wait time.Duration, in, out int64, calls ...wefttest.Call) Beat {
 // tool is one scripted tool call. Every call gets its own id, as a
 // provider's would have.
 func Tool(name, args string) wefttest.Call {
-	calls++
-	return wefttest.Call{ID: fmt.Sprintf("call_%s_%02d", name, calls), Name: name, Args: args}
+	return wefttest.Call{ID: fmt.Sprintf("call_%s_%02d", name, calls.Add(1)), Name: name, Args: args}
 }
 
-var calls int
+var calls atomic.Int64 // the demo builds the agents of its two apps at the same time
 
 // model plays one script per user message: the n-th model call after
 // the last user message is the script's n-th Beat. It is stateless, so
@@ -234,11 +238,15 @@ func Support(release int, speed Speed) *core.Agent {
 
 // Refunds is the refunds agent: it looks an order up and issues the
 // refund, which needs a person's approval. Release 2 can also offer
-// store credit.
+// store credit, and its instructions say so.
 func Refunds(release int, speed Speed) *core.Agent {
+	instructions := "You process refund requests for an online kitchenware store. Amounts are in USD."
+	if release >= 2 {
+		instructions += " Offer store credit when the customer would take it."
+	}
 	opts := []core.Option{
 		core.Name("refunds"),
-		core.Instructions("You process refund requests for an online kitchenware store. Amounts are in USD."),
+		core.Instructions(instructions),
 		Slow(speed, 450*time.Millisecond, "lookup_order", "Look up an order by id.", lookupOrder),
 		Slow(speed, 800*time.Millisecond, "issue_refund", "Refund an order to its payment method.", issueRefund, core.RequireApproval()),
 		Slow(speed, 300*time.Millisecond, "notify_customer", "Email the customer.", notifyCustomer),
@@ -331,6 +339,28 @@ var refundsPlays = map[string][]Beat{
 	AskRefund77: refundPlay("1077", "129.00", "duplicate charge", "Done: the duplicate $129.00 charge on order #1077 was refunded."),
 	AskRefund90: refundPlay("1090", "212.50", "changed mind", "Done: $212.50 was refunded for order #1090."),
 	AskThanks:   {Say(500*time.Millisecond, 1040, 12, "You're welcome.")},
+	// Several calls of one step that each need a person.
+	AskBoth: {
+		Calls(800*time.Millisecond, 402, 52, Tool("lookup_order", `{"order_id":"1042"}`), Tool("lookup_order", `{"order_id":"1077"}`)),
+		Calls(1100*time.Millisecond, 720, 104,
+			Tool("issue_refund", `{"order_id":"1042","amount_usd":64.00,"reason":"arrived damaged"}`),
+			Tool("issue_refund", `{"order_id":"1077","amount_usd":129.00,"reason":"arrived damaged"}`)),
+		Say(1200*time.Millisecond, 960, 40, "Done: orders #1042 and #1077 were refunded, $193.00 in all."),
+	},
+	AskThree: {
+		Calls(1100*time.Millisecond, 410, 150,
+			Tool("issue_refund", `{"order_id":"1042","amount_usd":64.00,"reason":"customer request"}`),
+			Tool("issue_refund", `{"order_id":"1077","amount_usd":129.00,"reason":"customer request"}`),
+			Tool("issue_refund", `{"order_id":"1090","amount_usd":212.50,"reason":"customer request"}`)),
+		Say(1200*time.Millisecond, 700, 40, "Done: all three orders were refunded.").
+			OrDenied("I could not refund the three orders: a reviewer declined each of them."),
+	},
+	AskPolicy: {Say(700*time.Millisecond, 380, 24, "You have 30 days from the delivery, and the return is free.")},
+	// Only release 2 has the tool.
+	AskCredit: {
+		Calls(800*time.Millisecond, 460, 44, Tool("offer_store_credit", `{"order_id":"1077","amount_usd":129.00}`)),
+		Say(900*time.Millisecond, 590, 30, "Yes: $129.00 of store credit is on your account."),
+	},
 	// Two calls that each need a person, one after the other: the run
 	// parks twice.
 	AskClose: {

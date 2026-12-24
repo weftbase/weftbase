@@ -32,6 +32,8 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/examples/demo/shop"
+	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/sessions"
 )
 
 const (
@@ -74,7 +76,7 @@ var fixtureTable = map[string]source{
 	"agent-detail.json":           route("/v1/agents/support"),
 	"agents-summary.json":         route("/v1/agents?include=summary"),
 	"approvals.json":              route("/v1/approvals"),
-	"runs-chains.json":            route("/v1/runs?limit=50"),
+	"runs-chains.json":            route("/v1/runs?limit=100"),
 	"runs-outcomes.json":          route("/v1/runs?stopped_by=parked"), // the runs that waited for a person
 	"sessions-demo.json":          route("/v1/sessions"),
 	"stats-agent-outcomes.json":   route("/v1/stats?by=agent&buckets=4"),
@@ -211,12 +213,14 @@ type played struct {
 }
 
 type playedRun struct {
-	ID        string `json:"id"`
-	Agent     string `json:"agent"`
-	Status    string `json:"status"`
-	Settling  bool   `json:"settling"`
-	SessionID string `json:"session_id"`
-	Prompt    string `json:"prompt_preview"`
+	ID        string    `json:"id"`
+	Agent     string    `json:"agent"`
+	Status    string    `json:"status"`
+	Settling  bool      `json:"settling"`
+	Err       string    `json:"err"`
+	LastSeen  time.Time `json:"last_seen"`
+	SessionID string    `json:"session_id"`
+	Prompt    string    `json:"prompt_preview"`
 	Chain     struct {
 		Runs []struct {
 			ID string `json:"id"`
@@ -234,7 +238,8 @@ type playedSession struct {
 
 // settle waits until no run is under way and nothing was ingested for
 // two seconds (the builds send their traces up to a second late), then
-// reads the runs and the sessions.
+// reads the runs and the sessions. A run lost with its worker sent no
+// end: its cost reads as still running until it was silent for a while.
 func (p *played) settle() error {
 	ctx, cancel := context.WithTimeout(p.ctx, time.Minute)
 	defer cancel()
@@ -251,7 +256,10 @@ func (p *played) settle() error {
 		if err := errors.Join(p.c.get(ctx, "/v1/meta", &meta), p.c.get(ctx, "/v1/runs?limit=500", &runs)); err != nil {
 			return fmt.Errorf("the runs did not settle: %w", err)
 		}
-		busy := slices.ContainsFunc(runs.Runs, func(r playedRun) bool { return r.Settling || r.Status == "running" || r.Status == "queued" })
+		busy := slices.ContainsFunc(runs.Runs, func(r playedRun) bool {
+			return r.Settling || r.Status == "running" || r.Status == "queued" ||
+				strings.HasPrefix(r.Err, sessions.ErrWorkerLost) && time.Since(r.LastSeen) <= obsdb.InterruptedAfter
+		})
 		if meta.Ingest.Accepted != accepted || busy {
 			accepted, since = meta.Ingest.Accepted, time.Now()
 		}
@@ -262,11 +270,11 @@ func (p *played) settle() error {
 		}
 		pause(ctx, 1, 100*time.Millisecond)
 	}
-	var sessions struct {
+	var kept struct {
 		Sessions []playedSession `json:"sessions"`
 	}
-	err := p.c.get(ctx, "/v1/sessions?limit=200", &sessions)
-	p.sessions = sessions.Sessions
+	err := p.c.get(ctx, "/v1/sessions?limit=200", &kept)
+	p.sessions = kept.Sessions
 	return err
 }
 

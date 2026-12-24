@@ -2,26 +2,26 @@
   "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaab",
   "namespace": "storefront",
   "agent": "desk",
-  "title": "Gift wrap, this month's orders",
+  "title": "Returning the kettle: a copy of an earlier chat, waits in the store's app",
   "status": "waiting",
   "total_turns": 2,
   "offset": 0,
   "next_offset": null,
   "turns": [
     {
-      "key": "00000000000000000000000000000005",
+      "key": "00000000000000000000000000000007",
       "turn": 2,
       "position": 1,
       "status": "succeeded",
       "agent": "desk",
       "run_count": 1,
-      "first_run_id": "00000000000000000000000000000006",
-      "last_run_id": "00000000000000000000000000000006",
+      "first_run_id": "00000000000000000000000000000008",
+      "last_run_id": "00000000000000000000000000000008",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T00:55:08.118183915Z",
-      "finished": "2026-12-24T00:55:08.91872065Z",
-      "last_seen": "2026-12-24T00:55:08.91872065Z",
+      "started": "2026-12-24T02:51:34.517256454Z",
+      "finished": "2026-12-24T02:51:35.317869926Z",
+      "last_seen": "2026-12-24T02:51:35.317869926Z",
       "waits": [],
       "prompt_preview": "What if I return the kettle instead?",
       "model": {
@@ -46,7 +46,7 @@
       "marks": []
     },
     {
-      "key": "00000000000000000000000000000007",
+      "key": "00000000000000000000000000000009",
       "turn": 3,
       "position": 2,
       "status": "waiting",
@@ -56,28 +56,28 @@
       "last_run_id": "00000000000000000000000000000001",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T00:55:08.919475802Z",
+      "started": "2026-12-24T02:51:35.31862592Z",
       "finished": null,
-      "last_seen": "2026-12-24T00:55:09.620538236Z",
+      "last_seen": "2026-12-24T02:51:36.019962653Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T00:55:09.62Z",
-        "expires": "2026-12-25T00:55:09.62Z"
+        "oldest": "2026-12-24T02:51:36.02Z",
+        "expires": "2026-12-25T02:51:36.02Z"
       },
       "waits": [
         {
           "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab",
-          "call_id": "call_start_return_39",
+          "call_id": "call_start_return_47",
           "tool": "start_return",
           "run_id": "00000000000000000000000000000001",
           "step": 0,
           "state": "waiting",
-          "requested_at": "2026-12-24T00:55:09.62Z",
-          "expires_at": "2026-12-25T00:55:09.62Z",
+          "requested_at": "2026-12-24T02:51:36.02Z",
+          "expires_at": "2026-12-25T02:51:36.02Z",
           "args": {
             "order_id": "1042"
           },
-          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
           "approvers_needed": 1,
           "approvers_counted": 0,
           "decisions": [],
@@ -114,21 +114,21 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-24T00:55:09.621049205Z",
-          "fact_at": "2026-12-24T00:55:09.62Z",
+          "at": "2026-12-24T02:51:36.020298781Z",
+          "fact_at": "2026-12-24T02:51:36.02Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
           "lane": "approvals",
-          "turn_key": "00000000000000000000000000000007",
+          "turn_key": "00000000000000000000000000000009",
           "turn": 3,
           "entry": "raaaaaaaaaaaaaaaaaaaaaaaaab",
           "content_mark": "none",
           "state": "waiting",
           "fields": {
-            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
-            "call_id": "call_start_return_39",
-            "expiry": "2026-12-25T00:55:09.62Z",
+            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
+            "call_id": "call_start_return_47",
+            "expiry": "2026-12-25T02:51:36.02Z",
             "tool": "start_return",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab"
           }

@@ -1,11 +1,11 @@
 {
   "a": {
-    "run_id": "run_0000000000000000000000000J",
+    "run_id": "run_0000000000000000000000000S",
     "steps": 3,
     "status": "succeeded"
   },
   "b": {
-    "run_id": "run_0000000000000000000000000M",
+    "run_id": "run_0000000000000000000000000V",
     "steps": 3,
     "status": "succeeded"
   },
@@ -19,7 +19,7 @@
       "changed": false,
       "a": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000012",
         "system": "You are the support agent of an online kitchenware store. Prices are in USD.",
         "tool_calls": [
           {
@@ -47,7 +47,7 @@
       },
       "b": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000012",
         "system": "You are the support agent of an online kitchenware store. Prices are in USD.",
         "tool_calls": [
           {
@@ -85,7 +85,7 @@
       "changed": false,
       "a": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000012",
         "system": "You are the support agent of an online kitchenware store. Prices are in USD.",
         "tool_calls": [
           {
@@ -115,7 +115,7 @@
       },
       "b": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000012",
         "system": "You are the support agent of an online kitchenware store. Prices are in USD.",
         "tool_calls": [
           {
@@ -155,7 +155,7 @@
       "changed": false,
       "a": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000012",
         "system": "You are the support agent of an online kitchenware store. Prices are in USD.",
         "tool_calls": [],
         "tool_results": [],
@@ -169,7 +169,7 @@
       },
       "b": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000d",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000012",
         "system": "You are the support agent of an online kitchenware store. Prices are in USD.",
         "tool_calls": [],
         "tool_results": [],

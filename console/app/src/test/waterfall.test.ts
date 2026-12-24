@@ -5,13 +5,6 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  GAP_PLAY_MS,
-  advance,
-  stepFrom,
-  stepTargets,
-  wallDuration,
-} from "@/components/console/trace-waterfall/clock"
-import {
   ancestorIds,
   buildStructure,
   buildTrace,
@@ -19,12 +12,14 @@ import {
   failingNode,
   gist,
   landingSelection,
-  statsAt,
+  statsOf,
   summarySegments,
   visibleRows,
   withNow,
+  workOf,
 } from "@/components/console/trace-waterfall/model"
 import {
+  gapText,
   makeScale,
   niceStep,
   tickLabel,
@@ -238,20 +233,21 @@ describe("buildTrace", () => {
       for (const c of h.children) expect(c.lane).toBe(h.lane)
     }
     expect(m.roots[0].lane.index).toBe(1)
-    // A model call is named by what it did; the model is the muted word.
-    expect(
-      m.nodes.filter((n) => n.base === "model").map((n) => n.label)
-    ).toEqual([
-      "Call lookup_order",
-      "Hand off to billing",
-      "Call list_charges",
-      "Reply",
-      "Reply",
+    // A model call never carries the name of a tool: its tools are the
+    // rows under it.
+    const calls = m.nodes.filter((n) => n.base === "model")
+    expect(new Set(calls.map((n) => n.label))).toEqual(new Set(["Model call"]))
+    expect(calls.map((n) => n.secondary)).toEqual([
+      "asked for 1 call",
+      "asked for 1 call",
+      "asked for 1 call",
+      "answered",
+      "answered",
     ])
-    expect(m.byId.get("p1")).toMatchObject({
-      secondary: "sonnet-4-6",
-      model: "claude-sonnet-4-6",
-    })
+    expect(m.byId.get("p2")!.parent).toBe(m.byId.get("p1"))
+    expect(m.byId.get("c0")!.parent).toBe(m.byId.get("p3"))
+    expect(m.byId.get("c2")!.parent).toBe(m.byId.get("c1"))
+    expect(m.byId.get("p1")!.model).toBe("claude-sonnet-4-6")
     // Every span is on exactly one row.
     const onRows = m.nodes.flatMap((n) => n.spans.map((s) => s.span_id))
     expect(new Set(onRows).size).toBe(spans.length)
@@ -290,30 +286,32 @@ describe("buildTrace", () => {
     }
   })
 
-  it("folds a chain into one root with the wait as a hatched row", () => {
+  it("folds a chain into one root and a call with its wait into one row", () => {
     const { spans, waits, WAIT } = chainSpans()
     const m = buildTrace({ spans, rootRunId: "r1", chain: ["r1", "r2"], waits })
     expect(m.roots).toHaveLength(1)
     const root = m.roots[0]
     expect(root.id).toBe("a")
     expect(m.byId.get("b")).toBe(root)
-    expect(root.children.map((c) => c.id)).toEqual(["a1", "a2", "b1", "b2"])
-    const wait = m.byId.get("a2")!
-    for (const n of m.nodes) expect(n.lane.index).toBe(n === wait ? 0 : 1)
-    expect(wait.kind).toBe("waiting")
-    expect(wait).toMatchObject({
-      label: "Waiting for approval",
-      secondary: "issue_refund",
-      tool: "issue_refund",
+    // The call asked for in one run and made in the next is one row,
+    // under the model call that asked for it.
+    expect(root.children.map((c) => c.id)).toEqual(["a1", "b2"])
+    expect(m.byId.get("a1")!.children.map((c) => c.id)).toEqual(["b1"])
+    const call = m.byId.get("b1")!
+    expect(m.byId.get("a2")).toBe(call)
+    expect(call).toMatchObject({
+      kind: "tool",
+      label: "issue_refund",
+      start: T0 + 2000,
+      ranFrom: T0 + 2000 + WAIT,
+      end: T0 + 3000 + WAIT,
     })
-    // The approved call ran before the resumed run's model call: that
-    // call did not ask for it.
-    expect(m.byId.get("b2")!.label).toBe("Reply")
-    expect(wait.end - wait.start).toBe(WAIT)
-    expect(wait.note).toContain("approved by operator op_1")
+    expect(call.wait).toMatchObject({ from: T0 + 2000, to: T0 + 2000 + WAIT })
+    expect(workOf(call)).toBe(1000)
+    expect(call.note).toContain("approved by operator op_1")
+    for (const n of m.nodes) expect(n.lane.index).toBe(1)
+    expect(m.byId.get("b2")!.secondary).toBe("answered")
     expect(root.end - root.start).toBe(5000 + WAIT)
-    // The slowest call is a call, never the wait.
-    expect(m.slowestId).toBe("b2")
   })
 
   it("leaves a pending call that never got a decision at zero width", () => {
@@ -356,11 +354,12 @@ describe("buildTrace", () => {
     })
     expect(m.roots[0].label).toBe("support")
     expect(m.roots[0].running).toBe(true)
-    expect(m.roots[0].children.map((c) => c.label)).toEqual([
-      "Call lookup",
+    expect(m.nodes.map((n) => n.label)).toEqual([
+      "support",
+      "Model call",
       "lookup",
     ])
-    const live = m.roots[0].children[1]
+    const live = m.nodes[2]
     expect(live.running).toBe(true)
     expect(live.end).toBe(now)
     expect(m.t1).toBe(now)
@@ -407,13 +406,33 @@ describe("buildTrace", () => {
 describe("rows", () => {
   const m = buildTrace({ spans: handoffSpans(), rootRunId: "p" })
 
-  it("starts with rows deeper than two levels folded", () => {
-    const folded = defaultCollapsed(m)
-    for (const id of folded)
-      expect(m.byId.get(id)!.depth).toBeGreaterThanOrEqual(2)
-    const rows = visibleRows(m, { collapsed: folded })
+  it("shows a subagent's steps, and folds the agents it started", () => {
+    expect([...defaultCollapsed(m)]).toEqual([])
+    const inner = [
+      [
+        "execute_tool",
+        "x",
+        "c1",
+        "p/1/call_1",
+        { "weft.tool.origin": "subagent", "weft.step.index": 0 },
+      ],
+      ["invoke_agent", "y", "x", "deep", {}],
+      ["chat", "z", "y", "deep", {}],
+    ] as const
+    const deep = buildTrace({
+      rootRunId: "p",
+      spans: [
+        ...handoffSpans(),
+        ...inner.map(([op, span_id, parent_span_id, run, attrs]) =>
+          span(op, span_id, 2400, 2900, { span_id, parent_span_id, run, attrs })
+        ),
+      ],
+    })
+    expect([...defaultCollapsed(deep)]).toEqual(["y"])
+    const folded = defaultCollapsed(deep)
+    const rows = visibleRows(deep, { collapsed: folded })
     for (const r of rows)
-      for (const a of ancestorIds(m, r.node.id))
+      for (const a of ancestorIds(deep, r.node.id))
         expect(folded.has(a)).toBe(false)
     expect(visibleRows(m, { collapsed: new Set() })).toHaveLength(
       m.nodes.length
@@ -451,10 +470,17 @@ describe("rows", () => {
       expect(r.node.handoff !== undefined || r.expandable).toBe(true)
   })
 
-  it("an agent's summary bar has one segment per child", () => {
+  it("an agent's summary bar has one segment per call", () => {
     const root = m.roots[0]
     const segs = summarySegments(root)
-    expect(segs).toHaveLength(root.children.length)
+    // Three model calls, the tool and the subagent they asked for.
+    expect(segs.map((s) => s.style)).toEqual([
+      "solid",
+      "dim",
+      "solid",
+      "dim",
+      "solid",
+    ])
     for (const s of segs) {
       expect(s.start).toBeGreaterThanOrEqual(root.start)
       expect(s.end).toBeLessThanOrEqual(root.end)
@@ -573,26 +599,11 @@ describe("landing selection", () => {
   })
 })
 
-describe("statsAt", () => {
+describe("statsOf", () => {
   const { spans, waits, WAIT } = chainSpans()
   const m = buildTrace({ spans, rootRunId: "r1", chain: ["r1", "r2"], waits })
-  it("counts what had happened by the playhead", () => {
-    expect(statsAt(m, T0 + 500)).toMatchObject({
-      modelCalls: 1,
-      toolCalls: 0,
-      tokensIn: 0,
-      elapsed: 500,
-    })
-    expect(statsAt(m, T0 + 900)).toMatchObject({
-      modelCalls: 1,
-      tokensIn: 100,
-      tokensOut: 10,
-    })
-    const mid = statsAt(m, T0 + 2500 + WAIT)
-    expect(mid).toMatchObject({ modelCalls: 1, toolCalls: 1, waited: WAIT })
-  })
-  it("is the whole trace at the end", () => {
-    expect(statsAt(m, Infinity)).toMatchObject({
+  it("counts the whole trace, a call that waited once", () => {
+    expect(statsOf(m)).toMatchObject({
       modelCalls: 2,
       toolCalls: 1,
       tokensIn: 300,
@@ -624,13 +635,12 @@ describe("a denied call", () => {
       rootRunId: "r1",
       chain: ["r1", "r2"],
     })
-  const without = statsAt(
-    buildTrace({ spans, rootRunId: "r1", chain: ["r1", "r2"] }),
-    Infinity
+  const without = statsOf(
+    buildTrace({ spans, rootRunId: "r1", chain: ["r1", "r2"] })
   ).toolCalls
   it("is no tool call and no failure when it never ran", () => {
     const m = model({ "weft.tool.denied": true, "weft.tool.denied_by": "rule" })
-    expect(statsAt(m, Infinity)).toMatchObject({
+    expect(statsOf(m)).toMatchObject({
       toolCalls: without,
       failed: 0,
       denied: 1,
@@ -639,14 +649,14 @@ describe("a denied call", () => {
     expect(n).toMatchObject({
       kind: "tool",
       failed: false,
-      secondary: "denied, not run",
+      secondary: "denied",
     })
-    expect(gist(n)).toBe("Tool call issue_refund · denied, not run")
+    expect(gist(n)).toBe("Tool call issue_refund · denied, did not run")
     expect(failingNode(m)).toBeUndefined()
   })
   it("is a tool call that was denied when a layer refused it on the way", () => {
     const m = model({})
-    expect(statsAt(m, Infinity)).toMatchObject({
+    expect(statsOf(m)).toMatchObject({
       toolCalls: without + 1,
       failed: 0,
       denied: 1,
@@ -669,13 +679,23 @@ describe("scale and ticks", () => {
     expect(s.gaps).toHaveLength(1)
     const g = s.gaps[0]
     expect(g.d0).toBe(2000)
-    expect(g.d1 - g.d0).toBe(400) // 8% of 5 s of activity
-    expect(s.length).toBe(5400)
-    expect(s.toDisplay(602_000)).toBe(2400)
-    expect(s.toDisplay(605_000)).toBe(5400)
-    expect(s.toDisplay(302_000)).toBe(2200)
+    expect(g.d1 - g.d0).toBe(1000) // a fifth of 5 s of activity
+    expect(s.length).toBe(6000)
+    expect(s.toDisplay(602_000)).toBe(3000)
+    expect(s.toDisplay(605_000)).toBe(6000)
+    expect(s.toDisplay(302_000)).toBe(2500)
     for (const t of [0, 1500, 2000, 302_000, 602_000, 604_000, 605_000])
       expect(s.toReal(s.toDisplay(t))).toBeCloseTo(t, 6)
+  })
+
+  it("many waits together leave the work more than half the chart", () => {
+    const waits = Array.from({ length: 20 }, (_, i) => ({
+      from: i * 100_000 + 5000,
+      to: (i + 1) * 100_000,
+    }))
+    const s = makeScale(0, 2_000_000, waits)
+    const cut = s.gaps.reduce((n, g) => n + g.d1 - g.d0, 0)
+    expect(cut / s.length).toBeLessThan(0.5)
   })
 
   it("an open wait runs to the end of the axis", () => {
@@ -737,51 +757,6 @@ describe("scale and ticks", () => {
     const [c, d] = zoomAt(900, 1000, 1000, 2, 1000)
     expect(d).toBe(1000)
     expect(d - c).toBe(200)
-  })
-})
-
-describe("playback clock", () => {
-  const plain = makeScale(0, 10_000)
-  const gapped = makeScale(0, 605_000, [{ from: 2000, to: 602_000 }])
-
-  it("moves at the speed", () => {
-    expect(advance(plain, 0, 1000, 1)).toBe(1000)
-    expect(advance(plain, 1000, 500, 4)).toBe(3000)
-    expect(advance(plain, 9900, 1000, 1)).toBe(10_000)
-  })
-
-  it("crosses a compressed wait in one second, whatever the speed", () => {
-    const g = gapped.gaps[0]
-    for (const speed of [0.5, 1, 4]) {
-      expect(advance(gapped, g.d0, GAP_PLAY_MS, speed)).toBeCloseTo(g.d1, 6)
-      expect(advance(gapped, g.d0, GAP_PLAY_MS / 2, speed)).toBeCloseTo(
-        (g.d0 + g.d1) / 2,
-        6
-      )
-    }
-    // 1 s to the gap, 1 s across it, 0.5 s after it, at 2×.
-    expect(advance(gapped, 0, 1000 + 1000 + 500, 2)).toBeCloseTo(g.d1 + 1000, 6)
-  })
-
-  it("a ten-minute wait adds one second to the whole playback", () => {
-    expect(wallDuration(gapped, 1)).toBe(5000 + GAP_PLAY_MS)
-    expect(wallDuration(gapped, 2)).toBe(2500 + GAP_PLAY_MS)
-    expect(advance(gapped, 0, wallDuration(gapped, 1), 1)).toBeCloseTo(
-      gapped.length,
-      6
-    )
-  })
-
-  it("steps to the previous and next row start, deterministically", () => {
-    const targets = stepTargets(plain, [0, 1000, 1000, 4000, 2500])
-    expect(targets).toEqual([0, 1000, 2500, 4000])
-    expect(stepFrom(targets, 0, 1, plain.length)).toBe(1000)
-    expect(stepFrom(targets, 1000, 1, plain.length)).toBe(2500)
-    expect(stepFrom(targets, 1700, -1, plain.length)).toBe(1000)
-    expect(stepFrom(targets, 1000, -1, plain.length)).toBe(0)
-    expect(stepFrom(targets, 4000, 1, plain.length)).toBe(plain.length)
-    expect(stepFrom(targets, plain.length, -1, plain.length)).toBe(4000)
-    expect(stepFrom(targets, 0, -1, plain.length)).toBe(0)
   })
 })
 
@@ -906,5 +881,154 @@ describe("spans that cannot be drawn as recorded", () => {
     const a = { ...span("chat", "m", 100, 200, { run: "r" }), end: "nope" }
     const m = buildTrace({ spans: [a] })
     expect(m.nodes[0].end).toBe(m.nodes[0].start)
+  })
+})
+
+describe("the slowest mark", () => {
+  /** A run of one agent whose tool calls took these times. */
+  const slowest = (...took: number[]) => {
+    let at = 0
+    const spans = [span("invoke_agent", "a", 0, 1, { span_id: "r", run: "r" })]
+    took.forEach((ms, i) => {
+      spans.push(
+        span("execute_tool", "t", at, at + ms, {
+          span_id: `t${i}`,
+          parent_span_id: "r",
+          run: "r",
+        })
+      )
+      at += ms
+    })
+    return buildTrace({ spans, rootRunId: "r" }).slowestId
+  }
+  it("is on a call that stands out", () => {
+    expect(slowest(900, 400, 300, 2000, 1000)).toBe("t3")
+  })
+  it("is on nothing when 901 ms is the longest among 900 ms", () => {
+    expect(slowest(900, 900, 901, 900, 900, 900)).toBeUndefined()
+  })
+  it("needs five calls, a second, and twice the next one", () => {
+    expect(slowest(100, 100, 100, 5000)).toBeUndefined()
+    expect(slowest(100, 100, 100, 100, 999)).toBeUndefined()
+    expect(slowest(100, 100, 100, 1001, 2000)).toBeUndefined()
+  })
+  it("does not count the time a call waited for a person", () => {
+    const { spans, waits } = chainSpans()
+    const more = [1, 2, 3, 4].map((i) =>
+      span("execute_tool", "t", i, i + 1, { parent_span_id: "a", run: "r1" })
+    )
+    const m = buildTrace({
+      spans: [...spans, ...more],
+      rootRunId: "r1",
+      chain: ["r1", "r2"],
+      waits,
+    })
+    expect(m.slowestId).toBe("b2")
+  })
+})
+
+describe("two calls of one step that wait together", () => {
+  it("both wait, each on its own row", () => {
+    const { spans } = chainSpans()
+    const parked = spans.filter((s) => s.run_id === "r1")
+    const m = buildTrace({
+      spans: [
+        ...parked,
+        span("execute_tool", "issue_refund", 2000, 2000, {
+          span_id: "a3",
+          parent_span_id: "a",
+          run: "r1",
+          attrs: {
+            "weft.tool.pending": true,
+            "weft.step.index": 0,
+            "gen_ai.tool.call.id": "c2",
+          },
+        }),
+      ],
+      rootRunId: "r1",
+      waits: [{ run: "r1", from: T0 + 2000, to: null }],
+      now: T0 + 60_000,
+    })
+    expect(m.byId.get("a1")!.secondary).toBe("asked for 2 calls")
+    for (const id of ["a2", "a3"])
+      expect(m.byId.get(id)).toMatchObject({
+        kind: "waiting",
+        label: "issue_refund",
+        running: true,
+        end: T0 + 60_000,
+      })
+  })
+})
+
+describe("a call whose outcome nobody recorded", () => {
+  const call = {
+    runId: "r",
+    callId: "c1",
+    step: 0,
+    kind: "tool" as const,
+    label: "pay",
+  }
+  const lost = [
+    span("chat", "m", 0, 1000, {
+      span_id: "m0",
+      run: "r",
+      attrs: { "weft.step.index": 0 },
+    }),
+  ]
+  const input = { rootRunId: "r", root: { label: "a", started: T0 } }
+
+  it("is unknown and not failed, though its span ended with an error", () => {
+    const m = buildTrace({
+      ...input,
+      spans: [
+        ...lost,
+        span("execute_tool", "pay", 1000, 4000, {
+          span_id: "t0",
+          run: "r",
+          status: "error",
+          attrs: { "weft.step.index": 0, "gen_ai.tool.call.id": "c1" },
+        }),
+      ],
+      unknown: [call],
+    })
+    expect(m.byId.get("t0")).toMatchObject({ kind: "unknown", failed: false })
+    expect(failingNode(m)).toBeUndefined()
+    expect(statsOf(m).failed).toBe(0)
+    expect(gist(m.byId.get("t0")!)).toBe("Tool call pay · outcome unknown")
+  })
+  it("has a row though no span of it was stored", () => {
+    const m = buildTrace({
+      ...input,
+      spans: lost,
+      unknown: [{ ...call, start: T0 + 1000 }],
+      now: T0 + 9_000_000,
+    })
+    const row = m.byId.get("m0")!.children[0]
+    expect(row).toMatchObject({ kind: "unknown", label: "pay", running: false })
+    // Nothing goes on: the axis ends where the records end.
+    expect(m.t1).toBe(T0 + 1000)
+  })
+  it("says so when there is no record that it started", () => {
+    const m = buildTrace({ ...input, spans: lost, unknown: [call] })
+    const row = m.byId.get("m0")!.children[0]
+    expect(row.note).toBe("No record that it started. It may have.")
+  })
+})
+
+describe("the mark on a wait cut short", () => {
+  const text = (ms: number, open = false) =>
+    gapText(
+      makeScale(0, ms + 5000, [{ from: 1000, to: open ? null : 1000 + ms }])
+        .gaps[0]
+    )
+  it("says its true length", () => {
+    expect(text(720_000)).toBe("waited 12 min")
+    expect(text(400_000)).toBe("waited 6 min 40 s")
+    expect(text(45_000)).toBe("waited 45 s")
+    expect(text(4_320_000)).toBe("waited 1 h 12 min")
+    expect(text(176_400_000)).toBe("waited 2 d 1 h")
+  })
+  it("says a wait still goes on", () => {
+    expect(text(720_000 - 4000, true)).toBe("waits 12 min")
   })
 })

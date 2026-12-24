@@ -73,7 +73,7 @@ function firstStepMs(): number {
 }
 
 describe("buildCompare", () => {
-  it("names a step as the waterfall names a model call", () => {
+  it("names a step by what the model did", () => {
     const facts = stepFacts(spans, failed.a.run_id)
     const m = buildCompare([{ doc: failed }], (id) =>
       id === failed.a.run_id ? facts : undefined

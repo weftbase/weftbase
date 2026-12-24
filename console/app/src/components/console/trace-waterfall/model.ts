@@ -6,7 +6,9 @@
 // - folds a handoff (the tool call and the child agent it started) into
 //   ONE row: the child agent, with the connector that marks the handoff;
 // - folds a chain (a parked run and the runs that resumed it) into one
-//   root, with each wait on a person as a hatched "waiting" row;
+//   root; a call that waited for a person and ran in a later run is one
+//   row, hatched while it waited;
+// - puts the calls a model call asked for under that model call;
 // - adds rows for calls in flight that have no span yet (a live run) and
 //   thin marker rows for context compactions;
 // - gives every row its agent's lane (lib/lanes.ts) and its kind
@@ -50,6 +52,14 @@ export interface LiveCall {
   callId?: string
 }
 
+/** A call nobody recorded the outcome of: it may have happened. Its
+ * stored span is marked, however that span ended; without one the call
+ * gets a row of its own. */
+export type UnknownCall = Omit<LiveCall, "start"> & {
+  /** Absent when no record says that it started. */
+  start?: number
+}
+
 /** A child run that has no agent span yet: a run reports its root span
  * when it ends, so a subagent in flight is known by its run row only. */
 export interface LiveRun {
@@ -78,11 +88,14 @@ export interface TraceInput {
   chain?: readonly string[]
   waits?: readonly TraceWait[]
   live?: readonly LiveCall[]
+  unknown?: readonly UnknownCall[]
   /** Child runs known by their row and not by an agent span yet. */
   liveRuns?: readonly LiveRun[]
   compactions?: readonly (RunCompaction & { run_id?: string })[]
   /** Cost by run id: the label after an agent row's bar. */
   costs?: ReadonlyMap<string, CostLike>
+  /** Cost of a model call by `<run id>/<step>`, for `measure="cost"`. */
+  stepCosts?: ReadonlyMap<string, CostLike>
   /** Stands in for the root row while the run has no root span yet. */
   root?: { label: string; secondary?: string; started: number }
   /** The run is still going: the root and the calls in flight end at
@@ -92,6 +105,13 @@ export interface TraceInput {
 }
 
 export type NodeKind = SpanKind | "marker"
+
+/** One try of a model call. */
+export interface TraceAttempt {
+  start: number
+  end: number
+  failed: boolean
+}
 
 export interface TraceNode {
   /** The span id (the value of `?span=`), or a synthetic id. */
@@ -111,14 +131,15 @@ export interface TraceNode {
   parent?: TraceNode
   children: TraceNode[]
   depth: number
-  /** What is drawn: failed and waiting are laid over the base kind. */
+  /** What is drawn: failed, waiting and unknown are laid over the base
+   * kind. */
   kind: NodeKind
   /** What the row is. */
   base: "agent" | "model" | "tool" | "handoff" | "other" | "marker"
   label: string
   /** The one muted word after the name. */
   secondary?: string
-  /** The tool of a tool call or of a wait, as the server names it. */
+  /** The tool of a tool call, as the server names it. */
   tool?: string
   /** The model of a model call or an agent, in full. */
   model?: string
@@ -139,11 +160,17 @@ export interface TraceNode {
   callId?: string
   tokensIn?: number
   tokensOut?: number
-  /** On an agent row whose run has a cost. */
+  /** On an agent row or a model call whose cost was given. */
   cost?: CostLike
   /** The wait this row draws. */
   wait?: TraceWait
-  /** A retried attempt: ↻ inside the bar. */
+  /** When the call ran, on a row that waited before it. */
+  ranFrom?: number
+  /** Nothing says when the call started: `start` only places the row. */
+  noStart?: boolean
+  /** The tries of a model call that took more than one. */
+  attempts?: TraceAttempt[]
+  /** A retried call: ↻ inside the bar. */
   retry: boolean
   /** One small glyph after the name, with why. */
   glyph?: { what: "truncated" | "max_tokens" | "repaired"; title: string }
@@ -161,7 +188,7 @@ export interface TraceModel {
   t0: number
   t1: number
   waits: TraceWait[]
-  /** The slowest call (a leaf), when there is more than one. */
+  /** The slowest call, when one stands out. */
   slowestId?: string
   running: boolean
   /** Spans the tree could not place as recorded: parent links that
@@ -235,7 +262,7 @@ function glyphOf(s: Span): TraceNode["glyph"] {
 
 /** A refused call, in words, after its name. */
 const DENIAL: Record<Denial, string> = {
-  not_run: "denied, not run",
+  not_run: "denied",
   refused: "denied",
 }
 
@@ -276,9 +303,8 @@ function nodeOf(s: Span, lane: Lane): TraceNode {
     depth: 0,
     kind: failed && base !== "agent" ? "failed" : base,
     base,
-    // A model call is named by what it did once its tool calls are
-    // known (nameModelCalls); a tool by itself, with where it comes from
-    // only when that is not the app.
+    // What a model call did is its muted word once its calls are known
+    // (groupByCall); a tool has one only when it is not the app's own.
     label: base === "model" ? "Model call" : spanLabel(s),
     secondary:
       base === "model" || base === "agent"
@@ -344,58 +370,98 @@ function adopt(parent: TraceNode, child: TraceNode) {
   parent.children.push(child)
 }
 
-/** nameModelCalls names each model call by what it did: the tools it
- * asked for (the tool rows of its step that started after it), a
- * handoff, or the reply. "Model call" stays when that is not known. */
-function nameModelCalls(nodes: Iterable<TraceNode>) {
-  // A parent's children by step, built once per parent: a run with
-  // thousands of calls would otherwise scan its children for each one.
-  const index = new Map<TraceNode, Map<number, TraceNode[]>>()
-  const ofStep = (parent: TraceNode, step: number) => {
-    let byStep = index.get(parent)
-    if (!byStep) {
-      byStep = new Map()
-      for (const c of parent.children) {
-        if (c.step === undefined) continue
-        const list = byStep.get(c.step)
-        if (list) list.push(c)
-        else byStep.set(c.step, [c])
-      }
-      index.set(parent, byStep)
+const isAsked = (n: TraceNode) =>
+  n.base === "tool" || n.base === "handoff" || n.handed
+
+/** askKey: the step whose model call asked for this one. */
+const askKey = (n: TraceNode) =>
+  `${n.handoff?.run_id ?? n.startedBy ?? n.span?.run_id ?? n.runId}/${n.step}`
+
+/** groupByCall puts the calls a model call asked for (those of its step
+ * that started after it) under it, and says what it did. `asked` has the
+ * step of a call whose own span names a later one. */
+function groupByCall(
+  parents: readonly TraceNode[],
+  asked: ReadonlyMap<TraceNode, string>
+) {
+  for (const p of parents) {
+    const models = new Map<string, TraceNode[]>()
+    for (const c of p.children) {
+      if (c.base !== "model" || c.running || c.step === undefined) continue
+      const list = models.get(askKey(c))
+      if (list) list.push(c)
+      else models.set(askKey(c), [c])
     }
-    return byStep.get(step) ?? []
-  }
-  for (const n of nodes) {
-    if (n.base !== "model" || !n.parent || n.failed) continue
-    const asked = (n.step === undefined ? [] : ofStep(n.parent, n.step)).filter(
-      (c) =>
-        c !== n &&
-        c.start >= n.end &&
-        (c.handoff?.run_id ?? c.startedBy ?? c.span?.run_id ?? c.runId) ===
-          (n.span?.run_id ?? n.runId) &&
-        (c.base === "tool" || c.base === "handoff" || c.handed)
-    )
-    const handoffs = asked.filter((c) => c.handed || c.base === "handoff")
-    if (asked.length > 0 && handoffs.length === asked.length) {
-      const names = handoffs.map((c) =>
-        c.handed ? c.label : (c.tool ?? c.label)
-      )
-      n.label = `Hand off to ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`
-    } else if (asked.length > 0) {
-      const names = asked.map((c) => c.tool ?? c.label)
-      n.label = `Call ${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`
-    } else {
-      const reasons = n.span?.attrs["gen_ai.response.finish_reasons"]
-      const calls = n.span?.attrs["weft.model.tool_calls"]
-      if (
-        calls === 0 ||
-        (Array.isArray(reasons) &&
-          reasons.some((r) => r === "stop" || r === "end_turn"))
-      )
-        n.label = "Reply"
-    }
+    if (models.size === 0) continue
+    p.children = p.children.filter((c) => {
+      if (!isAsked(c) || c.step === undefined) return true
+      const by = models
+        .get(asked.get(c) ?? askKey(c))
+        ?.filter((m) => m.end <= c.start)
+        .at(-1)
+      if (by) adopt(by, c)
+      return !by
+    })
   }
 }
+
+/** didWhat: what a model call did, in a word or two. undefined when
+ * that is not known. */
+function didWhat(n: TraceNode): string | undefined {
+  if (n.failed || n.running) return undefined
+  const told = n.span?.attrs["weft.model.tool_calls"]
+  const calls =
+    typeof told === "number" ? told : n.children.filter(isAsked).length
+  if (calls > 0) return `asked for ${calls} ${calls === 1 ? "call" : "calls"}`
+  const reasons = n.span?.attrs["gen_ai.response.finish_reasons"]
+  if (
+    told === 0 ||
+    (Array.isArray(reasons) &&
+      reasons.some((x) => x === "stop" || x === "end_turn"))
+  )
+    return "answered"
+  return undefined
+}
+
+/** slowestCall: the call that took a second or more and at least twice as
+ * long as the next one, among five or more. The time a call waited for a
+ * person is not its own. */
+function slowestCall(nodes: readonly TraceNode[]): string | undefined {
+  let first: TraceNode | undefined
+  let second = 0
+  let finished = 0
+  for (const n of nodes) {
+    if (n.running || n.kind === "waiting" || n.kind === "unknown") continue
+    if (n.denied === "not_run") continue
+    if (n.base === "other") {
+      // A span inside a call is part of that call's time.
+      if (n.children.length > 0 || insideCall(n)) continue
+    } else if (n.base !== "model" && n.base !== "tool") continue
+    finished++
+    const took = workOf(n)
+    const best = first ? workOf(first) : 0
+    if (took > best) {
+      second = best
+      first = n
+    } else second = Math.max(second, took)
+  }
+  return first &&
+    finished >= 5 &&
+    workOf(first) >= 1000 &&
+    workOf(first) >= 2 * second
+    ? first.id
+    : undefined
+}
+
+function insideCall(n: TraceNode): boolean {
+  for (let p = n.parent; p && p.base !== "agent"; p = p.parent)
+    if (p.base !== "other") return true
+  return false
+}
+
+/** workOf: how long the row took, a wait before it left out. */
+export const workOf = (n: TraceNode) =>
+  Math.max(0, n.end - (n.ranFrom ?? n.start))
 
 /** liveIds: the ids the row had (or would have had) before its span
  * arrived: `run:<id>` for a child run, `live:…` for a call. */
@@ -434,7 +500,11 @@ export function withNow(st: TraceStructure, now: number): TraceModel {
     const n = nodes[i]
     if (n.base !== "agent" || n.children.length === 0) continue
     let end = n.end
-    for (const c of n.children) if (c.end > end) end = c.end
+    for (const c of n.children) {
+      end = Math.max(end, c.end)
+      if (c.base === "model")
+        for (const asked of c.children) end = Math.max(end, asked.end)
+    }
     n.end = end
   }
   let t0 = Infinity
@@ -535,24 +605,26 @@ export function buildStructure(input: TraceInput): TraceStructure {
   }
 
   // 1b. A model call's attempts (a retry, a fallback to another model)
-  // are spans under it. They are part of the call, not rows: the call's
-  // bar carries ↻ and its detail lists them.
+  // are spans under it: pieces of the call's bar, not rows.
   for (const n of [...bySpan.values()]) {
     if (n.base !== "model") continue
-    const attempts = n.children.filter(
+    const tries = n.children.filter(
       (c) =>
         c.base === "other" &&
         c.children.length === 0 &&
         c.span?.attrs["weft.attempt.index"] !== undefined
     )
-    if (attempts.length === 0) continue
-    n.children = n.children.filter((c) => !attempts.includes(c))
-    for (const c of attempts) {
+    if (tries.length === 0) continue
+    n.children = n.children.filter((c) => !tries.includes(c))
+    for (const c of tries) {
       n.aliases.push(c.id)
       n.spans.push(...c.spans)
       bySpan.set(c.id, n)
     }
-    if (attempts.length > 1) n.retry = true
+    if (tries.length > 1)
+      n.attempts = tries
+        .map(({ start, end, failed }) => ({ start, end, failed }))
+        .sort((a, b) => a.start - b.start)
   }
 
   let roots = top
@@ -590,7 +662,6 @@ export function buildStructure(input: TraceInput): TraceStructure {
         input.root.started,
         input.root.started
       )
-      atNow(primary)
       primary.secondary = shortModel(input.root.secondary)
       primary.model = input.root.secondary
       primary.runId = head
@@ -667,19 +738,22 @@ export function buildStructure(input: TraceInput): TraceStructure {
     }
   }
 
-  // 5. Waits on a person: the pending call's row becomes the hatched
-  // interval; a wait with no such row gets a row of its own.
+  // 5. Waits on a person: the pending call's row is hatched; a wait with
+  // no such row gets a row of its own. Calls parked together share one.
   const waits = [...(input.waits ?? [])].sort((a, b) => a.from - b.from)
   const drawn = new Set<TraceWait>()
   for (const n of new Set(bySpan.values())) {
     if (n.span?.attrs["weft.tool.pending"] !== true) continue
+    const far = (w: TraceWait) => Math.abs(w.from - n.start)
+    const near = (list: TraceWait[]) =>
+      list.reduce<TraceWait | undefined>(
+        (best, w) => (best && far(best) <= far(w) ? best : w),
+        undefined
+      )
     const wait =
-      waits.find(
-        (w) => !drawn.has(w) && w.run !== undefined && w.run === n.runId
-      ) ?? waits.find((w) => !drawn.has(w) && Math.abs(w.from - n.start) < 5000)
+      near(waits.filter((w) => w.run !== undefined && w.run === n.runId)) ??
+      near(waits.filter((w) => far(w) < 5000))
     n.kind = "waiting"
-    n.label = "Waiting for approval"
-    n.secondary = n.tool
     n.lane = LANES[0]
     if (wait) {
       drawn.add(wait)
@@ -693,6 +767,38 @@ export function buildStructure(input: TraceInput): TraceStructure {
       n.note =
         "This call did not run: it was waiting on a person when the run ended"
     }
+  }
+  // 5a. The call as it was asked for and as it ran after the decision are
+  // spans of two runs, and one row.
+  const askedIn = new Map<TraceNode, string>()
+  const parked = new Map<string, TraceNode>()
+  for (const n of [...new Set(bySpan.values())].sort(
+    (a, b) => a.start - b.start
+  )) {
+    if (!n.callId || (n.base !== "tool" && n.base !== "handoff")) continue
+    const key = `${canon(n.runId)} ${n.callId}`
+    const before = parked.get(key)
+    parked.delete(key)
+    if (n.kind === "waiting") parked.set(key, n)
+    if (!before?.wait || before.wait.to === null) continue
+    if (n.kind === "waiting") {
+      if (!n.wait) continue
+      n.wait = { ...n.wait, from: before.wait.from }
+    } else {
+      n.wait = before.wait
+      n.ranFrom = n.start
+      n.note = before.note ?? n.note
+    }
+    n.start = before.start
+    n.aliases.push(before.id, ...before.aliases)
+    n.spans.push(...before.spans)
+    askedIn.set(n, askedIn.get(before) ?? askKey(before))
+    for (const id of [before.id, ...before.aliases]) bySpan.set(id, n)
+    if (before.parent)
+      before.parent.children = before.parent.children.filter(
+        (c) => c !== before
+      )
+    else roots = roots.filter((x) => x !== before)
   }
   if (primary)
     waits.forEach((w, i) => {
@@ -751,6 +857,71 @@ export function buildStructure(input: TraceInput): TraceStructure {
       adopt(agentOfRun.get(c.runId) ?? primary, n)
     }
 
+  // 6a. Calls nobody recorded the outcome of.
+  const known = input.unknown?.length
+    ? [...new Set([...bySpan.values(), ...agentOfRun.values()])]
+    : []
+  for (const u of input.unknown ?? []) {
+    const key = `${u.runId}/${u.step}`
+    const ofStep = known.filter(
+      (x) => askKey(x) === key || askedIn.get(x) === key
+    )
+    let n = ofStep.find((x) =>
+      u.kind === "model"
+        ? x.base === "model"
+        : isAsked(x) && x.callId === u.callId
+    )
+    if (!n && primary) {
+      const asker = ofStep.filter((x) => x.base === "model").at(-1)
+      const owner = agentOfRun.get(u.runId) ?? primary
+      const start = u.start ?? asker?.end ?? owner.start
+      n = synthetic(
+        `live:${u.runId}:${u.kind}:${u.step ?? ""}:${u.callId ?? ""}`,
+        u.kind,
+        "unknown",
+        u.kind === "model" ? "Model call" : u.label,
+        laneOf(u.runId),
+        start,
+        // As far as its run reported anything.
+        known.reduce(
+          (end, x) => (x.runId === u.runId ? Math.max(end, x.end) : end),
+          start
+        )
+      )
+      n.secondary = u.kind === "model" ? shortModel(u.label) : u.secondary
+      n.model = u.kind === "model" ? u.label : undefined
+      n.tool = u.kind === "tool" ? u.label : undefined
+      n.runId = u.runId
+      n.step = u.step
+      n.callId = u.callId
+      n.noStart = u.start === undefined
+      adopt(owner, n)
+    }
+    if (!n) continue
+    n.kind = "unknown"
+    n.failed = false
+    n.note = n.noStart
+      ? "No record that it started. It may have."
+      : "No record says how it ended. It may have happened."
+  }
+
+  // 6b. A model call and what it asked for read as one group.
+  {
+    const parents: TraceNode[] = []
+    const calls: TraceNode[] = []
+    const stack = [...roots]
+    for (let n = stack.pop(); n; n = stack.pop()) {
+      if (n.base === "model") calls.push(n)
+      if (n.children.length > 0) parents.push(n)
+      stack.push(...n.children)
+    }
+    groupByCall(parents, askedIn)
+    for (const n of calls) {
+      n.secondary = didWhat(n) ?? n.secondary
+      n.cost = input.stepCosts?.get(askKey(n))
+    }
+  }
+
   // 7. Compaction markers, at the model call of their step.
   if (primary)
     (input.compactions ?? []).forEach((c, i) => {
@@ -772,8 +943,6 @@ export function buildStructure(input: TraceInput): TraceStructure {
       n.note = c.reason
       adopt(owner, n)
     })
-
-  nameModelCalls(new Set(bySpan.values()))
 
   if (primary && input.running) {
     primary.running = true
@@ -818,16 +987,6 @@ export function buildStructure(input: TraceInput): TraceStructure {
   for (const r of roots) walk(r, 0)
   for (const [a, n] of stood) if (!byId.has(a)) byId.set(a, n)
 
-  let slowest: TraceNode | undefined
-  let leaves = 0
-  for (const n of nodes) {
-    if (n.children.length > 0 || n.running) continue
-    if (n.base !== "model" && n.base !== "tool" && n.base !== "other") continue
-    if (n.kind === "waiting" || n.denied === "not_run") continue
-    leaves++
-    if (!slowest || n.end - n.start > slowest.end - slowest.start) slowest = n
-  }
-
   return {
     roots,
     nodes,
@@ -837,10 +996,7 @@ export function buildStructure(input: TraceInput): TraceStructure {
     rootStarted: input.root?.started,
     repaired: cycles > 0 || unreadable > 0 ? { cycles, unreadable } : undefined,
     waits,
-    slowestId:
-      leaves > 1 && slowest && slowest.end > slowest.start
-        ? slowest.id
-        : undefined,
+    slowestId: slowestCall(nodes),
     running: !!input.running,
   }
 }
@@ -848,7 +1004,7 @@ export function buildStructure(input: TraceInput): TraceStructure {
 // ── Rows ────────────────────────────────────────────────────────────
 
 /** The kinds the legend filters on. */
-export type LegendKind = "model" | "tool" | "waiting" | "handoff" | "failed"
+export type LegendKind = Exclude<SpanKind, "agent" | "other">
 
 /** isKind: does the row count as `kind` for the legend filter? */
 export function isKind(n: TraceNode, kind: LegendKind): boolean {
@@ -856,7 +1012,9 @@ export function isKind(n: TraceNode, kind: LegendKind): boolean {
     case "failed":
       return n.failed
     case "waiting":
-      return n.kind === "waiting"
+      return n.wait !== undefined || n.kind === "waiting"
+    case "unknown":
+      return n.kind === "unknown"
     case "handoff":
       return n.handed || n.base === "handoff"
     default:
@@ -927,12 +1085,17 @@ export function visibleRows(model: TraceModel, f: RowFilter): TraceRow[] {
     })
 }
 
-/** defaultCollapsed: rows deeper than two levels start folded, so a
- * subagent shows as one row with its summary bar. */
+/** defaultCollapsed: a subagent shows its steps; the agents it started
+ * (and anything else that deep) start as one row with a summary bar. The
+ * calls under a model call are not a level of their own. */
 export function defaultCollapsed(model: TraceModel): Set<string> {
   const ids = new Set<string>()
-  for (const n of model.nodes)
-    if (n.depth >= 2 && n.children.length > 0) ids.add(n.id)
+  const level = new Map<TraceNode, number>()
+  for (const n of model.nodes) {
+    const up = n.parent ? level.get(n.parent)! : -1
+    level.set(n, n.base === "model" ? up : up + 1)
+    if (n.base !== "model" && up >= 1 && n.children.length > 0) ids.add(n.id)
+  }
   return ids
 }
 
@@ -987,7 +1150,7 @@ export function landingSelection(
 // ── Figures ─────────────────────────────────────────────────────────
 
 export interface TraceStats {
-  /** Real milliseconds from the start to `at`. */
+  /** Real milliseconds from the start to the end. */
   elapsed: number
   /** …of which waiting on a person. */
   waited: number
@@ -1009,12 +1172,11 @@ function inCountedCall(n: TraceNode): boolean {
   return false
 }
 
-/** statsAt counts what had happened by the real time `at`: calls that
- * had started, tokens of the model calls that had ended. With `at` at
- * or past the end it is the whole trace. */
-export function statsAt(model: TraceModel, at: number): TraceStats {
+/** statsOf counts what has happened: every call that started, the tokens
+ * of the model calls that ended. */
+export function statsOf(model: TraceModel): TraceStats {
   const s: TraceStats = {
-    elapsed: Math.max(0, Math.min(at, model.t1) - model.t0),
+    elapsed: model.t1 - model.t0,
     waited: 0,
     tokensIn: 0,
     tokensOut: 0,
@@ -1023,16 +1185,13 @@ export function statsAt(model: TraceModel, at: number): TraceStats {
     failed: 0,
     denied: 0,
   }
-  for (const w of model.waits) {
-    const to = Math.min(at, w.to ?? model.t1)
-    if (to > w.from) s.waited += to - w.from
-  }
+  for (const w of model.waits)
+    s.waited += Math.max(0, (w.to ?? model.t1) - w.from)
   for (const n of model.nodes) {
-    if (n.start > at || n.kind === "marker") continue
-    const ended = n.end <= at && !n.running
+    if (n.kind === "marker") continue
     if (n.base === "model") {
       s.modelCalls++
-      if (ended) {
+      if (!n.running) {
         s.tokensIn += n.tokensIn ?? 0
         s.tokensOut += n.tokensOut ?? 0
       }
@@ -1043,37 +1202,46 @@ export function statsAt(model: TraceModel, at: number): TraceStats {
     )
       s.toolCalls++
     else if (n.base === "handoff") s.toolCalls++
-    if (!ended) continue
+    if (n.running) continue
     if (n.denied) s.denied++
     else if (n.failed && n.base !== "agent" && !inCountedCall(n)) s.failed++
   }
   return s
 }
 
+export type SegmentStyle = "solid" | "dim" | "failed" | "hatch" | "unknown"
+
 export interface Segment {
   start: number
   end: number
-  style: "solid" | "dim" | "failed" | "hatch"
+  style: SegmentStyle
   lane: Lane
 }
 
-/** summarySegments: an agent row's bar, its children on one line. */
+/** summarySegments: an agent row's bar, its calls on one line. */
 export function summarySegments(n: TraceNode): Segment[] {
   return n.children
-    .filter((c) => c.kind !== "marker")
-    .map((c) => ({
-      start: c.start,
-      end: c.end,
-      lane: c.lane,
-      style:
-        c.kind === "waiting"
-          ? "hatch"
+    .flatMap((c) => (c.base === "model" ? [c, ...c.children] : [c]))
+    .filter((c) => c.kind !== "marker" && !c.noStart)
+    .flatMap((c): Segment[] => {
+      const { lane, start, end } = c
+      if (c.kind === "waiting") return [{ start, end, lane, style: "hatch" }]
+      const style =
+        c.kind === "unknown"
+          ? "unknown"
           : c.failed && c.base !== "agent"
             ? "failed"
             : c.base === "model"
               ? "solid"
-              : "dim",
-    }))
+              : "dim"
+      return c.ranFrom === undefined
+        ? [{ start, end, lane, style }]
+        : [
+            { start, end: c.wait?.to ?? c.ranFrom, lane, style: "hatch" },
+            { start: c.ranFrom, end, lane, style },
+          ]
+    })
+    .sort((a, b) => a.start - b.start)
 }
 
 /** gist: the row in one line, for the hover tooltip. */
@@ -1081,23 +1249,25 @@ export function gist(n: TraceNode): string {
   if (n.kind === "marker") return n.label
   const what = n.handed
     ? "Handoff to"
-    : n.kind === "waiting"
-      ? "Waiting on"
-      : n.base === "agent"
-        ? "Agent"
-        : n.base === "model"
-          ? "Model call"
-          : n.base === "tool" || n.base === "handoff"
-            ? "Tool call"
-            : "Span"
+    : n.base === "agent"
+      ? "Agent"
+      : n.base === "tool" || n.base === "handoff"
+        ? "Tool call"
+        : "Span"
   const tail = n.failed
     ? ` · failed${n.spans[0]?.attrs["error.type"] ? ` (${String(n.spans[0].attrs["error.type"])})` : ""}`
     : n.denied
-      ? ` · ${DENIAL[n.denied]}`
-      : n.running && n.kind !== "waiting"
-        ? " · running"
-        : ""
-  if (n.kind === "waiting") return `${n.label}: ${n.tool ?? "a call"}${tail}`
+      ? ` · ${DENIAL[n.denied]}${n.denied === "not_run" ? ", did not run" : ""}`
+      : n.kind === "unknown"
+        ? " · outcome unknown"
+        : n.kind === "waiting"
+          ? n.running
+            ? " · waiting for a person"
+            : " · waited for a person"
+          : n.running
+            ? " · running"
+            : ""
+  if (n.base === "tool" && !n.tool) return n.label
   if (n.base === "model")
     return `${n.label}${n.model ? ` · ${n.model}` : ""}${tail}`
   return `${what} ${n.label}${n.model ? ` · ${n.model}` : ""}${tail}`

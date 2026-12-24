@@ -77,7 +77,9 @@ describe("a row of the runs list", () => {
   const chained = pick((r) => !!r.chain && r.chain.runs.length > 1)
   const failed = pick((r) => r.error_type === "max_steps")
   const cancelled = pick((r) => r.status === "cancelled")
-  const modelError = pick((r) => r.error_type === "model_error")
+  const modelError = pick(
+    (r) => r.error_type === "model_error" && r.agent === "support"
+  )
   // It delegated to a subagent whose model has no price.
   const parent = pick(
     (r) => !r.delegated_cost_known && (r.delegated_usage?.input_tokens ?? 0) > 0
@@ -454,13 +456,13 @@ describe("the agent inventory", () => {
   it("counts registered agents, and says how many are not", () => {
     // The rows hold agents no build registered; `totals.agents` counts
     // the registered ones only. The header counts the rows.
-    expect(summary.agents.length).toBe(summary.totals.agents + 5)
+    expect(summary.agents.length).toBe(summary.totals.agents + 10)
     expect(agentCounts(summary.agents)).toEqual({
       registered: summary.totals.agents,
-      unregistered: 5,
+      unregistered: 10,
     })
     expect(inventoryHeader(summary)).toBe(
-      "5 registered · 5 seen in runs only · 18 tools"
+      "8 registered · 10 seen in runs only · 27 tools"
     )
     expect(
       inventoryHeader({
@@ -522,7 +524,18 @@ describe("the agent inventory", () => {
   it("knows which agents are not registered", () => {
     expect(
       summary.agents.filter((a) => !a.registered).map((a) => a.name)
-    ).toEqual(["desk", "billing", "price-checker", "loyalty", "recommender"])
+    ).toEqual([
+      "desk",
+      "supplier-quotes",
+      "buyer",
+      "billing",
+      "freight",
+      "price-checker",
+      "customs",
+      "loyalty",
+      "tariffs",
+      "recommender",
+    ])
   })
 
   it("says what changed in a version", () => {

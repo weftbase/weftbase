@@ -5,8 +5,8 @@
   "agent": "desk",
   "turns": 12,
   "runs": 18,
-  "first_seen": "2026-12-24T00:54:41.870569005Z",
-  "last_seen": "2026-12-24T00:55:08.115812968Z",
+  "first_seen": "2026-12-24T02:51:08.275624451Z",
+  "last_seen": "2026-12-24T02:51:34.515657932Z",
   "status": "succeeded",
   "usage": {
     "input_tokens": 9410,
@@ -22,7 +22,7 @@
     "cost_reason": "no cache split reported; a cached prompt may be overstated",
     "cache": "not_reported"
   },
-  "title": "Gift wrap, this month's orders",
+  "title": "Gift wrap and this month's orders: a long chat, summarised on the way",
   "first_prompt": "Hi, has order #1042 shipped yet?",
   "ended_turns": 2,
   "outcomes": [
@@ -61,8 +61,8 @@
       "agent": "price-checker",
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-24T00:55:05.211459326Z",
-      "last_seen": "2026-12-24T00:55:07.414403245Z",
+      "first_seen": "2026-12-24T02:51:31.611912656Z",
+      "last_seen": "2026-12-24T02:51:33.814526969Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 370,
@@ -73,9 +73,9 @@
         "succeeded"
       ],
       "parent_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
-      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaad.call_price_check_38",
+      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaae.call_price_check_46",
       "parent_turn": 12,
-      "parent_turn_key": "00000000000000000000000000000026",
+      "parent_turn_key": "00000000000000000000000000000028",
       "cost_usd": 0.000083,
       "cost_known": true,
       "cost_reason": "no cache split reported; a cached prompt may be overstated",

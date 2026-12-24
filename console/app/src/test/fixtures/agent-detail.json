@@ -6,7 +6,7 @@
     "staging": "agv_00000000000000000000000002"
   },
   "versions": 2,
-  "created_at": "2026-12-24T00:52:12.486539909Z",
+  "created_at": "2026-12-24T02:47:59.469841405Z",
   "placement": "local",
   "model": {
     "provider": "openai",
@@ -33,7 +33,7 @@
     "labels": [
       "staging"
     ],
-    "created_at": "2026-12-24T00:52:12.524396711Z",
+    "created_at": "2026-12-24T02:47:59.505831191Z",
     "placement": "local",
     "manifest": {
       "model": {
@@ -135,7 +135,7 @@
       "labels": [
         "prod"
       ],
-      "created_at": "2026-12-24T00:52:12.486667922Z",
+      "created_at": "2026-12-24T02:47:59.469913091Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -218,7 +218,7 @@
       "labels": [
         "staging"
       ],
-      "created_at": "2026-12-24T00:52:12.524396711Z",
+      "created_at": "2026-12-24T02:47:59.505831191Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -321,7 +321,7 @@
       "labels": [
         "staging"
       ],
-      "created_at": "2026-12-24T00:52:12.524396711Z",
+      "created_at": "2026-12-24T02:47:59.505831191Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -422,7 +422,7 @@
       "labels": [
         "prod"
       ],
-      "created_at": "2026-12-24T00:52:12.486667922Z",
+      "created_at": "2026-12-24T02:47:59.469913091Z",
       "placement": "local",
       "manifest": {
         "model": {
@@ -496,8 +496,8 @@
     }
   ],
   "stats": {
-    "since": "2026-12-23T00:55:18.9003016Z",
-    "until": "2026-12-24T00:55:18.9003016Z",
+    "since": "2026-12-23T02:51:59.982071253Z",
+    "until": "2026-12-24T02:51:59.982071253Z",
     "runs": 44,
     "succeeded": 39,
     "failed": 3,
@@ -518,12 +518,12 @@
       "dropped": 0,
       "failure_rate": 0.030303,
       "duration_ms": {
-        "p50": 501.272549,
-        "p95": 3554.859949,
+        "p50": 501.115705,
+        "p95": 3553.720757,
         "n": 34
       }
     },
     "last_run_id": "run_00000000000000000000000001",
-    "last_run_at": "2026-12-24T00:55:13.174717784Z"
+    "last_run_at": "2026-12-24T02:51:54.198670264Z"
   }
 }

@@ -1,6 +1,117 @@
 {
-  "total": 11,
+  "total": 24,
   "sessions": [
+    {
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaad",
+      "namespace": "back-office",
+      "public_id": "",
+      "agent": "buyer",
+      "turns": 1,
+      "runs": 1,
+      "first_seen": "2026-12-24T02:51:49.942814659Z",
+      "last_seen": "2026-12-24T02:51:50.644007029Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 280,
+        "output_tokens": 16
+      },
+      "title": "Order on hold, with a record this version does not know",
+      "first_prompt": "Keep order #1042 on hold until Monday.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "cost_usd": 0.00036,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaae",
+      "namespace": "back-office",
+      "public_id": "",
+      "agent": "buyer",
+      "turns": 1,
+      "runs": 2,
+      "first_seen": "2026-12-24T02:51:43.432270077Z",
+      "last_seen": "2026-12-24T02:51:49.94206092Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 720,
+        "output_tokens": 64
+      },
+      "title": "Import costs: the tariff lookup failed, three agents down",
+      "first_prompt": "What would it cost to import 40 kettles from Porto?",
+      "outcomes": [
+        "succeeded"
+      ],
+      "cost_usd": 0.00104,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "delegated_usage": {
+        "input_tokens": 940,
+        "output_tokens": 114
+      },
+      "delegated_cost": {
+        "cost_usd": 0.000209,
+        "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported"
+      }
+    },
+    {
+      "session_id": "c00000000000000000000000000000002",
+      "namespace": "back-office",
+      "public_id": "",
+      "agent": "freight",
+      "turns": 1,
+      "runs": 2,
+      "first_seen": "2026-12-24T02:51:44.233854149Z",
+      "last_seen": "2026-12-24T02:51:49.04048887Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 940,
+        "output_tokens": 114
+      },
+      "first_prompt": "Freight for 40 kettles from Porto.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "parent_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaae",
+      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaaf.call_ask_freight_54",
+      "parent_turn": 1,
+      "parent_turn_key": "00000000000000000000000000000036",
+      "cost_usd": 0.000209,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaaf",
+      "namespace": "back-office",
+      "public_id": "",
+      "agent": "buyer",
+      "turns": 3,
+      "runs": 6,
+      "first_seen": "2026-12-24T02:51:36.021083339Z",
+      "last_seen": "2026-12-24T02:51:43.431539601Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 2100,
+        "output_tokens": 114
+      },
+      "title": "Small orders: two allowed in advance, the third had to ask",
+      "first_prompt": "Order 20 tea towels.",
+      "outcomes": [
+        "succeeded",
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.00267,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
     {
       "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaab",
       "namespace": "storefront",
@@ -8,19 +119,19 @@
       "agent": "desk",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T00:55:08.118183915Z",
-      "last_seen": "2026-12-24T00:55:09.620538236Z",
+      "first_seen": "2026-12-24T02:51:34.517256454Z",
+      "last_seen": "2026-12-24T02:51:36.019962653Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T00:55:09.62Z",
-        "expires": "2026-12-25T00:55:09.62Z"
+        "oldest": "2026-12-24T02:51:36.02Z",
+        "expires": "2026-12-25T02:51:36.02Z"
       },
       "usage": {
         "input_tokens": 1010,
         "output_tokens": 56
       },
-      "title": "Gift wrap, this month's orders",
+      "title": "Returning the kettle: a copy of an earlier chat, waits in the store's app",
       "first_prompt": "What if I return the kettle instead?",
       "outcomes": [
         "succeeded",
@@ -39,8 +150,8 @@
       "agent": "desk",
       "turns": 12,
       "runs": 18,
-      "first_seen": "2026-12-24T00:54:41.870569005Z",
-      "last_seen": "2026-12-24T00:55:08.115812968Z",
+      "first_seen": "2026-12-24T02:51:08.275624451Z",
+      "last_seen": "2026-12-24T02:51:34.515657932Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 9410,
@@ -56,7 +167,7 @@
         "cost_reason": "no cache split reported; a cached prompt may be overstated",
         "cache": "not_reported"
       },
-      "title": "Gift wrap, this month's orders",
+      "title": "Gift wrap and this month's orders: a long chat, summarised on the way",
       "first_prompt": "Hi, has order #1042 shipped yet?",
       "ended_turns": 2,
       "outcomes": [
@@ -95,8 +206,8 @@
       "agent": "price-checker",
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-24T00:55:05.211459326Z",
-      "last_seen": "2026-12-24T00:55:07.414403245Z",
+      "first_seen": "2026-12-24T02:51:31.611912656Z",
+      "last_seen": "2026-12-24T02:51:33.814526969Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 370,
@@ -107,10 +218,232 @@
         "succeeded"
       ],
       "parent_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
-      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaad.call_price_check_38",
+      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaae.call_price_check_46",
       "parent_turn": 12,
-      "parent_turn_key": "00000000000000000000000000000026",
+      "parent_turn_key": "00000000000000000000000000000028",
       "cost_usd": 0.000083,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaae",
+      "public_id": "",
+      "agent": "refunds",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-24T02:51:05.532832941Z",
+      "last_seen": "2026-12-24T02:51:08.248873329Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 1430,
+        "output_tokens": 98
+      },
+      "title": "Store credit: a newer version of the agent took over",
+      "first_prompt": "How long do I have to return a pan?",
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.00576,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaaf",
+      "public_id": "",
+      "agent": "refunds",
+      "turns": 1,
+      "runs": 2,
+      "first_seen": "2026-12-24T02:50:58.196379297Z",
+      "last_seen": "2026-12-24T02:51:05.518303642Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 830,
+        "output_tokens": 174
+      },
+      "title": "Three refunds in one message, all refused",
+      "first_prompt": "Refund my last three orders: #1042, #1077 and #1090.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "cost_usd": 0.0051,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaag",
+      "public_id": "",
+      "agent": "refunds",
+      "turns": 1,
+      "runs": 1,
+      "first_seen": "2026-12-24T02:50:55.810915887Z",
+      "last_seen": "2026-12-24T02:50:58.164283798Z",
+      "status": "waiting",
+      "waiting": {
+        "count": 2,
+        "oldest": "2026-12-24T02:50:58.164283798Z"
+      },
+      "usage": {
+        "input_tokens": 1122,
+        "output_tokens": 156
+      },
+      "title": "Two refunds in one message, both wait for a yes",
+      "first_prompt": "Orders #1042 and #1077 both arrived damaged. Please refund them.",
+      "outcomes": [
+        "waiting"
+      ],
+      "cost_usd": 0.005706,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaah",
+      "public_id": "",
+      "agent": "labels",
+      "turns": 1,
+      "runs": 1,
+      "first_seen": "2026-12-24T02:50:53.118830938Z",
+      "last_seen": "2026-12-24T02:50:55.777403841Z",
+      "status": "failed",
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "title": "Shipping labels: the worker was lost while printing",
+      "first_prompt": "Print the shipping labels for today's orders.",
+      "failed_turns": 1,
+      "outcomes": [
+        "failed"
+      ],
+      "cost_usd": null,
+      "cost_known": false,
+      "cost_badge": "unknown",
+      "cost_reason": "1 of 1 runs' cost not known (the run's end never arrived, its spans report no usage, or its records are not stored)",
+      "cache": "exact"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaai",
+      "public_id": "",
+      "agent": "warehouse",
+      "turns": 1,
+      "runs": 1,
+      "first_seen": "2026-12-24T02:50:52.204907189Z",
+      "last_seen": "2026-12-24T02:50:53.107258136Z",
+      "status": "waiting",
+      "waiting": {
+        "count": 1,
+        "oldest": "2026-12-24T02:50:53.107258136Z",
+        "expires": "2026-12-24T03:05:53.107258136Z"
+      },
+      "usage": {
+        "input_tokens": 440,
+        "output_tokens": 40
+      },
+      "title": "Kettle order: needs an answer within 15 minutes",
+      "first_prompt": "Order 40 red kettles from Kiln \u0026 Co.",
+      "outcomes": [
+        "waiting"
+      ],
+      "cost_usd": 0.0015,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaaj",
+      "public_id": "",
+      "agent": "warehouse",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-24T02:50:44.039762787Z",
+      "last_seen": "2026-12-24T02:50:52.177637314Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 6480,
+        "output_tokens": 676
+      },
+      "title": "Eight suppliers asked for a price at the same time",
+      "first_prompt": "Ask all eight suppliers what 40 red kettles would cost.",
+      "outcomes": [
+        "succeeded",
+        "succeeded"
+      ],
+      "cost_usd": 0.013212,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaak",
+      "public_id": "",
+      "agent": "warehouse",
+      "turns": 1,
+      "runs": 1,
+      "first_seen": "2026-12-24T02:50:40.389640285Z",
+      "last_seen": "2026-12-24T02:50:43.992600199Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 990,
+        "output_tokens": 74
+      },
+      "title": "Courier invoice: the bank did not answer, it may have been paid",
+      "first_prompt": "Pay the courier's October invoice, $86.40.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "cost_usd": 0.003215,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaal",
+      "public_id": "",
+      "agent": "warehouse",
+      "turns": 2,
+      "runs": 2,
+      "first_seen": "2026-12-24T02:50:30.655404063Z",
+      "last_seen": "2026-12-24T02:50:40.388942551Z",
+      "status": "failed",
+      "usage": {
+        "input_tokens": 4790,
+        "output_tokens": 198
+      },
+      "title": "Restocking two products: one step failed, then the whole second request",
+      "first_prompt": "Restock the red kettle: 40 pieces, delivered on Thursday if you can.",
+      "failed_turns": 1,
+      "outcomes": [
+        "succeeded",
+        "failed"
+      ],
+      "cost_usd": 0.013955,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported"
+    },
+    {
+      "session_id": "ses_aaaaaaaaaaaaaaam",
+      "public_id": "pub_gift_4471",
+      "agent": "concierge",
+      "turns": 1,
+      "runs": 1,
+      "first_seen": "2026-12-24T02:50:06.529494125Z",
+      "last_seen": "2026-12-24T02:50:14.187430768Z",
+      "status": "succeeded",
+      "usage": {
+        "input_tokens": 2876,
+        "output_tokens": 195
+      },
+      "title": "Coffee gift: the first model kept failing, another one answered",
+      "first_prompt": "I need a gift for a friend who loves pour-over coffee, under $80.",
+      "outcomes": [
+        "succeeded"
+      ],
+      "cost_usd": 0.000548,
       "cost_known": true,
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported"
@@ -121,8 +454,8 @@
       "agent": "refunds",
       "turns": 2,
       "runs": 3,
-      "first_seen": "2026-12-24T00:53:50.438426112Z",
-      "last_seen": "2026-12-24T00:54:01.476769423Z",
+      "first_seen": "2026-12-24T02:49:37.369053313Z",
+      "last_seen": "2026-12-24T02:49:48.400348152Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 3770,
@@ -139,13 +472,13 @@
       "cache": "not_reported"
     },
     {
-      "session_id": "ses_aaaaaaaaaaaaaaae",
+      "session_id": "ses_aaaaaaaaaaaaaaan",
       "public_id": "",
       "agent": "support",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T00:53:27.586172905Z",
-      "last_seen": "2026-12-24T00:53:31.687266539Z",
+      "first_seen": "2026-12-24T02:49:14.532819019Z",
+      "last_seen": "2026-12-24T02:49:18.634133821Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 2921,
@@ -162,13 +495,13 @@
       "cache": "not_reported"
     },
     {
-      "session_id": "ses_aaaaaaaaaaaaaaaf",
+      "session_id": "ses_aaaaaaaaaaaaaaao",
       "public_id": "",
       "agent": "support",
       "turns": 3,
       "runs": 3,
-      "first_seen": "2026-12-24T00:53:21.445734687Z",
-      "last_seen": "2026-12-24T00:53:27.58044416Z",
+      "first_seen": "2026-12-24T02:49:08.392983867Z",
+      "last_seen": "2026-12-24T02:49:14.526089194Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 4364,
@@ -186,13 +519,13 @@
       "cache": "not_reported"
     },
     {
-      "session_id": "ses_aaaaaaaaaaaaaaag",
+      "session_id": "ses_aaaaaaaaaaaaaaap",
       "public_id": "",
       "agent": "reports",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T00:52:46.71671691Z",
-      "last_seen": "2026-12-24T00:52:55.541577263Z",
+      "first_seen": "2026-12-24T02:48:33.690316876Z",
+      "last_seen": "2026-12-24T02:48:42.504357203Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 1300,
@@ -209,13 +542,13 @@
       "cache": "not_reported"
     },
     {
-      "session_id": "ses_aaaaaaaaaaaaaaah",
+      "session_id": "ses_aaaaaaaaaaaaaaaq",
       "public_id": "",
       "agent": "support",
       "turns": 24,
       "runs": 24,
-      "first_seen": "2026-12-24T00:52:34.492070893Z",
-      "last_seen": "2026-12-24T00:52:46.710113645Z",
+      "first_seen": "2026-12-24T02:48:21.483992365Z",
+      "last_seen": "2026-12-24T02:48:33.683522789Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 29040,
@@ -254,13 +587,13 @@
       "cache": "not_reported"
     },
     {
-      "session_id": "ses_aaaaaaaaaaaaaaai",
+      "session_id": "ses_aaaaaaaaaaaaaaar",
       "public_id": "",
       "agent": "support",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T00:52:31.429301108Z",
-      "last_seen": "2026-12-24T00:52:34.491722813Z",
+      "first_seen": "2026-12-24T02:48:18.419712176Z",
+      "last_seen": "2026-12-24T02:48:21.483566928Z",
       "status": "cancelled",
       "usage": {
         "input_tokens": 1611,
@@ -283,12 +616,12 @@
       "agent": "refunds",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-24T00:52:28.481548352Z",
-      "last_seen": "2026-12-24T00:52:31.395663588Z",
+      "first_seen": "2026-12-24T02:48:15.477454931Z",
+      "last_seen": "2026-12-24T02:48:18.39004297Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T00:52:31.395663588Z"
+        "oldest": "2026-12-24T02:48:18.39004297Z"
       },
       "usage": {
         "input_tokens": 2075,
@@ -310,8 +643,8 @@
       "agent": "support",
       "turns": 3,
       "runs": 3,
-      "first_seen": "2026-12-24T00:52:17.927556365Z",
-      "last_seen": "2026-12-24T00:52:28.474961769Z",
+      "first_seen": "2026-12-24T02:48:04.929378079Z",
+      "last_seen": "2026-12-24T02:48:15.470317824Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 5111,

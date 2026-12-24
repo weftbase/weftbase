@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest"
 
 import { issuesOf } from "@/components/console/run/issues"
-import { buildTrace, statsAt } from "@/components/console/trace-waterfall/model"
+import { buildTrace, statsOf } from "@/components/console/trace-waterfall/model"
 import { viewOf } from "@/lib/api/chain"
 import type { RunDetail, Span } from "@/lib/api/types"
 
@@ -49,11 +49,11 @@ const deniedTool = (id: string, at: number) =>
     },
   })
 
-function issues(run: Partial<RunDetail>, spans: Span[], at = Infinity) {
+function issues(run: Partial<RunDetail>, spans: Span[]) {
   const r = { ...(runFail as unknown as RunDetail), id: "r", ...run }
   const chain = viewOf("r", [r], spans, [], [])
   const model = buildTrace({ spans, rootRunId: "r" })
-  return issuesOf(chain, statsAt(model, at), at !== Infinity)
+  return issuesOf(chain, statsOf(model))
 }
 
 describe("the issues of a run", () => {
@@ -107,11 +107,5 @@ describe("the issues of a run", () => {
     const got = issues({ status: "failed", error_type: "max_steps" }, [root])
     expect(got.count).toBe(1)
     expect(got.lines).toEqual(["the run failed (max_steps)"])
-  })
-  it("counts up to the playhead while playing", () => {
-    const spans = [root, failedTool("f", 100), deniedTool("d", 200)]
-    const run = { status: "succeeded", denied: 1, attempts_retried: 2 } as const
-    expect(issues(run, spans, T0 + 150).count).toBe(1)
-    expect(issues(run, spans, T0 + 250).count).toBe(2)
   })
 })

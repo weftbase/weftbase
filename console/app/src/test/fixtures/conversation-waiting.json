@@ -7,19 +7,19 @@
   "next_offset": null,
   "turns": [
     {
-      "key": "0000000000000000000000000000002e",
+      "key": "00000000000000000000000000000030",
       "turn": 1,
       "position": 1,
       "status": "succeeded",
       "agent": "refunds",
       "run_count": 1,
-      "first_run_id": "run_0000000000000000000000000S",
-      "last_run_id": "run_0000000000000000000000000S",
+      "first_run_id": "run_00000000000000000000000010",
+      "last_run_id": "run_00000000000000000000000010",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T00:52:28.492539578Z",
-      "finished": "2026-12-24T00:52:28.993726695Z",
-      "last_seen": "2026-12-24T00:52:28.993911536Z",
+      "started": "2026-12-24T02:48:15.488654244Z",
+      "finished": "2026-12-24T02:48:15.989953587Z",
+      "last_seen": "2026-12-24T02:48:15.990089565Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -38,7 +38,7 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -51,32 +51,32 @@
       "marks": []
     },
     {
-      "key": "0000000000000000000000000000002f",
+      "key": "00000000000000000000000000000031",
       "turn": 2,
       "position": 2,
       "status": "waiting",
       "agent": "refunds",
       "run_count": 1,
-      "first_run_id": "run_00000000000000000000000007",
-      "last_run_id": "run_00000000000000000000000007",
+      "first_run_id": "run_0000000000000000000000000A",
+      "last_run_id": "run_0000000000000000000000000A",
       "steps": 2,
       "issues": 0,
-      "started": "2026-12-24T00:52:29.042649896Z",
+      "started": "2026-12-24T02:48:16.036935683Z",
       "finished": null,
-      "last_seen": "2026-12-24T00:52:31.395663588Z",
+      "last_seen": "2026-12-24T02:48:18.39004297Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T00:52:31.395663588Z"
+        "oldest": "2026-12-24T02:48:18.39004297Z"
       },
       "waits": [
         {
           "approval_id": "appr_00000000000000000000000001",
           "call_id": "call_issue_refund_19",
           "tool": "issue_refund",
-          "run_id": "run_00000000000000000000000007",
+          "run_id": "run_0000000000000000000000000A",
           "step": 1,
           "state": "waiting",
-          "requested_at": "2026-12-24T00:52:31.395735715Z",
+          "requested_at": "2026-12-24T02:48:18.390106821Z",
           "args": {
             "order_id": "1077",
             "amount_usd": 129.00,
@@ -111,7 +111,7 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"

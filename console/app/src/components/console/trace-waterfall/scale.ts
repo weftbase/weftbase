@@ -4,14 +4,17 @@
 // - real time, in milliseconds since the epoch (what spans carry);
 // - display time, in milliseconds from the left edge of the chart.
 // They are the same except across a long wait on a person: a wait longer
-// than GAP_MIN_MS is drawn as a short hatched gap, so a ten-minute
+// than GAP_MIN_MS is cut short, with its true length written, so a ten-minute
 // approval does not flatten everything else into a sliver. Durations
 // printed on rows and ticks are always real.
 
 /** A wait shorter than this is drawn to scale. */
 export const GAP_MIN_MS = 2000
-/** A gap's share of the chart, as a fraction of the active time. */
-const GAP_SHARE = 0.08
+/** The width of a gap, as a fraction of the active time: wide enough for
+ * its hatch to show on both sides of the cut. */
+const GAP_SHARE = 0.2
+/** …and of all gaps together. */
+const GAPS_SHARE = 0.8
 /** …and its bounds in display milliseconds. */
 const GAP_FLOOR_MS = 400
 
@@ -28,6 +31,8 @@ export interface Gap {
   /** Display time. */
   d0: number
   d1: number
+  /** The wait goes on. */
+  open: boolean
 }
 
 export interface TimeScale {
@@ -49,24 +54,30 @@ export function makeScale(
 ): TimeScale {
   const end = Math.max(t1, t0 + 1)
   // Clip, sort and merge the waits that are long enough to compress.
-  const long: { from: number; to: number }[] = []
+  const long: { from: number; to: number; open: boolean }[] = []
   for (const w of [...waits].sort((a, b) => a.from - b.from)) {
     const from = Math.max(t0, w.from)
     const to = Math.min(end, w.to ?? end)
     if (!(to - from > GAP_MIN_MS)) continue
     const prev = long.at(-1)
-    if (prev && from <= prev.to) prev.to = Math.max(prev.to, to)
-    else long.push({ from, to })
+    const open = w.to === null
+    if (prev && from <= prev.to) {
+      prev.to = Math.max(prev.to, to)
+      prev.open ||= open
+    } else long.push({ from, to, open })
   }
   const waited = long.reduce((n, g) => n + (g.to - g.from), 0)
   const active = end - t0 - waited
-  const gapLen = Math.max(GAP_FLOOR_MS, active * GAP_SHARE)
+  const gapLen = Math.max(
+    GAP_FLOOR_MS,
+    active * Math.min(GAP_SHARE, GAPS_SHARE / long.length)
+  )
 
   const gaps: Gap[] = []
   let shift = 0 // real − display, before the next gap
   for (const g of long) {
     const d0 = g.from - t0 - shift
-    gaps.push({ from: g.from, to: g.to, d0, d1: d0 + gapLen })
+    gaps.push({ ...g, d0, d1: d0 + gapLen })
     shift += g.to - g.from - gapLen
   }
   const length = end - t0 - shift
@@ -92,6 +103,27 @@ export function makeScale(
     return d + t0 + s
   }
   return { t0, t1: end, length, gaps, toDisplay, toReal }
+}
+
+const UNITS = [
+  ["d", 86_400],
+  ["h", 3600],
+  ["min", 60],
+  ["s", 1],
+] as const
+
+/** gapText: how long a wait cut out of the ruler was, in the two largest
+ * units: "waited 12 min", "waits 6 min 40 s". */
+export function gapText(g: Gap): string {
+  let left = Math.round((g.to - g.from) / 1000)
+  const from = UNITS.findIndex(([, size]) => left >= size)
+  const parts: string[] = []
+  for (const [unit, size] of UNITS.slice(from, from + 2)) {
+    const n = Math.floor(left / size)
+    left -= n * size
+    if (n > 0) parts.push(`${n} ${unit}`)
+  }
+  return `${g.open ? "waits" : "waited"} ${parts.join(" ")}`
 }
 
 // 1-2-5 below a minute, then the steps a clock reads well.

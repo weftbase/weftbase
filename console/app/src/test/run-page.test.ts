@@ -139,17 +139,16 @@ describe("a child run in flight", () => {
       step: 1,
       callId: "call_b",
     })
-    expect(child.parent).toBe(m.roots[0])
-    expect(child.children.map((c) => c.label)).toEqual([
-      "Call list_charges",
-      "list_charges",
-    ])
-    expect(child.children[1].running).toBe(true)
+    // Under the model call that handed off to it.
+    expect(child.parent).toBe(m.byId.get("m1"))
+    const asked = child.children[0].children
+    expect(asked.map((c) => c.label)).toEqual(["list_charges"])
+    expect(asked[0].running).toBe(true)
     // The handoff is one row: the parent's call in flight is not a second.
     expect(m.nodes.filter((n) => n.label === "billing")).toHaveLength(1)
     // Its own lane, from the start.
     expect(child.lane.index).toBe(2)
-    expect(m.byId.get("m1")!.label).toBe("Hand off to billing")
+    expect(m.byId.get("m1")!.secondary).toBe("asked for 1 call")
   })
 
   it("gives way to the agent span, which answers to the same id", () => {
@@ -208,7 +207,10 @@ describe("a model call's attempts", () => {
     })
     expect(m.nodes.map((n) => n.id)).toEqual(["root", "m"])
     const call = m.byId.get("m")!
-    expect(call.retry).toBe(true)
+    expect(call.attempts).toEqual([
+      { start: T0, end: T0 + 800, failed: true },
+      { start: T0 + 800, end: T0 + 1600, failed: false },
+    ])
     expect(call.failed).toBe(false)
     expect(m.byId.get("a1")).toBe(call)
     expect(call.spans.map((s) => s.span_id)).toEqual(["m", "a1", "a2"])

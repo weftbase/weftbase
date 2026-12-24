@@ -51,21 +51,25 @@ const (
 // names a session, here and in /v1 (?namespace=).
 const deskNamespace = "storefront"
 
-// operator is the person who answers the desk's approvals.
+// operator is the person who answers the apps' approvals.
 const operator = thread.Actor("op_maria")
 
-// summarizer is the model the session compacts with: it always answers
+// summarizer is the model a session compacts with: it always answers
 // with the same summary.
-type summarizer struct{ speed shop.Speed }
+type summarizer struct {
+	speed shop.Speed
+	text  string
+}
+
+const deskSummarized = "The customer added gift wrap to orders #1042 and #1077 (approved by an operator, then under a standing grant) " +
+	"and asked for this month's orders: #1042 Blue Kettle $64.00 and #1077 Cast Iron Pan $129.00."
 
 func (summarizer) Info() core.ModelInfo {
 	return core.ModelInfo{Provider: "openai", Name: "gpt-4o-mini"}
 }
 
 func (s summarizer) Stream(ctx context.Context, req core.ModelRequest) iter.Seq2[core.ModelEvent, error] {
-	turn := wefttest.Say("The customer added gift wrap to orders #1042 and #1077 (approved by an operator, then under a standing grant) " +
-		"and asked for this month's orders: #1042 Blue Kettle $64.00 and #1077 Cast Iron Pan $129.00.").
-		WithUsage(core.Usage{InputTokens: 1840, OutputTokens: 58})
+	turn := wefttest.Say(s.text).WithUsage(core.Usage{InputTokens: 1840, OutputTokens: 58})
 	return func(yield func(core.ModelEvent, error) bool) {
 		if err := s.speed.Sleep(ctx, 900*time.Millisecond); err != nil {
 			yield(nil, err)
@@ -203,7 +207,7 @@ func deskDefinition(speed shop.Speed, gate <-chan struct{}) (*thread.Definition,
 	}
 	return thread.Define("desk", deskAgent(speed, gate),
 		thread.Helper("price_check", "Have a colleague look up other shops' prices.", prices),
-		thread.Compaction(thread.CompactionConfig{SummaryModel: summarizer{speed}, Window: 200_000, KeepRecent: 1}))
+		thread.Compaction(thread.CompactionConfig{SummaryModel: summarizer{speed, deskSummarized}, Window: 200_000, KeepRecent: 1}))
 }
 
 // deskSession plays the conversation and its fork over a store of its
@@ -213,13 +217,19 @@ func deskSession(ctx context.Context, speed shop.Speed) error {
 	return errors.Join(playDesk(ctx, speed, st), st.Close())
 }
 
-// playDesk runs a Worker over st for as long as the script takes.
 func playDesk(ctx context.Context, speed shop.Speed, st *thread.Storage) error {
 	gate := make(chan struct{})
 	def, err := deskDefinition(speed, gate)
 	if err != nil {
 		return err
 	}
+	return withWorker(ctx, st, def, func(ctx context.Context, w *thread.Worker) error {
+		return deskScript(ctx, speed, st, w, def, gate)
+	})
+}
+
+// withWorker runs a Worker over st for as long as the script takes.
+func withWorker(ctx context.Context, st *thread.Storage, def *thread.Definition, script func(context.Context, *thread.Worker) error) error {
 	w, err := thread.NewWorker(st, def)
 	if err != nil {
 		return err
@@ -230,30 +240,31 @@ func playDesk(ctx context.Context, speed shop.Speed, st *thread.Storage) error {
 		defer cancel() // a Worker that cannot run ends the script too
 		ran <- w.Run(ctx, thread.ShutdownGrace(2*time.Second))
 	}()
-	err = deskScript(ctx, speed, st, w, def, gate)
+	err = script(ctx, w)
 	cancel()
 	return errors.Join(err, <-ran)
+}
+
+// say sends a message and waits until its turn is at rest: answered, or
+// waiting for a person on this many calls.
+func say(ctx context.Context, s *thread.Session, text string, waiting int) (*thread.Turn, []thread.ToolApproval, error) {
+	t, err := s.Send(ctx, core.User(text))
+	if err != nil {
+		return nil, nil, err
+	}
+	res, err := t.Wait(ctx)
+	if err == nil && len(res.ToolApprovals) != waiting {
+		err = fmt.Errorf("%q waits on %d calls, want %d", text, len(res.ToolApprovals), waiting)
+	}
+	return t, res.ToolApprovals, err
 }
 
 // deskScript is the customer and the operator: what they send and
 // decide, in order.
 func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *thread.Worker, def *thread.Definition, gate chan<- struct{}) error {
 	s := st.Session(thread.SessionKey{Namespace: deskNamespace, ID: thread.NewSessionID()})
-	if _, err := s.Start(ctx, def, thread.PublicID("pub_desk_"+newID()[:8]), thread.Title("Gift wrap, this month's orders")); err != nil {
+	if _, err := s.Start(ctx, def, thread.PublicID("pub_desk_"+newID()[:8]), thread.Title("Gift wrap and this month's orders: a long chat, summarised on the way")); err != nil {
 		return err
-	}
-	// say sends a message and waits until its turn is at rest: answered,
-	// or waiting for a person on this many calls.
-	say := func(s *thread.Session, text string, waiting int) (*thread.Turn, []thread.ToolApproval, error) {
-		t, err := s.Send(ctx, core.User(text))
-		if err != nil {
-			return nil, nil, err
-		}
-		res, err := t.Wait(ctx)
-		if err == nil && len(res.ToolApprovals) != waiting {
-			err = fmt.Errorf("desk: %q waits on %d calls, want %d", text, len(res.ToolApprovals), waiting)
-		}
-		return t, res.ToolApprovals, err
 	}
 	// while sends first, waits until its tool call is open, runs during,
 	// then lets the call finish.
@@ -283,7 +294,7 @@ func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *th
 	}
 
 	// 0. An ordinary turn. The fork at the end starts from here.
-	if _, _, err := say(s, deskHello, 0); err != nil {
+	if _, _, err := say(ctx, s, deskHello, 0); err != nil {
 		return err
 	}
 	status, err := s.Status(ctx)
@@ -294,7 +305,7 @@ func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *th
 
 	// 1. A call that needs a person: the turn waits, the operator
 	// approves, the same turn goes on.
-	t, waiting, err := say(s, deskWrap, 1)
+	t, waiting, err := say(ctx, s, deskWrap, 1)
 	if err != nil {
 		return err
 	}
@@ -312,7 +323,7 @@ func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *th
 		thread.IdempotencyKey("free-gift-wrap"), operator); err != nil {
 		return err
 	}
-	if _, _, err := say(s, deskWrapAgain, 0); err != nil {
+	if _, _, err := say(ctx, s, deskWrapAgain, 0); err != nil {
 		return err
 	}
 
@@ -367,7 +378,7 @@ func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *th
 	// 7. One turn waits on two calls, and the operator answers them
 	// differently: the refund with a smaller amount, the cancellation
 	// with a no.
-	t, waiting, err = say(s, deskLate, 2)
+	t, waiting, err = say(ctx, s, deskLate, 2)
 	if err != nil {
 		return err
 	}
@@ -390,20 +401,20 @@ func deskScript(ctx context.Context, speed shop.Speed, st *thread.Storage, w *th
 	// 8. A subagent answers inside the turn's tool call.
 	// 9. A helper answers from a child session.
 	for _, text := range []string{deskPoints, deskMatch} {
-		if _, _, err := say(s, text, 0); err != nil {
+		if _, _, err := say(ctx, s, text, 0); err != nil {
 			return err
 		}
 	}
 
 	// 10. A fork: another conversation that starts from the first turn.
 	// It ends on a call nobody answers.
-	fork, err := s.Fork(ctx, forkAt)
+	fork, err := s.Fork(ctx, forkAt, thread.Title("Returning the kettle: a copy of an earlier chat, waits in the store's app"))
 	if err != nil {
 		return fmt.Errorf("desk: fork: %w", err)
 	}
-	if _, _, err := say(fork, deskReturn, 0); err != nil {
+	if _, _, err := say(ctx, fork, deskReturn, 0); err != nil {
 		return err
 	}
-	_, _, err = say(fork, deskLabel, 1)
+	_, _, err = say(ctx, fork, deskLabel, 1)
 	return err
 }

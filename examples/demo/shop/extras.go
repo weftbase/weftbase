@@ -37,9 +37,10 @@ type Recommendation struct {
 // Concierge recommends a product and answers with a Recommendation. Its
 // run shows: a model attempt that fails and is retried, a reasoning
 // part, tool arguments that arrive fenced and are repaired, a tool
-// imported from an MCP server, a result cut at the tool's cap, WARN and
-// ERROR log lines, and a last step the backup model answers because the
-// first model is down.
+// imported from an MCP server, a step whose retry fails too, so that the
+// backup model answers it, a result cut at the tool's cap, WARN and ERROR
+// log lines, and a last step that goes to the backup model at once
+// because the first one refuses it.
 func Concierge(ctx context.Context, speed Speed) (*core.Agent, error) {
 	inventory, err := inventoryTools(ctx, speed)
 	if err != nil {
@@ -54,8 +55,9 @@ func Concierge(ctx context.Context, speed Speed) (*core.Agent, error) {
 		Calls(700*time.Millisecond, 884, 38, Tool("product_reviews", `{"sku":"DRP-02"}`)),
 	}
 	primary := NewModel(core.ModelInfo{Provider: "openai", Name: "gpt-4o-mini"}, speed, map[string][]Beat{
-		AskGift: append(steps[:2:2], Fail(1500*time.Millisecond,
-			&APIError{StatusCode: 400, Message: "openai: this model's rate limit tier does not allow structured output"})),
+		AskGift: {steps[0],
+			Fail(900*time.Millisecond, &APIError{StatusCode: 503, Message: "openai: the model is overloaded, try again later"}),
+			Fail(1500*time.Millisecond, &APIError{StatusCode: 400, Message: "openai: this model's rate limit tier does not allow structured output"})},
 	})
 	backup := NewModel(core.ModelInfo{Provider: "openai", Name: "gpt-4o"}, speed, map[string][]Beat{
 		AskGift: append(steps[:2:2], submit),
