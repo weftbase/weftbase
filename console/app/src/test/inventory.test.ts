@@ -15,7 +15,7 @@ import { niceMax, outcomeCounts } from "@/components/console/runs-chart"
 import { filterChips, parseFilter } from "@/components/console/runs-filter"
 import { changeLines, limitRows, moveError } from "@/lib/agents"
 import { actorText } from "@/lib/actor"
-import { ApiError } from "@/lib/api/errors"
+import { ApiError, NO_CODE } from "@/lib/api/errors"
 import type {
   AgentDetail,
   AgentsSummary,
@@ -600,7 +600,11 @@ describe("the agent inventory", () => {
     expect(moveError(e, "prod")).toMatch(
       /^The prod label was moved by someone else/
     )
-    expect(moveError(new Error("boom"), "prod")).toBe("boom")
+    // Not the server's no: a proxy's.
+    for (const status of [403, 409])
+      expect(moveError(new ApiError(status, NO_CODE, "x"), "prod")).toMatch(
+        /^It is not known whether it was done/
+      )
   })
 
   it("answers who can call a tool", () => {

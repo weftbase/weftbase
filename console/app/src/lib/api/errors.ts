@@ -12,26 +12,38 @@ export class ApiError extends Error {
   }
 }
 
+/** The code of an answer that has none of Weftbase's: something between
+ * here and the server wrote it, whatever its status says. */
+export const NO_CODE = "http_error"
+
+const isAnswer = (err: unknown): err is ApiError =>
+  err instanceof ApiError && err.code !== NO_CODE
+
+/** wasRefused: the server itself said no, so nothing was done. After any
+ * other failure nobody can say whether it was: look. */
+export const wasRefused = (err: unknown): err is ApiError =>
+  isAnswer(err) && err.status >= 400 && err.status < 500
+
 export function isNotFound(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 404
+  return isAnswer(err) && err.status === 404
 }
 
 /** 401: no session, or it ended. The shell shows the signed-out state. */
 export function isUnauthorized(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 401
+  return isAnswer(err) && err.status === 401
 }
 
 /** 501: this server cannot do that (no registry, no ledger, a database
  * without the capability). Screens say so instead of failing. */
 export function isUnsupported(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 501
+  return isAnswer(err) && err.status === 501
 }
 
 /** 503 unavailable: a store the server reads could not be read (run
  * reads, sessions, stats, the conversation, delete, admit). Nothing is
  * missing: retry. */
 export function isUnavailable(err: unknown): boolean {
-  return err instanceof ApiError && err.status === 503
+  return isAnswer(err) && err.status === 503
 }
 
 /** What a refused action means, by the server's 409 code. */
@@ -49,15 +61,16 @@ const CONFLICTS: Record<string, string> = {
     "Part of this session's earlier conversation is missing from the trace store, so the agent would answer without it: start a new session, or try again if the store was down.",
 }
 
-/** actionError: a failed action in a sentence. A known 409 reads as what
- * it means; a 503 as a store that is down, which does not say that
- * nothing was done; anything else keeps the
- * server's own words. */
+/** actionError: an action that failed, in a sentence. A refusal reads as
+ * what it means; after anything else it may have been done. */
 export function actionError(err: unknown): string {
-  if (err instanceof ApiError) {
-    if (err.status === 409 && CONFLICTS[err.code]) return CONFLICTS[err.code]
-    if (isUnavailable(err))
-      return "The store is unavailable. It may have been done all the same: look before you try again."
-  }
-  return err instanceof Error ? err.message : String(err)
+  if (wasRefused(err))
+    return (err.status === 409 && CONFLICTS[err.code]) || err.message
+  if (err instanceof ApiError && err.code === "timeout") return err.message
+  const why = isUnavailable(err)
+    ? "The store is unavailable"
+    : err instanceof Error
+      ? err.message.replace(/\.$/, "")
+      : String(err)
+  return `It is not known whether it was done. ${why}. Look before you try again.`
 }

@@ -46,7 +46,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { WeftbaseBrand } from "@/components/ui/weftbase-logo"
-import { ApiError } from "@/lib/api/errors"
+import { wasRefused } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { useApprovalsLive, useRunsLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
@@ -331,7 +331,7 @@ function SignInLink({
       </DialogHeader>
       {error ? (
         <p role="alert" className="text-xs text-danger-foreground">
-          {error instanceof ApiError && error.status === 403
+          {wasRefused(error) && error.status === 403
             ? "This credential may not create sign-in links."
             : error instanceof Error
               ? error.message

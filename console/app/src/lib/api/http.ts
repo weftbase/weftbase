@@ -12,7 +12,7 @@
 //   contains "/" (<parent>/<step>/<call>).
 
 import { hearDate } from "../clock"
-import { ApiError } from "./errors"
+import { ApiError, NO_CODE } from "./errors"
 import type {
   AdmitRequest,
   Agent,
@@ -96,8 +96,34 @@ export function buildUrl(path: string, query: Query = {}): string {
 
 type Method = "GET" | "POST" | "DELETE"
 
-/** How long a request may go unanswered (headers). */
+/** How long a request may take, its whole answer read. */
 export const TIMEOUT_MS = 20_000
+
+/** The error of an answer: the server's own, or that it is not one. */
+function errorOf(res: Response, body: unknown): ApiError {
+  const e = (body as { error?: Record<string, unknown> } | undefined)?.error
+  if (typeof e?.code === "string" && typeof e.message === "string")
+    return new ApiError(
+      res.status,
+      e.code,
+      e.message,
+      typeof e.request_id === "string" ? e.request_id : undefined
+    )
+  const status = `HTTP ${res.status} ${res.statusText}`.trim()
+  return new ApiError(
+    res.status,
+    NO_CODE,
+    `The answer did not come from Weftbase (${status}).`
+  )
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
 
 async function request<T>(
   method: Method,
@@ -120,7 +146,9 @@ async function request<T>(
   const cancel = () => ctl.abort()
   signal?.addEventListener("abort", cancel)
   const sent = Date.now()
+  let came: number
   let res: Response
+  let text: string
   try {
     res = await fetch(buildUrl(path, query), {
       method,
@@ -129,6 +157,8 @@ async function request<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctl.signal,
     })
+    came = Date.now()
+    text = await res.text()
   } catch (e) {
     if (!timedOut) throw e
     throw new ApiError(
@@ -142,26 +172,12 @@ async function request<T>(
     clearTimeout(timer)
     signal?.removeEventListener("abort", cancel)
   }
-  if (!res.ok) {
-    let code = "http_error"
-    let message = res.statusText || `HTTP ${res.status}`
-    let requestId: string | undefined
-    try {
-      const j = (await res.json()) as {
-        error?: { code?: string; message?: string; request_id?: string }
-      }
-      code = j.error?.code ?? code
-      message = j.error?.message ?? message
-      requestId = j.error?.request_id
-    } catch {
-      // not JSON: keep the status text
-    }
-    throw new ApiError(res.status, code, message, requestId)
-  }
+  const answer = parse(text)
+  if (!res.ok || (answer === undefined && res.status !== 204))
+    throw errorOf(res, answer)
   // Not of an error: a proxy may have written it, by its own clock.
-  hearDate(res.headers.get("Date"), sent, Date.now())
-  if (res.status === 204) return undefined as T
-  return (await res.json()) as T
+  hearDate(res.headers.get("Date"), sent, came)
+  return answer as T
 }
 
 const get = <T>(path: string, query?: Query, signal?: AbortSignal) =>

@@ -36,7 +36,7 @@ reference implementations of everything below.
 | Who did something | `actorText(actor)` (`lib/actor.ts`) | "someone signed in here" for the Console's operator (all who sign in are that one), "operator op_maria", "Support desk (API key)" when the server names the key (`{...a.actor, name: a.actor_name}`), "API key …4HH1" when it does not, "system". Every actor printed goes through it. "you" is said of one thing only: a decision that this page sent and that counted (`deciderOf`, `lib/api/approvals.ts`). |
 | Main + detail | `SplitPane` (`split-pane.tsx`) | `id` (remembers the width), `detail` (null closes it; main goes full width). Divider: drag, ←/→. `gutter` makes the divider a 12px gap between two bordered containers. In a pane too narrow for `minMain` beside the detail, the detail is a sheet of at most 420px: over the main area, or with `minBeside` beside it while the main area keeps that much (a raw trace: the selected row stays readable). |
 | A trace | `TraceWaterfall` (`trace-waterfall/`) | See "Waterfall: the component" below. |
-| Deciding an approval | `DecisionCard` (`approval/card.tsx`) | `id`, `known?` (the approval as a list has it: enough to decide by when its own document cannot be read), `variant` (`page`, `inspector`), `onNext?`. Key it by the id. What it was drawn with stays: a live update changes its state, never the call it is about, and a decision sends the id and `args_sha256` it was drawn with. "Not taken" is said only when the server refused it (`wasRefused`, a 4xx); after any other failure, and after `not_pending`, the card reads the approval again and says what is recorded, and offers to send again only when that says it still waits. `a` and `d` only open the question in its foot (`approval/decide.tsx`), which takes no answer, by key or pointer, in its first half second (`READ_MS`); every sentence of it is in `approval/words.ts`. `AppCard` (`approval/app-card.tsx`) shows a call that an app answers: no buttons. |
+| Deciding an approval | `DecisionCard` (`approval/card.tsx`) | `id`, `known?` (the approval as a list has it: enough to decide by when its own document cannot be read), `variant` (`page`, `inspector`), `onNext?`. Key it by the id. What it was drawn with stays: a live update changes its state, never the call it is about, and a decision sends the id and `args_sha256` it was drawn with. "Not taken" is said only when the server itself refused it (`wasRefused`: a 4xx with Weftbase's own error code; a proxy's 403 has none); after any other failure, and after `not_pending`, the card reads the approval again and says what is recorded, and offers to send again only when that says it still waits. `a` and `d` only open the question in its foot (`approval/decide.tsx`), which takes no answer, by key or pointer, in its first half second (`READ_MS`); every sentence of it is in `approval/words.ts`. `AppCard` (`approval/app-card.tsx`) shows a call that an app answers: no buttons. |
 | The time left to decide | `TimeLeft`, `useLeft(expires)` (`approval/time-left.tsx`) | "14 min left". It moves by its own timer and is no live region. It counts by the server's clock; a card whose time seems over asks the server until that says so. |
 | Parts of a detail | `Fold`, `Inline`, `Facts`, `Text`, `Muted` (`run/fold.tsx`); `Messages`, `Value` (`run/messages.tsx`) | A remembered collapsible section; a small disclosure; label/value rows; a conversation with tool calls folded to one line; recorded content as JSON or text. |
 | ⌘K | `CommandMenu` (`command-menu.tsx`) | Pages, New run, agents; a run, session or public id jumps there (`lib/jump.ts`; a public id that only runs carry jumps to the run); else a run search. It filters its own rows (`shouldFilter={false}`): add a group there when a new kind of thing becomes findable. `?` opens `ShortcutsSheet` (`shortcuts.tsx`): list a new key there. |
@@ -84,13 +84,18 @@ partly priced sum).
   invalidate `afterRunWrite(id)`.
 - Routes have no loaders. A screen renders `ErrorState` for
   `query.error`, `LoadingRows` while `!query.data`, `EmptyState` for an
-  empty list, then the content. A 401 anywhere returns the app to the
+  empty list, then the content. A 401 of the server's anywhere returns the app to the
   signed-out screen (`router.tsx`, `auth-gate.tsx`).
+- Whose answer it is: only a body with Weftbase's own error code is the
+  server's. Any other (a proxy's page) is an `ApiError` with `NO_CODE`,
+  and `isNotFound`, `isUnauthorized`, `wasRefused` … are false for it.
+  After a change that got no clear answer, never say that it was not done.
 - Errors: `ErrorState` reads a 503 (`isUnavailable`) as a store that is
   down, with a retry. A refused action reads through `actionError(e)`
   (`errors.ts`): the 409 codes (`already_finished`, `already_resumed`,
   `not_parked`, `not_running`, `session_busy`, `session_settling`,
-  `session_history_missing`) in words, else the server's message.
+  `session_history_missing`) in words, else the server's message; what the
+  server did not refuse is "not known whether it was done".
 - `status.ts`: the words for a status. The status itself is always the
   server's `status`; nothing here works one out. A turn (and a session:
   its newest turn's) has three words a run never has: `ended`,
@@ -136,8 +141,8 @@ partly priced sum).
   `/v1/sessions/{id}/stream?kinds=session`) says what no run does: a
   call began to wait or was decided, a message was dropped. A hidden tab
   closes it, and coming back refetches: the server repeats none.
-- Requests end: `http.ts` fails any request unanswered for 20 s with a
-  sentence (`ApiError`, code `timeout`). A mutation button is disabled
+- Requests end: `http.ts` fails any request whose whole answer has not come
+  within 20 s with a sentence (`ApiError`, code `timeout`). A mutation button is disabled
   only while `isPending`, and shows `error` when it comes back.
 - Streams resume by themselves: the browser's EventSource sends
   `Last-Event-ID` on reconnect and the server backfills. After an HTTP

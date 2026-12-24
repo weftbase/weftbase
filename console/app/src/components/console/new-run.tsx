@@ -99,8 +99,9 @@ function Form({ preset, onDone }: { preset?: string; onDone: () => void }) {
         version: version === DEFAULT ? undefined : version,
         input: { prompt: prompt.trim() },
       }),
+    // Failed or not: the list says whether one was started.
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["runs"] }),
     onSuccess: (run) => {
-      void qc.invalidateQueries({ queryKey: ["runs"] })
       onDone()
       void navigate({ to: "/runs/$runId", params: { runId: run.id } })
     },

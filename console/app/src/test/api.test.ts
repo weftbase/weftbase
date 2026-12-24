@@ -7,7 +7,12 @@ import { QueryClient } from "@tanstack/react-query"
 import type { InfiniteData } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ApiError, isNotFound, isUnauthorized } from "@/lib/api/errors"
+import {
+  ApiError,
+  isNotFound,
+  isUnauthorized,
+  wasRefused,
+} from "@/lib/api/errors"
 import { api, isSearch } from "@/lib/api/http"
 import { patchRun } from "@/lib/api/live"
 import { STATUS_LABEL } from "@/lib/api/status"
@@ -148,6 +153,26 @@ describe("errors", () => {
     expect(isNotFound(err)).toBe(true)
     expect((err as ApiError).code).toBe("not_found")
     expect((err as ApiError).message).toBe("no such run r_x")
+  })
+
+  it("does not take a proxy's answer for the server's", async () => {
+    for (const [body, status] of [
+      ["<html>no</html>", 401],
+      ["<html>no</html>", 404],
+      ['{"message":"no"}', 404],
+      ['{"error":{"code":404,"message":"no"}}', 404],
+      ["<html>hello</html>", 200],
+    ] as const) {
+      vi.stubGlobal("fetch", () =>
+        Promise.resolve(new Response(body, { status }))
+      )
+      const err = await api.run("r_x").catch((e: unknown) => e)
+      expect(err).toBeInstanceOf(ApiError)
+      expect((err as ApiError).message).toContain(`HTTP ${status}`)
+      expect(isNotFound(err)).toBe(false)
+      expect(isUnauthorized(err)).toBe(false)
+      expect(wasRefused(err)).toBe(false)
+    }
   })
 
   it("knows a 401 and keeps the request id of a 5xx", async () => {

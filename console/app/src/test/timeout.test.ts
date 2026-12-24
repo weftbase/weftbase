@@ -33,3 +33,41 @@ it("fails a request that gets no answer", async () => {
   expect((err as ApiError).message).toMatch(/did not answer within 20 s/)
   expect((err as ApiError).message).toMatch(/may still have gone through/)
 })
+
+/** An answer whose headers come and whose body stops after a piece. */
+const stalls = (status: number) => (_url: string, init: RequestInit) =>
+  Promise.resolve(
+    new Response(
+      new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"id":'))
+          init.signal?.addEventListener("abort", () =>
+            c.error(new DOMException("aborted", "AbortError"))
+          )
+        },
+      }),
+      { status }
+    )
+  )
+
+it.each([200, 403])("fails a %s whose body stalls", async (status) => {
+  vi.stubGlobal("fetch", stalls(status))
+  let err: unknown
+  void api.cancel("run_1").catch((e: unknown) => (err = e))
+  await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1)
+  expect(err).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  expect((err as ApiError).code).toBe("timeout")
+  expect((err as ApiError).message).toMatch(/may still have gone through/)
+})
+
+it("ends a body that its reader does not want any more", async () => {
+  vi.stubGlobal("fetch", stalls(200))
+  const ctl = new AbortController()
+  let err: unknown
+  void api.meta(ctl.signal).catch((e: unknown) => (err = e))
+  await vi.advanceTimersByTimeAsync(10)
+  ctl.abort()
+  await vi.advanceTimersByTimeAsync(10)
+  expect((err as Error).name).toBe("AbortError")
+})

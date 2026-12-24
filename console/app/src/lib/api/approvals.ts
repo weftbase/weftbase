@@ -59,15 +59,6 @@ export const deciderOf = (
     ? "you"
     : actorText(a.actor && { ...a.actor, name: a.actor_name })
 
-/** wasRefused: the server said no to a decision. After any other failure
- * nobody can say whether it was taken: only the approval, read again. */
-export const wasRefused = (e: unknown): e is ApiError =>
-  e instanceof ApiError &&
-  e.status >= 400 &&
-  e.status < 500 &&
-  // A proxy that did not wait for the answer.
-  e.status !== 408
-
 /** cameLate: another answer, or the end of its time, was there first. */
 export const cameLate = (e: unknown): boolean =>
   e instanceof ApiError && e.code === "not_pending"
