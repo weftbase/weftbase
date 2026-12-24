@@ -25,7 +25,7 @@ reference implementations of everything below.
 | The one-line header | `PageHeader` | `title`, `status` (a `StatusBadge`), `id` (a `CopyId`), `meta` (muted facts, `LivePill`), `actions` (right). 40px. No description. |
 | Views of one page | `LinkTabs` | Tabs whose selection is a URL. `tabs: {label, link, active, count?}[]`. `active` is the page's answer and the only thing that marks a tab (the router's own loose match of a link is not used). |
 | A titled block on a padded page | `Section` | 11px uppercase label + `action`, then one bordered container. |
-| Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list. `SearchInput` debounces 250 ms and owns `/`. `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
+| Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list. `SearchInput` debounces 250 ms and owns `/` (`slash={false}` inside a detail). `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
 | Any list | `DataTable` (`data-table.tsx`) | `columns: Column<T>[]` (`width` is a grid track), `rows`, `rowKey`, `rowLink` (a row is a real link), `bordered` inside a section, `footer`. ↑/↓, j/k, Home/End, Enter. |
 | Figures in a row | `StatStrip` (`stat-strip.tsx`) | `stats: {label, value, hint?, title?, tone?}[]`. One bordered container, equal cells, hairlines. Never cards. |
 | A run or session status | `Status` (table rows: dot and word), `StatusBadge` (headers), `StatusDot` (the dot alone, only where a word cannot fit), `LivePill` (`status.tsx`) | Take a `TurnStatus`, the server's own word: `rowStatus(run)` for a row of a runs list (its chain's status, `lib/runs.ts`), `status` as it came otherwise. `cause` (optional, on `Status` and `StatusDot`) puts the cause in the tooltip: `rowCause(run)`. Words and tooltips: `STATUS_LABEL`, `STATUS_HINT` (`lib/api/status.ts`). |
@@ -34,8 +34,8 @@ reference implementations of everything below.
 | JSON | `JsonView` (`json-view.tsx`) | `value`, `depth` (levels open). Collapsible, copyable. |
 | A time | `RelativeTime`, `useNow()` (`relative-time.tsx`) | One shared 10 s clock. `sentence` where it ends a sentence ("now" reads "just now"). Use `useNow()` for the duration of something still going. |
 | Who did something | `actorText(actor, me)`, `useMe()` (`lib/actor.ts`) | "you" for the signed-in principal, "operator op_maria", "API key …4HH1", "system". Every actor printed goes through it. |
-| Main + detail | `SplitPane` (`split-pane.tsx`) | `id` (remembers the width), `detail` (null closes it; main goes full width). Divider: drag, ←/→. `gutter` makes the divider a 12px gap between two bordered containers. In a pane too narrow for `minMain` beside the detail, the detail is a sheet of at most 420px: over the main area, or with `minBeside` beside it while the main area keeps that much (the run page: the selected row stays readable). |
-| A trace | `TraceWaterfall` (`trace-waterfall/`) | See "Waterfall: the component" below. `compact` for a session turn. |
+| Main + detail | `SplitPane` (`split-pane.tsx`) | `id` (remembers the width), `detail` (null closes it; main goes full width). Divider: drag, ←/→. `gutter` makes the divider a 12px gap between two bordered containers. In a pane too narrow for `minMain` beside the detail, the detail is a sheet of at most 420px: over the main area, or with `minBeside` beside it while the main area keeps that much (a raw trace: the selected row stays readable). |
+| A trace | `TraceWaterfall` (`trace-waterfall/`) | See "Waterfall: the component" below. |
 | Deciding an approval | `DecideForm` (`approval/decide.tsx`) | `approval` (a pending one's `id`, `args`, `args_sha256`), `onDecided?`, `showArgs?`. Approve / Deny with a reason / More → "Answer for the tool". Sends the approval's own `args_sha256`; says a 409 in a sentence; refreshes runs, sessions and approvals. |
 | Parts of a detail | `Fold`, `Inline`, `Facts`, `Text`, `Muted` (`run/fold.tsx`); `Messages`, `Value` (`run/messages.tsx`) | A remembered collapsible section; a small disclosure; label/value rows; a conversation with tool calls folded to one line; recorded content as JSON or text. |
 | ⌘K | `CommandMenu` (`command-menu.tsx`) | Pages, New run, agents; a run, session or public id jumps there (`lib/jump.ts`; a public id that only runs carry jumps to the run); else a run search. It filters its own rows (`shouldFilter={false}`): add a group there when a new kind of thing becomes findable. `?` opens `ShortcutsSheet` (`shortcuts.tsx`): list a new key there. |
@@ -95,9 +95,9 @@ partly priced sum).
   `failed` as a failure.
 - Live: mount a hook from `live.ts` and the queries stay current.
   `useRunsLive()` is mounted once by the shell (read its state with
-  `useLiveState()` for a `LivePill`); a run page mounts
-  `useRunLive(id, { enabled, keys })`, a session page
-  `useSessionLive({ session_id, namespace })`. A run's row is patched into every cached list
+  `useLiveState()` for a `LivePill`); the workspace mounts
+  `useSessionLive({ session_id, namespace })` for a session and
+  `useRunLive(id, { enabled, keys })` for a run of no session. A run's row is patched into every cached list
   and into `["run", id]`. A step of a listed run is that patch, never a
   refetch: lists refetch only when a run appears or changes status and
   the list could gain or lose it (`takesNew`, `reshuffles`), at most
@@ -191,8 +191,8 @@ set({ span: id }, { push: true })  // a selection the Back button should undo
 windows are `Range` (`1h | 24h | 7d | 30d`); turn one into `since` with
 `sinceOf(range)` inside a `useMemo`, so the query key stays stable.
 Validators already exist for the overview (`range`, `by`), the runs
-list (every filter, `sort`), the run page (`tab`, `span`, `step`), the
-session page (`turn`, `span`), agents (`tab`, `range`; `v` on one
+list (every filter, `sort`), the workspace
+(`view`, `turn`, `run`, `step`, `call`; a session also `namespace`), agents (`tab`, `range`; `v` on one
 agent), approvals (`id`, `status`, `agent`, `tool`, `run`) and a raw
 trace (`span`).
 
@@ -253,19 +253,17 @@ Kind is carried by icon and bar style (`src/lib/span-kind.ts`,
 ```tsx
 import { TraceWaterfall, useTraceView } from "@/components/console/trace-waterfall"
 
-// A session turn: compact, grows with its rows up to maxHeight.
 <TraceWaterfall
-  compact
-  id="turn"                       // names the remembered name-column width
-  trace={{ spans, rootRunId: runIds[0], chain: runIds, waits }}
+  id="trace"                      // names the remembered name-column width
+  trace={{ spans }}
   selected={search.span}
   onSelect={(spanId) => set({ span: spanId })}   // undefined: Esc
-  maxHeight={360}
 />
 
-// A page that also needs the figures (the run page's stat strip):
+// A page that also needs the rows (the workspace's Timeline maps each to
+// a step or a call):
 const view = useTraceView(trace)  // { model, scale, stats, live, … }
-<TraceWaterfall view={view} selected={…} onSelect={…} autoFocus />
+<TraceWaterfall view={view} selected={…} onSelect={…} />
 ```
 
 | Prop | Meaning |
@@ -273,9 +271,8 @@ const view = useTraceView(trace)  // { model, scale, stats, live, … }
 | `trace: TraceInput` | The data. Or pass `view`. |
 | `view: TraceView` | From `useTraceView(trace)`, when the page reads `view.stats` too. |
 | `measure` | What a bar's length is: `time` (default), `tokens` or `cost`. The last two are a share of the largest bar shown. A tool has an empty row, an agent whose steps are open has its sum written and no bar, and what is not known says "tokens unknown" or "cost unknown" and has no bar. |
-| `selected`, `onSelect(id \| undefined)` | The selected row is URL state (`?span=`). The id is a span id; a folded handoff answers to both its spans' ids. |
-| `compact` | No toolbar, search, strip or legend; height follows the rows (`maxHeight`, default 360). No global keys. |
-| `strip` | Full mode: draw a stat strip inside the container (a raw trace). The run page draws its own and leaves it off. |
+| `selected`, `onSelect(id \| undefined)` | The selected row is URL state (a raw trace: `?span=`; the workspace: its step and call). The id is a span id; a folded handoff answers to both its spans' ids. |
+| `strip` | Draw a stat strip inside the container (a raw trace). |
 | `empty` | What to say when there are no spans yet. |
 | `stream` | The live stream's state, for the pill, while `trace.running`. |
 | `autoFocus` | Take the keyboard on mount. |
@@ -293,12 +290,8 @@ unknown however it ended; with no span they get a row, and with no
 `start` it says that nothing records one), `compactions`, `costs` (by run
 id: the label after an agent's bar), `stepCosts` (a model call's cost by
 `<run id>/<step>`, for `measure="cost"`), `root` (stands in until the root
-span arrives), `running`. `lib/api/chain.ts` (`chainQuery(id)`) returns a
-run's spans, chain and waits ready to map into it (and counts a chain's
-steps through its runs: `chainStep`, `locateStep`; reads the child runs
-in flight: `inFlightQuery`; reads a tree's logs in rounds:
-`treeLogsQuery`); `run/use-run.ts`
-shows the mapping.
+span arrives), `running`. `session/timeline-input.ts` (`timelineOf`)
+makes one of a page of a turn's steps.
 
 What it does by itself: nests by `parent_span_id`; folds a handoff's tool
 call and child agent into one row; puts the calls a model call asked for
@@ -311,17 +304,41 @@ double-click fits the names again; the width is remembered per `id`);
 puts a bar's label where it stays inside the chart and clear of a cut;
 under 480 px keeps names and short labels only; folds a chain into
 one root; lanes and kinds as above; summary bars; sticky agent rows;
-the agents a subagent started begin folded; search (`/`, ⌘F; full mode);
+the agents a subagent started begin folded; search (⌘F);
 legend filter, with the agents' colours; zoom (ctrl+wheel or pinch, drag
 on the ruler, + and -; 0 or a double-click resets, ⇧← ⇧→ move along); ↑↓
 ←→ Enter Esc; windowed rows (10,000 steps scroll with no task over
 50 ms). The pure parts (`model.ts`, `scale.ts`, `measure.ts`) are tested in
 `src/test/waterfall.test.ts` and `waterfall-render.test.tsx`.
 
-## Sessions: the conversation
+## The workspace: a session or a run
 
-A session is one conversation, read top to bottom
-(`src/routes/sessions/$sessionId.tsx`, `components/console/session/`).
+A session is one page (`src/routes/sessions/$sessionId.tsx`,
+`components/console/session/`): the head (its state in one sentence, the
+recorded reason, one button to what needs a look), the outline (issues, a
+box that finds a step, every turn with its steps), the middle
+(Conversation or Timeline) and the inspector (everything recorded of what
+is chosen). `/runs/$runId` leads there, to the run's turn and step
+(`lib/run-place.ts`); a run of no session is drawn by the same page as one
+turn (`run-workspace.tsx`, `run-turn.ts`).
+
+- **What is chosen is the address**: `?turn=&run=&step=&call=`
+  (`Selection`, `lib/search.ts`). `useWorkspace()` gives it with
+  `choose(at)`; every part that shows a place carries `placeId(at)` as
+  `data-place`. Steps are counted from 0 in the address and the API and
+  shown from 1 (`stepLabel`): "2.3" is the third step of turn 2.
+- **Words** are in `words.ts` (`headline`, `outcomeOf`, `issueTitle`).
+  Nothing is guessed: a call without a recorded end "may have happened"
+  and is never said to have failed; an unknown cost says so.
+- **Steps are read a page at a time** (`useSteps`, `lib/api/steps.ts`): a
+  window of the turn's step lines, kept under one key for every reader.
+  It is read again when its `revision` moves (`TurnItem.revision`): all
+  readers must pass the same one, or each makes the other read again.
+- **Problems and waits** in the order of the page: `walk.ts`; the keys
+  `n` and `w` go through them, `/` goes to the find box, Esc clears.
+- Narrower than 1000 px the outline, and than 720 px the inspector, is a
+  drawer; it is the page's own width that counts.
+
 A session is named by its id and its namespace together (`SessionRef`):
 every call, key and link (`sessionLink`, `lib/search.ts`) carries both.
 `q.conversationWindow(session)` is the page's main query: the newest 20
@@ -331,9 +348,9 @@ tail only and `mergeTail` puts it at the end of what is loaded;
 "earlier turns" reads `loadEarlier` once and `mergeEarlier` puts it on
 top (`lib/api/sessions.ts`). A session row's `turns` are turns as a
 person counts them, however many runs each took. `q.session(session)`
-is the session's own row, for the rail.
-`session/model.ts` is the logic, without React and tested on captured
-documents (`src/test/session.test.ts`):
+is the session's own row, for the totals.
+`session/model.ts` is the logic of the turns, without React and tested on
+captured documents (`src/test/session.test.ts`):
 
 | Function | Answers |
 |---|---|
@@ -344,12 +361,13 @@ documents (`src/test/session.test.ts`):
 | `buildItems(view, now, { me, forkedFrom })` | The page's items in order: "earlier turns", where a fork came from, turns, session-level records, and a line per range of turns the server holds no record of. A turn is shown by its position (1, 2, 3…) and linked (`?turn=`) by its `key`. |
 | `outcomeStrip(sessionRow)` | The list's dots, one per turn. |
 
-`turn-trace.ts` makes a turn's waterfall of `turnTraceQuery` (all its
-runs as one root row, their spans, what they started). What the server
-names in `not_recorded` is said as that, never guessed.
+`timeline-input.ts` (`timelineOf`) makes the waterfall of a page of a
+turn's steps: its runs are one root row, and each row has its place in the
+page. What the server names in `not_recorded` is said as that, never
+guessed.
 
-A turn's runs are one turn. `OutcomeStrip`, `MarkerLine` and
-`SessionLink` are reusable; a new mark kind gets its line in `markText`.
+`OutcomeStrip`, `MarkerLine` and `SessionLink` are reusable; a new mark
+kind gets its line in `markText`.
 `WEFTBASE_API=http://127.0.0.1:7341 bunx vite dev --port 3141` points
 the dev proxy at a server on another port.
 

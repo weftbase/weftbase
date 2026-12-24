@@ -79,15 +79,15 @@ one window switch), Runs (chains folded, "+ Filter", sortable headers,
 the Traces tab), Agents (the inventory, the Tools tab, an agent's
 capabilities, versions and Move label), Approvals (the inbox and the
 decision) and Settings are complete and live, as are the command menu
-(⌘K) and the shortcuts sheet (`?`). The run
-page (`src/routes/runs/$runId.tsx`, parts in
-`src/components/console/run/`) is the trace waterfall
-(`src/components/console/trace-waterfall/`) with the detail of
-a step, Transcript, Logs and Details; a run that parked and was resumed
-is one page (`src/lib/api/chain.ts`). A raw trace
-(`src/routes/traces/$traceId.tsx`) is the same waterfall. A session
-(`src/routes/sessions/$sessionId.tsx`) is one conversation with a
-waterfall per turn. "New run" is `src/components/console/new-run.tsx`.
+(⌘K) and the shortcuts sheet (`?`). A session
+(`src/routes/sessions/$sessionId.tsx`, parts in
+`src/components/console/session/`) is one page: an outline of its turns
+and steps, the conversation or its timeline
+(`src/components/console/trace-waterfall/`), and an inspector with
+everything recorded of the step or the call that is chosen. A link to a
+run (`src/routes/runs/$runId.tsx`) opens its session at the run's step; a
+run of no session has the same page. A raw trace
+(`src/routes/traces/$traceId.tsx`) is the timeline alone. "New run" is `src/components/console/new-run.tsx`.
 "Compare with…" in a run's menu puts two runs side by side, step by step
 (`src/routes/runs/$runId_.compare.tsx`, `src/lib/compare.ts`, on
 `GET /v1/diff`).
