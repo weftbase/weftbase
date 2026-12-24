@@ -25,6 +25,7 @@ import { CallIcon } from "./call-icon"
 import { LongText } from "./long-text"
 import { InSession, childSession, useHelperTurns } from "./helper"
 import { MarkerLine, SessionLink } from "./marker"
+import { reasonOf } from "./model"
 import type { Marker } from "./model"
 import { VersionLine } from "./version"
 import type { PlacedStep, StepPlace } from "./version"
@@ -347,7 +348,7 @@ function notesOf(
     })
   if (s.status === "error")
     out.push({
-      text: `${s.calls.length > 0 ? "The step did not end" : "The model did not answer"}: ${firstLine(s.error) ?? "no reason is recorded"}`,
+      text: `${s.calls.length > 0 ? "The step did not end" : "The model did not answer"}: ${firstLine(reasonOf(s.error)) ?? "no reason is recorded"}`,
       bad: true,
     })
   else if (s.tries > 1) {
@@ -539,7 +540,7 @@ function NestedSteps({
   const of = React.useMemo(() => runSteps(run), [run])
   if (row.error) return <ErrorState error={row.error} what="Its run" />
   if (!row.data) return <LoadingRows rows={2} />
-  const why = firstLine(row.data.err)
+  const why = firstLine(reasonOf(row.data.err))
   return (
     <div
       data-place={placeId({ turn: turnKey, run })}

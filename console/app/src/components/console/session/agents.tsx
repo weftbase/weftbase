@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 
 import { belowOf, pathTo } from "./family"
 import { useRoving } from "@/components/console/roving"
+import { reasonOf } from "./model"
 import { placeId, useWorkspace } from "./workspace-context"
 
 /** The deepest indent: a family can go down further than a phone is
@@ -214,7 +215,11 @@ function Row({
         {!first && (
           <Said
             label={n.status === "failed" ? "Gave back" : "Answered"}
-            text={n.answered}
+            text={
+              n.status === "failed"
+                ? (reasonOf(n.answered) ?? null)
+                : n.answered
+            }
             missing={n.finished ? "no answer is recorded" : "nothing yet"}
             bad={n.status === "failed"}
           />

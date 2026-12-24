@@ -5,6 +5,7 @@ import type { FamilyNode } from "@/lib/api/types"
 import { cost, costNote, count, dateTime, tokens } from "@/lib/format"
 
 import { placeOf } from "../family"
+import { RecordedError } from "../recorded-error"
 import { useWorkspace } from "../workspace-context"
 import { Frame } from "./frame"
 
@@ -47,9 +48,13 @@ export function InspectAgent({
       {n.parent !== null && (
         <Fold title="Gave back">
           {n.answered ? (
-            <Text tone={n.status === "failed" ? "danger" : undefined}>
-              {n.answered}
-            </Text>
+            n.status === "failed" ? (
+              <div className="text-sm text-danger-foreground">
+                <RecordedError error={n.answered} />
+              </div>
+            ) : (
+              <Text>{n.answered}</Text>
+            )
           ) : (
             <Muted>
               {n.finished ? "Nothing is recorded." : "Nothing yet."}

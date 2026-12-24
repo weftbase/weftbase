@@ -344,6 +344,33 @@ it("says which marks and turns are missing", async () => {
   expect(screen.getByText(/more .*(marks|records)/i)).toBeTruthy()
 })
 
+it("says a step's error without the runtime's own number for the step", async () => {
+  const raw = "weft: run failed at step 1: weft: over the limit"
+  steps.k2 = [step(0), step(1, { status: "error", error: raw, tries: 1 })]
+  docs["1"] = { ...step1, step: 1, tool_calls: [], attempts: [] }
+  turns[1] = { ...turns[1], err: raw }
+  issues = []
+  await open("/sessions/s?turn=k2&step=1")
+  await inspected(/over the limit/)
+  expect(text(document.body)).toMatch(/2\.2.*over the limit/)
+  expect(text(document.body)).not.toContain("run failed at step")
+  // All of it is one click away.
+  fireEvent.click(
+    within(inspector()).getByRole("button", { name: "As recorded" })
+  )
+  expect(text(inspector())).toContain(raw)
+})
+
+it("says why a turn failed the same way, and keeps the whole text", async () => {
+  await open("/sessions/s?turn=k2")
+  await inspected(/boom/)
+  expect(text(inspector())).not.toContain("run failed at step")
+  fireEvent.click(
+    within(inspector()).getByRole("button", { name: "As recorded" })
+  )
+  expect(text(inspector())).toContain("weft: run failed at step 1: boom")
+})
+
 it("waits for a decision: its arguments once, and the focus stays after it", async () => {
   const held = {
     approval_id: "a1",

@@ -2,6 +2,7 @@
 // go, and where a link to a run leads.
 import { describe, expect, it } from "vitest"
 
+import { reasonOf } from "@/components/console/session/model"
 import { turnOfRun } from "@/components/console/session/run-turn"
 import type { TurnItem } from "@/components/console/session/turn"
 import {
@@ -295,6 +296,14 @@ describe("what went wrong", () => {
       }
     )
     expect(p.text).toBe("model stream: 500")
+  })
+
+  it("leaves it out too where one run tells of another", () => {
+    expect(
+      reasonOf(
+        "weft: run failed at step 2: helper: weft: run failed at step 0: boom"
+      )
+    ).toBe("helper: boom")
   })
 
   it("names a kind of a newer server by its name", () => {

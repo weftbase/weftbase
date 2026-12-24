@@ -341,6 +341,9 @@ turn (`run-workspace.tsx`, `run-turn.ts`).
   Nothing is guessed: a call without a recorded end "may have happened"
   and is never said to have failed; an unknown cost says so. A call a
   person did not allow is "refused", everywhere.
+- **A recorded error** beside a step's label goes through `reasonOf`
+  (`model.ts`): the runtime counts steps from 0. Where it is read in full,
+  `RecordedError` keeps the text as recorded one click away.
 - **The family** (`q.family`, `family.ts`) is the session or run with every
   agent above and below it. The head, the problems, the path over the tabs
   and the Agents tab (`agents.tsx`) all read it; `messageOf` is the user's

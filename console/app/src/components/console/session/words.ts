@@ -197,7 +197,8 @@ function withBelow(
   if (status === "succeeded" && failed.length > 0)
     out = {
       text: `Answered, but ${below(failed)} failed: ${namesOf(failed)}`,
-      reason: firstLine(failed[0].answered) ?? "No reason is recorded.",
+      reason:
+        firstLine(reasonOf(failed[0].answered)) ?? "No reason is recorded.",
       ...to(failed),
     }
   if (status !== "waiting" && waiting.length > 0) {
@@ -293,7 +294,7 @@ function ownHeadline({
         // The step's own error, when it has one: the run's adds a number
         // of its own for the step, counted from 0.
         reason:
-          firstLine(steps.find((s) => s.step === step)?.error) ??
+          firstLine(reasonOf(steps.find((s) => s.step === step)?.error)) ??
           reason ??
           "No reason is recorded.",
         ...goTo(step, lost),
