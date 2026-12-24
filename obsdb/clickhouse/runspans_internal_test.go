@@ -327,8 +327,8 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 		{"runs of sessions", runsWith("SessionID", 2), "idx_session\n", binds},
 		{"runs of traces", runsWith("TraceID", 2), "idx_trace\n", binds},
 		{"sessions started", runsWith("SessionParent", 2), "idx_session_parent\n", binds},
-		{"calls", callsSQL("RunId", 1), "idx_weft_run_id\n", []any{"a", 0, 1, "a", 0, 1}},
-		{"calls of traces", callsSQL("TraceId", 1), "idx_trace_id\n", []any{"a", 0, 1, "a", 0, 1}},
+		{"calls", callsSQL("RunId", 1, ""), "idx_weft_run_id\n", []any{"a", 0, 1, "a", 0, 1}},
+		{"calls of traces", callsSQL("TraceId", 1, ""), "idx_trace_id\n", []any{"a", 0, 1, "a", 0, 1}},
 		{"events", eventsSQL("Namespace = ? AND SessionId = ?"), "Keys:\nNamespace\nSessionId\n", binds},
 	} {
 		if p := explainIndexes(t, db, c.sql, c.binds...); !strings.Contains(p+"\n", c.index) {

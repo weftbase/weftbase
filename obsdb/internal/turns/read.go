@@ -446,10 +446,17 @@ func Turns(ctx context.Context, src Source, q obsdb.TurnQuery, now time.Time) (o
 		from, limit = 0, total
 	}
 	ts := s.turns[from:min(from+limit, total)]
-	if err := fillTurns(ctx, src, ts, !q.All); err != nil {
+	if s.first != nil {
+		first := *s.first // the page may have the run too
+		s.first = &first
+	}
+	var g errgroup.Group
+	g.Go(func() error { return head(ctx, src, []*session{s}) })
+	g.Go(func() error { return fillTurns(ctx, src, ts, !q.All) })
+	if err := g.Wait(); err != nil {
 		return obsdb.TurnPage{}, err
 	}
-	page := obsdb.TurnPage{Turns: make([]obsdb.Turn, len(ts)), Offset: from, Total: total}
+	page := obsdb.TurnPage{Session: s.row, Turns: make([]obsdb.Turn, len(ts)), Offset: from, Total: total}
 	for i, t := range ts {
 		page.Turns[i] = t.Turn
 	}
@@ -531,8 +538,8 @@ func fillTurns(ctx context.Context, src Source, ts []*turn, rows bool) error {
 }
 
 // fill adds to the rows of all what went wrong in their calls, and reads
-// those of whole, some of them, whole; their place in the turn and their
-// links stay as folded. One deleted since keeps what it has.
+// those of whole, some of them, whole; their place in the turn, their
+// links, what they spent and how they stand stay as folded. One deleted since keeps what it has.
 func fill(ctx context.Context, src Source, whole, all []*obsdb.RunRow) error {
 	var stored []obsdb.RunRow
 	var g errgroup.Group
@@ -554,6 +561,8 @@ func fill(ctx context.Context, src Source, whole, all []*obsdb.RunRow) error {
 	for _, r := range whole {
 		if w, ok := byID[r.ID]; ok {
 			w.FirstStep, w.ParentRunID, w.CallerRunID, w.Problems = r.FirstStep, r.ParentRunID, r.CallerRunID, r.Problems
+			w.Usage, w.Answered, w.LostUsage = r.Usage, r.Answered, r.LostUsage
+			w.Status, w.ErrorType, w.Err = r.Status, r.ErrorType, cmp.Or(w.Err, r.Err)
 			*r = w
 		}
 	}

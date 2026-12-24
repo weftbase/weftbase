@@ -17,9 +17,9 @@
       "last_run_id": "run_0000000000000000000000000M",
       "steps": 4,
       "issues": 0,
-      "started": "2026-12-24T04:25:19.802755794Z",
-      "finished": "2026-12-24T04:25:30.292951554Z",
-      "last_seen": "2026-12-24T04:25:30.293116737Z",
+      "started": "2026-12-24T06:13:31.882407308Z",
+      "finished": "2026-12-24T06:13:42.371779149Z",
+      "last_seen": "2026-12-24T06:13:42.371947498Z",
       "waits": [
         {
           "approval_id": "appr_0000000000000000000000000C",
@@ -28,8 +28,8 @@
           "run_id": "run_0000000000000000000000000K",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-24T04:25:22.155438514Z",
-          "closed_at": "2026-12-24T04:25:27.18747903Z",
+          "requested_at": "2026-12-24T06:13:34.234584634Z",
+          "closed_at": "2026-12-24T06:13:39.266809801Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
@@ -44,7 +44,8 @@
               "via": "key",
               "applied": true,
               "who": "key_00000000000000000000000001",
-              "at": "2026-12-24T04:25:27.18747903Z"
+              "actor_name": "bootstrap",
+              "at": "2026-12-24T06:13:39.266809801Z"
             }
           ],
           "not_recorded": [
@@ -58,7 +59,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 5456,
+      "duration_ms": 5455,
       "waited_ms": 5033,
       "usage": {
         "input_tokens": 2730,
@@ -93,9 +94,9 @@
       "last_run_id": "run_0000000000000000000000000Z",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T04:25:30.33085068Z",
-      "finished": "2026-12-24T04:25:30.831669876Z",
-      "last_seen": "2026-12-24T04:25:30.831883741Z",
+      "started": "2026-12-24T06:13:42.413819298Z",
+      "finished": "2026-12-24T06:13:42.914267066Z",
+      "last_seen": "2026-12-24T06:13:42.91441695Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {

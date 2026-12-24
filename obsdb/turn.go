@@ -61,6 +61,9 @@ type Turn struct {
 	// their identity and links, times, status, steps, what stopped them,
 	// model, usage, metadata and problems.
 	Runs []RunRow
+	// Unseen are the turn's runs that the ledger holds and nothing is
+	// stored of, oldest first: who they are and how they failed.
+	Unseen []RunRow
 	// LedgerRun is the turn's newest run in the ledger, "" when it holds
 	// none: Status and Waiting are then that run's.
 	LedgerRun string
@@ -156,10 +159,11 @@ type TurnQuery struct {
 	All     bool
 }
 
-// TurnPage is one Turns result: Offset is the first turn's place in the
-// session, Total how many turns the session has.
+// TurnPage is one Turns result: Session is the row of the session, Offset
+// the first turn's place in it, Total how many turns it has.
 type TurnPage struct {
-	Turns  []Turn
-	Offset int
-	Total  int
+	Session SessionRow
+	Turns   []Turn
+	Offset  int
+	Total   int
 }

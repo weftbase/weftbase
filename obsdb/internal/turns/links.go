@@ -50,12 +50,21 @@ type LinkSource interface {
 	// TraceRuns are the runs whose first step is one of the steps.
 	TraceRuns(ctx context.Context, steps []Steps) ([]obsdb.RunRow, error)
 	// Calls are the call spans naming one of the ids, TraceCalls those of
-	// the steps; neither has a span that names a stored run.
+	// the steps; neither has a span that names a stored run. ProblemCalls
+	// are TraceCalls without those that have no Problems, or with some of
+	// them.
 	Calls(ctx context.Context, ids []string) ([]Call, error)
 	TraceCalls(ctx context.Context, steps []Steps) ([]Call, error)
-	// Spent is what the runs' own model calls and the stored Subagent
-	// children they hold (obsdb.OwnUsage) reported.
-	Spent(ctx context.Context, ids []string) (map[string]core.Usage, error)
+	ProblemCalls(ctx context.Context, steps []Steps) ([]Call, error)
+	// Answered is what the runs' own steps used, by the model that
+	// answered, from the spans of their model calls. Unspanned is the same
+	// of the steps that have no such span, from the event a step ends with;
+	// it knows no provider, nor always the model.
+	Answered(ctx context.Context, ids []string) (map[string][]obsdb.ModelUsage, error)
+	Unspanned(ctx context.Context, ids []string) (map[string][]obsdb.ModelUsage, error)
+	// Held is what the stored Subagent children the runs hold
+	// (obsdb.OwnUsage) reported.
+	Held(ctx context.Context, ids []string) (map[string]core.Usage, error)
 }
 
 // Steps are the steps [From, To) of a trace.
@@ -230,7 +239,7 @@ func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) err
 	if len(steps) == 0 {
 		return nil
 	}
-	calls, err := src.TraceCalls(ctx, stepsOf(steps))
+	calls, err := src.ProblemCalls(ctx, stepsOf(steps))
 	if err != nil {
 		return err
 	}
@@ -261,25 +270,72 @@ func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) err
 	return nil
 }
 
-// Lost sets the rows' LostUsage. Only a run that called a Subagent can
-// have lost a child: any other's usage is its own, its calls' spans
-// stored or not.
-func Lost(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) error {
-	var ids []string
+// Spend sets what the rows' runs spent as their steps recorded it:
+// Answered, the Usage of a run that has not reported its own, and
+// LostUsage. Only a run that called a Subagent can have lost a child: any
+// other's usage is its own, its calls' spans stored or not. A run of stock
+// spans has no steps of its own.
+func Spend(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) error {
+	var ids, holding []string
 	for _, r := range rows {
-		if r.CalledSubagent && r.Usage != (core.Usage{}) {
-			ids = append(ids, r.ID)
+		if r.Derived {
+			continue
+		}
+		ids = append(ids, r.ID)
+		if r.CalledSubagent || r.Finished == nil {
+			holding = append(holding, r.ID)
 		}
 	}
 	if len(ids) == 0 {
 		return nil
 	}
-	spent, err := src.Spent(ctx, distinct(ids))
+	answered, err := src.Answered(ctx, distinct(ids))
 	if err != nil {
 		return err
 	}
+	held := map[string]core.Usage{}
+	if len(holding) > 0 {
+		if held, err = src.Held(ctx, distinct(holding)); err != nil {
+			return err
+		}
+	}
+	spent := func(r *obsdb.RunRow) core.Usage {
+		u, _ := obsdb.SumModelUsage(answered[r.ID])
+		return u.Add(held[r.ID])
+	}
+	var short []string
 	for _, r := range rows {
-		if s := spent[r.ID]; r.CalledSubagent && r.Usage.Total() > s.Total() {
+		if !r.Derived && (r.Finished == nil || r.Usage.Total() > spent(r).Total()) {
+			short = append(short, r.ID)
+		}
+	}
+	if len(short) > 0 {
+		rest, err := src.Unspanned(ctx, distinct(short))
+		if err != nil {
+			return err
+		}
+		for id, parts := range rest {
+			answered[id] = append(answered[id], parts...)
+		}
+	}
+	for _, r := range rows {
+		if r.Derived {
+			continue
+		}
+		parts := slices.Clone(answered[r.ID])
+		for i := range parts {
+			if m := &parts[i]; m.Provider == "" && m.Model == "" {
+				m.Provider, m.Model = r.Provider, r.Model
+			} else if m.Provider == "" {
+				m.Provider = r.Provider
+			}
+		}
+		s := spent(r)
+		_, r.Answered = obsdb.SumModelUsage(parts)
+		switch {
+		case r.Finished == nil:
+			r.Usage = s
+		case r.CalledSubagent && r.Usage.Total() > s.Total():
 			r.LostUsage = obsdb.LessUsage(r.Usage, s)
 		}
 	}

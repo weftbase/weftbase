@@ -41,25 +41,6 @@ function shortDuration(ms: number): string {
 export const isOpen = (t: Pick<ConversationTurn, "status">) =>
   t.status === "running" || t.status === "waiting" || t.status === "queued"
 
-/** closedWaits: how long the waits that ended took; the time two of them
- * shared is counted once. */
-function closedWaits(waits: readonly HeldCall[]): number {
-  let sum = 0
-  let until = -Infinity
-  const spans = waits
-    .map((w) => [
-      Date.parse(w.requested_at ?? ""),
-      Date.parse(w.closed_at ?? ""),
-    ])
-    .filter(([from, to]) => to >= from)
-    .sort((a, b) => a[0] - b[0])
-  for (const [from, to] of spans) {
-    sum += Math.max(0, to - Math.max(from, until))
-    until = Math.max(until, to)
-  }
-  return sum
-}
-
 /** turnTimes: the turn's own time, and how long a person had it. An
  * open turn is measured to now, one whose end is not stored to when it
  * was last heard of. */
@@ -69,8 +50,7 @@ export function turnTimes(
 ): { own: number; waited: number } {
   const going = t.status === "waiting" && t.waiting
   const waited =
-    // The row counts the waits that ended once the turn is over.
-    (isOpen(t) ? Math.max(t.waited_ms, closedWaits(t.waits)) : t.waited_ms) +
+    t.waited_ms +
     (going ? Math.max(0, now - Date.parse(t.waiting?.oldest ?? "")) : 0)
   if (t.duration_ms !== null) return { own: t.duration_ms, waited }
   const end = isOpen(t) ? now : Date.parse(t.finished ?? t.last_seen)
@@ -344,7 +324,7 @@ const toolText = (w: HeldCall) => w.tool ?? "a call (its tool is not recorded)"
  * undefined when the record names nobody. */
 function whoDecided(d: HeldDecision, me?: ActorLike): string | undefined {
   if (d.via === "operator" || d.via === "key" || d.via === "system")
-    return actorText({ kind: d.via, id: d.who }, me)
+    return actorText({ kind: d.via, id: d.who, name: d.actor_name }, me)
   return actorText(d.who, me)
 }
 

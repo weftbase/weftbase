@@ -2324,7 +2324,7 @@ components:
         ledger_only: { type: boolean, description: "A run the trace store does not hold yet (queued): the trace's fields are empty." }
         chain: { $ref: "#/components/schemas/Chain" }
         approvals_outcome: { type: string, enum: [pending, expired, denied, approved], description: "With chain: what happened to the logical run's approvals, worst first." }
-        usage_partial: { type: boolean, description: The run is running and usage is what its finished steps reported so far. }
+        usage_partial: { type: boolean, description: "The run is running, or its end never arrived: usage and cost are what its steps that ended reported." }
         resumed_from: { type: string }
         resumed_by: { type: string }
         stopped_by: { type: string }
@@ -2370,7 +2370,7 @@ components:
         children_count: { type: integer }
         children_failed: { type: integer }
         err: { type: string }
-        steps: { type: integer }
+        steps: { type: integer, description: "The steps a model answered. The one the run tried and got no answer to has a line in /v1/runs/{id}/steps and is not counted." }
         pending: { type: integer }
         stop_reason: { type: string }
         usage: { $ref: "#/components/schemas/Usage" }
@@ -2523,6 +2523,7 @@ components:
               applied: { type: boolean }
               refused: { type: string, description: weft's code for why an answer was not applied. }
               who: { type: string }
+              actor_name: { type: string, description: "The name of the Weftbase key that decided, as an approval's." }
               key_id: { type: string }
               grant_id: { type: string }
               always: { type: boolean, description: The approver also granted the calls to come. }
@@ -2552,7 +2553,7 @@ components:
         policy: { type: string, enum: [interrupt, rollback], description: "rollback: the session went on from before this turn." }
     CostPartial:
       type: object
-      description: "The known part of an unknown cost: usd is what priced of the of runs come to; in statistics the parts are the models and the runs whose usage is not known."
+      description: "The known part of an unknown cost: usd is what is known of it, priced of the of runs are priced whole; in statistics the parts are the models and the runs whose usage is not known."
       required: [usd, priced, of]
       properties:
         usd: { type: number }
@@ -2806,7 +2807,7 @@ components:
         run_count: { type: integer, description: "Its own runs, every attempt of a step included; 0 for a dropped message, and for a turn only the run ledger holds yet." }
         first_run_id: { type: [string, "null"] }
         last_run_id: { type: [string, "null"], description: "The first and the last of them, by step; null when none ran. Every step's: /v1/sessions/{id}/turns/{turn}/steps." }
-        steps: { type: integer, description: "The turn's model steps." }
+        steps: { type: integer, description: "The turn's steps a model answered. One that was tried and got no answer has a line in the turn's steps and is not counted." }
         issues: { type: integer, description: "Rows of /v1/sessions/{id}/issues?turn=." }
         started: { type: string, format: date-time, description: "When it began (a dropped message's: when it was dropped)." }
         finished: { type: [string, "null"], format: date-time, description: "Null until it is over, and when no end is stored." }
@@ -3042,7 +3043,10 @@ components:
         holes: { type: array, items: { $ref: "#/components/schemas/Hole" } }
     SessionMark:
       type: object
-      description: One record of the session's state log.
+      description: >-
+        One record of the session's state log. A message sent into a run Weftbase holds is one too, from the run's own
+        event (record: event, kind: receipt; fields: input steer, state delivered, run_id, step), once the run was given
+        it: one that was accepted and not delivered yet, or never, is in no trace. The entries do not list it.
       required: [at, record, kind, event, lane, turn_key, turn, content_mark, fields]
       properties:
         at: { type: string, format: date-time }
@@ -3849,7 +3853,8 @@ components:
       properties:
         provider: { type: string }
         requested: { type: string, description: "The model the run asked." }
-        answered: { type: string, description: "The one that answered, when it is another." }
+        answered: { type: string, description: "The one that answered: cost_usd is at its price." }
+        answered_provider: { type: string, description: "Its provider, when that is another." }
     StepAttempt:
       description: "One try of the step's model call."
       type: object

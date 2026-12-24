@@ -51,8 +51,8 @@ const (
 	// for a failure whose root carried none). A cancelled run failed at
 	// nothing: it is in no group.
 	StatsByErrorType StatsBy = "error_type"
-	// StatsByModel groups model calls (chat spans) by the model they
-	// asked for (gen_ai.request.model). The key is the model name alone:
+	// StatsByModel groups model calls (chat spans) by the model that
+	// answered them, else the one they asked for. The key is the model name alone:
 	// two providers' models of the same name are one group (its cost is
 	// still priced per provider/model part, StatsGroup.Models).
 	StatsByModel StatsBy = "model"
@@ -241,8 +241,8 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     (agent, tool, total; the spans' alone for error_type; 0 for model
 //     and step).
 //   - Usage and Models: the model calls' own usage (chat spans'
-//     gen_ai.usage.*), split by the provider and model each call asked
-//     for, sorted by provider then model — never a run's rolled-up
+//     gen_ai.usage.*), split by the provider and model that answered
+//     each call, else those it asked for, sorted by provider then model — never a run's rolled-up
 //     total, so a subagent's tokens are its own agent's, not its
 //     parent's too — a derived run's own, and the Summaries' (agent,
 //     model, total): the session compactions a model wrote, which have

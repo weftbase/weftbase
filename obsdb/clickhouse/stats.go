@@ -84,7 +84,7 @@ const endedSQL = `(Finished IS NULL OR Derived = 1 AND InputTokens + OutputToken
 
 // shortSQL are the runs of table — its id, tokens and derived columns
 // named — that reported more than their stored calls and children come to
-// (turns.Lost), none of which still may.
+// (turns.Spend), none of which still may.
 func shortSQL(table, id, tokens, derived string, cut runsCut) string {
 	ids := "SELECT " + id + " FROM " + table
 	return `SELECT ` + id + ` FROM ` + table + ` LEFT JOIN (` + spentSQL(ids, cut) + `) AS u ON u.uId = ` + id + `
@@ -128,15 +128,19 @@ func statsChatInt(key string) string {
 // execute_tool span with a run id, never a call a resume denied (weft.tool.denied); a
 // chat span's attempts its attempt children's highest
 // weft.attempt.index (1 without; obsdb.AttemptIndex's rule: decimal
-// digits, anything else no index). Binds: the window's start.
-func statsSpans(ids string) string {
-	return `SELECT sTrace, sSpan, sRun, sOp, sName, sProvider, sModel, sStep, sDur, sTTFT,
+// digits, anything else no index), its provider and model those that
+// answered it (SQLite's answeredBy). cond narrows the spans.
+func statsSpans(ids, cond string) string {
+	const index = `if(match(SpanAttributes['weft.attempt.index'], '^[0-9]+$'), toInt64OrZero(SpanAttributes['weft.attempt.index']), toInt64(0))`
+	const got = `SpanAttributes['gen_ai.response.model'] != '' AND StatusCode NOT IN ('Error', 'STATUS_CODE_ERROR')`
+	return `SELECT sTrace, sSpan, sRun, sOp, sName, if(sOp = 'chat' AND a.aProvider != '', a.aProvider, sAsked) AS sProvider,
+		multiIf(sOp != 'chat', sRequested, sResponse != '', sResponse, a.aModel != '', a.aModel, sRequested) AS sModel, sStep, sDur, sTTFT,
 		if(sOp = 'chat', greatest(toInt64(1), a.aMax), toInt64(1)) AS sAttempts, sFailed, sDenied,
 		sIn, sOut, sCached, sCacheWrite, sReasoning
 	FROM (SELECT TraceId AS sTrace, SpanId AS sSpan, RunId AS sRun, ` + statsOp + ` AS sOp,
 		multiIf(sOp = 'invoke_agent', SpanAttributes['gen_ai.agent.name'], sOp = 'execute_tool', SpanAttributes['gen_ai.tool.name'],
 			SpanAttributes['gen_ai.request.model']) AS sName,
-		SpanAttributes['gen_ai.provider.name'] AS sProvider, SpanAttributes['gen_ai.request.model'] AS sModel,
+		SpanAttributes['gen_ai.provider.name'] AS sAsked, SpanAttributes['gen_ai.request.model'] AS sRequested, SpanAttributes['gen_ai.response.model'] AS sResponse,
 		ifNull(toInt64OrNull(SpanAttributes['weft.step.index']), toInt64(-1)) AS sStep,
 		Duration / 1e6 AS sDur,
 		if(sOp = 'chat', toFloat64OrNull(SpanAttributes['weft.ttft_ms']), NULL) AS sTTFT,
@@ -154,9 +158,10 @@ func statsSpans(ids string) string {
 			AND sOp IN ('invoke_agent', 'chat', 'execute_tool')
 			AND NOT (sOp = 'execute_tool' AND SpanAttributes['weft.tool.denied'] = 'true')
 			AND NOT (sOp = 'execute_tool' AND SpanAttributes['weft.tool.pending'] = 'true')
-			AND Timestamp >= fromUnixTimestamp64Nano(?)
+			` + cond + `
 		LIMIT 1 BY TraceId, SpanId) AS s
-	LEFT JOIN (SELECT TraceId AS aTrace, ParentSpanId AS aParent, max(if(match(SpanAttributes['weft.attempt.index'], '^[0-9]+$'), toInt64OrZero(SpanAttributes['weft.attempt.index']), toInt64(0))) AS aMax
+	LEFT JOIN (SELECT TraceId AS aTrace, ParentSpanId AS aParent, max(` + index + `) AS aMax,
+			argMaxIf(SpanAttributes['gen_ai.provider.name'], ` + index + `, ` + got + `) AS aProvider, argMaxIf(SpanAttributes['gen_ai.response.model'], ` + index + `, ` + got + `) AS aModel
 		FROM otel_traces WHERE SpanName = 'attempt' AND RunId IN (` + ids + `)
 		GROUP BY TraceId, ParentSpanId) AS a ON a.aTrace = s.sTrace AND a.aParent = s.sSpan`
 }
@@ -219,19 +224,16 @@ func statsBelowArgs(pub string, meta map[string]string) []any {
 	return slices.Concat(scope, scope)
 }
 
+// sinceStart binds a window's start.
+const sinceStart = `AND Timestamp >= fromUnixTimestamp64Nano(?)`
+
 // statsDelegated is each group's descendants' model calls, each once.
 // Binds: the window's start.
-const statsDelegated = `SELECT DISTINCT b.bKey AS k, d.dTrace, d.dSpan, d.dRun, d.dProvider, d.dModel, d.dIn, d.dOut, d.dCached, d.dCacheWrite, d.dReasoning
-	FROM (SELECT TraceId AS dTrace, SpanId AS dSpan, RunId AS dRun,
-		SpanAttributes['gen_ai.provider.name'] AS dProvider, SpanAttributes['gen_ai.request.model'] AS dModel,
-		toInt64OrZero(SpanAttributes['gen_ai.usage.input_tokens']) AS dIn,
-		toInt64OrZero(SpanAttributes['gen_ai.usage.output_tokens']) AS dOut,
-		toInt64OrZero(SpanAttributes['gen_ai.usage.cache_read.input_tokens']) AS dCached,
-		toInt64OrZero(SpanAttributes['gen_ai.usage.cache_creation.input_tokens']) AS dCacheWrite,
-		toInt64OrZero(SpanAttributes['gen_ai.usage.reasoning.output_tokens']) AS dReasoning
-		FROM otel_traces WHERE RunId IN (SELECT bRun FROM below) AND (` + statsOp + `) = 'chat' AND Timestamp >= fromUnixTimestamp64Nano(?)
-		LIMIT 1 BY TraceId, SpanId) AS d
-	INNER JOIN below AS b ON b.bRun = d.dRun WHERE b.bTrace = '' OR b.bTrace = d.dTrace`
+func statsDelegated() string {
+	return `SELECT DISTINCT b.bKey AS k, d.sTrace, d.sSpan, d.sRun, d.sProvider, d.sModel, d.sIn, d.sOut, d.sCached, d.sCacheWrite, d.sReasoning
+	FROM (` + statsSpans(`SELECT bRun FROM below`, sinceStart) + `) AS d INNER JOIN below AS b ON b.bRun = d.sRun
+	WHERE d.sOp = 'chat' AND (b.bTrace = '' OR b.bTrace = d.sTrace)`
+}
 
 // statsKeyCH is the group key's column and the span op a span-level
 // query reads ("" for the run-level ones).
@@ -302,14 +304,14 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 	key, op := statsKeyCH(q.By)
 	// The runs with the spans of their work: their own, for a tool also
 	// the calls a session's step asked for.
-	joined := `SELECT * FROM (` + statsSpans(`SELECT rid FROM sr`) + `) AS s INNER JOIN sr AS r ON s.sRun = r.rid`
+	joined := `SELECT * FROM (` + statsSpans(`SELECT rid FROM sr`, sinceStart) + `) AS s INNER JOIN sr AS r ON s.sRun = r.rid`
 	if q.By == obsdb.StatsByTool || q.By == obsdb.StatsByAgent {
 		if _, err := conn.ExecContext(ctx, statsAsked); err != nil {
 			return obsdb.StatsPage{}, err
 		}
 	}
 	if op == "execute_tool" {
-		joined = `SELECT * FROM (` + statsSpans(`SELECT askedId FROM asked`) + `) AS s INNER JOIN asked AS r ON s.sRun = r.askedId
+		joined = `SELECT * FROM (` + statsSpans(`SELECT askedId FROM asked`, sinceStart) + `) AS s INNER JOIN asked AS r ON s.sRun = r.askedId
 			WHERE r.askedTrace = '' OR r.askedTrace = s.sTrace`
 	}
 	jargs := []any{q.Since.UnixNano()}
@@ -442,8 +444,8 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			}); err != nil {
 			return obsdb.StatsPage{}, err
 		}
-		if err := query(`SELECT k, dProvider, dModel, toInt64(sum(dIn)), toInt64(sum(dOut)), toInt64(sum(dCached)),
-			toInt64(sum(dCacheWrite)), toInt64(sum(dReasoning)) FROM (`+statsDelegated+`) GROUP BY k, dProvider, dModel`, jargs,
+		if err := query(`SELECT k, sProvider, sModel, toInt64(sum(sIn)), toInt64(sum(sOut)), toInt64(sum(sCached)),
+			toInt64(sum(sCacheWrite)), toInt64(sum(sReasoning)) FROM (`+statsDelegated()+`) GROUP BY k, sProvider, sModel`, jargs,
 			func(rows *sql.Rows) error {
 				m := obsdb.StatsModelPart{Delegated: true}
 				u := &m.Usage
@@ -456,7 +458,7 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			}); err != nil {
 			return obsdb.StatsPage{}, err
 		}
-		if err := query(`SELECT k, toInt64(uniqExact(dRun)) FROM (`+statsDelegated+`) GROUP BY k`, jargs, func(rows *sql.Rows) error {
+		if err := query(`SELECT k, toInt64(uniqExact(sRun)) FROM (`+statsDelegated()+`) GROUP BY k`, jargs, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
 			if err := rows.Scan(&c.Key, &c.DelegatedRuns); err != nil {
 				return err

@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/weftbase/weftbase/obsdb"
@@ -65,6 +66,17 @@ func stepRecords(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if none, err := db.StepRecords(ctx(), nil); err != nil || len(none) != 0 {
 			t.Errorf("no steps = %v, %v", none, err)
 		}
+		// A message sent into the run, reported twice.
+		steer := event(2, "steered", `{"type":"steered","run_id":"cut","seq":3,"step":1,"messages":[]}`, true)
+		for range 2 {
+			if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{steer}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		CheckStepRecords(t, db)
+		if got, err := db.Steered(ctx(), []string{"cut", run.Run(0, 0)}); err != nil || len(got) != 1 || len(got["cut"]) != 1 || got["cut"][0].Pos != 2 {
+			t.Errorf("Steered = %+v, %v, want the run's one", got, err)
+		}
 	}
 }
 
@@ -96,6 +108,19 @@ func CheckStepRecords(t *testing.T, db obsdb.DB) {
 				firsts, singly[r.ID] = append(firsts, s), want
 			}
 		}
+	}
+	var ids []string
+	steered := map[string][]obsdb.PosEvent{}
+	for _, r := range page.Runs {
+		ids = append(ids, r.ID)
+		for _, e := range wholeRun(t, db, r.ID).Events {
+			if strings.Contains(string(e.Event), `"type":"steered"`) {
+				steered[r.ID] = append(steered[r.ID], e)
+			}
+		}
+	}
+	if got, err := db.Steered(ctx(), append(ids, "unknown")); err != nil || !reflect.DeepEqual(got, steered) {
+		t.Errorf("Steered = %+v, %v, want %+v", got, err, steered)
 	}
 	all, err := db.StepRecords(ctx(), firsts)
 	if err != nil {

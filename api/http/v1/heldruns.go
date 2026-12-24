@@ -68,11 +68,19 @@ func (h heldRuns) Runs(ctx context.Context, ids []string) ([]obsdb.LedgerRun, er
 		if end := last[r.ChainID]; sessions.Terminal(end.Status) && end.UpdatedAt.Before(h.since) {
 			continue
 		}
-		n, _ := strconv.Atoi(r.Metadata[sessions.MetaTurn])
-		out = append(out, obsdb.LedgerRun{ID: r.ID, Session: r.Metadata[sessions.MetaSessionID], Chain: r.ChainID, Agent: r.Agent, Turn: n,
-			Meta: r.Metadata, Status: obsdb.TurnStatus(runStatus(nil, &r)), Waiting: ledgerWaiting(r), Started: r.CreatedAt, LastSeen: r.UpdatedAt})
+		out = append(out, heldRun(r))
 	}
 	return out, nil
+}
+
+func heldRun(r sessions.Run) obsdb.LedgerRun {
+	n, _ := strconv.Atoi(r.Metadata[sessions.MetaTurn])
+	out := obsdb.LedgerRun{ID: r.ID, Session: r.Metadata[sessions.MetaSessionID], Chain: r.ChainID, Agent: r.Agent, Turn: n,
+		Meta: r.Metadata, Status: obsdb.TurnStatus(runStatus(nil, &r)), Waiting: ledgerWaiting(r), Err: r.Error, Started: r.CreatedAt, LastSeen: r.UpdatedAt}
+	if r.Lost() {
+		out.ErrorType = sessions.ErrWorkerLost
+	}
+	return out
 }
 
 func (h heldRuns) Prompts(ctx context.Context, ids []string) (map[string]string, error) {

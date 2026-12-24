@@ -262,7 +262,8 @@ func TestStepsAreBounded(t *testing.T) {
 func TestNestedRuns(t *testing.T) {
 	nested := func(id, parent, caller string, sec int) obsdb.RunRow {
 		r := step(id, 1, 0, sec, "final_answer")
-		r.ParentRunID, r.CallerRunID, r.Usage = parent, caller, core.Usage{InputTokens: 100}
+		end := at(sec + 1)
+		r.ParentRunID, r.CallerRunID, r.Usage, r.Finished = parent, caller, core.Usage{InputTokens: 100}, &end
 		return r
 	}
 	rows := []obsdb.RunRow{
@@ -324,7 +325,17 @@ func (s source) TraceCalls(_ context.Context, steps []Steps) (out []Call, err er
 	return out, nil
 }
 
-func (s source) Spent(context.Context, []string) (map[string]core.Usage, error) { return nil, nil }
+func (s source) ProblemCalls(ctx context.Context, steps []Steps) ([]Call, error) {
+	return s.TraceCalls(ctx, steps)
+}
+
+func (s source) Answered(context.Context, []string) (map[string][]obsdb.ModelUsage, error) {
+	return nil, nil
+}
+func (s source) Unspanned(context.Context, []string) (map[string][]obsdb.ModelUsage, error) {
+	return nil, nil
+}
+func (s source) Held(context.Context, []string) (map[string]core.Usage, error) { return nil, nil }
 
 // TestAsked: the calls of a step tried twice are the answered attempt's,
 // and a call of the same id in another trace is no one's here.

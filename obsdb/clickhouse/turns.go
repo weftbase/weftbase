@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/weftbase/weft/core"
@@ -152,7 +153,7 @@ func holds(steps []turns.Steps, trace string, step int) bool {
 func (l links) Calls(ctx context.Context, ids []string) (out []turns.Call, err error) {
 	for len(ids) > 0 {
 		n := idChunk(ids)
-		found, err := l.callsOf(ctx, callsSQL("RunId", n), append(anys(ids[:n]), 0, math.MaxInt32))
+		found, err := l.callsOf(ctx, callsSQL("RunId", n, ""), append(anys(ids[:n]), 0, math.MaxInt32))
 		if err != nil {
 			return nil, err
 		}
@@ -161,10 +162,18 @@ func (l links) Calls(ctx context.Context, ids []string) (out []turns.Call, err e
 	return out, nil
 }
 
-func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) (out []turns.Call, err error) {
+func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.traceCalls(ctx, steps, "")
+}
+
+func (l links) ProblemCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.traceCalls(ctx, steps, ` AND (StatusCode IN ('Error', 'STATUS_CODE_ERROR') OR mapContains(SpanAttributes, 'weft.tool.truncated_bytes') OR mapContains(SpanAttributes, 'weft.tool.args_repaired'))`)
+}
+
+func (l links) traceCalls(ctx context.Context, steps []turns.Steps, cond string) (out []turns.Call, err error) {
 	for traces, from, to := spanned(steps); len(traces) > 0; {
 		n := idChunk(traces)
-		found, err := l.callsOf(ctx, callsSQL("TraceId", n), append(anys(traces[:n]), from, to))
+		found, err := l.callsOf(ctx, callsSQL("TraceId", n, cond), append(anys(traces[:n]), from, to))
 		if err != nil {
 			return nil, err
 		}
@@ -182,9 +191,10 @@ func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) (out []turns
 const stepOf = "toInt32OrNull(SpanAttributes['weft.step.index'])"
 
 // callsSQL is the calls of the spans whose column is one of n values and
-// whose step is in a range; it takes these binds twice.
-func callsSQL(column string, n int) string {
-	in := column + " IN (" + placeholders(n) + ") AND RunId != '' AND " + stepOf + " >= ? AND " + stepOf + " < ?"
+// whose step is in a range, and that cond (" AND …", or empty) keeps; it
+// takes these binds twice.
+func callsSQL(column string, n int, cond string) string {
+	in := column + " IN (" + placeholders(n) + ") AND RunId != '' AND " + stepOf + " >= ? AND " + stepOf + " < ?" + cond
 	return `SELECT RunId, SpanAttributes['gen_ai.tool.call.id'], TraceId, SpanAttributes['gen_ai.tool.name'], assumeNotNull(` + stepOf + `) AS Step, SpanId,
 		StatusCode IN ('Error', 'STATUS_CODE_ERROR'), SpanAttributes['error.type'], SpanAttributes['weft.tool.denied'] = 'true',
 		SpanAttributes['weft.tool.truncated_bytes'], SpanAttributes['weft.tool.args_repaired'] = 'true' FROM otel_traces
@@ -211,8 +221,9 @@ func (l links) callsOf(ctx context.Context, sql string, args []any) ([]turns.Cal
 	return out, rs.Err()
 }
 
-// spentSQL is links.Spent for the ids a subquery or list, used three
-// times, selects. A summary's call is on no step and in no run's usage.
+// spentSQL is what the calls and children of the runs a subquery, used
+// three times, selects come to. A summary's call is on no step and in no
+// run's usage.
 func spentSQL(ids string, cut runsCut) string {
 	use := func(key string) string { return `toInt64OrZero(SpanAttributes['gen_ai.usage.` + key + `'])` }
 	return `SELECT uId, sum(uIn) AS tIn, sum(uOut) AS tOut, sum(uCached), sum(uWrite), sum(uReasoning) FROM (
@@ -225,28 +236,59 @@ func spentSQL(ids string, cut runsCut) string {
 // heldSQL are the stored Subagent children the runs ids selects hold
 // (obsdb.OwnUsage): each one's parent, usage and end.
 func heldSQL(ids string, cut runsCut) string {
-	return `SELECT max(k.ParentRunID) AS kParent, max(k.InputTokens), max(k.OutputTokens), max(k.CachedInputTokens), max(k.CacheWriteTokens), max(k.ReasoningTokens), max(k.Finished) AS kFin
+	return `SELECT max(k.ParentRunID) AS kParent, max(k.InputTokens) AS kIn, max(k.OutputTokens) AS kOut, max(k.CachedInputTokens) AS kCached, max(k.CacheWriteTokens) AS kWrite, max(k.ReasoningTokens) AS kReasoning, max(k.Finished) AS kFin
 		FROM weft_runs AS k WHERE k.RunId IN (SELECT r.RunId FROM weft_runs AS r WHERE r.ParentRunID IN (` + ids + `))
 		GROUP BY k.RunId HAVING kParent IN (` + ids + `) AND startsWith(k.RunId, concat(kParent, '/'))` + cut.over("max(k.LastSeen)")
 }
 
-func (l links) Spent(ctx context.Context, ids []string) (map[string]core.Usage, error) {
-	out := map[string]core.Usage{}
+func (l links) Answered(ctx context.Context, ids []string) (map[string][]obsdb.ModelUsage, error) {
+	return l.spent(ctx, ids, func(in string) string {
+		return `SELECT sRun, sProvider, sModel, sum(sIn), sum(sOut), sum(sCached), sum(sCacheWrite), sum(sReasoning)
+			FROM (` + statsSpans(in, ``) + `) WHERE sOp = 'chat' AND sStep >= 0 GROUP BY sRun, sProvider, sModel`
+	})
+}
+
+func (l links) Unspanned(ctx context.Context, ids []string) (map[string][]obsdb.ModelUsage, error) {
+	use := func(key string) string { return `max(JSONExtractInt(Body, 'usage', '` + key + `'))` }
+	return l.spent(ctx, ids, func(in string) string {
+		return `SELECT RunId, '', rModel, sum(rIn), sum(rOut), sum(rCached), sum(rWrite), sum(rReasoning) FROM (
+			SELECT RunId, max(Model) AS rModel, ` + use("input_tokens") + ` AS rIn, ` + use("output_tokens") + ` AS rOut, ` + use("cached_input_tokens") + ` AS rCached,
+				` + use("cache_write_tokens") + ` AS rWrite, ` + use("reasoning_tokens") + ` AS rReasoning
+			FROM weft_records WHERE RunId IN (` + in + `) AND Kind = 'event' AND EventType = 'step_finish' AND Step >= 0
+				AND (RunId, Step) NOT IN (SELECT RunId, assumeNotNull(` + stepOf + `) FROM otel_traces WHERE RunId IN (` + in + `) AND ` + stepOf + ` >= 0 AND ` + statsOp + ` = 'chat')
+			GROUP BY RunId, Step) GROUP BY RunId, rModel`
+	})
+}
+
+func (l links) Held(ctx context.Context, ids []string) (map[string]core.Usage, error) {
+	kids, err := l.spent(ctx, ids, func(in string) string {
+		return `SELECT kParent, '', '', sum(kIn), sum(kOut), sum(kCached), sum(kWrite), sum(kReasoning) FROM (` + heldSQL(in, l.cut) + `) GROUP BY kParent`
+	})
+	out := make(map[string]core.Usage, len(kids))
+	for id, parts := range kids {
+		out[id] = parts[0].Usage
+	}
+	return out, err
+}
+
+// spent reads the rows of q, which names the ids twice.
+func (l links) spent(ctx context.Context, ids []string, q func(in string) string) (map[string][]obsdb.ModelUsage, error) {
+	out := map[string][]obsdb.ModelUsage{}
 	for len(ids) > 0 {
 		n := idChunk(ids)
-		in := anys(ids[:n])
-		rs, err := l.d.conn.Query(ctx, spentSQL(placeholders(n), l.cut), slices.Concat(in, in, in)...)
+		rs, err := l.d.conn.Query(ctx, q(placeholders(n)), slices.Repeat(anys(ids[:n]), 2)...)
 		if err != nil {
 			return nil, err
 		}
 		for rs.Next() {
 			var id string
-			var u core.Usage
-			if err := rs.Scan(&id, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
+			var m obsdb.ModelUsage
+			u := &m.Usage
+			if err := rs.Scan(&id, &m.Provider, &m.Model, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
 				_ = rs.Close()
 				return nil, err
 			}
-			out[id] = u
+			out[id] = append(out[id], m)
 		}
 		_ = rs.Close()
 		if err := rs.Err(); err != nil {
@@ -482,13 +524,13 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 		if f.Calls, err = s.Calls(ctx, dedup(linked)); err != nil {
 			return err
 		}
-		return turns.Lost(ctx, s, rowPtrs(f.Runs))
+		return turns.Spend(ctx, s, rowPtrs(f.Runs))
 	})
 	g.Go(func() (err error) {
 		if f.Helpers, err = s.runsOf(ctx, "SessionParent", keys); err != nil {
 			return err
 		}
-		return turns.Lost(ctx, s, rowPtrs(f.Helpers))
+		return turns.Spend(ctx, s, rowPtrs(f.Helpers))
 	})
 	g.Go(func() (err error) { f.Events, err = s.Events(ctx, keys, turns.EventKinds); return err })
 	if err := g.Wait(); err != nil {
@@ -725,15 +767,41 @@ func (s sessions) stepEvents(ctx context.Context, ids []string, from, to []int64
 	for i, id := range ids {
 		los[i], his[i] = at[id].lo, at[id].hi
 	}
-	if rs, err = s.d.conn.Query(ctx, `SELECT RunId, Pos, Time, Body, Content, TruncatedBytes FROM weft_records FINAL
+	if rs, err = s.d.conn.Query(ctx, `SELECT RunId, Pos, Time, Body, Content, TruncatedBytes, Model FROM weft_records FINAL
 		WHERE RunId IN (?) AND Kind = 'event' AND Pos >= `+ofRun+` AND Pos <= `+ofRun+` ORDER BY RunId, Pos`, ids, ids, los, ids, his); err != nil {
 		return err
 	}
+	return scanEvents(rs, out)
+}
+
+func (d *DB) Steered(ctx context.Context, runs []string) (_ map[string][]obsdb.PosEvent, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	out := map[string][]obsdb.PosEvent{}
+	for len(runs) > 0 {
+		n := idChunk(runs)
+		rs, err := d.conn.Query(ctx, `SELECT RunId, Pos, Time, Body, Content, TruncatedBytes, Model FROM weft_records FINAL
+			WHERE RunId IN (?) AND Kind = 'event' AND EventType = 'steered' ORDER BY RunId, Pos`, runs[:n])
+		if err != nil {
+			return nil, err
+		}
+		if err := scanEvents(rs, out); err != nil {
+			return nil, err
+		}
+		runs = runs[n:]
+	}
+	return out, nil
+}
+
+// scanEvents reads events by run, and closes rs.
+func scanEvents(rs driver.Rows, out map[string][]obsdb.PosEvent) error {
 	defer func() { _ = rs.Close() }()
 	for rs.Next() {
 		var id string
 		var ev obsdb.PosEvent
-		if err := rs.Scan(&id, &ev.Pos, &ev.Time, &ev.Event, &ev.Content, &ev.TruncatedBytes); err != nil {
+		if err := rs.Scan(&id, &ev.Pos, &ev.Time, &ev.Event, &ev.Content, &ev.TruncatedBytes, &ev.Model); err != nil {
 			return err
 		}
 		ev.Time = timeOf(ev.Time)

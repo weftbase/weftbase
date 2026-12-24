@@ -237,15 +237,20 @@ func (s *Server) readTurns(w http.ResponseWriter, r *http.Request, id string, de
 	}
 	q.Session = sessionOf(r, id)
 	p := &turnPage{ctl: s.control(r), cost: s.coster(r.Context())}
-	if p.row, ok = s.sessionRow(w, r, q.Session); !ok {
-		return nil, false
-	}
 	page, err := s.db.Turns(r.Context(), q)
-	if err != nil && (q.At != "" || !errors.Is(err, obsdb.ErrNotFound)) { // else not found: marks and no turn (sessionRow)
+	if errors.Is(err, obsdb.ErrNotFound) { // marks and no turn, or no such turn or session
+		if page.Session, ok = s.sessionRow(w, r, q.Session); !ok {
+			return nil, false
+		}
+		if q.At == "" {
+			err = nil
+		}
+	}
+	if err != nil {
 		dbError(w, r, "session", id, err)
 		return nil, false
 	}
-	p.turns = page.Turns
+	p.row, p.turns = page.Session, page.Turns
 	p.cursor = turnCursor{TotalTurns: page.Total, Offset: page.Offset}
 	if next := page.Offset + len(page.Turns); len(page.Turns) > 0 && next < page.Total {
 		p.cursor.NextOffset = &next

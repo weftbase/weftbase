@@ -206,7 +206,10 @@ func openHandles(path string) (*DB, *sql.DB, error) {
 	}
 	writer.SetMaxOpenConns(1) // one writer: every Write serialized
 	writer.SetMaxIdleConns(1)
-	reads, err := sql.Open("sqlite", file+"?_pragma=busy_timeout(30000)&_pragma=foreign_keys(ON)")
+	// 32 MB of pages for each connection: the reads of a turn of 10,000
+	// steps go over them out of order, and with SQLite's 2 MB read most
+	// pages many times.
+	reads, err := sql.Open("sqlite", file+"?_pragma=busy_timeout(30000)&_pragma=foreign_keys(ON)&_pragma=cache_size(-32000)")
 	if err != nil {
 		_ = writer.Close()
 		return nil, nil, err

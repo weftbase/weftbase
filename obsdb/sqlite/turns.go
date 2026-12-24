@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/turns"
@@ -109,6 +111,13 @@ func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) ([]turns.Cal
 	return l.calls(ctx, traceCallsWhere, jsonOf(steps))
 }
 
+func (l links) ProblemCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.calls(ctx, problemCallsWhere, jsonOf(steps))
+}
+
+// problemCallsWhere has the terms of the index spans_problem.
+const problemCallsWhere = traceCallsWhere + ` AND (status_code = 2 OR instr(attrs, '"weft.tool.truncated_bytes"') > 0 OR instr(attrs, '"weft.tool.args_repaired"') > 0)`
+
 // callsSQL is the calls of the spans where keeps for w, an element of the
 // JSON list it binds.
 func callsSQL(where string) string {
@@ -137,30 +146,59 @@ func (l links) calls(ctx context.Context, where, list string) ([]turns.Call, err
 	return out, rs.Err()
 }
 
-// spentSQL is links.Spent for the ids a subquery, used twice, selects.
-// A summary's call is on no step and in no run's usage.
-func spentSQL(ids string) string {
-	const tokens = `input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens`
-	return `SELECT id, SUM(input_tokens), SUM(output_tokens), SUM(cached_input_tokens), SUM(cache_write_tokens), SUM(reasoning_tokens) FROM (
-		SELECT run_id AS id, ` + tokens + ` FROM span_stats INDEXED BY span_stats_run WHERE run_id IN (` + ids + `) AND op = 'chat' AND step >= 0
-		UNION ALL SELECT parent_run_id, ` + tokens + ` FROM runs INDEXED BY runs_started WHERE parent_run_id IN (` + ids + `)
-			AND substr(run_id, 1, length(parent_run_id) + 1) = parent_run_id || '/') GROUP BY id`
+const tokenSums = `SUM(input_tokens), SUM(output_tokens), SUM(cached_input_tokens), SUM(cache_write_tokens), SUM(reasoning_tokens)`
+
+// answeredSQL leaves a summary's call out: it is on no step and in no
+// run's usage.
+const answeredSQL = `SELECT run_id, provider, model, ` + tokenSums + ` FROM span_stats INDEXED BY span_stats_run
+	WHERE run_id IN (SELECT value FROM json_each(?1)) AND op = 'chat' AND step >= 0 GROUP BY 1, 2, 3`
+
+const unspannedSQL = `SELECT run_id, '', model, ` + tokenSums + ` FROM (
+	SELECT run_id, MAX(COALESCE(json_extract(attrs, '$."gen_ai.response.model"'), '')) AS model,
+		MAX(json_extract(body, '$.usage.input_tokens')) AS input_tokens, MAX(json_extract(body, '$.usage.output_tokens')) AS output_tokens,
+		MAX(COALESCE(json_extract(body, '$.usage.cached_input_tokens'), 0)) AS cached_input_tokens,
+		MAX(COALESCE(json_extract(body, '$.usage.cache_write_tokens'), 0)) AS cache_write_tokens,
+		MAX(COALESCE(json_extract(body, '$.usage.reasoning_tokens'), 0)) AS reasoning_tokens
+	FROM records INDEXED BY records_step WHERE run_id IN (SELECT value FROM json_each(?1)) AND kind = 'event' AND step >= 0
+		AND event_type = 'step_finish' AND json_valid(body) AND json_type(body, '$.usage.input_tokens') = 'integer' AND json_type(body, '$.usage.output_tokens') = 'integer'
+		AND (run_id, step) NOT IN (SELECT run_id, step FROM span_stats INDEXED BY span_stats_run WHERE run_id IN (SELECT value FROM json_each(?1)) AND op = 'chat')
+	GROUP BY run_id, step) GROUP BY 1, 3`
+
+const heldSQL = `SELECT parent_run_id, '', '', ` + tokenSums + ` FROM runs INDEXED BY runs_started WHERE parent_run_id IN (SELECT value FROM json_each(?1))
+	AND substr(run_id, 1, length(parent_run_id) + 1) = parent_run_id || '/' GROUP BY 1`
+
+func (l links) Answered(ctx context.Context, ids []string) (map[string][]obsdb.ModelUsage, error) {
+	return l.spent(ctx, answeredSQL, ids)
 }
 
-func (l links) Spent(ctx context.Context, ids []string) (map[string]core.Usage, error) {
-	rs, err := l.q.QueryContext(ctx, spentSQL(`SELECT value FROM json_each(?)`), jsonList(ids), jsonList(ids))
+func (l links) Unspanned(ctx context.Context, ids []string) (map[string][]obsdb.ModelUsage, error) {
+	return l.spent(ctx, unspannedSQL, ids)
+}
+
+func (l links) Held(ctx context.Context, ids []string) (map[string]core.Usage, error) {
+	kids, err := l.spent(ctx, heldSQL, ids)
+	out := make(map[string]core.Usage, len(kids))
+	for id, parts := range kids {
+		out[id] = parts[0].Usage
+	}
+	return out, err
+}
+
+func (l links) spent(ctx context.Context, q string, ids []string) (map[string][]obsdb.ModelUsage, error) {
+	rs, err := l.q.QueryContext(ctx, q, jsonList(ids))
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rs.Close() }()
-	out := map[string]core.Usage{}
+	out := map[string][]obsdb.ModelUsage{}
 	for rs.Next() {
 		var id string
-		var u core.Usage
-		if err := rs.Scan(&id, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
+		var m obsdb.ModelUsage
+		u := &m.Usage
+		if err := rs.Scan(&id, &m.Provider, &m.Model, &u.InputTokens, &u.OutputTokens, &u.CachedInputTokens, &u.CacheWriteTokens, &u.ReasoningTokens); err != nil {
 			return nil, err
 		}
-		out[id] = u
+		out[id] = append(out[id], m)
 	}
 	return out, rs.Err()
 }
@@ -359,9 +397,6 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 	if f.Runs, err = narrowRuns(ctx, s.d.reads, s.now, of+` AND session_id <> ''`, args...); err != nil {
 		return f, err
 	}
-	if err = turns.Lost(ctx, s, rowPtrs(f.Runs)); err != nil {
-		return f, err
-	}
 	var linked []string
 	for _, r := range f.Runs {
 		for _, id := range []string{r.ParentRunID, r.CallerRunID} {
@@ -370,19 +405,23 @@ func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.F
 			}
 		}
 	}
-	if len(linked) > 0 {
-		if f.Calls, err = s.Calls(ctx, linked); err != nil {
-			return f, err
+	var g errgroup.Group
+	g.Go(func() error { return turns.Spend(ctx, s, rowPtrs(f.Runs)) })
+	g.Go(func() (err error) {
+		if len(linked) > 0 {
+			f.Calls, err = s.Calls(ctx, linked)
 		}
-	}
-	started, startedArgs := startedBy(keys)
-	if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
-		return f, err
-	}
-	if err = turns.Lost(ctx, s, rowPtrs(f.Helpers)); err != nil {
-		return f, err
-	}
-	if f.Events, err = s.Events(ctx, keys, turns.EventKinds); err != nil {
+		return err
+	})
+	g.Go(func() (err error) {
+		started, startedArgs := startedBy(keys)
+		if f.Helpers, err = narrowRuns(ctx, s.d.reads, s.now, started, startedArgs...); err != nil {
+			return err
+		}
+		return turns.Spend(ctx, s, rowPtrs(f.Helpers))
+	})
+	g.Go(func() (err error) { f.Events, err = s.Events(ctx, keys, turns.EventKinds); return err })
+	if err = g.Wait(); err != nil {
 		return f, err
 	}
 	if parents := turns.Parents(f.Runs); len(parents) > 0 {
@@ -460,6 +499,23 @@ func (d *DB) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (_ map[str
 	}
 	defer d.closedErr(&err)
 	return turns.StepRecords(ctx, d.sessions(), steps)
+}
+
+const steeredSQL = `SELECT run_id, pos, time_ns, body, attrs FROM records INDEXED BY records_steered
+	WHERE run_id IN (SELECT value FROM json_each(?)) AND kind = 'event' AND event_type = 'steered' ORDER BY run_id, pos`
+
+func (d *DB) Steered(ctx context.Context, runs []string) (_ map[string][]obsdb.PosEvent, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	rs, err := d.reads.QueryContext(ctx, steeredSQL, jsonList(runs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	out := map[string][]obsdb.PosEvent{}
+	return out, scanEvents(rs, func(run string, e obsdb.PosEvent) { out[run] = append(out[run], e) })
 }
 
 // The reads of StepRecords, each of a JSON list of obsdb.RunSteps, every

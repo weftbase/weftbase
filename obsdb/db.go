@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/weftbase/weft/core"
@@ -57,6 +56,10 @@ type DB interface {
 	// range per run; a run with no record of its steps, or unknown, is
 	// absent.
 	StepRecords(ctx context.Context, steps []RunSteps) (map[string]StepRecords, error)
+	// Steered are the steered events of several runs, by run and in
+	// order: the messages a running run was given. A run with none, or
+	// unknown, is absent.
+	Steered(ctx context.Context, runs []string) (map[string][]PosEvent, error)
 	// Compactions returns the compactions a run's records name (weft's ADR
 	// 0028 §8): every run-scope view in index order, then the session
 	// markers thread filed under the run's turn, in emission order — what a reader needs to draw the compaction and
@@ -493,7 +496,12 @@ type RunRow struct {
 	FirstStep      int
 	Steps, Pending int
 	StopReason     string
-	Usage          core.Usage
+	// Usage is the run's as it reported it when it ended; before that, and
+	// of a run whose end never arrived (UsagePending), what its steps that
+	// ended used. Answered is what its own steps used by the model that
+	// answered, as far as their records say; OwnModels has the whole.
+	Usage    core.Usage
+	Answered []ModelUsage
 	// CalledSubagent: one of the run's calls was a Subagent's
 	// (weft.tool.origin). LostUsage is what of Usage belongs to neither
 	// the run's own model calls nor a stored child: the part of a
@@ -632,14 +640,17 @@ type RunDetail struct {
 // chain stamped on it (weft's ADR 0028 §11): Content is weft.content
 // ("stripped" from a content-off chain, "" as emitted) and
 // TruncatedBytes weft.content.truncated_bytes (what a content-on
-// chain's cap cut, 0 for none). A ClickHouse row written before
-// migration 0004 carries neither.
+// chain's cap cut, 0 for none).
 type PosEvent struct {
 	Pos            int64
 	Time           time.Time
 	Event          json.RawMessage // the body, verbatim
 	Content        string
 	TruncatedBytes int64
+	// Model is a step_finish's: the model that answered
+	// (gen_ai.response.model); "" on a ClickHouse row written before
+	// migration 0003.
+	Model string
 }
 
 // EventPage is one page of a run's durable events. Gaps are durable
@@ -828,28 +839,21 @@ const MaxOutcomes = 40
 // turns carry: <origin session>#<seq> (SessionRow.ForkedFrom).
 const SessionForkedFromKey = "weft.session.forked_from"
 
-// ModelUsage is one model's part of a summed usage figure: the
-// provider and model a span named ("" when it named none) and the usage
-// of the spans that named them.
+// ModelUsage is one model's part of a summed usage figure: the provider
+// and model that answered ("" when nothing names one) and what they used.
 type ModelUsage struct {
 	Provider, Model string
 	Usage           core.Usage
 }
 
 // SumModelUsage is parts' total and one part per model, sorted by
-// provider, then model (nil when there are none): the backends' one rule
-// for a SessionRow's SummarizerUsage and SummarizerModels.
+// provider, then model (nil when there are none).
 func SumModelUsage(parts []ModelUsage) (core.Usage, []ModelUsage) {
 	if len(parts) == 0 {
 		return core.Usage{}, nil
 	}
 	parts = slices.Clone(parts)
-	slices.SortStableFunc(parts, func(a, b ModelUsage) int {
-		if c := strings.Compare(a.Provider, b.Provider); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Model, b.Model)
-	})
+	slices.SortStableFunc(parts, compareModels)
 	var sum core.Usage
 	var out []ModelUsage
 	for _, p := range parts {

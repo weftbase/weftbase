@@ -374,7 +374,12 @@ func TestForkPointsToItsOrigin(t *testing.T) {
 type countReads struct {
 	obsdb.DB
 	obsdb.SessionEventReader
-	transcripts, reads int
+	transcripts, reads, sessions int
+}
+
+func (c *countReads) Session(ctx context.Context, key obsdb.SessionKey) (obsdb.SessionRow, error) {
+	c.sessions++
+	return c.DB.Session(ctx, key)
 }
 
 func (c *countReads) Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error) {
@@ -401,6 +406,9 @@ func TestConversationReadsItsPage(t *testing.T) {
 	want200(t, h, "/v1/sessions/s_page/conversation?limit=2&offset=4", &doc)
 	if len(doc.Turns) != 2 || doc.Turns[0].Turn != 7 || reads.transcripts != 2 || reads.reads != 1 || doc.TotalTurns != 7 {
 		t.Errorf("the page = %d turns of %d, %d transcripts in %d reads; want turns 7 and 8 of 7, 2 in one", len(doc.Turns), doc.TotalTurns, reads.transcripts, reads.reads)
+	}
+	if reads.sessions != 0 {
+		t.Errorf("the session was read %d times beside its turns, want none: one read has both", reads.sessions)
 	}
 	if s := doc.SkippedTurns; len(s) != 1 || s[0].Turn != 5 || s[0].To != 6 || s[0].Reason != "not_recorded" {
 		t.Errorf("skipped = %+v, want 5 to 6, not recorded", s)

@@ -736,6 +736,7 @@ type StoredRecord struct {
 	TruncatedBytes int64
 	SystemHash     string
 	CatalogHash    string
+	Model          string // PosEvent.Model
 }
 
 // contentHole is the badge a record's content mark and cut make.

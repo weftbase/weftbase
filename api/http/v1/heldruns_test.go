@@ -159,6 +159,76 @@ func TestLostRunsLastStep(t *testing.T) {
 	}
 }
 
+// TestLostRunsFailureAndUsage: the failure of a run lost with its worker is
+// one issue wherever issues are counted or listed, and its usage is what
+// the step that ended used, said to be a part. One nothing is stored of
+// has the same issue.
+func TestLostRunsFailureAndUsage(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.admit(t, "s1", "refund", 0)
+	id := f.run(t, wire.Ack{Status: wire.StatusFailed, Error: lost})
+	at := time.Now().Add(-time.Second)
+	key := f.traceTurn(t, id, "s1", 1, at)
+	var recs []obsdb.Record
+	for i, e := range []struct {
+		step int64
+		kind string
+		body string
+	}{
+		{0, "step_start", `{"type":"step_start","run_id":"` + id + `","index":0}`},
+		{0, "step_finish", `{"type":"step_finish","run_id":"` + id + `","index":0,"reason":"tool_calls","usage":{"input_tokens":30,"output_tokens":4}}`},
+		{1, "step_start", `{"type":"step_start","run_id":"` + id + `","index":1}`},
+	} {
+		recs = append(recs, obsdb.Record{Time: at, EventName: "weft.event", TraceID: key, SpanID: "0102030405060708", Severity: 9, Body: e.body, Service: "support",
+			Attrs: map[string]any{"weft.record": "event", "weft.run.id": id, "weft.event.type": e.kind, "weft.event.pos": int64(i + 1), "weft.step.index": e.step,
+				"gen_ai.response.model": "scripted", "weft.session.id": "s1", "weft.turn": int64(1)}, Resource: map[string]any{"service.name": "support"}})
+	}
+	if err := f.traces.Write(context.Background(), obsdb.Batch{Records: recs}); err != nil {
+		t.Fatal(err)
+	}
+	f.admit(t, "s2", "refund", 0)
+	unseen := f.run(t, wire.Ack{Status: wire.StatusFailed, Error: lost})
+
+	run := f.ok(t, "/v1/runs/"+id)
+	turn := rowsOf(f.ok(t, "/v1/sessions/s1/turns"), "turns")[0]
+	for what, doc := range map[string]map[string]any{"run": run, "turn": turn, "session": f.ok(t, "/v1/sessions/s1")} {
+		if u, _ := doc["usage"].(map[string]any); u["input_tokens"] != 30.0 || u["output_tokens"] != 4.0 {
+			t.Errorf("the %s's usage = %v, want 30 and 4", what, u)
+		}
+	}
+	if run["usage_partial"] != true || turn["cost_usd"] != nil || turn["cost_known"] != false {
+		t.Errorf("the run's usage_partial is %v, the turn's cost %v (known: %v); want a part, and unknown", run["usage_partial"], turn["cost_usd"], turn["cost_known"])
+	}
+
+	last := func(path string) map[string]any {
+		steps := rowsOf(f.ok(t, path), "steps")
+		return steps[len(steps)-1]
+	}
+	for what, doc := range map[string]map[string]any{
+		"run": run, "turn": turn,
+		"listed run":         rowsOf(f.ok(t, "/v1/runs"), "runs")[0],
+		"session's turn":     f.ok(t, "/v1/sessions/s1/turns/"+key)["turn"].(map[string]any),
+		"conversation":       rowsOf(f.ok(t, "/v1/sessions/s1/conversation"), "turns")[0],
+		"family's node":      rowsOf(f.ok(t, "/v1/sessions/s1/family"), "nodes")[0],
+		"turn's step":        last("/v1/sessions/s1/turns/" + key + "/steps"),
+		"run's step":         last("/v1/runs/" + id + "/steps"),
+		"unseen run":         f.ok(t, "/v1/runs/"+unseen),
+		"unseen run's turn":  rowsOf(f.ok(t, "/v1/sessions/s2/turns"), "turns")[0],
+		"unseen run's nodes": rowsOf(f.ok(t, "/v1/sessions/s2/family"), "nodes")[0],
+	} {
+		if doc["issues"] != 1.0 {
+			t.Errorf("the %s has %v issues, want 1", what, doc["issues"])
+		}
+	}
+	for path, of := range map[string]string{"/v1/runs/" + id: id, "/v1/sessions/s1": id, "/v1/runs/" + unseen: unseen, "/v1/sessions/s2": unseen} {
+		doc := f.ok(t, path+"/issues")
+		rows := rowsOf(doc, "issues")
+		if doc["total"] != 1.0 || len(rows) != 1 || rows[0]["kind"] != "run_failed" || rows[0]["run_id"] != of || rows[0]["text"] != lost {
+			t.Errorf("GET %s/issues = %v; want the run's failure", path, doc)
+		}
+	}
+}
+
 // A run cancelled while it waited: the time a person had it is not the
 // turn's own.
 func TestRunCancelledWhileItWaits(t *testing.T) {

@@ -17,9 +17,9 @@
       "last_run_id": "run_0000000000000000000000000W",
       "steps": 3,
       "issues": 0,
-      "started": "2026-12-24T04:23:47.370384173Z",
-      "finished": "2026-12-24T04:23:50.925672553Z",
-      "last_seen": "2026-12-24T04:23:50.925847956Z",
+      "started": "2026-12-24T06:11:59.436638317Z",
+      "finished": "2026-12-24T06:12:02.99111328Z",
+      "last_seen": "2026-12-24T06:12:02.991282161Z",
       "waits": [],
       "prompt_preview": "Do you have the blue kettle in stock, and how much is shipping to Austin?",
       "model": {
@@ -27,7 +27,7 @@
         "name": "gpt-4o-mini"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 3555,
+      "duration_ms": 3554,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1711,
@@ -61,9 +61,9 @@
       "last_run_id": "run_0000000000000000000000000X",
       "steps": 4,
       "issues": 5,
-      "started": "2026-12-24T04:23:50.969653003Z",
-      "finished": "2026-12-24T04:23:57.377192136Z",
-      "last_seen": "2026-12-24T04:23:57.377377517Z",
+      "started": "2026-12-24T06:12:03.038189897Z",
+      "finished": "2026-12-24T06:12:09.444754189Z",
+      "last_seen": "2026-12-24T06:12:09.444915154Z",
       "waits": [],
       "prompt_preview": "Please change the delivery address on order #1090 to 12 Elm St, Austin.",
       "model": {
@@ -74,7 +74,7 @@
       "error_type": "max_steps",
       "err": "weft: run failed at step 4: weft: run exceeded the maximum number of steps",
       "tool_errors": 4,
-      "duration_ms": 6407,
+      "duration_ms": 6406,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 2190,
@@ -108,9 +108,9 @@
       "last_run_id": "run_0000000000000000000000000Y",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T04:23:57.40799299Z",
-      "finished": "2026-12-24T04:23:57.909260416Z",
-      "last_seen": "2026-12-24T04:23:57.909447631Z",
+      "started": "2026-12-24T06:12:09.478545221Z",
+      "finished": "2026-12-24T06:12:09.979508586Z",
+      "last_seen": "2026-12-24T06:12:09.979699748Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -118,7 +118,7 @@
         "name": "gpt-4o-mini"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 501,
+      "duration_ms": 500,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1210,

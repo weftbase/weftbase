@@ -117,6 +117,15 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 		}
 		doc.MarksCapped = read < total
 	}
+	if err := s.steerMarks(r.Context(), p.turns, func(turn int, m sessionEntry) {
+		doc.Turns[turn].Marks = append(doc.Turns[turn].Marks, m)
+	}); err != nil {
+		dbError(w, r, "session", id, err)
+		return
+	}
+	for _, t := range doc.Turns {
+		slices.SortStableFunc(t.Marks, byTime)
+	}
 	if p.ctl.unavailable(w, r) {
 		return
 	}

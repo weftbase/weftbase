@@ -48,6 +48,9 @@ func statSpans(run string, t0 time.Time) (first, late []obsdb.Span) {
 	att := func(i int64, status int) obsdb.Span {
 		a := base("")
 		a["weft.attempt.index"] = i
+		if status == 1 {
+			a["gen_ai.provider.name"], a["gen_ai.response.model"] = "q", "n"
+		}
 		return span(fmt.Sprintf("a%016d", i), "c000000000000001", "attempt", 10*time.Millisecond, 20*time.Millisecond, status, a)
 	}
 	tool := func(id, name, et string, extra map[string]any) obsdb.Span {
@@ -108,8 +111,8 @@ func spanStatRows(t *testing.T, db *sql.DB, where string, args ...any) []string 
 }
 
 // TestSpanStatsAtIngest pins what the writer derives into the rollup
-// (migration 0023's rules): the root, the chat call with its attempts
-// raised by an attempt stored after it, the failed and the DENIED tool
+// (span_stats' rules): the root, the chat call with its attempts and the
+// model that answered from an attempt stored after it, the failed and the DENIED tool
 // calls — a RETRY result is no failure — and no row for the resume's
 // denied call or an attempt.
 func TestSpanStatsAtIngest(t *testing.T) {
@@ -136,6 +139,26 @@ func TestSpanStatsAtIngest(t *testing.T) {
 	if !slices.Equal(ops, want) {
 		t.Fatalf("span_stats rows = %v, want %v", ops, want)
 	}
+	const answered = `SELECT provider || '/' || model FROM span_stats WHERE op = 'chat'`
+	by := func(when string) {
+		t.Helper()
+		var got string
+		if err := db.reads.QueryRow(answered).Scan(&got); err != nil || got != "q/n" {
+			t.Errorf("%s the chat row is of %s (%v), want q/n", when, got, err)
+		}
+	}
+	by("written,")
+	// A file from before migration 0003 holds the model asked.
+	body, err := migrationsFS.ReadFile("migrations/" + migrations[3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{`UPDATE span_stats SET provider = 'p', model = 'm' WHERE op = 'chat'; DROP INDEX spans_problem; DROP INDEX records_steered`, string(body)} {
+		if _, err := db.writer.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	by("migrated,")
 	var attempts, failed, denied, in, cached int64
 	var ttft, dur float64
 	if err := db.reads.QueryRow(`SELECT attempts, failed, ttft_ms, dur_ms, input_tokens, cached_input_tokens FROM span_stats WHERE op = 'chat'`).

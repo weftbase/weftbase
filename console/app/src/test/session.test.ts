@@ -169,7 +169,7 @@ describe("a turn of several runs", () => {
     const [first] = turnsOf(items)
     expect(first.turn.run_count).toBe(2)
     expect(first.markers.map((m) => m.text)).toEqual([
-      "Waited 5.0s · issue_refund approved by API key …0001",
+      "Waited 5.0s · issue_refund approved by bootstrap (API key)",
     ])
     expect(first.open).toEqual([])
     expect(first.note).toBeNull()
@@ -180,7 +180,7 @@ describe("a turn of several runs", () => {
     const fact = (label: string) =>
       m.facts.find((f) => f.label === label)?.value
     expect(fact("Tool")).toBe("issue_refund")
-    expect(fact("Decision")).toBe("approved by API key …0001")
+    expect(fact("Decision")).toBe("approved by bootstrap (API key)")
     expect(fact("Asked")).toBeDefined()
     expect(fact("Decided")).toBeDefined()
     // The server says it does not know why the call needed a decision.
@@ -224,7 +224,7 @@ describe("a turn of several runs", () => {
         run: head,
         from: Date.parse(t.waits[0].requested_at!),
         to: Date.parse(t.waits[0].closed_at!),
-        decided: "Waited 5.0s · issue_refund approved by API key …0001",
+        decided: "Waited 5.0s · issue_refund approved by bootstrap (API key)",
       },
     ])
     expect(input.costs?.get(head)?.cost_usd).toBe(t.cost_usd)
@@ -233,21 +233,14 @@ describe("a turn of several runs", () => {
 })
 
 describe("the time of a turn that goes on after a wait", () => {
-  it("does not count the wait as work, and one shared time once", () => {
-    const [w] = refunds.turns[0].waits
+  it("does not count the wait as work", () => {
     const T0 = Date.parse("2026-01-01T00:00:00Z")
-    const held = (from: number, to: number): HeldCall => ({
-      ...w,
-      requested_at: new Date(T0 + from).toISOString(),
-      closed_at: new Date(T0 + to).toISOString(),
-    })
     const t = turn({
       status: "running",
       started: new Date(T0).toISOString(),
       finished: null,
       duration_ms: null,
-      waited_ms: 0,
-      waits: [held(2000, 9000), held(2000, 12_000)],
+      waited_ms: 10_000,
     })
     expect(turnTimes(t, T0 + 15_000)).toEqual({ own: 5000, waited: 10_000 })
   })
@@ -376,7 +369,7 @@ describe("what came of a held call", () => {
         ...approved.decisions,
       ],
     })
-    expect(m.text).toBe("issue_refund approved by API key …0001")
+    expect(m.text).toBe("issue_refund approved by bootstrap (API key)")
     expect(m.facts.find((f) => f.label === "Decision")?.value).toBe(
       "approved by op_2 (it changed nothing: not allowed)"
     )

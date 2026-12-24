@@ -265,7 +265,7 @@ func (f *family) addSession(s *session) {
 
 // addRuns adds runs that are in no session's rows here.
 func (f *family) addRuns(rows []obsdb.RunRow) error {
-	if err := Lost(f.ctx, f.src, pointers(rows)); err != nil {
+	if err := Spend(f.ctx, f.src, pointers(rows)); err != nil {
 		return err
 	}
 	f.addNested(rows, nil)

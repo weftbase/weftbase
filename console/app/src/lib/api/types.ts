@@ -118,7 +118,8 @@ export interface RunRow extends CostFields {
    * and on run detail). A run whose approval expired still ends
    * succeeded: the node resumes it with a deny and the model goes on. */
   approvals_outcome?: ApprovalsOutcome
-  /** Usage and cost are what the run has spent so far (it is running). */
+  /** Usage and cost are what the steps that ended spent: the run is
+   * running, or its end never arrived. */
   usage_partial?: boolean
   /** The registry version the run was admitted on (agv_…) and how it was
    * resolved (label:<name> | latest | pin | migrate); only for runs the
@@ -716,7 +717,12 @@ export interface StepDoc {
   finished?: string
   latency_ms?: number
   ttft_ms?: number
-  model: { provider?: string; requested: string; answered?: string }
+  model: {
+    provider?: string
+    requested: string
+    answered?: string
+    answered_provider?: string
+  }
   /** Attempt 1's request record; a badge when there is none (a derived
    * run, a request hole, a model call whose record was never stored).
    * Read it through stepRequest (lib/api/steps.ts). */
@@ -1011,6 +1017,8 @@ export interface HeldDecision {
   applied: boolean
   refused?: string
   who?: string
+  /** As an approval's. */
+  actor_name?: string
   key_id?: string
   grant_id?: string
   /** For every later call too. */

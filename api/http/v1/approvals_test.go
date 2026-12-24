@@ -70,9 +70,9 @@ func (a *heldAgent) ask(sc tenant.Scope, session, prompt string) string {
 	return run.ID
 }
 
-func (a *heldAgent) exec(run sessions.Run, in core.RunOption) {
+func (a *heldAgent) exec(run sessions.Run, in ...core.RunOption) {
 	a.t.Helper()
-	res, err := a.agent.Generate(context.Background(), in, core.RunID(run.ID), core.Metadata(run.Metadata))
+	res, err := a.agent.Generate(context.Background(), append(in, core.RunID(run.ID), core.Metadata(run.Metadata))...)
 	if err != nil {
 		a.t.Fatal(err)
 	}
@@ -419,6 +419,104 @@ func TestAppWaits(t *testing.T) {
 		}
 		if code := a.as(t, a.s, "/v1/approvals?include=all", nil); code != http.StatusBadRequest {
 			t.Errorf("include=all: %d, want 400", code)
+		}
+	})
+}
+
+// The decisions a turn and its steps carry name the key too, by the same
+// rule.
+func TestADecisionOfATurnNamesTheKey(t *testing.T) {
+	a := newHeldAgent(t, sqliteDB(t), &otel.ContentConfig{}, refundAndEmail)
+	ctx := context.Background()
+	acme, _ := a.s.Within("ten_acme")
+	run := a.ask(acme, "s1", "Refund A-1.")
+	for call, sc := range map[string]tenant.Scope{"c1": a.s, "c2": acme} {
+		k, _, err := a.keys.Mint(ctx, sc, keys.Secret, "key of "+call, events.System)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := a.pending(run)[call]
+		if _, err := a.ledger.Decide(ctx, a.s, events.Actor{Kind: "key", ID: k.ID}, h.ID, "deny", "", "", h.ArgsSHA256); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{"/v1/sessions/s1/conversation", "/v1/sessions/s1/timeline", "/v1/sessions/s1/turns/" + run + "/steps",
+		"/v1/runs/" + run + "/steps", "/v1/runs/" + run + "/steps/0"} {
+		for sc, want := range map[tenant.Scope]string{a.s: "c1=key of c1 c2=key of c2", acme: "c1= c2=key of c2"} {
+			var doc any
+			if code := a.as(t, sc, path, &doc); code != http.StatusOK {
+				t.Fatalf("GET %s = %d", path, code)
+			}
+			names := map[string]string{}
+			var walk func(any)
+			walk = func(v any) {
+				switch v := v.(type) {
+				case []any:
+					for _, e := range v {
+						walk(e)
+					}
+				case map[string]any:
+					if ds, ok := v["decisions"].([]any); ok && len(ds) == 1 {
+						name, _ := ds[0].(map[string]any)["actor_name"].(string)
+						names[v["call_id"].(string)] = name
+					}
+					for _, e := range v {
+						walk(e)
+					}
+				}
+			}
+			walk(doc)
+			if got := "c1=" + names["c1"] + " c2=" + names["c2"]; len(names) != 2 || got != want {
+				t.Errorf("%s for %s: %s (%d calls), want %s", path, sc, got, len(names), want)
+			}
+		}
+	}
+}
+
+// A message sent into a running run Weftbase holds is a mark of its turn,
+// as one steered into a session of an app is.
+func TestASteeredMessageIsAMark(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		look := wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1", Args: `{}`})
+		a := newHeldAgent(t, db, &otel.ContentConfig{}, look, wefttest.Say("Done."))
+		run, err := a.ledger.Admit(context.Background(), a.s, events.System,
+			sessions.AdmitRequest{Agent: "support", SessionID: "s1", Input: wire.Input{Prompt: "Look."}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.exec(run, core.Prompt("Look."), wefttest.SteerAt(0, core.User("Only March."), core.User("In euros.")))
+		var conv conversationDoc
+		a.as(t, a.s, "/v1/sessions/s1/conversation", &conv)
+		var line timelineDoc
+		a.as(t, a.s, "/v1/sessions/s1/timeline", &line)
+		if len(conv.Turns) != 1 || line.MarksTotal != 2 || line.Turns[0].Marks != 2 {
+			t.Fatalf("%d turns, the timeline has %d marks, want 1 and 2", len(conv.Turns), line.MarksTotal)
+		}
+		for where, marks := range map[string][]sessionEntry{"conversation": conv.Turns[0].Marks, "timeline": line.Marks} {
+			if len(marks) != 2 {
+				t.Fatalf("%s: %d marks, want one a message", where, len(marks))
+			}
+			for i, text := range []string{"Only March.", "In euros."} {
+				m := marks[i]
+				if m.Kind != "receipt" || m.Record != "event" || m.Event != "steered" || m.Lane != laneSteerQueue || m.TurnKey == nil || *m.TurnKey != conv.Turns[0].Key ||
+					m.Fields["input"] != "steer" || m.Fields["state"] != "delivered" || m.Fields["step"] != float64(0) || m.Content["text"] != text || m.At.IsZero() {
+					t.Errorf("%s: mark %d = %+v", where, i, m)
+				}
+			}
+		}
+	})
+	t.Run("no content", func(t *testing.T) {
+		a := newHeldAgent(t, sqliteDB(t), nil, wefttest.Say("Hm."), wefttest.Say("Done."))
+		run, err := a.ledger.Admit(context.Background(), a.s, events.System,
+			sessions.AdmitRequest{Agent: "support", SessionID: "s1", Input: wire.Input{Prompt: "Look."}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.exec(run, core.Prompt("Look."), wefttest.SteerAt(0, core.User("Only March.")))
+		var conv conversationDoc
+		a.as(t, a.s, "/v1/sessions/s1/conversation", &conv)
+		if ms := conv.Turns[0].Marks; len(ms) != 1 || ms[0].Fields["state"] != "delivered" || ms[0].Content != nil || ms[0].ContentMark != "stripped" {
+			t.Errorf("marks = %+v, want one that says its text was left out", ms)
 		}
 	})
 }

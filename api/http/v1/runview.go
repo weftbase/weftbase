@@ -450,6 +450,12 @@ func (c *control) redact(r *runRow) {
 }
 
 func (c *control) fromLedger(r *runRow, lr sessions.Run) {
+	end := obsdb.RunRow{Status: obsdb.Status(r.Status), Err: r.Err, ErrorType: r.ErrorType}
+	failed := runFailed(end)
+	heldRun(lr).Settle(&end)
+	if r.Err, r.ErrorType = end.Err, end.ErrorType; runFailed(end) && !failed {
+		r.Issues++
+	}
 	r.Status = runStatus(r, &lr)
 	r.ResolvedVia = lr.ResolvedVia
 	if lr.ParkedAt != nil && lr.ResumedBy == "" && sessions.Terminal(lr.Status) && lr.FinishedAt != nil {
@@ -458,12 +464,7 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 	}
 	if sessions.Terminal(lr.Status) {
 		// What a trace that stops short does not say.
-		if r.CancelCause = cmp.Or(r.CancelCause, lr.CancelCause); r.Err == "" {
-			r.Err = lr.Error
-			if lr.Lost() {
-				r.ErrorType = cmp.Or(r.ErrorType, sessions.ErrWorkerLost)
-			}
-		}
+		r.CancelCause, r.Err = cmp.Or(r.CancelCause, lr.CancelCause), cmp.Or(r.Err, lr.Error)
 		if r.Finished == nil {
 			r.Finished = lr.FinishedAt
 		}

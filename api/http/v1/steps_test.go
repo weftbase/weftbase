@@ -579,8 +579,8 @@ func ev(pos int64, body string) handRec { return handRec{kind: "event", pos: pos
 
 // TestStepLogsOnly: a run recorded without a tracer has its events and
 // requests but no spans — the attempts block says not_recorded with the
-// fix to install a tracer (not to upgrade weft), and the answering
-// model, read from the chat span, is absent.
+// fix to install a tracer (not to upgrade weft), and the model that
+// answered is the one the step's end names.
 func TestStepLogsOnly(t *testing.T) {
 	ts, _ := requestsServer(t)
 	withPipeline(t, ts.URL, false, func(prov []core.Option) {
@@ -593,8 +593,8 @@ func TestStepLogsOnly(t *testing.T) {
 	if d.AttemptsBadge == nil || d.AttemptsBadge.Badge != "not_recorded" || d.AttemptsBadge.Fix != "install a tracer (otel.Install records spans)" {
 		t.Errorf("logs-only attempts_badge = %+v, want not_recorded with the tracer fix", d.AttemptsBadge)
 	}
-	if d.Model.Answered != "" || d.Model.Requested != "script" || len(d.Attempts) != 1 || d.Attempts[0].Outcome != "" {
-		t.Errorf("logs-only model %+v attempts %+v, want requested only and one attempt without an outcome", d.Model, d.Attempts)
+	if d.Model.Answered != "script" || d.Model.Requested != "script" || len(d.Attempts) != 1 || d.Attempts[0].Outcome != "" {
+		t.Errorf("logs-only model %+v attempts %+v, want it answered as its step_finish says and one attempt without an outcome", d.Model, d.Attempts)
 	}
 }
 

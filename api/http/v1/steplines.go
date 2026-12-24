@@ -504,6 +504,13 @@ func (b *lineBuilder) read(steps []lineAt) error {
 		return err
 	}
 	b.ctl.lookup(ids)
+	for _, id := range ids {
+		if lr, ok := b.ctl.ledger[id]; ok {
+			rec := b.of.runs[id]
+			heldRun(lr).Settle(&rec)
+			b.of.runs[id] = rec
+		}
+	}
 	if err = b.readWaits(); err != nil {
 		return err
 	}
@@ -766,11 +773,11 @@ func (b *lineBuilder) line(m *madeStep) stepLine {
 	if chat != nil {
 		out.Model.Provider, _ = chat.Attrs["gen_ai.provider.name"].(string)
 		out.Model.Requested, _ = chat.Attrs["gen_ai.request.model"].(string)
-		out.Model.Answered, _ = chat.Attrs["gen_ai.response.model"].(string)
 	}
 	if out.Model.Requested == "" {
 		out.Model.Provider, out.Model.Requested = rec.Provider, rec.Model
 	}
+	out.Model.answeredBy(m.spans, m.evs.finish)
 	out.costFields = b.s.stepCost(out.Model, out.Usage, unreported, rec)
 	for _, msg := range m.sr.messagesOf(m.at.own) {
 		if msg.Role == core.RoleAssistant {
@@ -850,7 +857,7 @@ func (b *lineBuilder) status(m *madeStep, line stepLine) string {
 		return stepWaiting
 	case m.evs.finish != nil:
 		return stepOK
-	case lost && rec.Status != obsdb.StatusFailed:
+	case lost && rec.Finished == nil:
 		return stepUnknown
 	case chat != nil && chat.StatusCode == 2:
 		return stepError

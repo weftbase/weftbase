@@ -44,21 +44,27 @@ type span struct{ from, to time.Time }
 // time sets the turn's own time and how long a person had it: between a
 // parked run and its resume, and while an approval of the turn or of a
 // session it started was open, whatever else ran meanwhile. A wait no
-// record closed is not counted.
+// record closed is not counted, nor what of a closed one it shares with
+// the one the turn waits in.
 func (t *turn) time(helpers map[obsdb.SessionKey][]obsdb.SessionEvent) {
-	var end time.Time
-	ended := map[string]time.Time{}
-	for _, r := range t.Runs {
-		if r.Finished != nil {
-			end, ended[r.ID] = latest(end, *r.Finished), *r.Finished
-		}
-	}
-	if end.IsZero() {
-		return
-	}
+	ended, stored := map[string]time.Time{}, map[string]bool{}
 	var waits []span
 	for _, r := range t.Runs {
+		stored[r.ID] = true
+		if r.Finished != nil {
+			ended[r.ID] = *r.Finished
+		}
+	}
+	for _, r := range t.Runs {
 		if from, ok := ended[r.ResumedFrom]; ok {
+			waits = append(waits, span{from, r.Started})
+		}
+	}
+	for i, r := range t.ledger {
+		if i == 0 || stored[r.ID] {
+			continue
+		}
+		if from, ok := ended[t.ledger[i-1].ID]; ok {
 			waits = append(waits, span{from, r.Started})
 		}
 	}
@@ -73,20 +79,35 @@ func (t *turn) time(helpers map[obsdb.SessionKey][]obsdb.SessionEvent) {
 	for _, k := range startedBy(t.events, helpers) {
 		add(approvals(k, helpers[k], nil))
 	}
+
+	// Where the turn stops being measured: its end, or the wait it is in.
+	var end, until time.Time
+	switch t.Status {
+	case obsdb.TurnSucceeded, obsdb.TurnFailed, obsdb.TurnCancelled, obsdb.TurnEnded:
+		if n := len(t.Runs); n > 0 && t.Runs[n-1].Finished != nil {
+			for _, at := range ended {
+				end = latest(end, at)
+			}
+		}
+		until = end
+	case obsdb.TurnWaiting:
+		if t.Waiting != nil {
+			until = t.Waiting.Oldest
+		}
+	}
 	slices.SortFunc(waits, func(a, b span) int { return a.from.Compare(b.from) })
 	at := t.Started
 	for _, w := range waits {
 		from, to := latest(at, w.from), w.to
-		if to.After(end) {
-			to = end
+		if !until.IsZero() && to.After(until) {
+			to = until
 		}
 		if to.After(from) {
 			t.Waited += to.Sub(from)
 			at = to
 		}
 	}
-	switch t.Status {
-	case obsdb.TurnSucceeded, obsdb.TurnFailed, obsdb.TurnCancelled, obsdb.TurnEnded:
+	if !end.IsZero() {
 		took := end.Sub(t.Started) - t.Waited
 		t.Took = &took
 	}

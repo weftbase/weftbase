@@ -101,6 +101,15 @@ that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
   than its calls and its stored subagents come to has an unknown cost: a
   subagent's run is missing. Statistics no longer call a cost known when a
   run's end or usage never arrived.
+- **A cost is at the price of the model that answered.** A run's, turn's or
+  session's cost was priced whole at the run's first model, also when a
+  fallback answered; statistics by model named the model that was asked. A
+  step's `model` has `answered_provider` when a model of another provider
+  answered.
+- **A run whose end never arrived has a usage**: what its steps that ended
+  used, with `usage_partial: true`, as a running one. `cost_partial` holds
+  that part, and is on a run's own cost when only some of its models have a
+  price.
 - **Retention keeps what waits for a person**, however old, and takes a turn
   or a run's tree whole or not at all. Deleting a session's last run deletes
   the rest of the session.
@@ -275,15 +284,18 @@ agents; weftbase stores, places and governs them.**
   agent wrote, each call with what became of it and the first line of its
   result, and on request the spans. 100 of 10,000 steps take about 0.3 s
   at most, whether they are one run or 10,000.
+  A session's turns and the session's own row come of one read, not two.
 - **A run whose process died** counts the steps that ended: `steps` was 0,
   and the turn's step routes had no more than its first.
 - **Issues**: `/v1/sessions/{id}/issues` and `/v1/runs/{id}/issues` list
   what went wrong, one row each; `issues` on a run, a turn and a step is
   the number of its rows.
+  The failure of a run lost with its worker is one of them, also when
+  nothing of the run was stored.
 - **Sessions**: the list, a session's turns (`at=` answers the page that
   holds one), a session as a conversation (one entry per turn, with its waits and the session's own
   marks: approvals, grants, steered and queued messages, compaction,
-  forks), the timeline, the entries, export. A weft session is shown from
+  forks; a message sent into a run Weftbase holds is one of them), the timeline, the entries, export. A weft session is shown from
   what it reports; its approvals are read here and answered in its app.
 - **The family of agents**: `/v1/sessions/{id}/family` and
   `/v1/runs/{id}/family` list every session and run that worked together,
