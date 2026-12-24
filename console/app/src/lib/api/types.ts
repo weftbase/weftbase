@@ -717,7 +717,12 @@ export interface StepDoc {
   finished?: string
   latency_ms?: number
   ttft_ms?: number
-  model: { provider?: string; requested: string; answered?: string; answered_provider?: string }
+  model: {
+    provider?: string
+    requested: string
+    answered?: string
+    answered_provider?: string
+  }
   /** Attempt 1's request record; a badge when there is none (a derived
    * run, a request hole, a model call whose record was never stored).
    * Read it through stepRequest (lib/api/steps.ts). */
