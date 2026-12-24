@@ -1538,6 +1538,13 @@ paths:
         - { name: run, in: query, description: The parked run's id., schema: { type: string } }
         - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 500, default: 100 } }
         - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+        - name: include
+          in: query
+          description: >-
+            app adds app_waits to the first page: the calls that wait in the
+            apps' own sessions, by agent and tool as asked. Only for a
+            project-level credential; a tenant's key gets 403.
+          schema: { type: string, enum: [app] }
       responses:
         "200":
           description: One page.
@@ -1548,6 +1555,14 @@ paths:
                 required: [approvals, total, pending, next_offset]
                 properties:
                   approvals: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+                  app_waits:
+                    type: array
+                    description: >-
+                      The first to expire first, at most 100; neither total nor
+                      pending counts them. Empty under run and under a decided
+                      status.
+                    items: { $ref: "#/components/schemas/AppWait" }
+                  app_waits_more: { type: boolean, description: There are more than the 100 listed. }
                   total: { type: integer, description: How many match the filter. }
                   pending: { type: integer, description: "How many of the scope's approvals wait, whatever the filter." }
                   next_offset: { type: [integer, "null"] }

@@ -271,16 +271,21 @@ func (s *Server) waitingCalls(ctx context.Context, rec obsdb.RunRow) ([]core.Too
 // for. A caller without runs.content gets no argument, reason or result.
 func (s *Server) turnWaits(ctl *control, c *coster, t obsdb.Turn, runs []runRow) ([]heldCall, error) {
 	out, err := s.heldCalls(ctl, c, t, runs)
-	if !ctl.content {
-		for i := range out {
-			out[i].Args = nil
-			for j := range out[i].Decisions {
-				d := &out[i].Decisions[j]
-				d.Who, d.Reason, d.Result = "", "", ""
-			}
-		}
+	for i := range out {
+		ctl.redactHeld(&out[i])
 	}
 	return out, err
+}
+
+func (c *control) redactHeld(h *heldCall) {
+	if c.content {
+		return
+	}
+	h.Args = nil
+	for i := range h.Decisions {
+		d := &h.Decisions[i]
+		d.Who, d.Reason, d.Result = "", "", ""
+	}
 }
 
 // heldCalls are the ledger's for a turn it holds, the session's own, and

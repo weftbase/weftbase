@@ -80,3 +80,28 @@ type ApprovalDecision struct {
 	Content             bool
 	Who, Reason, Result string
 }
+
+// OpenWaitQuery is what OpenWaits lists: the calls of the turns an agent
+// began, and of a tool; "" is any. Limit is how many, at least 1.
+type OpenWaitQuery struct {
+	Agent, Tool string
+	Limit       int
+}
+
+// OpenWait is a call a session waits on now that its app alone answers:
+// one of the session's own, no helper's and none of a run the ledger
+// holds.
+type OpenWait struct {
+	Approval
+	Turn     string // the turn's Key
+	Position int
+	Agent    string // the one that began the turn
+	Service  string // of the session's first run
+}
+
+// OpenWaitPage is the first of them: what expires first, those that never
+// do last, then the oldest. More is whether there are others.
+type OpenWaitPage struct {
+	Waits []OpenWait
+	More  bool
+}

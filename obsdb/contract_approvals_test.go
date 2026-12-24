@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -148,6 +149,7 @@ func (h *asWeft) agree(s *thread.Session, when string) {
 	}
 	st, err := s.Status(h.ctx)
 	h.Must(err)
+	asked := slices.DeleteFunc(slices.Clone(open), func(a thread.ToolApproval) bool { return a.Session.ID != s.Key().ID })
 	approvals, evidence, grants := h.weftSays(s)
 	want := map[string][]string{"approvals": approvals, "evidence": evidence, "grant uses": grants, "waiting": waits}
 	h.turns(s, func(store string, ts []obsdb.Turn) {
@@ -168,6 +170,27 @@ func (h *asWeft) agree(s *thread.Session, when string) {
 			if !slices.Equal(got[what], w) {
 				h.t.Errorf("%s, %s: %s = %q; weft says %q", when, store, what, got[what], w)
 			}
+		}
+		all, err := h.dbs[store].OpenWaits(h.ctx, obsdb.OpenWaitQuery{Limit: 100})
+		h.Must(err)
+		var own []string
+		for _, w := range all.Waits {
+			if w.Session == obsdb.SessionKey(s.Key()) {
+				own = append(own, w.CallID)
+			}
+			if last := ts[len(ts)-1]; w.Session == last.Session && (w.Turn != last.Key || w.Position != last.Position || w.Agent != last.Agent() ||
+				w.Service != "app" || !slices.ContainsFunc(last.Approvals, func(a obsdb.Approval) bool { return reflect.DeepEqual(a, w.Approval) })) {
+				h.t.Errorf("%s, %s: the open wait %+v is not as its turn has it: %+v", when, store, w, last.Approvals)
+			}
+		}
+		slices.Sort(own)
+		wantOwn := make([]string, len(asked))
+		for i, a := range asked {
+			wantOwn[i] = a.Call.ID
+		}
+		slices.Sort(wantOwn)
+		if !slices.Equal(own, wantOwn) || all.More {
+			h.t.Errorf("%s, %s: open waits %q (more: %v); weft says %q", when, store, own, all.More, wantOwn)
 		}
 		last := ts[len(ts)-1]
 		if n := len(waits); (last.Status == obsdb.TurnWaiting) != (n > 0) || n > 0 && last.Waiting.Count != n {

@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/weftbase/weftbase/authz"
+	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/sessions"
 )
 
@@ -41,7 +42,8 @@ func approvalError(w http.ResponseWriter, r *http.Request, err error) {
 // then the oldest request), then decided (newest decision first). status is pending,
 // decided, or one status (approved, denied, resolved, expired,
 // cancelled); agent, tool and run narrow; limit (100, at most 500) and
-// offset page.
+// offset page. include=app adds the calls the apps' own sessions wait on,
+// on the first page.
 func (s *Server) serveApprovals(w http.ResponseWriter, r *http.Request) {
 	if !s.needLedger(w, r) {
 		return
@@ -66,6 +68,18 @@ func (s *Server) serveApprovals(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	_, sc, _ := authz.From(r.Context())
+	switch q.Get("include") {
+	case "":
+	case "app":
+		if !sc.ProjectLevel() {
+			writeError(w, r, http.StatusForbidden, "forbidden",
+				"include=app needs a project's credential: the trace store does not say whose an app's session is")
+			return
+		}
+	default:
+		badRequest(w, r, "include is app")
+		return
+	}
 	page, err := s.ledger.Approvals(r.Context(), sc, aq)
 	if err != nil {
 		approvalError(w, r, err)
@@ -73,6 +87,23 @@ func (s *Server) serveApprovals(w http.ResponseWriter, r *http.Request) {
 	}
 	ctl := s.control(r)
 	out := approvalsPage{Approvals: ctl.approvalDocs(page.Approvals), Total: page.Total, Pending: page.Pending, NextOffset: page.NextOffset}
+	if q.Get("include") == "app" && aq.Offset == 0 {
+		open := obsdb.OpenWaitPage{}
+		if aq.RunID == "" && (aq.Status == "" || aq.Status == sessions.ApprovalPending) {
+			open, err = s.db.OpenWaits(s.withLedger(r).Context(), obsdb.OpenWaitQuery{Agent: aq.Agent, Tool: aq.Tool, Limit: appWaitsMax})
+			if err != nil {
+				dbError(w, r, "app waits", "", err)
+				return
+			}
+		}
+		waits := make([]appWait, len(open.Waits))
+		for i, o := range open.Waits {
+			waits[i] = appWait{SessionID: o.Session.ID, Namespace: o.Session.Namespace, TurnKey: o.Turn, Position: o.Position,
+				Agent: o.Agent, Service: o.Service, Wait: heldOf(o.Approval)}
+			ctl.redactHeld(&waits[i].Wait)
+		}
+		out.AppWaits, out.AppWaitsMore = &waits, open.More
+	}
 	if ctl.unavailable(w, r) {
 		return
 	}
@@ -95,7 +126,24 @@ type approvalsPage struct {
 	Total      int           `json:"total"`
 	Pending    int           `json:"pending"`
 	NextOffset *int          `json:"next_offset"`
+	// AppWaits is a list of its own: it is of the trace store, and
+	// neither total counts it.
+	AppWaits     *[]appWait `json:"app_waits,omitempty"`
+	AppWaitsMore bool       `json:"app_waits_more,omitempty"`
 }
+
+// appWait is a call that waits in an app's own session.
+type appWait struct {
+	SessionID string   `json:"session_id"`
+	Namespace string   `json:"namespace,omitempty"`
+	TurnKey   string   `json:"turn_key"`
+	Position  int      `json:"position"`
+	Agent     string   `json:"agent"`
+	Service   string   `json:"service,omitempty"`
+	Wait      heldCall `json:"wait"`
+}
+
+const appWaitsMax = 100
 
 func (c *control) approval(a sessions.Approval) approvalDoc {
 	return c.approvalDocs([]sessions.Approval{a})[0]

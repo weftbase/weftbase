@@ -12,12 +12,14 @@ import (
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
 	"github.com/weftbase/weft/otel"
+	"github.com/weftbase/weft/thread"
 	"github.com/weftbase/weftbase/client/exporter"
 
 	"github.com/weftbase/weftbase/authz"
 	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/events"
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 	"github.com/weftbase/weftbase/sessions"
 	"github.com/weftbase/weftbase/tenant"
@@ -367,4 +369,56 @@ func TestAnApprovalNamesTheKey(t *testing.T) {
 	if as := rowsOf(waits[0], "approvals"); as[0]["actor_name"] != "acme desk" {
 		t.Errorf("the chain's approval = %v", as[0])
 	}
+}
+
+// What waits in the apps' own sessions is a list beside the ledger's,
+// for whoever reads the whole project and asks for it.
+func TestAppWaits(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		app := newRealSessions(t, db, &otel.ContentConfig{})
+		def := obsdbtest.Define(t, "support", app.agent("support", []wefttest.Step{wefttest.Say("Hello."),
+			wefttest.ToolCalls(orderCall("refund", "c1", "A-1"), orderCall("email", "c2", "A-1"))},
+			heldTool("refund", core.RequireApproval()), heldTool("email", core.RequireApproval())))
+		app.Threads = obsdbtest.NewThreads(t, []*thread.Definition{def})
+		s := app.Start("acme", "s_app", def)
+		app.Ask(s, "Hi.")
+		app.Ask(s, "Refund it.")
+		app.get("/v1/runs", nil) // stored
+
+		// A run Weftbase holds waits too, and is in the first list alone.
+		a := newHeldAgent(t, db, &otel.ContentConfig{}, refundAndEmail)
+		a.ask(a.s, "s_here", "Mine.")
+		var page approvalsPage
+		if code := a.as(t, a.s, "/v1/approvals?include=app", &page); code != http.StatusOK {
+			t.Fatalf("GET = %d", code)
+		}
+		if page.AppWaits == nil || len(*page.AppWaits) != 2 || page.AppWaitsMore || page.Total != 2 || page.Pending != 2 {
+			t.Fatalf("page = %+v; want two waits of the app beside the ledger's two", page)
+		}
+		for _, w := range *page.AppWaits {
+			if w.SessionID != "s_app" || w.Namespace != "acme" || w.TurnKey == "" || w.Position != 2 || w.Agent != "support" || w.Service != "app" ||
+				w.Wait.State != "waiting" || w.Wait.Step == nil || *w.Wait.Step != 0 || w.Wait.Answer == nil || w.Wait.Answer.Here {
+				t.Errorf("wait = %+v", w)
+			}
+		}
+		for path, want := range map[string]int{"?include=app&tool=email": 1, "?include=app&agent=none": 0, "?include=app&status=decided": 0,
+			"?include=app&run=run_x": 0, "?include=app&offset=1": -1, "": -1} {
+			page = approvalsPage{}
+			a.as(t, a.s, "/v1/approvals"+path, &page)
+			got := -1
+			if page.AppWaits != nil {
+				got = len(*page.AppWaits)
+			}
+			if got != want {
+				t.Errorf("%q: %d waits, want %d (-1: no list)", path, got, want)
+			}
+		}
+		acme, _ := a.s.Within("ten_acme")
+		if code := a.as(t, acme, "/v1/approvals?include=app", nil); code != http.StatusForbidden {
+			t.Errorf("as a tenant: %d, want 403", code)
+		}
+		if code := a.as(t, a.s, "/v1/approvals?include=all", nil); code != http.StatusBadRequest {
+			t.Errorf("include=all: %d, want 400", code)
+		}
+	})
 }

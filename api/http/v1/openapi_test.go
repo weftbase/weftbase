@@ -372,7 +372,13 @@ func TestAnswersMatchTheContract(t *testing.T) {
 	var approvals approvalsPage
 	c.get(led.h, "/v1/approvals", "/v1/approvals", &approvals)
 	c.get(led.h, "/v1/approvals/{id}", "/v1/approvals/"+approvals.Approvals[0].ID, nil)
-	held := newHeldAgent(t, sqliteDB(t), &otel.ContentConfig{}, wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1", Args: `{}`}), refundAndEmail, wefttest.Say("Done."))
+	appDB := sqliteDB(t)
+	contractServer(t, appDB, "wait_open")
+	held := newHeldAgent(t, appDB, &otel.ContentConfig{}, wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1", Args: `{}`}), refundAndEmail, wefttest.Say("Done."))
+	c.get(held.h, "/v1/approvals", "/v1/approvals?include=app", &approvals)
+	if approvals.AppWaits == nil || len(*approvals.AppWaits) == 0 {
+		t.Error("no app wait is held to the document")
+	}
 	run := held.ask(held.s, "s1", "Refund it.")
 	held.decide(run, events.System)
 	c.get(held.h, "/v1/approvals/{id}", "/v1/approvals/"+held.pending(run)["c1"].ID, nil)

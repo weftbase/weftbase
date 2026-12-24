@@ -54,6 +54,15 @@ func (d *DB) Turn(ctx context.Context, session obsdb.SessionKey, turn string) (_
 	return turns.Turn(ctx, s, session, turn, s.now)
 }
 
+func (d *DB) OpenWaits(ctx context.Context, q obsdb.OpenWaitQuery) (_ obsdb.OpenWaitPage, err error) {
+	if err := d.checkOpen(); err != nil {
+		return obsdb.OpenWaitPage{}, err
+	}
+	defer d.closedErr(&err)
+	s := d.sessions()
+	return turns.OpenWaits(ctx, s, q, s.now)
+}
+
 // queryer is a pool or a transaction.
 type queryer interface {
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)

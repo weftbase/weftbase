@@ -128,7 +128,7 @@ var tenancyCases = map[string]tenancyCase{
 	"GET /v1/agents/{name}/versions":     calls("/v1/agents/{agent}/versions"),
 	"GET /v1/tools":                      calls("/v1/tools"),
 	"GET /v1/manifests/{hash}":           calls("/v1/manifests/{manifest}"),
-	"GET /v1/approvals":                  calls("/v1/approvals", "/v1/approvals?run={parked}"),
+	"GET /v1/approvals":                  calls("/v1/approvals", "/v1/approvals?run={parked}", "/v1/approvals?include=app"),
 	"GET /v1/approvals/{id}":             calls("/v1/approvals/{approval}"),
 	"POST /v1/approvals/{id}/decision":   with("/v1/approvals/{approval}/decision", `{"decision":"deny","args_sha256":"wrong"}`).and("/v1/approvals/{approval}/decision", `{"decision":"approve","args_sha256":"{args}"}`),
 	"GET /v1/runs":                       calls("/v1/runs", "/v1/runs?all=1", "/v1/runs?q=VICTIM", "/v1/runs?session={session}", "/v1/runs?id_prefix=vrun_").scoped("/v1/runs?status=queued", ""),

@@ -164,7 +164,7 @@ func ledgerOver(t testing.TB, tdb obsdb.DB, opts ...sessions.Option) *ledgerFixt
 
 // run dispatches the next queued item and ends it with ack, as the hub
 // would.
-func (f *ledgerFixture) run(t *testing.T, ack wire.Ack) string {
+func (f *ledgerFixture) run(t testing.TB, ack wire.Ack) string {
 	t.Helper()
 	ctx := context.Background()
 	l, err := f.q.Claim(ctx, queue.ClaimFilter{Owner: "test"})

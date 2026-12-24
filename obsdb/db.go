@@ -112,6 +112,8 @@ type DB interface {
 	// Turn is one turn of a session by its Key, with its steps, nested
 	// runs and compactions. ErrNotFound for an unknown session or turn.
 	Turn(ctx context.Context, session SessionKey, turn string) (TurnDetail, error)
+	// OpenWaits are the calls of every session that wait for a person.
+	OpenWaits(ctx context.Context, q OpenWaitQuery) (OpenWaitPage, error)
 	ResolvePublicID(ctx context.Context, publicID string) (SessionKey, error)
 
 	// Deletion and retention. Every one touches the

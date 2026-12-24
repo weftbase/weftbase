@@ -56,6 +56,15 @@ func (d *DB) Turn(ctx context.Context, session obsdb.SessionKey, turn string) (_
 	return turns.Turn(ctx, s, session, turn, s.now)
 }
 
+func (d *DB) OpenWaits(ctx context.Context, q obsdb.OpenWaitQuery) (_ obsdb.OpenWaitPage, err error) {
+	if err := d.checkOpen(); err != nil {
+		return obsdb.OpenWaitPage{}, err
+	}
+	defer d.closedErr(&err)
+	s := d.sessions(ctx)
+	return turns.OpenWaits(ctx, s, q, s.now)
+}
+
 // sessions is turns.Source for one call: statuses read at now, the runs
 // cut keeps.
 func (d *DB) sessions(ctx context.Context) sessions {

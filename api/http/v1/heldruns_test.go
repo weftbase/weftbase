@@ -16,7 +16,7 @@ import (
 )
 
 // admit queues a run of a session the trace store holds turn turns of.
-func (f *ledgerFixture) admit(t *testing.T, session, prompt string, turn int) string {
+func (f *ledgerFixture) admit(t testing.TB, session, prompt string, turn int) string {
 	t.Helper()
 	run, err := f.ledger.Admit(context.Background(), f.s, events.System,
 		sessions.AdmitRequest{Agent: "support", SessionID: session, TraceTurn: turn, Input: wire.Input{Prompt: prompt}, Metadata: map[string]string{"team": "refunds"}})

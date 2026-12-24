@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -129,6 +130,101 @@ func BenchmarkLongSteps(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+// BenchmarkApprovals: opening an approval of a turn of 10,000 steps, and
+// listing the apps' waits among 10,000 sessions that asked once and were
+// answered, and 200 that wait.
+//
+//	TMPDIR=$HOME/.cache WEFT_CLICKHOUSE_DSN=… go test ./api/http/v1 -run '^$' -bench Approvals -benchtime 5x -timeout 30m
+func BenchmarkApprovals(b *testing.B) {
+	for _, name := range []string{"sqlite", "clickhouse"} {
+		b.Run(name, func(b *testing.B) {
+			var db obsdb.DB
+			if name == "sqlite" {
+				f, err := sqlite.Open(b.TempDir() + "/bench.db")
+				if err != nil {
+					b.Fatal(err)
+				}
+				b.Cleanup(func() { _ = f.Close() })
+				db = f
+			} else if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {
+				b.Skip("WEFT_CLICKHOUSE_DSN not set")
+			} else {
+				db = freshClickHouse(b)
+			}
+			f := ledgerOver(b, db)
+			read := func(name, path, has string, n int) {
+				b.Run(name, func(b *testing.B) {
+					for b.Loop() {
+						rec := httptest.NewRecorder()
+						f.h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+						if got := strings.Count(rec.Body.String(), has); rec.Code != http.StatusOK || got != n {
+							b.Fatalf("%d, %d of %d: %.300s", rec.Code, got, n, rec.Body)
+						}
+					}
+				})
+			}
+			for _, s := range []obsdbtest.Steps{longShapes[0], longShapes[2]} {
+				s.Write(b, db)
+				// The ledger's run is the trace's last that asked.
+				run, call := s.Run(0, max(s.Runs-2, 0)), fmt.Sprintf("c0_%d", s.Runs*s.Steps-2)
+				f.admit(b, "", "go on", 0)
+				held := f.run(b, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+					Pending: []wire.PendingCall{{CallID: call, Tool: "lookup", Args: json.RawMessage(`{}`)}}})
+				as, err := f.ledger.RunApprovals(context.Background(), f.s, held)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if err := f.control.InTx(context.Background(), func(tx store.Tx) error {
+					for _, q := range []string{`PRAGMA defer_foreign_keys = ON`, `UPDATE approvals SET run_id = '` + run + `' WHERE run_id = '` + held + `'`,
+						`UPDATE runs SET id = '` + run + `', chain_id = '` + run + `' WHERE id = '` + held + `'`} {
+						if _, err := store.Exec(tx, q); err != nil {
+							return err
+						}
+					}
+					return nil
+				}); err != nil {
+					b.Fatal(err)
+				}
+				read("an approval of "+s.Session, "/v1/approvals/"+as[held][0].ID, `"result_line"`, 20)
+			}
+			answered(b, db, time.Now().UTC().Add(-time.Hour), 10_000, 0)
+			read("app waits, none of 10000", "/v1/approvals?include=app", `"wait_id"`, 0)
+			answered(b, db, time.Now().UTC().Add(-time.Minute), 200, 200)
+			read("app waits, 200 of 10200", "/v1/approvals?include=app", `"wait_id"`, 100)
+		})
+	}
+}
+
+// answered writes n sessions of a step that asked for a call; the last
+// open of them still wait for its answer.
+func answered(b *testing.B, db obsdb.DB, at time.Time, n, open int) {
+	b.Helper()
+	var batch obsdb.Batch
+	for i := range n {
+		id := fmt.Sprintf("s_asked%d_%05d", open, i)
+		trace, start := obsdb.TurnTrace(obsdb.SessionKey{ID: id}, "t:"+id), at.Add(time.Duration(i)*time.Millisecond)
+		batch.Spans = append(batch.Spans, obsdb.Span{TraceID: trace, SpanID: trace[:16], Name: "invoke_agent bench", Kind: 1,
+			Start: start, End: start.Add(time.Millisecond), StatusCode: 1, Service: "bench",
+			Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.run.id": trace[:31], "weft.session.id": id, "weft.turn": int64(1),
+				"gen_ai.agent.name": "bench", "weft.run.steps": int64(1), "weft.run.stopped_by": "calls_returned"}})
+		body := fmt.Sprintf(`{"wait_id":"w_%s","call_id":"c1","tool":"pay","at":%q`, id, start.Format(time.RFC3339Nano))
+		record := func(kind, body string) {
+			batch.Records = append(batch.Records, obsdb.Record{Time: start.Add(time.Millisecond), EventName: "weft.thread." + kind, Severity: 9, Service: "bench",
+				TraceID: trace, Body: body, Attrs: map[string]any{"weft.record": obsdb.RecordThread, "weft.session.id": id, "weft.run.id": "t:" + id, "weft.turn": int64(1)}})
+		}
+		record("approval.request", body+"}")
+		if i < n-open {
+			record("approval.decision", body+`,"outcome":"approve","via":"user"}`)
+		}
+		if len(batch.Spans) >= 5000 || i == n-1 {
+			if err := db.Write(context.Background(), batch); err != nil {
+				b.Fatal(err)
+			}
+			batch = obsdb.Batch{}
+		}
 	}
 }
 
