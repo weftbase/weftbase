@@ -253,7 +253,9 @@ func (c *control) unavailable(w http.ResponseWriter, r *http.Request) bool {
 	if c.err == nil {
 		return false
 	}
-	writeError(w, r, http.StatusServiceUnavailable, "unavailable", "the control store could not be read: "+c.err.Error())
+	if !outOfTime(w, r) {
+		writeError(w, r, http.StatusServiceUnavailable, "unavailable", "the control store could not be read: "+c.err.Error())
+	}
 	return true
 }
 

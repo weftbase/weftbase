@@ -240,6 +240,29 @@ func windowSince(v string, until time.Time) (time.Time, error) {
 	return time.Time{}, errors.New("since must be RFC 3339 or a positive duration (90m, 24h, 7d)")
 }
 
+// timed gives a route that reads statistics statsLimit.
+func (s *Server) timed(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), s.statsLimit)
+		defer cancel()
+		h(w, r.WithContext(ctx))
+	}
+}
+
+// outOfTime answers for a timed route whose time is up; false for any
+// other.
+func outOfTime(w http.ResponseWriter, r *http.Request) bool {
+	if !errors.Is(r.Context().Err(), context.DeadlineExceeded) {
+		return false
+	}
+	narrow := "ask for a later since"
+	if r.URL.Path == "/v1/stats" {
+		narrow += ", an earlier until or one agent"
+	}
+	writeError(w, r, http.StatusServiceUnavailable, "stats_too_slow", "the statistics took too long and were stopped, so that other reads do not wait for them: "+narrow)
+	return true
+}
+
 func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 	agg, ok := s.db.(obsdb.Aggregator)
 	if !ok { // the group registers only when it is; kept for a swapped DB

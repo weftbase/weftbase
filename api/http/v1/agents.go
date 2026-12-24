@@ -39,7 +39,7 @@ const maxBody = 1 << 20
 // controlRoutes are the agent and run-admission operations.
 func (s *Server) controlRoutes() []Route {
 	return []Route{
-		{"GET", "/v1/agents", authz.AgentsRead, s.serveAgents},
+		{"GET", "/v1/agents", authz.AgentsRead, s.timed(s.serveAgents)},
 		{"GET", "/v1/agents/{name}/versions", authz.AgentsRead, withID("name", s.serveAgentVersions)},
 		{"POST", "/v1/agents/{name}/labels/{label}", authz.AgentsWrite, s.servePromote},
 		{"POST", "/v1/runs", authz.RunsCreate, s.serveAdmit},

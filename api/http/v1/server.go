@@ -92,6 +92,9 @@ func IngestCounts(f func() reqlog.IngestCounts) Option {
 type Server struct {
 	config
 	now func() time.Time
+	// statsLimit is how long a read of statistics may take: a store has
+	// few connections, SQLite four, and it holds one of them.
+	statsLimit time.Duration
 
 	// ingestHealth is what the exporting apps reported losing
 	// (weft.records.dropped on their heartbeats and run brackets;
@@ -112,7 +115,7 @@ func New(opts ...Option) *Server {
 		panic("weftbase/api/http/v1: New needs a non-nil DB")
 	}
 	resolvePricing(&c)
-	s := &Server{config: c, now: time.Now}
+	s := &Server{config: c, now: time.Now, statsLimit: 10 * time.Second}
 	if s.live == nil {
 		if h, ok := s.db.(interface{ Hub() obsdb.Hub }); ok {
 			s.live = h.Hub()

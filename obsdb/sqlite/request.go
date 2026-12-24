@@ -15,6 +15,16 @@ import (
 // the content mark, the cut and the two hashes are read from the
 // attribute column.
 
+// ofSteps is a run's records of the steps from one on, read by step: a
+// diff asks for each step of a run, and the planner, left to itself, reads
+// all of the run's each time. The index has no record of no step (-1).
+func ofSteps(from int) string {
+	if from < 0 {
+		return `records WHERE run_id = ?`
+	}
+	return `records INDEXED BY records_step WHERE run_id = ? AND step >= 0`
+}
+
 func (d *DB) Requests(ctx context.Context, runID string, q obsdb.RequestQuery) (_ []obsdb.RequestRecord, err error) {
 	if err := d.checkOpen(); err != nil {
 		return nil, err
@@ -23,12 +33,12 @@ func (d *DB) Requests(ctx context.Context, runID string, q obsdb.RequestQuery) (
 	if err := d.runExists(ctx, runID); err != nil {
 		return nil, err
 	}
-	where, args := `run_id = ? AND kind = 'request' AND pos >= ?`, []any{runID, q.From}
+	from, args := `records WHERE run_id = ? AND kind = 'request' AND pos >= ?`, []any{runID, q.From}
 	if q.Step != nil {
-		where += ` AND step = ?`
+		from = ofSteps(*q.Step) + ` AND kind = 'request' AND pos >= ? AND step = ?`
 		args = append(args, *q.Step)
 	}
-	rows, err := d.storedRecords(ctx, runID, where+` ORDER BY pos LIMIT ?`, append(args, q.PageLimit())...)
+	rows, err := d.storedRecords(ctx, runID, from+` ORDER BY pos LIMIT ?`, append(args, q.PageLimit())...)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +48,7 @@ func (d *DB) Requests(ctx context.Context, runID string, q obsdb.RequestQuery) (
 	}
 	if lo, hi, ok := obsdb.StepRange(out); ok {
 		// The attempts' raw records (weft's ADR 0028 §12), when the run holds any.
-		raws, err := d.storedRecords(ctx, runID, `run_id = ? AND kind = 'raw' AND step BETWEEN ? AND ? ORDER BY pos`, runID, lo, hi)
+		raws, err := d.storedRecords(ctx, runID, ofSteps(lo)+` AND kind = 'raw' AND step BETWEEN ? AND ? ORDER BY pos`, runID, lo, hi)
 		if err != nil {
 			return nil, err
 		}
@@ -55,7 +65,7 @@ func (d *DB) Prompt(ctx context.Context, runID, hash string) (_ obsdb.PromptReco
 	if err := d.runExists(ctx, runID); err != nil {
 		return obsdb.PromptRecord{}, err
 	}
-	rows, err := d.storedRecords(ctx, runID, `run_id = ? AND kind = 'prompt' ORDER BY pos`, runID)
+	rows, err := d.storedRecords(ctx, runID, `records WHERE run_id = ? AND kind = 'prompt' ORDER BY pos`, runID)
 	if err != nil {
 		return obsdb.PromptRecord{}, err
 	}
@@ -88,7 +98,7 @@ func (d *DB) Catalogs(ctx context.Context, runID string) (_ []obsdb.ToolsRecord,
 	if err := d.runExists(ctx, runID); err != nil {
 		return nil, err
 	}
-	rows, err := d.storedRecords(ctx, runID, `run_id = ? AND kind = 'tools' ORDER BY pos`, runID)
+	rows, err := d.storedRecords(ctx, runID, `records WHERE run_id = ? AND kind = 'tools' ORDER BY pos`, runID)
 	if err != nil {
 		return nil, err
 	}
@@ -99,10 +109,10 @@ func (d *DB) Catalogs(ctx context.Context, runID string) (_ []obsdb.ToolsRecord,
 	return reqread.UniqueCatalogs(tools), nil
 }
 
-// storedRecords reads records rows under a WHERE fragment (and its
-// tail) as obsdb.StoredRecord, the four attributes from attrs.
-func (d *DB) storedRecords(ctx context.Context, runID, where string, args ...any) ([]obsdb.StoredRecord, error) {
-	rs, err := d.reads.QueryContext(ctx, `SELECT pos, step, time_ns, body, attrs FROM records WHERE `+where, args...)
+// storedRecords reads the records rows of a FROM fragment (its WHERE and
+// its tail) as obsdb.StoredRecord, the four attributes from attrs.
+func (d *DB) storedRecords(ctx context.Context, runID, from string, args ...any) ([]obsdb.StoredRecord, error) {
+	rs, err := d.reads.QueryContext(ctx, `SELECT pos, step, time_ns, body, attrs FROM `+from, args...)
 	if err != nil {
 		return nil, err
 	}

@@ -73,7 +73,7 @@ func (s *Server) Routes() []Route {
 
 		{"GET", "/v1/traces", authz.TracesRead, s.serveTraces},
 		{"GET", "/v1/traces/{id}", authz.TracesRead, run(s.serveTrace)},
-		{"GET", "/v1/stats", authz.RunsRead, s.serveStats},
+		{"GET", "/v1/stats", authz.RunsRead, s.timed(s.serveStats)},
 		{"GET", "/v1/diff", authz.RunsContent, s.serveDiff},
 
 		{"GET", "/v1/events", authz.EventsRead, s.serveEvents},

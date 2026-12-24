@@ -306,6 +306,8 @@ agents; weftbase stores, places and governs them.**
 - **Statistics**: runs, turns and calls by agent, model, tool, error type
   or step, and one series of runs by outcome with cost and durations
   (`by=total`). A tool call that never ran is not counted as a call.
+  A read of them that takes more than ten seconds is stopped and answers
+  503 `stats_too_slow`, with what to narrow.
 - **Streams** (Server-Sent Events): live runs and records
   (`/v1/runs/stream`, one run's, one session's), and the control
   store's outbox (`/v1/events`), resumable. A replay streams at the

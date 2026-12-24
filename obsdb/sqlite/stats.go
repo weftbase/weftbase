@@ -232,14 +232,21 @@ func (d *DB) statsRuns(ctx context.Context, q obsdb.StatsQuery, buckets int, wid
 // calls that are its, each good in the run's trace alone. A fork made
 // while a call waited runs the call, in a trace of its own that has no run
 // of the step that asked: it is of the next run of that trace, the one
-// that read its result.
-const statsAsked = `CREATE TEMP TABLE asked AS SELECT run_id, agent, b, failed, cancelled, run_id AS id, '' AS trace_id FROM r
-		UNION ALL SELECT DISTINCT r.run_id, r.agent, r.b, r.failed, r.cancelled, c.run_id, r.trace_id
-		FROM r CROSS JOIN span_stats AS c INDEXED BY span_stats_key ON c.trace_id = r.trace_id AND c.step BETWEEN 0 AND r.first_step AND c.op = 'execute_tool'
-		WHERE r.is_step AND NOT EXISTS (SELECT 1 FROM runs AS o WHERE o.run_id = c.run_id)
-			AND NOT EXISTS (SELECT 1 FROM runs AS o INDEXED BY runs_trace WHERE o.trace_id = r.trace_id AND o.first_step BETWEEN c.step AND r.first_step
-				AND o.namespace = r.namespace AND o.session_id = r.session_id AND o.turn > 0 AND o.parent_run_id = '' AND o.caller_run_id = ''
-				AND (o.first_step < r.first_step OR (o.steps > 0, o.started_ns, o.run_id) > (r.answered, r.started_ns, r.run_id)))`
+// that read its result. So a run has the calls of the steps after the run
+// before it: own is each step's run of the traces (of a step tried twice
+// the attempt that was answered), after the step before it, in one pass in
+// step order.
+const statsAsked = `CREATE TEMP TABLE asked AS WITH own AS MATERIALIZED (
+		SELECT run_id, LAG(first_step, 1, -1) OVER (PARTITION BY trace_id, namespace, session_id ORDER BY first_step) AS after FROM (
+			SELECT o.run_id, o.trace_id, o.namespace, o.session_id, o.first_step, ROW_NUMBER() OVER (PARTITION BY o.trace_id, o.namespace, o.session_id, o.first_step
+				ORDER BY o.steps > 0 DESC, o.started_ns DESC, o.run_id DESC) AS nth
+			FROM (SELECT DISTINCT trace_id FROM r WHERE is_step) AS t CROSS JOIN runs AS o INDEXED BY runs_trace ON o.trace_id = t.trace_id AND o.first_step >= 0
+			WHERE o.session_id <> '' AND o.turn > 0 AND o.parent_run_id = '' AND o.caller_run_id = '')
+		WHERE nth = 1)
+	SELECT run_id, agent, b, failed, cancelled, run_id AS id, '' AS trace_id FROM r
+	UNION ALL SELECT DISTINCT r.run_id, r.agent, r.b, r.failed, r.cancelled, c.run_id, r.trace_id
+	FROM r CROSS JOIN own ON own.run_id = r.run_id CROSS JOIN spans AS c INDEXED BY spans_step ON c.trace_id = r.trace_id AND c.step > own.after AND c.step <= r.first_step AND c.step >= 0
+	WHERE r.is_step AND c.run_id <> '' AND NOT EXISTS (SELECT 1 FROM runs AS o WHERE o.run_id = c.run_id)`
 
 // openSQL is whether the run row a may still report its usage
 // (obsdb.StatusRunning).
@@ -485,8 +492,8 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			// hidden children): a descendant under an
 			// out-of-scope run between it and the group's run is hidden
 			// with that run's whole subtree, so it is no part of the
-			// delegated bill either. a is such an intermediate: in r's
-			// id range, s.run_id in a's.
+			// delegated bill either. a is such an intermediate, below the
+			// run h; their pairs are read once, not for each descendant.
 			in := "1 = 1"
 			var iargs []any
 			if q.PublicID != "" {
@@ -497,8 +504,9 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 				in += " AND EXISTS (SELECT 1 FROM json_each(a.meta) AS aj WHERE aj.key = ? AND aj.value = ?)"
 				iargs = append(iargs, k, q.Meta[k])
 			}
-			scope += ` AND NOT EXISTS (SELECT 1 FROM runs AS a WHERE a.run_id > r.id || '/' AND a.run_id < r.id || '0'
-				AND c.run_id > a.run_id || '/' AND c.run_id < a.run_id || '0' AND NOT (` + in + `))`
+			scope += ` AND (r.id, c.run_id) NOT IN (SELECT h.id, d.run_id FROM asked AS h
+				CROSS JOIN runs AS a INDEXED BY runs_id ON a.run_id > h.id || '/' AND a.run_id < h.id || '0' AND NOT (` + in + `)
+				CROSS JOIN runs AS d INDEXED BY runs_id ON d.run_id > a.run_id || '/' AND d.run_id < a.run_id || '0')`
 			sargs = append(sargs, iargs...)
 		}
 		ended, short := unknownSQL("c", `(SELECT COALESCE(SUM(u.input_tokens + u.output_tokens), 0) FROM span_stats AS u INDEXED BY span_stats_run WHERE u.run_id = c.run_id AND u.op = 'chat' AND u.step >= 0)`)

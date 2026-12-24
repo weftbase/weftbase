@@ -60,6 +60,7 @@ func badRequest(w http.ResponseWriter, r *http.Request, msg string) {
 // silent, weft's ADR 0010 §2.5's rule, carried over).
 func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error) {
 	switch {
+	case outOfTime(w, r):
 	case errors.Is(err, obsdb.ErrNotFound):
 		msg := "no " + noun + " " + id
 		if strings.HasPrefix(r.URL.Path, "/v1/sessions/") && !r.URL.Query().Has("namespace") {

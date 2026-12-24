@@ -29,9 +29,9 @@ import (
 
 func (s *Server) inventoryRoutes() []Route {
 	return []Route{
-		{"GET", "/v1/agents/{name}", authz.AgentsRead, withID("name", s.serveAgent)},
+		{"GET", "/v1/agents/{name}", authz.AgentsRead, s.timed(withID("name", s.serveAgent))},
 		{"GET", "/v1/agents/{name}/versions/{a}/diff/{b}", authz.AgentsRead, s.serveVersionDiff},
-		{"GET", "/v1/tools", authz.AgentsRead, s.serveTools},
+		{"GET", "/v1/tools", authz.AgentsRead, s.timed(s.serveTools)},
 	}
 }
 
@@ -705,16 +705,18 @@ func (s *Server) serveTools(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if agg, ok := s.db.(obsdb.Aggregator); ok {
-		if page, err := agg.Stats(r.Context(), obsdb.StatsQuery{By: obsdb.StatsByTool, Since: since, Until: until,
-			RunQuery: obsdb.RunQuery{ParentRunID: "*"}}); err == nil {
-			for _, g := range page.Groups {
-				td := byName[g.Key]
-				if td == nil || g.Calls+g.Denials == 0 {
-					continue
-				}
-				td.Stats = &toolStats{Calls: g.Calls, FailedCalls: g.FailedCalls, FailureRate: ratio(g.FailedCalls, g.Calls), Denied: g.Denials}
-				td.Stats.DurationMS = percentilesOf(g.Duration)
+		page, err := agg.Stats(r.Context(), obsdb.StatsQuery{By: obsdb.StatsByTool, Since: since, Until: until, RunQuery: obsdb.RunQuery{ParentRunID: "*"}})
+		if err != nil {
+			dbError(w, r, "stats", "", err)
+			return
+		}
+		for _, g := range page.Groups {
+			td := byName[g.Key]
+			if td == nil || g.Calls+g.Denials == 0 {
+				continue
 			}
+			td.Stats = &toolStats{Calls: g.Calls, FailedCalls: g.FailedCalls, FailureRate: ratio(g.FailedCalls, g.Calls), Denied: g.Denials}
+			td.Stats.DurationMS = percentilesOf(g.Duration)
 		}
 	}
 	out := make([]toolPage, 0, len(byName))

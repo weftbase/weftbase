@@ -265,6 +265,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/agents/{name}/versions:
     parameters:
       - $ref: "#/components/parameters/AgentName"
@@ -1401,6 +1402,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/diff:
     get:
       operationId: diffRuns
@@ -1516,6 +1518,7 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/agents/{name}/versions/{a}/diff/{b}:
     parameters:
       - $ref: "#/components/parameters/AgentName"
@@ -1563,6 +1566,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/approvals:
     get:
       operationId: listApprovals
@@ -2119,7 +2123,7 @@ components:
           properties:
             code:
               type: string
-              description: not_found, bad_request, unauthorized, forbidden, conflict, method_not_allowed, unsupported, unavailable, shutting_down (503, any write but ingest while the server stops), internal, not_implemented.
+              description: not_found, bad_request, unauthorized, forbidden, conflict, method_not_allowed, unsupported, unavailable, shutting_down (503, any write but ingest while the server stops), stats_too_slow (503, statistics that took too long and were stopped), internal, not_implemented.
             message: { type: string }
             request_id: { type: string, description: Present on a 5xx. }
     Health:

@@ -97,18 +97,24 @@ func shortSQL(table, id, tokens, derived string, cut runsCut) string {
 // Of a step tried twice they are the attempt's that was answered. A fork
 // made while a call waited runs the call, in a trace of its own that has
 // no run of the step that asked: it is of the next run of that trace, the
-// one that read its result.
-const statsAsked = `CREATE TEMPORARY TABLE asked ENGINE = Memory AS SELECT rid, rkey, rfailed, rcancelled, rb, rid AS askedId, '' AS askedTrace FROM sr
-	UNION ALL SELECT DISTINCT w.rid, w.rkey, w.rfailed, w.rcancelled, w.rb, a.cRun, a.cTrace FROM (
-		SELECT cRun, cTrace, argMax(oid, (-ofirst, osteps > 0, ostart, oid)) AS aid
-		FROM (SELECT DISTINCT TraceId AS cTrace, RunId AS cRun, ifNull(toInt64OrNull(SpanAttributes['weft.step.index']), -1) AS cStep
-			FROM otel_traces WHERE TraceId IN (SELECT rtrace FROM sr WHERE rstep) AND RunId != '' AND (` + statsOp + `) = 'execute_tool' AND cStep >= 0
-			AND RunId NOT IN (SELECT n.RunId FROM weft_runs AS n WHERE n.IsRun = 1)) AS c
-		INNER JOIN (SELECT o.RunId AS oid, max(o.TraceID) AS otrace, toInt64(ifNull(min(o.FirstStep), -1)) AS ofirst, max(o.Namespace) AS ons, max(o.SessionID) AS osession,
+// one that read its result. The ASOF join finds that run in step order,
+// for each session of the trace.
+const statsAsked = `CREATE TEMPORARY TABLE asked ENGINE = Memory AS WITH steps AS (
+		SELECT otrace, ons, osession, ofirst, argMax(oid, (osteps > 0, ostart, oid)) AS aid
+		FROM (SELECT o.RunId AS oid, max(o.TraceID) AS otrace, toInt64(ifNull(min(o.FirstStep), -1)) AS ofirst, max(o.Namespace) AS ons, max(o.SessionID) AS osession,
 				min(o.Started) AS ostart, greatest(max(o.Steps), max(o.StepEnd) - ifNull(min(o.FirstStep), 0)) AS osteps, max(o.Turn) AS oturn, max(o.ParentRunID) AS oparent, max(o.CallerRunID) AS ocaller
 				FROM weft_runs AS o WHERE o.RunId IN (SELECT p.RunId FROM weft_runs AS p WHERE p.TraceID IN (SELECT rtrace FROM sr WHERE rstep))
-				GROUP BY o.RunId HAVING max(o.IsRun) = 1 AND osession != '' AND oturn > 0 AND oparent = '' AND ocaller = '') AS s ON s.otrace = c.cTrace
-		WHERE ofirst >= cStep GROUP BY cRun, cTrace, cStep, ons, osession) AS a
+				GROUP BY o.RunId HAVING max(o.IsRun) = 1 AND osession != '' AND oturn > 0 AND oparent = '' AND ocaller = '')
+		WHERE ofirst >= 0 GROUP BY otrace, ons, osession, ofirst)
+	SELECT rid, rkey, rfailed, rcancelled, rb, rid AS askedId, '' AS askedTrace FROM sr
+	UNION ALL SELECT DISTINCT w.rid, w.rkey, w.rfailed, w.rcancelled, w.rb, a.cRun, a.cTrace FROM (
+		SELECT c.cRun AS cRun, c.cTrace AS cTrace, s.aid AS aid
+		FROM (SELECT cTrace, cRun, cStep, n.ons AS cns, n.osession AS csession
+			FROM (SELECT DISTINCT TraceId AS cTrace, RunId AS cRun, ifNull(toInt64OrNull(SpanAttributes['weft.step.index']), -1) AS cStep
+				FROM otel_traces WHERE TraceId IN (SELECT rtrace FROM sr WHERE rstep) AND RunId != '' AND (` + statsOp + `) = 'execute_tool' AND cStep >= 0
+				AND RunId NOT IN (SELECT n.RunId FROM weft_runs AS n WHERE n.IsRun = 1)) AS c
+			INNER JOIN (SELECT DISTINCT otrace, ons, osession FROM steps) AS n ON n.otrace = c.cTrace) AS c
+		ASOF INNER JOIN steps AS s ON s.otrace = c.cTrace AND s.ons = c.cns AND s.osession = c.csession AND s.ofirst >= c.cStep) AS a
 	INNER JOIN (SELECT * FROM sr WHERE rstep) AS w ON w.rid = a.aid`
 
 // statsOp is a span's operation: gen_ai.operation.name, else its
