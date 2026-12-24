@@ -14,8 +14,10 @@ import { cn } from "@/lib/utils"
 
 import { CallIcon } from "./call-icon"
 import { FindStep } from "./find-step"
+import { InSession, childSession, useHelperTurns } from "./helper"
 import { IssueList } from "./issue-list"
-import type { Issues } from "./issue-list"
+import type { FamilyRead, Issues } from "./issue-list"
+import { useRoving } from "./roving"
 import type { TurnItem } from "./turn"
 import type { Problem } from "./walk"
 import { CALL_STATE, stepTitle, tookOf } from "./words"
@@ -28,89 +30,49 @@ export function Outline({
   items,
   issues,
   problems,
+  below,
   onNextProblem,
   onNextWait,
 }: {
   items: readonly TurnItem[]
   issues: Issues
   problems: readonly Problem[]
+  below: FamilyRead
   /** Absent: there is none to go to. */
   onNextProblem?: () => void
   onNextWait?: () => void
 }) {
   const { session, chosen } = useWorkspace()
-  const tree = React.useRef<HTMLDivElement>(null)
-  // The Tab key comes to the tree, which hands the focus to a row: the
-  // last one that had it, else the chosen one, else the first.
-  const [within, setWithin] = React.useState(false)
-  const last = React.useRef<HTMLElement>(null)
-
   const newest = items.at(-1)
   const current = items.find((i) => i.turn.key === chosen.turn) ?? newest
 
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return
-    const all = Array.from(
-      tree.current?.querySelectorAll<HTMLElement>("[role=treeitem]") ?? []
-    )
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    if (i < 0) return
-    const go = (n: number) => {
-      e.preventDefault()
-      all.at(Math.min(all.length - 1, Math.max(0, n)))?.focus()
-    }
-    const row = all[i]
+  const roving = useRoving<HTMLDivElement>("[role=treeitem]", (e, row, all) => {
     const open = row.getAttribute("aria-expanded")
-    if (e.key === "ArrowDown" || e.key === "j") go(i + 1)
-    else if (e.key === "ArrowUp" || e.key === "k") go(i - 1)
-    else if (e.key === "Home") go(0)
-    else if (e.key === "End") go(all.length - 1)
-    else if (e.key === "ArrowRight" && open === "false") foldOf(row)?.click()
+    if (e.key === "ArrowRight" && open === "false") foldOf(row)?.click()
+    else if (e.key === "ArrowLeft" && open === "true") foldOf(row)?.click()
     else if (e.key === "ArrowLeft") {
-      if (open === "true") {
-        foldOf(row)?.click()
-        return
-      }
       // To the row it is under.
       const level = Number(row.getAttribute("aria-level"))
-      const up = all.findLastIndex(
-        (r, n) => n < i && Number(r.getAttribute("aria-level")) < level
-      )
-      if (up >= 0) go(up)
+      all
+        .slice(0, all.indexOf(row))
+        .findLast((r) => Number(r.getAttribute("aria-level")) < level)
+        ?.focus()
     }
-  }
+  })
 
   return (
     <nav aria-label="Outline" className="flex h-full min-h-0 flex-col">
       <IssueList
         issues={issues}
         problems={problems}
+        below={below}
         positionOf={(key) => items.find((i) => i.turn.key === key)?.position}
       />
       {current && <FindStep item={current} items={items} />}
       <div
-        ref={tree}
+        {...roving}
         role="tree"
         aria-label={session ? "Turns and steps" : "Steps"}
-        tabIndex={within ? -1 : 0}
-        onFocus={(e) => {
-          setWithin(true)
-          if (e.target !== e.currentTarget) {
-            last.current = e.target
-            return
-          }
-          const row = last.current?.isConnected
-            ? last.current
-            : (e.currentTarget.querySelector<HTMLElement>(
-                "[aria-selected=true]"
-              ) ??
-              e.currentTarget.querySelector<HTMLElement>("[role=treeitem]"))
-          row?.focus()
-        }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setWithin(false)
-        }}
-        onKeyDown={onKeyDown}
         className="min-h-0 flex-1 overflow-auto border-t py-1"
       >
         {items.map((item) => (
@@ -293,8 +255,9 @@ function CallRow({
   chosen: boolean
   onPick: () => void
 }) {
-  const at = useWorkspace().chosen
+  const { chosen: at, session } = useWorkspace()
   const child = c.child?.run_id
+  const helper = childSession(c, session)
   const leads =
     !!child &&
     at.turn === turnKey &&
@@ -309,10 +272,10 @@ function CallRow({
       <Row
         level={level}
         chosen={chosen}
-        expanded={child ? open : undefined}
+        expanded={child || helper ? open : undefined}
         onPick={onPick}
       >
-        {child ? (
+        {child || helper ? (
           <FoldArrow open={open} onToggle={() => setToggled(!open)} />
         ) : (
           <CallIcon call={c} />
@@ -336,6 +299,11 @@ function CallRow({
       </Row>
       {child && open && (
         <StartedRun id={child} level={level + 1} turnKey={turnKey} />
+      )}
+      {helper && open && (
+        <InSession session={helper}>
+          <StartedSession level={level + 1} agent={c.child?.agent ?? c.name} />
+        </InSession>
       )}
     </>
   )
@@ -371,6 +339,42 @@ function StartedRun({
       turnKey={turnKey}
       chosen={here && chosen.step === s.step ? (chosen.call ?? "") : undefined}
       onPick={onPick}
+    />
+  ))
+}
+
+/** StartedSession: the steps of the session a call started. */
+function StartedSession({ level, agent }: { level: number; agent: string }) {
+  const { turns } = useHelperTurns()
+  return turns?.map((t) => (
+    <SessionSteps key={t.key} item={t} level={level} agent={agent} />
+  ))
+}
+
+function SessionSteps({
+  item,
+  level,
+  agent,
+}: {
+  item: TurnItem
+  level: number
+  agent: string
+}) {
+  const { stepsOf, choose } = useWorkspace()
+  const { key } = item.turn
+  const of = React.useMemo(() => stepsOf(key), [stepsOf, key])
+  const steps = useSteps(of, {
+    revision: item.revision,
+    enabled: item.turn.run_count > 0,
+  }).data
+  return steps?.steps.map((s) => (
+    <StepRows
+      key={s.step}
+      line={s}
+      label={`${stepLabel(item.position, s.step)} of ${agent}`}
+      level={level}
+      turnKey={key}
+      onPick={choose}
     />
   ))
 }

@@ -15,7 +15,6 @@ import type {
 } from "@/lib/api/types"
 import { cost, costNote, count, duration, tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
-import type { Selection } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
 import { turnTimes } from "./model"
@@ -49,6 +48,7 @@ export function WorkspaceHeader({
   facts,
   runs,
   stream,
+  going,
   onGo,
   actions,
 }: {
@@ -65,14 +65,15 @@ export function WorkspaceHeader({
   /** The runs of the newest turn that are read. */
   runs: readonly RunDetail[]
   stream: StreamState
-  /** Go to what the head points at. */
-  onGo: (at: Selection) => void
+  /** Something still goes on here, or in an agent below. */
+  going: boolean
+  /** Go to what the head points at; absent: it points at nothing. */
+  onGo?: () => void
   actions: React.ReactNode
 }) {
   const { session } = useWorkspace()
   const now = Math.max(useNow(), Date.now())
   const link = appUrl(runs.at(0)?.meta["weft.page_url"])
-  const { go } = head
   return (
     <header className="flex flex-none flex-col gap-1 px-4 pt-2 pb-2.5">
       <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap md:flex-nowrap">
@@ -95,7 +96,7 @@ export function WorkspaceHeader({
           <TimeLeft expires={turn.waiting?.expires} />
         )}
         <CopyId id={id} label={session ? "session id" : "run id"} />
-        {stream !== "connecting" && <LivePill state={stream} />}
+        <LivePill state={stream} going={going} />
         <div className="ml-auto flex flex-none flex-wrap items-center gap-2">
           {link && (
             <Button asChild size="sm" variant="ghost">
@@ -117,7 +118,8 @@ export function WorkspaceHeader({
             <p
               className={cn(
                 "line-clamp-3 text-sm break-words",
-                turn.status === "failed" && "text-danger-foreground"
+                (turn.status === "failed" || head.agent?.status === "failed") &&
+                  "text-danger-foreground"
               )}
             >
               {head.reason}
@@ -128,8 +130,8 @@ export function WorkspaceHeader({
             {turn.input || "not recorded"}
           </p>
         </div>
-        {go && (
-          <Button onClick={() => onGo(go)} className="flex-none">
+        {onGo && (
+          <Button onClick={onGo} className="flex-none">
             {head.goText}
             <ArrowRightIcon />
           </Button>
@@ -140,6 +142,7 @@ export function WorkspaceHeader({
         turn={turn}
         turns={turns}
         facts={facts}
+        place={facts ? runsIn(facts) : runs.at(-1)?.service}
         now={now}
       />
       <Missing runs={runs} />
@@ -150,6 +153,10 @@ export function WorkspaceHeader({
 const plural = (n: number, one: string) =>
   `${count(n)} ${one}${n === 1 ? "" : "s"}`
 
+/** runsIn: Weftbase, or the app by the name it gives itself. */
+export const runsIn = (s: Pick<SessionDetail, "here" | "service">) =>
+  s.here ? "Weftbase" : s.service
+
 /** Figures: the page's totals in one line that wraps. A figure nobody
  * recorded is left out, but for the cost: that it is unknown is said. */
 function Figures({
@@ -157,12 +164,15 @@ function Figures({
   turn,
   turns,
   facts,
+  place,
   now,
 }: {
   agent: string
   turn: ConversationTurn
   turns?: readonly ConversationTurn[]
   facts?: SessionDetail
+  /** Where it runs, as far as that is recorded. */
+  place?: string
   now: number
 }) {
   const times = turns
@@ -204,6 +214,7 @@ function Figures({
       }
     )
   if (issues) figures.push({ text: plural(issues, "issue") })
+  if (place) figures.push({ text: `runs in ${place}` })
   return (
     <ul
       aria-label="Figures"

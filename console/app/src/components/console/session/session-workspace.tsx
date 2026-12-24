@@ -20,7 +20,7 @@ import type { Conversation, SessionRef } from "@/lib/api/types"
 import type { SessionSearch } from "@/lib/search"
 
 import { SessionFacts } from "./inspector/session-facts"
-import { buildItems, sessionTitle } from "./model"
+import { buildItems, grantsOf, sessionTitle } from "./model"
 import type { TurnItem } from "./turn"
 import { Unread, Workspace } from "./workspace"
 
@@ -47,6 +47,8 @@ export function SessionWorkspace({
     enabled: !!view,
   })
 
+  const family = useQuery({ ...q.family(session), enabled: !!view })
+
   const earlier = useMutation({
     mutationFn: (read: () => Promise<Conversation[]>) => read(),
     onSuccess: (pages) =>
@@ -56,7 +58,7 @@ export function SessionWorkspace({
   })
   const { mutate, isPending: reading, isError: stuck } = earlier
   // A link to a turn that is not loaded: everything from it on is read.
-  const { turn: wanted, run, step, call } = search
+  const { turn: wanted, run, step, call, agent, record } = search
   const offset = view?.offset ?? 0
   const missing =
     wanted !== undefined &&
@@ -71,6 +73,18 @@ export function SessionWorkspace({
   const items = React.useMemo(
     () => (view ? buildItems(view, { me, forkedFrom }) : []),
     [view, me, forkedFrom]
+  )
+  const grants = React.useMemo(
+    () =>
+      view
+        ? grantsOf(
+            [...view.sessionMarks, ...view.turns.flatMap((t) => t.marks)].sort(
+              (a, b) => Date.parse(a.at) - Date.parse(b.at)
+            ),
+            me
+          )
+        : [],
+    [view, me]
   )
   const newest = view?.turns.at(-1)
   const over = newest && newest.finished !== null
@@ -96,8 +110,8 @@ export function SessionWorkspace({
     [session]
   )
   const chosen = React.useMemo(
-    () => ({ turn: wanted, run, step, call }),
-    [wanted, run, step, call]
+    () => ({ turn: wanted, run, step, call, agent, record }),
+    [wanted, run, step, call, agent, record]
   )
 
   if (!view || view.turns.length === 0)
@@ -144,7 +158,17 @@ export function SessionWorkspace({
       stream={stream}
       view={search.view}
       chosen={chosen}
-      rest={facts ? <SessionFacts session={facts} newest={newest} /> : null}
+      family={family}
+      rest={
+        facts ? (
+          <SessionFacts
+            session={facts}
+            newest={newest}
+            grants={grants}
+            whole={view.offset === 0 && !view.marksCapped}
+          />
+        ) : null
+      }
     />
   )
 }

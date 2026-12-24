@@ -4,12 +4,20 @@
 import type { Issue } from "@/lib/api/types"
 import type { Selection } from "@/lib/search"
 
+import type { Below } from "./family"
 import type { TurnItem } from "./turn"
-import { firstLine, issueTitle, waitsOf } from "./words"
+import { LOST, reasonOf } from "./model"
+import { WORKER_LOST, firstLine, issueTitle, waitsOf } from "./words"
 import { placeId } from "./workspace-context"
 
-export interface Problem {
+/** A place to go to. */
+export interface Stop {
   at: Selection
+  /** Where it is on the page, when `at` is not a place of it. */
+  by?: Selection
+}
+
+export interface Problem extends Stop {
   title: string
   text?: string
 }
@@ -28,7 +36,9 @@ export function problemsOf(
   issues: readonly Issue[],
   session: boolean,
   /** Where the newest turn stopped. */
-  stopped: Pick<Selection, "step" | "call">
+  stopped: Pick<Selection, "step" | "call">,
+  /** The agents below that failed. */
+  below: readonly Below["failed"][number][] = []
 ): Problem[] {
   const out = issues.map((i): Problem => ({
     at: {
@@ -37,8 +47,18 @@ export function problemsOf(
       call: i.step === null ? undefined : i.call_id,
     },
     title: issueTitle(i),
-    text: i.text ?? undefined,
+    text: reasonOf(i.text),
   }))
+  for (const n of below) {
+    // The call that started it says so already.
+    if (issues.some((i) => i.call_id && i.call_id === n.from?.call_id)) continue
+    out.push({
+      at: { agent: n.id },
+      by: { turn: session ? n.from?.turn_key : undefined },
+      title: `${n.agent} failed`,
+      text: firstLine(n.answered),
+    })
+  }
   const newest = items.at(-1)
   for (const item of items) {
     const { turn } = item
@@ -56,13 +76,13 @@ export function problemsOf(
         turn: session ? turn.key : undefined,
         ...(item === newest ? stopped : { step: last }),
       },
-      title,
-      text: firstLine(turn.err),
+      title: LOST.test(turn.err ?? "") ? WORKER_LOST : title,
+      text: firstLine(reasonOf(turn.err)),
     })
   }
   const rank = ranker(items)
   return out
-    .map((p) => ({ p, r: rank(p.at) }))
+    .map((p) => ({ p, r: rank(p.by ?? p.at) }))
     .sort((a, b) => a.r[0] - b.r[0] || a.r[1] - b.r[1])
     .map((x) => x.p)
 }
@@ -71,12 +91,14 @@ export function problemsOf(
 export const waitPlaces = (
   items: readonly TurnItem[],
   session: boolean
-): Selection[] =>
+): Stop[] =>
   items.flatMap(({ turn }) =>
     waitsOf(turn).map((w) => ({
-      turn: session ? turn.key : undefined,
-      step: w.step ?? undefined,
-      call: typeof w.step === "number" ? w.call_id : undefined,
+      at: {
+        turn: session ? turn.key : undefined,
+        step: w.step ?? undefined,
+        call: typeof w.step === "number" ? w.call_id : undefined,
+      },
     }))
   )
 
@@ -89,18 +111,17 @@ const ranker = (items: readonly TurnItem[]) => {
 
 /** nextOf: the place after the chosen one, and after the last the first. */
 export function nextOf(
-  list: readonly Selection[],
+  list: readonly Stop[],
   chosen: Selection,
   items: readonly TurnItem[]
 ): Selection {
-  const i = list.findIndex((at) => placeId(at) === placeId(chosen))
-  if (i >= 0) return list[(i + 1) % list.length]
+  const i = list.findIndex(({ at }) => placeId(at) === placeId(chosen))
+  if (i >= 0) return list[(i + 1) % list.length].at
   const rank = ranker(items)
   const [turn, step] = rank(chosen)
-  return (
-    list.find((at) => {
-      const [t, s] = rank(at)
-      return t > turn || (t === turn && s > step)
-    }) ?? list[0]
-  )
+  const next = list.find(({ at, by = at }) => {
+    const [t, s] = rank(by)
+    return t > turn || (t === turn && s > step)
+  })
+  return (next ?? list[0]).at
 }

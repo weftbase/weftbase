@@ -13,7 +13,9 @@ import { DASH, cost, costNote, count, dateTime, tokens } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { SessionLink } from "../marker"
+import { runsIn } from "../header"
 import { apartOf, costWords, forkOrigin } from "../model"
+import type { Grant } from "../model"
 import { OutcomeStrip } from "../outcome-strip"
 import { Frame } from "./frame"
 
@@ -76,6 +78,61 @@ function statusWords(s: SessionRow): string {
   return extra.join(" · ")
 }
 
+/** Grants: the calls that were decided in advance. */
+function Grants({
+  grants,
+  whole,
+}: {
+  grants: readonly Grant[]
+  whole: boolean
+}) {
+  return (
+    <section className="flex flex-col gap-1.5 border-b px-3 py-3 text-xs">
+      <h3 className="table-head">Decided in advance</h3>
+      <ul className="flex flex-col gap-2">
+        {grants.map((g) => (
+          <li key={g.id} title={`Grant ${g.id}`} className="break-words">
+            <span className="font-mono font-medium">
+              {g.tool ?? "A tool that is not recorded"}
+            </span>{" "}
+            {g.deny ? "is refused" : "may run"} without asking
+            {g.reason && `: ${g.reason}`}
+            <span className="block text-muted-foreground">
+              {grantWords(g).join(" · ")}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {!whole && (
+        <p className="text-muted-foreground">
+          Of the turns that are loaded; the Records tab has them all.
+        </p>
+      )}
+    </section>
+  )
+}
+
+function grantWords(g: Grant): string[] {
+  const times = (n: number) => `${count(n)} ${n === 1 ? "time" : "times"}`
+  return [
+    g.made
+      ? `Made ${dateTime(g.made)}${g.by ? ` by ${g.by}` : ""}`
+      : "The record that made it is not loaded",
+    ...(g.uses === undefined
+      ? []
+      : g.most !== undefined
+        ? [`Used ${count(g.uses)} of ${times(g.most)}`]
+        : [g.uses === 0 ? "Never used" : `Used ${times(g.uses)}`]),
+    ...(g.expiry ? [`Until ${dateTime(g.expiry)}`] : []),
+    ...(g.end ? [g.end === "revoked" ? "Revoked" : "Used up"] : []),
+    ...(g.conditions
+      ? [
+          `${count(g.conditions)} ${g.conditions === 1 ? "condition" : "conditions"} on the arguments, which weft does not report`,
+        ]
+      : []),
+  ]
+}
+
 /** SessionFacts: the session's facts, when nothing is chosen. A fact
  * that is not known has no row. Each fact lives here once: the agent and
  * the version it runs, how the turns went, the totals, when, the ids,
@@ -83,10 +140,16 @@ function statusWords(s: SessionRow): string {
 export function SessionFacts({
   session,
   newest,
+  grants,
+  whole,
 }: {
   session: SessionDetail
   /** The newest loaded turn: the version the session runs now. */
   newest: ConversationTurn | undefined
+  /** The decisions given for later calls. */
+  grants: readonly Grant[]
+  /** Those are all of them: every record is loaded. */
+  whole: boolean
 }) {
   const s = session
   const v = newest?.agent_version
@@ -144,6 +207,7 @@ export function SessionFacts({
             </span>
           </Row>
         )}
+        {runsIn(s) && <Row label="Runs in">{runsIn(s)}</Row>}
         <Row label="Status">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <span title={STATUS_HINT[s.status]}>{STATUS_LABEL[s.status]}</span>
@@ -156,6 +220,8 @@ export function SessionFacts({
           </Row>
         )}
       </Group>
+
+      {grants.length > 0 && <Grants grants={grants} whole={whole} />}
 
       <Group title="Totals">
         <Row label="Turns" mono title={`${count(s.runs)} runs`}>

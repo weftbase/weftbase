@@ -7,13 +7,21 @@ import { Muted } from "@/components/console/run/fold"
 import { q } from "@/lib/api/queries"
 import { revisionOf, runSteps, useSteps } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
-import type { CallLine, HeldCall, RunRow, StepLine } from "@/lib/api/types"
+import type {
+  CallLine,
+  FamilyNode,
+  HeldCall,
+  RunRow,
+  StepLine,
+} from "@/lib/api/types"
 
 import type { TurnItem } from "../turn"
 import { withArgs } from "../run-turn"
 import { placeId, stepLabel, useWorkspace } from "../workspace-context"
+import { InspectAgent } from "./agent"
 import { InspectCall } from "./call"
 import { Frame } from "./frame"
+import { InspectRecord } from "./record"
 import { InspectRun } from "./run"
 import { InspectStep } from "./step"
 
@@ -22,12 +30,28 @@ import { InspectStep } from "./step"
 export function Inspector({
   item,
   rest,
+  nodes = [],
 }: {
   /** The turn that is chosen; the newest when none is. */
   item: TurnItem
   rest: React.ReactNode
+  /** The agents that worked together. */
+  nodes?: readonly FamilyNode[]
 }) {
   const { chosen, choose, session } = useWorkspace()
+  if (chosen.record !== undefined) return <InspectRecord n={chosen.record} />
+  if (chosen.agent !== undefined) {
+    const node = nodes.find((n) => n.id === chosen.agent)
+    return node ? (
+      <InspectAgent nodes={nodes} node={node} />
+    ) : (
+      <Frame title="Agent">
+        <div className="p-3">
+          <Muted>It is not among the agents that are read.</Muted>
+        </div>
+      </Frame>
+    )
+  }
   if (chosen.step === undefined && !chosen.turn && !chosen.run) return rest
   return (
     <DetailBoundary key={placeId(chosen)} onClose={() => choose(undefined)}>

@@ -158,6 +158,12 @@ export function InspectCall({
                   : "No result was recorded."}
           </Muted>
         )}
+        {result?.truncated && (
+          <Muted>
+            This is not the whole result: it was cut, at the agent&apos;s limit
+            or on its way here.
+          </Muted>
+        )}
       </Fold>
       {decided.map((s, i) => {
         const m = heldMarker(s, line.started ?? "", me)

@@ -43,8 +43,12 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
     keys: [
       [["n"], "Next problem"],
       [["w"], "Next call that waits for a decision"],
+      [["u"], "To the user's message, from an agent below"],
       [["/"], "Go to a step, or find a tool"],
-      [["↑", "↓"], "Move in the outline (also j and k)"],
+      [
+        ["↑", "↓"],
+        "Move in the outline, the agents or the records (also j and k)",
+      ],
       [["←", "→"], "Fold or unfold a turn"],
       [["Enter"], "Open what is recorded of it"],
       [["Esc"], "Close it"],

@@ -1,17 +1,10 @@
 // The workspace of a session and of a run, in a browser's place: the
 // real routes and the real reads, on a server that answers from memory.
-import { QueryClient } from "@tanstack/react-query"
-import {
-  Outlet,
-  RouterProvider,
-  createMemoryHistory,
-  createRouter,
-} from "@tanstack/react-router"
+import { Outlet } from "@tanstack/react-router"
 import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
@@ -27,73 +20,28 @@ import type {
   SessionRow,
   StepLine,
 } from "@/lib/api/types"
-import { routeTree } from "@/routeTree.gen"
 
-import failedDoc from "./fixtures/conversation-failed.json"
 import runFail from "./fixtures/run-fail.json"
 import step1 from "./fixtures/step-1.json"
+import {
+  at,
+  browser,
+  call,
+  inspected,
+  inspector,
+  key,
+  open,
+  serve,
+  step,
+  stepsPage,
+  text,
+  turn,
+} from "./page"
 
 vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }))
 vi.mock("@/components/console/auth-gate", () => ({
   AuthGate: () => <Outlet />,
 }))
-
-const at = (s: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, s)).toISOString()
-
-const call = (id: string, over: Partial<CallLine> = {}): CallLine => ({
-  call_id: id,
-  name: "lookup_order",
-  status: "ok",
-  args: '{"order_id":"1042"}',
-  args_bytes: 19,
-  result_line: '{"status":"shipped"}',
-  result_bytes: 20,
-  started: at(1),
-  finished: at(2),
-  child: null,
-  waits: [],
-  ...over,
-})
-const step = (n: number, over: Partial<StepLine> = {}): StepLine => ({
-  step: n,
-  run_id: "r1",
-  restarts: [],
-  status: "ok",
-  started: at(0),
-  finished: at(2),
-  latency_ms: 800,
-  model: { requested: "gpt" },
-  usage: { input_tokens: 10, output_tokens: 5 },
-  cost_usd: 0.01,
-  cost_known: true,
-  tries: 1,
-  issues: 0,
-  text: null,
-  text_bytes: 0,
-  calls: [],
-  ...over,
-})
-const turn = (over: Partial<ConversationTurn>): ConversationTurn => ({
-  ...(failedDoc.turns[0] as unknown as ConversationTurn),
-  key: "k1",
-  position: 1,
-  turn: 1,
-  status: "succeeded",
-  run_count: 1,
-  first_run_id: "r1",
-  last_run_id: "r1",
-  steps: 2,
-  issues: 0,
-  input: "Where is my order?",
-  input_known: true,
-  reply: null,
-  waits: [],
-  waiting: undefined,
-  marks: [],
-  err: undefined,
-  error_type: undefined,
-  ...over,
-})
 
 /** What the server has. */
 let turns: ConversationTurn[]
@@ -106,23 +54,6 @@ let conversation: Partial<Conversation>
 /** The paths that were read. */
 let read: string[]
 
-const page = (all: StepLine[], q: URLSearchParams) => {
-  const limit = Number(q.get("limit") ?? 100)
-  const tool = q.get("tool")
-  const from = q.has("tail")
-    ? Math.max(0, all.length - limit)
-    : Number(q.get("from") ?? 0)
-  return {
-    total: all.length,
-    prev_from: from > 0 ? Math.max(0, from - limit) : null,
-    next_from: from + limit < all.length ? from + limit : null,
-    steps: tool
-      ? all.filter((s) => s.calls.some((c) => c.name.includes(tool)))
-      : all.slice(from, from + limit),
-    spans: [],
-  }
-}
-
 const stepDoc = (n: string) =>
   docs[n] ?? { ...step1, step: Number(n), tool_calls: [] }
 
@@ -134,7 +65,7 @@ function answer(url: URL): object | undefined {
   if (path.startsWith("sessions/s/turns/")) {
     const all = steps[parts[3]] ?? []
     if (parts[5] !== undefined) return stepDoc(parts[5])
-    if (parts[4] === "steps") return page(all, url.searchParams)
+    if (parts[4] === "steps") return stepsPage(all, url.searchParams)
     return { session_id: "s", turn: turns[0], nested: [], compactions: [] }
   }
   if (path === "sessions/s/conversation")
@@ -155,7 +86,7 @@ function answer(url: URL): object | undefined {
   if (path === "sessions/s/issues") return { total: issues.length, issues }
   if (parts[0] === "runs" && parts[3] !== undefined) return stepDoc(parts[3])
   if (parts[0] === "runs" && parts[2] === "steps")
-    return steps[parts[1]] && page(steps[parts[1]], url.searchParams)
+    return steps[parts[1]] && stepsPage(steps[parts[1]], url.searchParams)
   if (parts[0] === "runs" && parts.length === 2 && runs[parts[1]])
     return {
       ...runFail,
@@ -168,16 +99,7 @@ function answer(url: URL): object | undefined {
   return undefined
 }
 
-beforeAll(() => {
-  // The page's own <html> is the browser's: here it would be in a <div>.
-  routeTree.update({ shellComponent: undefined } as never)
-  vi.stubGlobal("scrollTo", () => {})
-  // A wide page: both sides are beside the conversation.
-  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
-    configurable: true,
-    value: 1400,
-  })
-})
+beforeAll(browser)
 beforeEach(() => {
   turns = [
     turn({ key: "k1", position: 1 }),
@@ -230,66 +152,13 @@ beforeEach(() => {
   runs = { r1: {}, r2: {} }
   docs = {}
   conversation = {}
-  read = []
-  vi.stubGlobal(
-    "ResizeObserver",
-    class {
-      observe() {}
-      disconnect() {}
-    }
-  )
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((input: string | URL | Request) => {
-      const url = new URL(
-        input instanceof Request ? input.url : input,
-        "http://localhost"
-      )
-      // A stream stays open and says nothing.
-      if (/\/(stream|events)$/.test(url.pathname)) return new Promise(() => {})
-      read.push(url.pathname.replace("/v1/", "") + url.search)
-      const body = answer(url)
-      return Promise.resolve(
-        new Response(
-          JSON.stringify(
-            body ?? { error: { code: "not_found", message: "x" } }
-          ),
-          { status: body ? 200 : 404 }
-        )
-      )
-    })
-  )
+  read = serve(answer)
 })
 afterEach(() => {
   cleanup()
   localStorage.clear()
   vi.unstubAllGlobals()
 })
-
-async function open(path: string, shows = "tree") {
-  const router = createRouter({
-    routeTree,
-    history: createMemoryHistory({ initialEntries: [path] }),
-    context: {
-      queryClient: new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      }),
-    },
-  })
-  render(<RouterProvider router={router as never} />)
-  await screen.findByRole(shows)
-  return { router, search: () => router.state.location.search as object }
-}
-const key = (k: string) =>
-  act(async () => {
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: k })
-    await Promise.resolve()
-  })
-const inspector = () => screen.getByRole("region", { name: /^(Chosen:|This )/ })
-/** Wait until the inspector says so. */
-const inspected = (what: string | RegExp) =>
-  waitFor(() => expect(text(inspector())).toMatch(what))
-const text = (el: HTMLElement) => el.textContent.replace(/\s+/g, " ")
 
 it("opens what the address names, again after a reload, and goes Back", async () => {
   const path = "/sessions/s?turn=k1&step=0&call=c1"

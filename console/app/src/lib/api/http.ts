@@ -38,6 +38,7 @@ import type {
   RunsQuery,
   SearchPage,
   SessionDetail,
+  SessionEntries,
   SessionRef,
   SessionsPage,
   SessionsQuery,
@@ -341,13 +342,23 @@ export const api = {
       ...inNamespace(s),
       ...stepsParams(page),
     }),
+  /** The session's records, in the order they were written. */
+  sessionEntries: (s: SessionRef, page: { offset: number; limit: number }) =>
+    get<SessionEntries>(`${session(s)}/entries`, {
+      ...inNamespace(s),
+      ...page,
+    }),
   /** The agents that worked together, the session or the run among them. */
   sessionFamily: (s: SessionRef) =>
     get<Family>(`${session(s)}/family`, inNamespace(s)),
   runFamily: (id: string) => get<Family>(`${run(id)}/family`),
-  /** Step `n` of a turn, as the turn counts it, assembled. */
-  turnStep: (s: SessionRef, key: string, n: number) =>
-    get<StepDoc>(`${session(s)}/turns/${seg(key)}/steps/${n}`, inNamespace(s)),
+  /** Step `n` of a turn, as the turn counts it, assembled: the last
+   * attempt, or one of them, counted from 1. */
+  turnStep: (s: SessionRef, key: string, n: number, attempt?: number) =>
+    get<StepDoc>(`${session(s)}/turns/${seg(key)}/steps/${n}`, {
+      ...inNamespace(s),
+      attempt,
+    }),
   /** What went wrong in a session, oldest first. */
   sessionIssues: (s: SessionRef, page: { limit?: number; offset?: number }) =>
     get<IssuesPage>(`${session(s)}/issues`, { ...inNamespace(s), ...page }),

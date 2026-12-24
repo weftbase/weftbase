@@ -322,8 +322,8 @@ The operator UI, embedded in the binary and served at `/`: Overview
 (runs by outcome, what needs attention, a breakdown by agent, model,
 tool and error), Runs (one row per logical run, filters, sorting, raw
 traces), Sessions (one page for a session: what its state is and why, an
-outline of every turn and step, the conversation or its timeline, and an
-inspector with everything recorded of a step or a call, the decision it
+outline of every turn and step, the conversation, its timeline, the
+agents that worked below it, its records, and an inspector with everything recorded of a step or a call, the decision it
 waits for included; a run of no session has the same page, and a link to a
 run opens its session at that step), Approvals (the calls that wait for a
 decision beside the card of one: what led to it, exactly what would run,

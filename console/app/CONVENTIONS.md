@@ -96,7 +96,8 @@ partly priced sum).
   `failed` as a failure.
 - Live: mount a hook from `live.ts` and the queries stay current.
   `useRunsLive()` is mounted once by the shell (read its state with
-  `useLiveState()` for a `LivePill`); the workspace mounts
+  `useLiveState()` for a `LivePill`, which says "Live" only while
+  something goes on (`going`) and always says that the stream is down); the workspace mounts
   `useSessionLive({ session_id, namespace })` for a session and
   `useRunLive(id, { enabled, keys })` for a run of no session. A run's row is patched into every cached list
   and into `["run", id]`. A step of a listed run is that patch, never a
@@ -318,25 +319,36 @@ A session is one page (`src/routes/sessions/$sessionId.tsx`,
 `components/console/session/`): the head (its state in one sentence, the
 recorded reason, one button to what needs a look), the outline (issues, a
 box that finds a step, every turn with its steps), the middle
-(Conversation or Timeline) and the inspector (everything recorded of what
+(Conversation, Timeline, Agents when an agent ran below it, Records) and
+the inspector (everything recorded of what
 is chosen). `/runs/$runId` leads there, to the run's turn and step
 (`lib/run-place.ts`); a run of no session is drawn by the same page as one
 turn (`run-workspace.tsx`, `run-turn.ts`).
 
-- **What is chosen is the address**: `?turn=&run=&step=&call=`
+- **What is chosen is the address**: `?turn=&run=&step=&call=`, or
+  `?agent=` (a node of the family), or `?record=` (its position from 0)
   (`Selection`, `lib/search.ts`). `useWorkspace()` gives it with
   `choose(at)`; every part that shows a place carries `placeId(at)` as
   `data-place`. Steps are counted from 0 in the address and the API and
   shown from 1 (`stepLabel`): "2.3" is the third step of turn 2.
 - **Words** are in `words.ts` (`headline`, `outcomeOf`, `issueTitle`).
   Nothing is guessed: a call without a recorded end "may have happened"
-  and is never said to have failed; an unknown cost says so.
+  and is never said to have failed; an unknown cost says so. A call a
+  person did not allow is "refused", everywhere.
+- **The family** (`q.family`, `family.ts`) is the session or run with every
+  agent above and below it. The head, the problems, the path over the tabs
+  and the Agents tab (`agents.tsx`) all read it; `messageOf` is the user's
+  message an agent worked for (`u`). To another page go with `visit`: it
+  sets the focus there.
+- **Records** (`records.tsx`, `lib/api/entries.ts`) are what the session
+  itself recorded, 200 at a time; `markText` says each in words, and a
+  kind it does not know is said to be unknown and shown as it was written.
 - **Steps are read a page at a time** (`useSteps`, `lib/api/steps.ts`): a
   window of the turn's step lines, kept under one key for every reader.
   It is read again when its `revision` moves (`TurnItem.revision`): all
   readers must pass the same one, or each makes the other read again.
 - **Problems and waits** in the order of the page: `walk.ts`; the keys
-  `n` and `w` go through them, `/` goes to the find box, Esc clears.
+  `n` and `w` go through them, `u` goes to the user's message, `/` goes to the find box, Esc clears.
 - Narrower than 1000 px the outline, and than 720 px the inspector, is a
   drawer; it is the page's own width that counts.
 

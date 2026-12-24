@@ -20,9 +20,10 @@
 //   ["approvals", "pages", query]  infinite, pages of ApprovalsPage
 //   ["approvals", "app", query]  the calls that wait in the apps
 //   ["session", namespace, id, "conversation"]  the windowed conversation
-//   ["session", namespace, id, "turn", key]     one turn's timeline
-//   ["session", namespace, id, "family"]  ["run", id, "family"]
 //   ["session", namespace, id, "turn", key]     one turn's runs
+//   ["session", namespace, id, "family"]  ["run", id, "family"]
+//   ["session", namespace, id, "entries"]  its records, entries.ts; one
+//     of them: […, "entry", n]
 //   ["session", namespace, id, "issues"]        what went wrong in it
 //   ["steps" | "step" | "step-spans" | "step-search", …]  steps.ts: not
 //     under a session or a run, a tick reads its newest page only

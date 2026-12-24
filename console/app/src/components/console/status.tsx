@@ -9,6 +9,7 @@ import {
   CircleXIcon,
   HourglassIcon,
   LoaderIcon,
+  UnplugIcon,
 } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 
@@ -189,33 +190,38 @@ export function StatusBadge({
   )
 }
 
-/** LivePill: the stream is connected and the view follows it. */
+/** LivePill: whether what is shown moves as it happens. Nothing is said
+ * where nothing goes on, but always that the connection is down. */
 export function LivePill({
   state,
+  going = true,
 }: {
   state: "connecting" | "live" | "reconnecting"
+  /** Something may still happen in what is shown. */
+  going?: boolean
 }) {
+  if (state === "reconnecting")
+    return (
+      <span
+        role="status"
+        className="inline-flex h-5 flex-none items-center gap-1 rounded-sm bg-warning-muted px-1.5 text-xs font-medium text-warning-foreground"
+        title="The server cannot be reached. What is shown may be old; it is read again once the connection is back."
+      >
+        <UnplugIcon aria-hidden className="size-3" />
+        Not live: connecting again
+      </span>
+    )
+  if (state !== "live" || !going) return null
   return (
     <span
       className="inline-flex h-5 items-center gap-1.5 rounded-sm border px-1.5 text-xs text-muted-foreground"
-      title={
-        state === "live"
-          ? "Updates arrive as they happen."
-          : "The live stream is reconnecting; the view refreshes when it is back."
-      }
+      title="Updates arrive as they happen."
     >
       <span
         aria-hidden
-        className={cn(
-          "size-1.5 rounded-full",
-          state === "live" ? "live-pulse bg-success" : "bg-neutral"
-        )}
+        className="size-1.5 live-pulse rounded-full bg-success"
       />
-      {state === "live"
-        ? "Live"
-        : state === "connecting"
-          ? "Connecting"
-          : "Reconnecting"}
+      Live
     </span>
   )
 }

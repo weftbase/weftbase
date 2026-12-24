@@ -19,6 +19,9 @@ export interface Issues {
   failed: boolean
 }
 
+/** What is known of the agents below. */
+export type FamilyRead = "reading" | "failed" | "read"
+
 /** A short list is open from the start: it is what most people open a
  * failed session for. */
 const OPEN_UP_TO = 5
@@ -27,11 +30,13 @@ const OPEN_UP_TO = 5
 export function IssueList({
   issues,
   problems,
+  below,
   positionOf,
 }: {
   issues: Issues
   /** The issues that are read, and what no issue says. */
   problems: readonly Problem[]
+  below: FamilyRead
   /** A turn's place in the session. */
   positionOf: (turnKey?: string) => number | undefined
 }) {
@@ -42,12 +47,14 @@ export function IssueList({
   const open = toggled ?? total <= OPEN_UP_TO
   if (total === 0)
     return (
-      <p className="flex h-9 flex-none items-center px-3 text-xs text-muted-foreground">
+      <p className="flex min-h-9 flex-none items-center px-3 text-xs text-muted-foreground">
         {failed
           ? "The issues could not be read."
-          : issues.total === undefined
+          : issues.total === undefined || below === "reading"
             ? ""
-            : "No issues"}
+            : below === "failed"
+              ? "No issues of its own; the agents below it could not be read."
+              : "No issues"}
       </p>
     )
   return (

@@ -23,10 +23,18 @@ import { cn } from "@/lib/utils"
 
 import { CallIcon } from "./call-icon"
 import { LongText } from "./long-text"
+import { InSession, childSession, useHelperTurns } from "./helper"
 import { MarkerLine, SessionLink } from "./marker"
 import type { Marker } from "./model"
-import { argsLine, firstLine, outcomeOf, tookOf } from "./words"
-import { placeId, stepLabel, useWorkspace } from "./workspace-context"
+import { VersionLine } from "./version"
+import type { PlacedStep, StepPlace } from "./version"
+import { argsLine, firstLine, outcomeOf, tookOf, triedBy } from "./words"
+import {
+  placeId,
+  stepLabel,
+  useSession,
+  useWorkspace,
+} from "./workspace-context"
 
 // The steps of a turn as the conversation shows them: what the agent
 // wrote, and each call in one line. A call that started another agent
@@ -41,6 +49,8 @@ export function Steps({
   markers = [],
   reply = null,
   typedReply = false,
+  before,
+  after: next,
   enabled = true,
 }: {
   of: StepsOf
@@ -56,6 +66,11 @@ export function Steps({
   reply?: string | null
   /** The answer is the arguments of the last call. */
   typedReply?: boolean
+  /** The step ahead of the first one, in the turn before. */
+  before?: PlacedStep
+  /** The place of the step that comes after the last one, in the turn
+   * after. */
+  after?: StepPlace
   enabled?: boolean
 }) {
   const { chosen, session, choose } = useWorkspace()
@@ -85,14 +100,37 @@ export function Steps({
   const answer = last && last.calls.length === 0 ? last : undefined
   const typed = typedReply ? last?.calls.at(-1) : undefined
   const after = placeMarkers(markers, w)
+  const placed = (line: StepLine | undefined): PlacedStep | undefined =>
+    line && {
+      of,
+      line,
+      at: { turn: turnKey, run, step: line.step },
+      label: stepLabel(position, line.step),
+    }
+  const ahead = w.prev === null ? before : undefined
+  /** The steps on both sides of a marker, for what the model saw. */
+  const sides = (i: number) => ({
+    before: i < 0 ? ahead : placed(w.steps[i]),
+    after: placed(w.steps.at(i + 1)) ?? (w.next === null ? next : undefined),
+  })
   return (
     <>
       <More of={of} side="earlier" window={w} />
       {after.get(-1)?.map((m) => (
-        <MarkerLine key={m.key} marker={m} namespace={session?.namespace} />
+        <MarkerLine
+          key={m.key}
+          marker={m}
+          namespace={session?.namespace}
+          sides={sides(-1)}
+        />
       ))}
-      {w.steps.map((s) => (
+      {w.steps.map((s, i) => (
         <React.Fragment key={s.step}>
+          <VersionLine
+            before={i === 0 ? ahead : placed(w.steps[i - 1])}
+            after={placed(s)!}
+            className={INDENT}
+          />
           <Step
             line={s}
             label={stepLabel(position, s.step)}
@@ -112,7 +150,11 @@ export function Steps({
           />
           {after.get(s.step)?.map((m) => (
             <div key={m.key} className={INDENT}>
-              <MarkerLine marker={m} namespace={session?.namespace} />
+              <MarkerLine
+                marker={m}
+                namespace={session?.namespace}
+                sides={sides(i)}
+              />
             </div>
           ))}
         </React.Fragment>
@@ -134,7 +176,7 @@ export function Steps({
 const TEXT_SENT = 4096
 const ARGS_SENT = 2048
 
-const INDENT = "pl-[54px] @max-[600px]:pl-[42px]"
+const INDENT = "pl-[56px] @max-[600px]:pl-[44px]"
 
 /** placeMarkers: each marker under the last step that began before it.
  * One from before the first step (-1) is shown when that step is the
@@ -232,12 +274,12 @@ const Step = React.memo(function StepBlock({
   onPick: (step: number, call?: string) => void
 }) {
   const { step, calls } = line
-  const notes = notesOf(line)
+  const notes = notesOf(line, label)
   const cut = !whole && line.text_bytes > TEXT_SENT
   return (
     <div
       data-place={placeId({ turn: turnKey, run, step })}
-      className="grid grid-cols-[minmax(40px,max-content)_minmax(0,1fr)] gap-x-2 [contain-intrinsic-size:auto_56px] [content-visibility:auto] @max-[600px]:grid-cols-[minmax(28px,max-content)_minmax(0,1fr)]"
+      className="grid grid-cols-[minmax(40px,max-content)_minmax(0,1fr)] gap-x-2.5 [contain-intrinsic-size:auto_56px] [content-visibility:auto] @max-[600px]:grid-cols-[minmax(28px,max-content)_minmax(0,1fr)]"
     >
       <button
         type="button"
@@ -294,15 +336,13 @@ const Step = React.memo(function StepBlock({
 
 /** notesOf: what is worth a line of a step beside its text and calls. */
 function notesOf(
-  s: StepLine
+  s: StepLine,
+  label: string
 ): { text: string; bad?: boolean; again?: boolean }[] {
   const out: { text: string; bad?: boolean; again?: boolean }[] = []
   if (s.restarts.length > 0)
     out.push({
-      text:
-        s.restarts.length === 1
-          ? "Restarted: another run had begun this step before."
-          : `Restarted: ${s.restarts.length} runs had begun this step before.`,
+      text: triedBy(s, label),
       again: true,
     })
   if (s.status === "error")
@@ -329,7 +369,8 @@ function notesOf(
 }
 
 /** Call: one call in one line. The line chooses it; the arrow before a
- * call that started another agent opens that agent's steps. */
+ * call that started another agent opens that agent's steps, in place at
+ * any depth. */
 function Call({
   call: c,
   place,
@@ -345,7 +386,8 @@ function Call({
 }) {
   const { session } = useWorkspace()
   const child = c.child?.run_id
-  const helper = c.child?.session_id
+  const helper = childSession(c, session)
+  const agent = c.child?.agent ?? c.name
   // The run in the address is this call's, or one started under it.
   const leads =
     !!child && !!opened && (opened === child || opened.startsWith(`${child}/`))
@@ -358,11 +400,11 @@ function Call({
   return (
     <div className="min-w-0">
       <div className="flex min-w-0 items-start">
-        {child && (
+        {(child || helper) && (
           <button
             type="button"
             aria-expanded={open}
-            aria-label={`${open ? "Hide" : "Show"} the steps of ${c.child?.agent ?? c.name}`}
+            aria-label={`${open ? "Hide" : "Show"} the steps of ${agent}`}
             onClick={() => setToggled(!open)}
             className="mt-0.5 flex size-6 flex-none items-center justify-center rounded-sm text-subtle-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
@@ -422,23 +464,64 @@ function Call({
           )}
         </button>
       </div>
-      {helper && (
-        <p className="flex h-6 items-center gap-1.5 pl-7 text-xs text-muted-foreground">
-          Its own session:
-          <SessionLink
-            session={{
-              session_id: helper,
-              namespace: c.child?.namespace ?? session?.namespace,
-            }}
-          />
-        </p>
-      )}
-      {child && open && (
-        <div className="ml-3 flex flex-col gap-1 border-l pl-2">
-          <NestedSteps run={child} call={c} turnKey={place.turn} />
+      {(child || helper) && open && (
+        <div
+          role="group"
+          aria-label={`Steps of ${agent}`}
+          className="ml-3 flex flex-col gap-1 border-l pl-2"
+        >
+          {child && <NestedSteps run={child} call={c} turnKey={place.turn} />}
+          {helper && (
+            <InSession session={helper}>
+              <SessionSteps />
+            </InSession>
+          )}
         </div>
       )}
     </div>
+  )
+}
+
+/** SessionSteps: the turns of a session a call started. */
+function SessionSteps() {
+  const session = useSession()
+  const { turns, earlier, error } = useHelperTurns()
+  if (error && !turns) return <ErrorState error={error} what="Its session" />
+  if (!turns) return <LoadingRows rows={2} />
+  const one = turns.length === 1 && earlier === 0
+  return (
+    <>
+      <p className="flex min-h-6 flex-wrap items-center gap-x-1.5 px-1.5 text-xs text-muted-foreground">
+        A session of its own:
+        <SessionLink session={session} />
+        {earlier > 0 && `Its ${count(earlier)} earlier turns are there.`}
+      </p>
+      {turns.map((t) => (
+        <React.Fragment key={t.key}>
+          {!one && (
+            <p className="px-1.5 text-xs">
+              <span className="text-muted-foreground">Asked: </span>
+              {firstLine(t.turn.input) ?? "not recorded"}
+            </p>
+          )}
+          <Steps
+            of={{ session, turn: t.turn.key }}
+            revision={t.revision}
+            position={one ? undefined : t.position}
+            turnKey={t.turn.key}
+            markers={t.markers}
+            reply={t.turn.reply}
+            typedReply={t.turn.stopped_by === "output_submitted"}
+            enabled={t.turn.run_count > 0}
+          />
+          {t.note && (
+            <p className="px-1.5 text-xs text-muted-foreground">
+              {t.note.text}
+            </p>
+          )}
+        </React.Fragment>
+      ))}
+    </>
   )
 }
 

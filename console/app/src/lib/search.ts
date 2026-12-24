@@ -146,7 +146,7 @@ export const validateRuns = (s: Raw): RunsSearch => ({
 
 // ── A session or a run, open ─────────────────────────────────────────
 /** What the workspace shows in its middle; absent: the conversation. */
-export const VIEWS = ["timeline"] as const
+export const VIEWS = ["timeline", "agents", "records"] as const
 /** What is chosen in it. Steps are counted from 0 here and in the API;
  * the page shows them from 1. */
 export interface Selection {
@@ -156,18 +156,25 @@ export interface Selection {
   run?: string
   step?: number
   call?: string
+  /** Alone: an agent of the family, by its id there. */
+  agent?: string
+  /** Alone: a record of the session, by its place among them from 0. */
+  record?: number
 }
-export interface RunSearch extends Omit<Selection, "turn"> {
+export interface RunSearch extends Omit<Selection, "turn" | "record"> {
   view?: (typeof VIEWS)[number]
 }
 export const validateRun = (s: Raw): RunSearch => {
+  const run = str(s.run)
   const step = num(s.step)
   return {
-    view: oneOf(s.view, VIEWS),
-    run: str(s.run),
+    // A run of no session has no records of a session.
+    view: oneOf(s.view, ["timeline", "agents"] as const),
+    run,
     step,
     // A call is one of its step's.
     call: step === undefined ? undefined : str(s.call),
+    agent: run === undefined && step === undefined ? str(s.agent) : undefined,
   }
 }
 
@@ -203,10 +210,14 @@ export interface SessionSearch extends RunSearch, Selection {
 }
 export const validateSession = (s: Raw): SessionSearch => {
   const turn = str(s.turn)
+  const { agent, ...at } = validateRun(turn ? s : { agent: s.agent })
   return {
     namespace: str(s.namespace),
     turn,
-    ...validateRun(turn ? s : { view: s.view }),
+    ...at,
+    view: oneOf(s.view, VIEWS),
+    agent: turn ? undefined : agent,
+    record: turn || agent ? undefined : num(s.record),
   }
 }
 

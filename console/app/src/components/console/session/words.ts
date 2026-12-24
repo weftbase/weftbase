@@ -5,6 +5,7 @@
 import type {
   CallLine,
   ConversationTurn,
+  FamilyNode,
   HeldCall,
   Issue,
   IssueKind,
@@ -14,7 +15,8 @@ import { argsSummary } from "@/lib/approval-view"
 import { count, duration } from "@/lib/format"
 import type { Selection } from "@/lib/search"
 
-import { callStories } from "./model"
+import type { Below } from "./family"
+import { LOST, callStories, reasonOf } from "./model"
 import { stepLabel } from "./workspace-context"
 
 const plural = (n: number, one: string) =>
@@ -58,7 +60,7 @@ export function outcomeOf(c: CallLine): string {
         ? "No record that it started. It may have."
         : "No record of how it ended. It may have happened."
     case "denied":
-      return firstLine(c.result_line) ?? "refused"
+      return refusalOf(c) ? `Refused: ${refusalOf(c)}` : "Refused"
     case "error":
       return firstLine(c.result_line) ?? "failed; no reason is recorded"
     default: {
@@ -67,6 +69,10 @@ export function outcomeOf(c: CallLine): string {
     }
   }
 }
+
+/** refusalOf: why a call was refused, without the code the model reads. */
+export const refusalOf = (c: Pick<CallLine, "result_line">) =>
+  firstLine(c.result_line)?.replace(/^DENIED: /, "")
 
 export const CALL_STATE: Record<CallLine["status"], string> = {
   ok: "Done",
@@ -77,11 +83,12 @@ export const CALL_STATE: Record<CallLine["status"], string> = {
   unknown: "Not known",
 }
 
-/** tookOf: how long a call or a step took; "" while nobody can say. */
+/** tookOf: how long a call or a step took; "" while nobody can say, and
+ * for a call that waits or was refused: it did not run. */
 export const tookOf = (
   c: Pick<CallLine | StepLine, "started" | "finished" | "status">
 ): string =>
-  c.status !== "waiting" && c.started && c.finished
+  c.status !== "waiting" && c.status !== "denied" && c.started && c.finished
     ? duration(Date.parse(c.finished) - Date.parse(c.started))
     : ""
 
@@ -96,6 +103,10 @@ export function stepTitle(s: StepLine): string {
   if (s.status === "unknown") return "No record of how it ended"
   return "Answered"
 }
+
+/** triedBy: a step that more than one run began. */
+export const triedBy = (s: Pick<StepLine, "restarts">, label: string) =>
+  `Step ${label} was tried by ${count(s.restarts.length + 1)} runs`
 
 /** stoppedAt: where a turn that did not end well stopped: its newest
  * step, and the call in it whose end no record holds. */
@@ -112,6 +123,8 @@ export function stoppedAt(
 
 // ── What went wrong ─────────────────────────────────────────────────
 
+export const WORKER_LOST = "The worker was lost"
+
 const ISSUE: Record<IssueKind, (tool: string) => string> = {
   run_failed: () => "It failed",
   tool_failed: (t) => `${t} failed`,
@@ -125,9 +138,11 @@ const ISSUE: Record<IssueKind, (tool: string) => string> = {
 }
 
 export const issueTitle = (i: Issue): string =>
-  // A kind a newer server knows is shown by its name.
-  (ISSUE as Partial<typeof ISSUE>)[i.kind]?.(i.tool ?? "a call") ??
-  i.kind.replace(/_/g, " ")
+  i.kind === "run_failed" && i.text && LOST.test(i.text)
+    ? WORKER_LOST
+    : // A kind a newer server knows is shown by its name.
+      ((ISSUE as Partial<typeof ISSUE>)[i.kind]?.(i.tool ?? "a call") ??
+      i.kind.replace(/_/g, " "))
 
 // ── The head of the page ────────────────────────────────────────────
 
@@ -138,6 +153,8 @@ export interface Headline {
   reason?: string
   /** What to look at. */
   go?: Selection
+  /** The agent below to look at, before anything else. */
+  agent?: FamilyNode
   /** The words on the button that goes there. */
   goText?: string
 }
@@ -150,7 +167,60 @@ export function waitsOf(t: Pick<ConversationTurn, "waits">): HeldCall[] {
     .sort((a, b) => ((a.requested_at ?? "") < (b.requested_at ?? "") ? -1 : 1))
 }
 
+/** namesOf: a few agents by name, one name once. */
+function namesOf(nodes: readonly FamilyNode[]): string {
+  const all = [...new Set(nodes.map((n) => n.agent))]
+  return (
+    all.slice(0, 3).join(", ") +
+    (all.length > 3 ? ` and ${count(all.length - 3)} more` : "")
+  )
+}
+
+const below = (nodes: readonly FamilyNode[]) =>
+  nodes.length === 1
+    ? "an agent below it"
+    : `${count(nodes.length)} agents below it`
+
+/** withBelow: the head, with what the agents under this one say. The
+ * turn of a waiting call names that call itself. */
+function withBelow(
+  head: Headline,
+  status: ConversationTurn["status"],
+  { failed, waiting }: Below
+): Headline {
+  const to = ([agent]: readonly FamilyNode[]) => ({
+    agent,
+    go: undefined,
+    goText: `Go to ${agent.agent}`,
+  })
+  let out = head
+  if (status === "succeeded" && failed.length > 0)
+    out = {
+      text: `Answered, but ${below(failed)} failed: ${namesOf(failed)}`,
+      reason: firstLine(failed[0].answered) ?? "No reason is recorded.",
+      ...to(failed),
+    }
+  if (status !== "waiting" && waiting.length > 0) {
+    const who = below(waiting)
+    out = {
+      ...out,
+      text: `${out.text.replace(/\.$/, "")}. ${who[0].toUpperCase()}${who.slice(1)} ${waiting.length === 1 ? "waits" : "wait"} for a decision: ${namesOf(waiting)}`,
+      ...to(waiting),
+    }
+  }
+  return out
+}
+
+/** headline: the state of the newest turn, and of the agents it led to. */
 export function headline({
+  agents,
+  ...of
+}: Parameters<typeof ownHeadline>[0] & { agents?: Below }): Headline {
+  const own = ownHeadline(of)
+  return agents ? withBelow(own, of.turn.status, agents) : own
+}
+
+function ownHeadline({
   turn,
   position,
   issues,
@@ -177,7 +247,7 @@ export function headline({
     step === undefined
       ? {}
       : { go: at(step, call), goText: `Go to step ${label(step)}` }
-  const reason = firstLine(turn.err)
+  const reason = firstLine(reasonOf(turn.err))
   const stopped = stoppedAt(steps, lastStep)
   switch (turn.status) {
     case "waiting": {

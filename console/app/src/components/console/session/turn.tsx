@@ -13,14 +13,23 @@ import { MarkerLine, SessionLink } from "./marker"
 import { summaryParts, summaryTitle } from "./model"
 import type { Item, TurnNote } from "./model"
 import { Steps } from "./steps"
-import { placeId, useWorkspace } from "./workspace-context"
+import { placeId, stepLabel, useWorkspace } from "./workspace-context"
 
 export type TurnItem = Extract<Item, { type: "turn" }>
 
 /** TurnBlock: one turn of the conversation: the user's message, the
  * steps the agent took with their calls, and its answer, or in words
  * why there is none. */
-export function TurnBlock({ item }: { item: TurnItem }) {
+export function TurnBlock({
+  item,
+  before,
+  after,
+}: {
+  item: TurnItem
+  /** The turns of the conversation around it. */
+  before?: TurnItem
+  after?: TurnItem
+}) {
   const { session, stepsOf, chosen, choose } = useWorkspace()
   const { turn, note, markers } = item
   const position = session ? item.position : undefined
@@ -37,6 +46,18 @@ export function TurnBlock({ item }: { item: TurnItem }) {
     revision: item.revision,
     enabled: near && !folded && turn.run_count > 0,
   })
+  // What the turn before ended with: another version may have taken over.
+  const last = useSteps(
+    React.useMemo(
+      () => stepsOf(before?.turn.key ?? ""),
+      [stepsOf, before?.turn.key]
+    ),
+    {
+      revision: before?.revision ?? "",
+      enabled: near && !folded && !!before && before.turn.run_count > 0,
+    }
+  ).data
+  const ahead = last?.next === null ? last.steps.at(-1) : undefined
   // The step that failed says why itself.
   const end = steps?.next === null ? steps.steps.at(-1) : undefined
   // The last step says it itself.
@@ -81,7 +102,7 @@ export function TurnBlock({ item }: { item: TurnItem }) {
         item.offPath && "opacity-60"
       )}
     >
-      <div className="grid grid-cols-[minmax(40px,max-content)_minmax(0,1fr)] gap-x-2 @max-[600px]:grid-cols-[minmax(28px,max-content)_minmax(0,1fr)]">
+      <div className="grid grid-cols-[minmax(40px,max-content)_minmax(0,1fr)] gap-x-2.5 @max-[600px]:grid-cols-[minmax(28px,max-content)_minmax(0,1fr)]">
         {session ? (
           <button
             type="button"
@@ -134,12 +155,22 @@ export function TurnBlock({ item }: { item: TurnItem }) {
             markers={markers}
             reply={turn.reply}
             typedReply={turn.stopped_by === "output_submitted"}
+            before={
+              before &&
+              ahead && {
+                of: stepsOf(before.turn.key),
+                line: ahead,
+                at: { turn: before.turn.key, step: ahead.step },
+                label: stepLabel(before.position, ahead.step),
+              }
+            }
+            after={after && firstStep(after)}
             enabled={near}
           />
         </div>
       ) : (
         markers.map((m) => (
-          <div key={m.key} className="pl-[54px] @max-[600px]:pl-[42px]">
+          <div key={m.key} className="pl-[56px] @max-[600px]:pl-[44px]">
             <MarkerLine marker={m} namespace={session?.namespace} />
           </div>
         ))
@@ -150,7 +181,7 @@ export function TurnBlock({ item }: { item: TurnItem }) {
         .map((c) => (
           <p
             key={c.key}
-            className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-[54px] text-xs text-warning-foreground @max-[600px]:pl-[42px]"
+            className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-[56px] text-xs text-warning-foreground @max-[600px]:pl-[44px]"
           >
             <HourglassIcon aria-hidden className="size-3.5 flex-none" />A
             session it started waits for a decision:
@@ -168,7 +199,7 @@ export function TurnBlock({ item }: { item: TurnItem }) {
       )}
       <p
         title={summaryTitle(turn)}
-        className="flex flex-wrap items-center gap-x-2 pl-[54px] text-xs text-subtle-foreground @max-[600px]:pl-[42px]"
+        className="flex flex-wrap items-center gap-x-2 pl-[56px] text-xs text-subtle-foreground @max-[600px]:pl-[44px]"
       >
         {turn.status !== "succeeded" && (
           <span className="flex items-center gap-1.5">
@@ -187,9 +218,24 @@ export function TurnBlock({ item }: { item: TurnItem }) {
   )
 }
 
+/** firstStep: the place of a turn's first step, when it has one. */
+export const firstStep = ({ turn, position }: TurnItem) =>
+  turn.run_count > 0 && turn.steps > 0
+    ? { at: { turn: turn.key, step: 0 }, label: stepLabel(position, 0) }
+    : undefined
+
+/** lastStep: the place of its last one. */
+export const lastStep = ({ turn, position }: TurnItem) =>
+  turn.run_count > 0 && turn.steps > 0
+    ? {
+        at: { turn: turn.key, step: turn.steps - 1 },
+        label: stepLabel(position, turn.steps - 1),
+      }
+    : undefined
+
 function Note({ note }: { note: TurnNote }) {
   return (
-    <div className="flex flex-col gap-1 px-1.5 pl-[54px] text-sm @max-[600px]:pl-[42px]">
+    <div className="flex flex-col gap-1 px-1.5 pl-[56px] text-sm @max-[600px]:pl-[44px]">
       <p
         className={cn(
           "text-muted-foreground",

@@ -18,6 +18,7 @@ import { Page, PageHeader } from "@/components/console/page-header"
 import { RelativeTime } from "@/components/console/relative-time"
 import { forkOrigin, sessionTitle } from "@/components/console/session/model"
 import { OutcomeStrip } from "@/components/console/session/outcome-strip"
+import { runsIn } from "@/components/console/session/header"
 import { LivePill, StatusDot } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { q } from "@/lib/api/queries"
@@ -86,7 +87,7 @@ const COLUMNS: Column<SessionRow>[] = [
     header: "Runs in",
     width: "minmax(88px, 0.25fr)",
     muted: true,
-    cell: (s) => (s.here ? "Weftbase" : s.service || "an app"),
+    cell: (s) => runsIn(s) || "an app",
   },
   {
     key: "turns",

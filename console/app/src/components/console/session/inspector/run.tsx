@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "@tanstack/react-router"
 
-import { Facts, Fold } from "@/components/console/run/fold"
+import { Facts, Fold, Muted } from "@/components/console/run/fold"
 import { StatusBadge } from "@/components/console/status"
 import { q } from "@/lib/api/queries"
 import { useSteps } from "@/lib/api/steps"
@@ -11,6 +11,7 @@ import { cost, costNote, count, dateTime, duration, tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { reasonOf } from "../model"
 import { useWorkspace } from "../workspace-context"
 import { RunConfiguration } from "./configuration"
 import { Frame } from "./frame"
@@ -44,6 +45,7 @@ export function InspectRun({
   const steps = useSteps(of, { revision, enabled: runId !== undefined })
   const run = useQuery({ ...q.run(runId ?? ""), enabled: !!runId })
   const lines = steps.data?.steps ?? []
+  const err = reasonOf(f.err)
   const used = f.usage.input_tokens + f.usage.output_tokens
   return (
     <Frame
@@ -51,14 +53,14 @@ export function InspectRun({
       hint={chosen.run ? "started by a call" : undefined}
       state={<StatusBadge state={status} />}
     >
-      {f.err && (
+      {err && (
         <p
           className={cn(
             "border-b px-3 py-2.5 text-sm break-words",
             status === "failed" && "text-danger-foreground"
           )}
         >
-          {f.err}
+          {err}
         </p>
       )}
       <Fold title="Figures">
@@ -71,7 +73,7 @@ export function InspectRun({
               f.duration_ms === null ? undefined : duration(f.duration_ms),
             ],
             ["Waited", f.waited_ms ? duration(f.waited_ms) : undefined],
-            ["Steps", count(f.steps)],
+            ["Steps", count(steps.data?.total ?? f.steps)],
             [
               "Tokens",
               used > 0 &&
@@ -97,6 +99,25 @@ export function InspectRun({
       </Fold>
       {runId && run.data && (
         <>
+          {run.data.compactions.length > 0 && (
+            <Fold title="Compactions" hint={count(run.data.compactions.length)}>
+              {run.data.compactions.map((c, i) => (
+                <Facts
+                  key={i}
+                  rows={[
+                    ["Messages replaced", count(c.replaced)],
+                    [
+                      "Tokens before",
+                      c.tokens_before && tokens(c.tokens_before),
+                    ],
+                    ["Tokens after", c.tokens_after && tokens(c.tokens_after)],
+                    ["Reason", c.reason],
+                  ]}
+                />
+              ))}
+              <Muted>What they removed is not reported by weft.</Muted>
+            </Fold>
+          )}
           <Fold
             id="inspect.version"
             title="Version and configuration"

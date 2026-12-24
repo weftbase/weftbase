@@ -16,12 +16,16 @@ import type { LucideIcon } from "lucide-react"
 import * as React from "react"
 
 import { JsonView } from "@/components/console/json-view"
+import { Button } from "@/components/ui/button"
 import type { SessionRef } from "@/lib/api/types"
+import { usePref } from "@/lib/prefs"
 import { sessionLink } from "@/lib/search"
 import type { Selection } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
 import type { Marker, MarkerKind } from "./model"
+import type { StepPlace } from "./version"
+import { useWorkspace } from "./workspace-context"
 
 const ICON: Record<MarkerKind, LucideIcon> = {
   wait: HourglassIcon,
@@ -41,10 +45,13 @@ const ICON: Record<MarkerKind, LucideIcon> = {
 export function MarkerLine({
   marker,
   namespace,
+  sides,
 }: {
   marker: Marker
   /** The session's: another session a marker points to shares it. */
   namespace: string | undefined
+  /** The steps before and after it. */
+  sides?: Sides
 }) {
   const [open, setOpen] = React.useState(false)
   const Icon = ICON[marker.kind]
@@ -75,17 +82,26 @@ export function MarkerLine({
           )}
         />
       </button>
-      {open && <MarkerFacts marker={marker} namespace={namespace} />}
+      {open && (
+        <MarkerFacts marker={marker} namespace={namespace} sides={sides} />
+      )}
     </div>
   )
+}
+
+interface Sides {
+  before?: StepPlace
+  after?: StepPlace
 }
 
 function MarkerFacts({
   marker,
   namespace,
+  sides,
 }: {
   marker: Marker
   namespace: string | undefined
+  sides?: Sides
 }) {
   return (
     <div className="mt-1 mb-1.5 ml-5 flex flex-col gap-2 rounded-input border bg-card p-2">
@@ -109,6 +125,12 @@ function MarkerFacts({
           </>
         )}
       </dl>
+      {marker.kind === "compaction" && (
+        <div className="flex flex-wrap gap-2">
+          {sides?.before && <Saw side="before" step={sides.before} />}
+          {sides?.after && <Saw side="after" step={sides.after} />}
+        </div>
+      )}
       {marker.args?.map((a, i) => (
         <div key={i} className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">
@@ -118,6 +140,24 @@ function MarkerFacts({
         </div>
       ))}
     </div>
+  )
+}
+
+/** Saw goes to what the model was given at a step. */
+function Saw({ side, step }: { side: "before" | "after"; step: StepPlace }) {
+  const { choose } = useWorkspace()
+  const [, setSaw] = usePref("wb.fold.inspect.saw", "0")
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() => {
+        setSaw("1")
+        choose(step.at)
+      }}
+    >
+      What the model saw {side}: step {step.label}
+    </Button>
   )
 }
 

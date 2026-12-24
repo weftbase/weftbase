@@ -13,7 +13,8 @@ import { sessionLink } from "@/lib/search"
 import { MarkerLine } from "./marker"
 import { positionOfTurn, sessionTitle } from "./model"
 import type { Item } from "./model"
-import { TurnBlock } from "./turn"
+import { TurnBlock, firstStep, lastStep } from "./turn"
+import type { TurnItem } from "./turn"
 import { findPlace, placeId, useWorkspace } from "./workspace-context"
 
 /** How near its end the page counts as being there. */
@@ -97,12 +98,12 @@ export function Conversation({
         className="mx-auto flex w-full max-w-[860px] flex-col gap-5 px-3 pt-4 pb-10"
       >
         {marksCapped && (
-          <p className="pl-[54px] text-xs text-muted-foreground">
+          <p className="pl-[56px] text-xs text-muted-foreground">
             This session has more records than one answer reads: the lines
             between the messages are its first ones only.
           </p>
         )}
-        {items.map((item) => {
+        {items.map((item, at) => {
           switch (item.type) {
             case "older": {
               const n = Math.min(TURNS_PAGE, item.count)
@@ -144,31 +145,53 @@ export function Conversation({
               return (
                 <p
                   key={item.key}
-                  className="pl-[54px] text-xs text-subtle-foreground @max-[600px]:pl-[42px]"
+                  className="pl-[56px] text-xs text-subtle-foreground @max-[600px]:pl-[44px]"
                 >
                   {item.text}
                 </p>
               )
-            case "mark":
+            case "mark": {
+              const before = turnBefore(items, at)
+              const after = turnAfter(items, at)
               return (
                 <div
                   key={item.key}
-                  className="pl-[54px] @max-[600px]:pl-[42px]"
+                  className="pl-[56px] @max-[600px]:pl-[44px]"
                 >
                   <MarkerLine
                     marker={item.marker}
                     namespace={session?.namespace}
+                    sides={{
+                      before: before && lastStep(before),
+                      after: after && firstStep(after),
+                    }}
                   />
                 </div>
               )
+            }
             case "turn":
-              return <TurnBlock key={item.key} item={item} />
+              return (
+                <TurnBlock
+                  key={item.key}
+                  item={item}
+                  before={turnBefore(items, at)}
+                  after={turnAfter(items, at)}
+                />
+              )
           }
         })}
       </div>
     </div>
   )
 }
+
+/** The turns the conversation went through: what was rolled back is no
+ * neighbour of what followed. */
+const onPath = (i: Item): i is TurnItem => i.type === "turn" && !i.offPath
+const turnBefore = (items: readonly Item[], n: number) =>
+  items.slice(0, n).findLast(onPath)
+const turnAfter = (items: readonly Item[], n: number) =>
+  items.slice(n + 1).find(onPath)
 
 const isInside = (box: HTMLElement, el: HTMLElement) => {
   const a = box.getBoundingClientRect()
@@ -190,7 +213,7 @@ function ForkedFrom({ session, turn }: { session: SessionRef; turn?: number }) {
       ? positionOfTurn(turns.data, turn)
       : undefined
   return (
-    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-[54px] text-xs text-muted-foreground @max-[600px]:pl-[42px]">
+    <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 pl-[56px] text-xs text-muted-foreground @max-[600px]:pl-[44px]">
       <GitForkIcon aria-hidden className="size-3.5 flex-none" />
       <span>Forked from</span>
       <Link

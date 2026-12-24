@@ -335,7 +335,7 @@ describe("what came of a held call", () => {
         },
       ],
     })
-    expect(m.text).toBe("issue_refund denied by op_1 · too late")
+    expect(m.text).toBe("issue_refund refused by op_1 · too late")
     expect(m.tone).toBe("danger")
   })
 
@@ -507,9 +507,11 @@ describe("a session's records (the server's golden)", () => {
 
   it("a steered message", () => {
     const m = markers.find((x) => x.kind === "message")!
-    expect(m.text).toBe("Message added to the running turn")
+    expect(m.text).toBe(
+      "Message added to the running turn · its content was removed before it got here"
+    )
     expect(m.facts.find((f) => f.label === "Content")?.value).toBe(
-      "removed before it reached this server"
+      "removed before it got here"
     )
   })
 
@@ -545,7 +547,9 @@ describe("a session's records (the server's golden)", () => {
       "Message held for a queued turn"
     )
     expect(of("receipt", { input: "send", state: "accepted" })).toBeUndefined()
-    expect(of("something.new", {})?.text).toBe("something new")
+    expect(of("something.new", {})?.text).toBe(
+      "A record this version does not know: something.new"
+    )
   })
 })
 
@@ -634,7 +638,7 @@ describe("the desk conversation (a capture from the demo)", () => {
     ])
     expect(untimed(lines(10))).toEqual([
       "Waited · refund_shipping approved with edited arguments by op_maria",
-      "Waited · cancel_order denied by op_maria · the order is already packed",
+      "Waited · cancel_order refused by op_maria · the order is already packed",
     ])
     // The arguments shown are the ones asked for; that the edited ones
     // are not recorded is said.

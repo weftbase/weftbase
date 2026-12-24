@@ -122,9 +122,14 @@ export async function readSteps(
   }
 }
 
-/** readStep reads step `n`, assembled. */
-export function readStep(of: StepsOf, n: number): Promise<StepDoc> {
-  if ("turn" in of) return api.turnStep(of.session, of.turn, n)
+/** readStep reads step `n`, assembled; with `attempt`, as the run that
+ * tried it so many-th left it (only a turn's steps have those). */
+export function readStep(
+  of: StepsOf,
+  n: number,
+  attempt?: number
+): Promise<StepDoc> {
+  if ("turn" in of) return api.turnStep(of.session, of.turn, n, attempt)
   const at = partOf(of.runs, n)
   return api.step(at.id, at.step)
 }
@@ -301,6 +306,13 @@ export const stepQuery = (of: StepsOf, n: number, revision = "") =>
       prev?.turn?.step === n || prev?.step === n ? prev : undefined,
   })
 
+/** A step as an earlier run left it: that run is over. */
+export const triedStepQuery = (of: StepsOf, n: number, attempt: number) =>
+  queryOptions({
+    queryKey: ["step", ...stepsKey(of).slice(1), n, "attempt", attempt],
+    queryFn: () => readStep(of, n, attempt),
+  })
+
 /** A page of steps with their spans, for the timeline: the hundred that
  * holds step `at`, or the newest. */
 export const spansPageQuery = (
@@ -378,6 +390,12 @@ export function stepRequestBadge(
   const r = s?.request
   if (!r || stepRequest(s)) return undefined
   return (r as Badge).badge || (r as Badge).reason ? (r as Badge) : undefined
+}
+
+/** promptOf: the system prompt the model was given at a step. */
+export const promptOf = (d: StepDoc | undefined): string | undefined => {
+  const p = stepRequest(d)?.prompt
+  return p && "text" in p ? p.text : undefined
 }
 
 const isCatalog = (v: unknown): v is Catalog =>

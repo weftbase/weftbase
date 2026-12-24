@@ -86,6 +86,7 @@ export function RunWorkspace({
     enabled: recorded,
   })
   const issues = useQuery({ ...q.runIssues(of.runs), enabled: recorded })
+  const family = useQuery({ ...q.runFamily(lastId), enabled: recorded })
   const first = parts?.[0]
   const cut = (first?.prompt_preview?.length ?? 0) >= PREVIEW
   const seen = useQuery({
@@ -124,6 +125,12 @@ export function RunWorkspace({
   )
   const stepsOf = React.useCallback(() => of, [of])
 
+  const { run, step, call, agent } = search
+  const chosen = React.useMemo(
+    () => ({ run, step, call, agent }),
+    [run, step, call, agent]
+  )
+
   if (!parts || !last || !turn)
     return (
       <Unread
@@ -155,7 +162,8 @@ export function RunWorkspace({
       })}
       stream={stream}
       view={search.view}
-      chosen={{ run: search.run, step: search.step, call: search.call }}
+      chosen={chosen}
+      family={family}
       rest={
         <InspectRun
           title="This run"

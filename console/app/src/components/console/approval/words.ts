@@ -4,7 +4,7 @@
 import type { Approval, ApprovalContext } from "@/lib/api/types"
 import { count } from "@/lib/format"
 
-import { outcomeOf } from "../session/words"
+import { outcomeOf, refusalOf } from "../session/words"
 
 type Others = ApprovalContext["others"]
 
@@ -96,7 +96,7 @@ export function cameOf(
         ? "It failed. No reason is recorded."
         : `It failed: ${outcomeOf(call)}`
     case "denied":
-      return `It did not run: ${outcomeOf(call)}`
+      return `It did not run: ${refusalOf(call) ?? "it was refused"}`
     case "unknown":
       return outcomeOf(call)
     case "running":

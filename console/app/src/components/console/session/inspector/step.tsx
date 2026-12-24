@@ -8,19 +8,29 @@ import { Messages, newFrom } from "@/components/console/run/messages"
 import { Badge } from "@/components/ui/badge"
 import { q } from "@/lib/api/queries"
 import {
+  promptOf,
   stepQuery,
   stepRequest,
   stepRequestBadge,
   toolsOf,
+  triedStepQuery,
 } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
 import type { Message, StepDoc, StepLine, Transcript } from "@/lib/api/types"
-import { cost, costNote, count, dateTime, duration, tokens } from "@/lib/format"
+import {
+  cost,
+  costNote,
+  count,
+  dateTime,
+  duration,
+  shortId,
+  tokens,
+} from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { LongText } from "../long-text"
 import { costWords } from "../model"
-import { stepTitle } from "../words"
+import { firstLine, stepTitle, triedBy } from "../words"
 import { useWorkspace } from "../workspace-context"
 import type { StepProps } from "./call"
 import { RunConfiguration } from "./configuration"
@@ -58,6 +68,19 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
       state={<Badge variant={tone}>{word}</Badge>}
     >
       <Sentence line={line} read={d?.messages_in.count} />
+      {line.restarts.length > 0 && (
+        <Fold title="Runs that tried it">
+          <p className="text-sm">{triedBy(line, label)}.</p>
+          <Muted>Why is not recorded. The page shows the last one.</Muted>
+          {(d?.turn?.attempts ?? line.restarts)
+            .slice(0, line.restarts.length)
+            .map((id, i) => (
+              <Inline key={id} label={`Run ${i + 1} · ${shortId(id)}`}>
+                <Tried of={of} step={line.step} attempt={i + 1} />
+              </Inline>
+            ))}
+        </Fold>
+      )}
       {(line.tries > 1 || line.status === "error") && (
         <Fold
           id="inspect.attempts"
@@ -184,6 +207,49 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
       </Fold>
       <Raw of={of} line={line} doc={d} />
     </Frame>
+  )
+}
+
+/** Tried: what an earlier run that began the step got to. */
+function Tried({
+  of,
+  step,
+  attempt,
+}: {
+  of: StepsOf
+  step: number
+  attempt: number
+}) {
+  const { data: d, error } = useQuery(triedStepQuery(of, step, attempt))
+  if (error) return <Muted>It could not be read.</Muted>
+  if (!d) return <Muted>Loading…</Muted>
+  return (
+    <>
+      <Facts
+        rows={[
+          ["Run", <span className="font-mono">{d.run_id}</span>],
+          ["Started", d.started ? dateTime(d.started) : "not recorded"],
+          ["Ended", d.finished ? dateTime(d.finished) : "not recorded"],
+        ]}
+      />
+      {d.attempts.length > 0 && (
+        <Attempts attempts={d.attempts} requested={d.model.requested} />
+      )}
+      {d.tool_calls.length === 0 ? (
+        <Muted>It asked for no call, as far as its records say.</Muted>
+      ) : (
+        <ul className="flex flex-col gap-1 text-xs">
+          {d.tool_calls.map((c) => (
+            <li key={c.call_id} className="min-w-0 break-words">
+              <span className="font-mono font-medium">{c.name}</span>:{" "}
+              {c.result
+                ? (firstLine(c.result.content) ?? "an empty result")
+                : "No record of how it ended. It may have happened."}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -426,9 +492,4 @@ function Seen({
       )}
     </>
   )
-}
-
-const promptOf = (d: StepDoc | undefined): string | undefined => {
-  const p = stepRequest(d)?.prompt
-  return p && "text" in p ? p.text : undefined
 }

@@ -1045,7 +1045,15 @@ export interface SessionMark {
   content?: Record<string, unknown>
 }
 
-/** turnRun: one of a turn's own runs. */
+/** sessionEntriesDoc: GET /v1/sessions/{id}/entries, paged by record. */
+export interface SessionEntries extends SessionRef {
+  entries: SessionMark[]
+  total: number
+  offset: number
+  next_offset: number | null
+  holes: Hole[]
+}
+
 /** turnRow (turns.go): a turn wherever one is listed. */
 export interface TurnRow extends CostFields {
   /** The turn's name: its number can repeat, and may be missing. */

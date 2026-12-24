@@ -38,7 +38,7 @@ function shortDuration(ms: number): string {
 }
 
 /** An open turn is still being worked on (or waited on). */
-const isOpen = (t: Pick<ConversationTurn, "status">) =>
+export const isOpen = (t: Pick<ConversationTurn, "status">) =>
   t.status === "running" || t.status === "waiting" || t.status === "queued"
 
 /** closedWaits: how long the waits that ended took; the time two of them
@@ -167,6 +167,12 @@ export interface TurnNote {
   detail?: string
 }
 
+/** reasonOf: a recorded error, without the code of a lost worker: the
+ * page says that in words. */
+export const reasonOf = (err: string | null | undefined) =>
+  err?.replace(LOST, "") || undefined
+export const LOST = /^worker_lost: /
+
 const ERROR_KIND: Record<string, string> = {
   max_steps: "it reached its step limit",
   model_error: "a model call failed",
@@ -174,6 +180,7 @@ const ERROR_KIND: Record<string, string> = {
   timeout: "it ran out of time",
   usage_limit: "it reached its usage limit",
   loop_detected: "it was repeating itself",
+  worker_lost: "its worker was lost",
 }
 
 const CANCEL_CAUSE: Record<string, string> = {
@@ -224,7 +231,7 @@ export function turnNote(
         text: why
           ? `No reply: the turn failed because ${why}.`
           : `No reply: the turn failed${t.error_type ? ` (${t.error_type})` : ""}.`,
-        detail: t.err || undefined,
+        detail: reasonOf(t.err),
       }
     }
     case "cancelled": {
@@ -398,7 +405,7 @@ function heldText(
         text:
           last?.via === "grant"
             ? `${tool} refused by a grant${last.who ? ` from ${names([last], me)}` : ""}`
-            : `${tool} denied${by(names(last ? [last] : [], me))}${reason}`,
+            : `${tool} refused${by(names(last ? [last] : [], me))}${reason}`,
       }
     case "resolved":
     case "resolve_error":
@@ -436,7 +443,7 @@ function heldText(
 
 const DECISION: Record<string, string> = {
   approve: "approved",
-  deny: "denied",
+  deny: "refused",
   edit: "edited the arguments",
   resolve: "answered for the tool",
   resolve_error: "answered for the tool with an error",
@@ -672,7 +679,7 @@ function valueText(v: unknown): string {
 
 /** markFacts: who, how, when first, then every other field the record
  * carries, so the expanded marker hides nothing. */
-function markFacts(m: SessionMark, me?: ActorLike): Fact[] {
+export function markFacts(m: SessionMark, me?: ActorLike): Fact[] {
   const facts: Fact[] = []
   const who = actorText(str(m.content?.who), me)
   if (who) facts.push({ label: "Who", value: who })
@@ -693,16 +700,19 @@ function markFacts(m: SessionMark, me?: ActorLike): Fact[] {
   }
   if (m.entry) facts.push({ label: "Entry", value: m.entry, mono: true })
   if (m.content_mark === "stripped")
+    facts.push({ label: "Content", value: GONE })
+  if (m.kind === "compaction")
     facts.push({
-      label: "Content",
-      value: "removed before it reached this server",
+      label: "Gone",
+      value: "What it removed is not reported by weft.",
     })
   return facts
 }
 
+const GONE = "removed before it got here"
+
 /** What became of a message sent into a running turn, by its receipt's
- * state. (The receipt of a plain message has no line: the message is a
- * turn itself.) */
+ * state. */
 const STEER: Record<string, string> = {
   delivered: "Message added to the running turn",
   queued: "Message held for a queued turn",
@@ -715,13 +725,22 @@ const HELPER_STATE: Record<string, string> = {
   canceled: "it was cancelled",
 }
 
-/** markText: the one line of a session's record; undefined for one that
- * has none. */
-function markText(
-  m: SessionMark
-):
-  | { kind: MarkerKind; text: string; tone?: Marker["tone"]; session?: string }
-  | undefined {
+/** recordText: the one line of a session's record. */
+export function recordText(m: SessionMark, me?: ActorLike): MarkLine {
+  const line = markText(m, me)
+  return m.content_mark === "stripped"
+    ? { ...line, text: `${line.text} · its content was ${GONE}` }
+    : line
+}
+
+interface MarkLine {
+  kind: MarkerKind
+  text: string
+  tone?: Marker["tone"]
+  session?: string
+}
+
+function markText(m: SessionMark, me?: ActorLike): MarkLine {
   const f = m.fields
   const tool = str(f.tool)
   switch (m.kind) {
@@ -748,9 +767,44 @@ function markText(
     }
     case "grant.expire":
       return { kind: "grant", text: `Grant used up${tool ? `: ${tool}` : ""}` }
+    case "grant.use": {
+      const uses = num(f.uses)
+      const most = num(f.max_uses)
+      return {
+        kind: "grant",
+        text:
+          `${tool ?? "A call"} ${f.outcome === "denied" ? "refused" : "allowed"} by a grant` +
+          (uses === undefined
+            ? ""
+            : `, use ${uses}${most === undefined ? "" : ` of ${most}`}`),
+      }
+    }
+    case "approval.request":
+      return {
+        kind: "wait",
+        text: `Asked for a decision: ${tool ?? "its tool is not recorded"}`,
+      }
+    case "approval.decision": {
+      const outcome = str(f.outcome)
+      const who = actorText(str(m.content?.who), me)
+      const reason = str(m.content?.reason)
+      return {
+        kind: "approval",
+        text:
+          (outcome
+            ? `Decision: ${DECISION[outcome] ?? outcome}`
+            : "Decision: not recorded") +
+          (who ? ` by ${who}` : "") +
+          (reason ? ` · ${reason}` : ""),
+      }
+    }
     case "receipt": {
-      if (f.input !== "steer") return undefined
       const state = str(f.state) ?? ""
+      if (f.input !== "steer")
+        return {
+          kind: "message",
+          text: `Message ${state || "received"}`,
+        }
       const text = str(m.content?.text)
       return {
         kind: "message",
@@ -811,7 +865,10 @@ function markText(
         session: str(f.child_session),
       }
   }
-  return { kind: "other", text: m.kind.replace(/[._]/g, " ") }
+  return {
+    kind: "other",
+    text: `A record this version does not know: ${m.kind}`,
+  }
 }
 
 const markKey = (m: SessionMark) => `mark:${m.entry ?? ""}:${m.kind}:${m.at}`
@@ -829,6 +886,8 @@ export function markMarkers(
   const calls = new Map<string, Marker>()
   for (const m of marks) {
     const call = str(m.fields.call_id)
+    // The receipt of a plain message: the message is a turn itself.
+    if (m.kind === "receipt" && m.fields.input !== "steer") continue
     if (m.kind.startsWith("approval.") || m.kind === "grant.use") {
       const wait = str(m.fields.wait_id)
       if ((wait && told.has(wait)) || (call && told.has(call))) continue
@@ -845,11 +904,9 @@ export function markMarkers(
         continue
       }
     }
-    const line = markText(m)
-    if (!line) continue
     const marker: Marker = {
       key: markKey(m),
-      ...line,
+      ...recordText(m, me),
       at: m.fact_at ?? m.at,
       facts: markFacts(m, me),
     }
@@ -857,6 +914,57 @@ export function markMarkers(
     out.push(marker)
   }
   return out
+}
+
+// ── Calls decided in advance ────────────────────────────────────────
+
+/** A decision given for later calls (a grant), as far as its records say. */
+export interface Grant {
+  id: string
+  tool?: string
+  /** It refuses the calls; else it lets them run. */
+  deny: boolean
+  /** Of the record that made it; absent when that one is not loaded. */
+  made?: string
+  by?: string
+  reason?: string
+  /** Absent: no record counts them. */
+  uses?: number
+  most?: number
+  expiry?: string
+  /** How many conditions the arguments must meet; weft does not say
+   * which. */
+  conditions?: number
+  end?: "used up" | "revoked"
+}
+
+/** grantsOf: the grants a session's records speak of, oldest first. */
+export function grantsOf(
+  marks: readonly SessionMark[],
+  me?: ActorLike
+): Grant[] {
+  const all = new Map<string, Grant>()
+  for (const m of marks) {
+    const id = m.kind.startsWith("grant.") && str(m.fields.grant_id)
+    if (!id) continue
+    const g = all.get(id) ?? { id, deny: false }
+    all.set(id, g)
+    const f = m.fields
+    g.tool ??= str(f.tool)
+    g.most ??= num(f.max_uses)
+    g.uses = num(f.uses) ?? g.uses
+    if (m.kind === "grant.mint") {
+      g.made = m.fact_at ?? m.at
+      g.deny = f.deny === true
+      g.by = actorText(str(m.content?.who), me)
+      g.reason = str(m.content?.reason)
+      g.expiry = str(f.expiry)
+      g.conditions = num(f.args)
+      g.uses ??= 0
+    } else if (m.kind === "grant.revoke") g.end = "revoked"
+    else if (m.kind === "grant.expire") g.end = "used up"
+  }
+  return [...all.values()]
 }
 
 /** saidByNote: records that only repeat what the turn's closing sentence

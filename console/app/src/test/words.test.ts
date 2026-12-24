@@ -16,6 +16,7 @@ import {
   outcomeOf,
   stepTitle,
   stoppedAt,
+  tookOf,
 } from "@/components/console/session/words"
 import type {
   CallLine,
@@ -28,6 +29,8 @@ import type {
 } from "@/lib/api/types"
 import { placeOfRun } from "@/lib/run-place"
 import { validateRun, validateSession } from "@/lib/search"
+
+import { FAMILY } from "./page"
 
 const call = (over: Partial<CallLine> = {}): CallLine => ({
   call_id: "c1",
@@ -99,6 +102,22 @@ describe("a call in one line", () => {
     expect(held(false)).toBe("waits for a decision in its app")
   })
 
+  it("gives no duration to a call that did not run", () => {
+    expect(tookOf(call())).toBe("1.00s")
+    expect(tookOf(call({ status: "waiting" }))).toBe("")
+    expect(tookOf(call({ status: "denied" }))).toBe("")
+  })
+
+  it("says a refusal in the page's own word, with its reason", () => {
+    const refusal = "DENIED: the order is already packed"
+    expect(outcomeOf(call({ status: "denied", result_line: refusal }))).toBe(
+      "Refused: the order is already packed"
+    )
+    expect(outcomeOf(call({ status: "denied", result_line: null }))).toBe(
+      "Refused"
+    )
+  })
+
   it("says that a result or a reason is not recorded", () => {
     expect(outcomeOf(call({ result_line: null }))).toBe("result not recorded")
     expect(outcomeOf(call({ status: "error", result_line: null }))).toBe(
@@ -151,10 +170,19 @@ describe("the head of the page", () => {
 
   it("goes to the call nobody knows the end of when the worker was lost", () => {
     const steps = [line(0), line(1, { calls: [call({ status: "unknown" })] })]
-    const lost = head({ status: "failed", error_type: "worker_lost" }, steps)
+    const lost = head(
+      {
+        status: "failed",
+        error_type: "worker_lost",
+        err: "worker_lost: the worker disconnected",
+      },
+      steps
+    )
     expect(lost.text).toBe(
       "The worker was lost at step 2.2. What was running may have happened."
     )
+    // In words, without the code.
+    expect(lost.reason).toBe("the worker disconnected")
     expect(lost.go).toEqual({ turn: "k2", step: 1, call: "c1" })
     expect(head({ status: "cancelled", cancel_cause: "user" }, steps)).toEqual(
       expect.objectContaining({
@@ -251,8 +279,8 @@ describe("what went wrong", () => {
     )
     expect(p).toEqual({
       at: { turn: "k1", step: 3, call: "c1" },
-      title: "It failed",
-      text: "worker_lost: exit 1",
+      title: "The worker was lost",
+      text: "exit 1",
     })
   })
 
@@ -268,15 +296,34 @@ describe("what went wrong", () => {
 
 describe("the next one", () => {
   const items = [item(1, {}), item(2, {})]
-  const list = [
+  const places = [
     { turn: "k1", step: 2 },
     { turn: "k2", step: 0 },
   ]
+  const list = places.map((at) => ({ at }))
   it("comes after what is chosen, and after the last the first", () => {
-    expect(nextOf(list, {}, items)).toBe(list[0])
-    expect(nextOf(list, list[0], items)).toBe(list[1])
-    expect(nextOf(list, list[1], items)).toBe(list[0])
-    expect(nextOf(list, { turn: "k1", step: 4 }, items)).toBe(list[1])
+    expect(nextOf(list, {}, items)).toBe(places[0])
+    expect(nextOf(list, places[0], items)).toBe(places[1])
+    expect(nextOf(list, places[1], items)).toBe(places[0])
+    expect(nextOf(list, { turn: "k1", step: 4 }, items)).toBe(places[1])
+  })
+
+  it("is the agent that failed below, after the turn that led to it", () => {
+    const [p] = problemsOf(
+      items,
+      [],
+      true,
+      {},
+      FAMILY.filter((n) => n.agent === "tariffs").map((n) => ({
+        ...n,
+        from: { ...n.from!, turn_key: "k1" },
+      }))
+    )
+    expect(p).toMatchObject({
+      at: { agent: "run:rf/0/c2/0/c3" },
+      title: "tariffs failed",
+    })
+    expect(nextOf([p, list[1]], p.at, items)).toBe(places[1])
   })
   it("is a call that still waits", () => {
     const waits = [
@@ -284,7 +331,7 @@ describe("the next one", () => {
       wait({ call_id: "open" }),
     ]
     expect(waitPlaces([item(1, { waits })], true)).toEqual([
-      { turn: "k1", step: 1, call: "open" },
+      { at: { turn: "k1", step: 1, call: "open" } },
     ])
   })
 })
@@ -396,6 +443,15 @@ describe("what is chosen, in the address", () => {
   })
   it("keeps a step only with its turn", () => {
     expect(validateSession({ step: 3, call: "c", run: "r" })).toEqual({})
+    expect(validateSession({ record: 3, view: "records" })).toEqual({
+      record: 3,
+      view: "records",
+    })
+    expect(validateSession({ turn: "k", agent: "a", record: 3 })).toEqual({
+      turn: "k",
+    })
+    // A run of no session has no records of one.
+    expect(validateRun({ view: "records", agent: "a" })).toEqual({ agent: "a" })
     expect(validateSession({ turn: "k", step: 3 })).toEqual({
       turn: "k",
       step: 3,
