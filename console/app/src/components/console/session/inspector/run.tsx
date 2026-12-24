@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/console/status"
 import { q } from "@/lib/api/queries"
 import { useSteps } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
-import type { StepLine, TurnRow } from "@/lib/api/types"
+import type { RunDetail, StepLine, TurnRow } from "@/lib/api/types"
 import {
   costNote,
   count,
@@ -140,9 +140,10 @@ export function InspectRun({
           <Fold
             title="App logs"
             hint={
-              steps.data && lines.length < steps.data.total
+              logWords(run.data, runsOf(lines, runId).length > 1) ||
+              (steps.data && lines.length < steps.data.total
                 ? "of the steps that are loaded"
-                : undefined
+                : undefined)
             }
             open={false}
           >
@@ -188,4 +189,20 @@ function stepAt(
       s.calls.some((c) => c.child?.run_id === l.run_id) ||
       (s.run_id === l.run_id && !!s.started && Date.parse(s.started) <= at)
   )?.step
+}
+
+/** logWords: how many of its log lines the app itself called an error or a
+ * warning; of several runs only the newest is counted. */
+function logWords(
+  run: Pick<RunDetail, "log_error" | "log_warn" | "logs_capped">,
+  several: boolean
+): string {
+  const words = (n: number | undefined, one: string) =>
+    n
+      ? `${count(n)}${run.logs_capped ? "+" : ""} ${one}${n > 1 ? "s" : ""}`
+      : ""
+  const said = [words(run.log_error, "error"), words(run.log_warn, "warning")]
+    .filter(Boolean)
+    .join(", ")
+  return said && several ? `${said} in its newest run` : said
 }

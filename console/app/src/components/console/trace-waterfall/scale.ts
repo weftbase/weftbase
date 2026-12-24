@@ -166,7 +166,8 @@ export interface Tick {
 /** ticks lays out the ruler for the visible window [v0, v1] (display
  * time) over `width` pixels: evenly spaced in real time, none inside a
  * compressed gap, and none closer than `minGap` pixels to the one
- * before (which happens right after a gap). */
+ * before (which happens right after a gap). Where the time ends before a
+ * second one they stand closer. */
 export function ticks(
   scale: TimeScale,
   v0: number,
@@ -202,7 +203,7 @@ export function ticks(
       if (out.length > 200) return out
     }
   }
-  return out
+  return out.length < 2 && minGap > 48 ? ticks(scale, v0, v1, width, 48) : out
 }
 
 /** zoomAt narrows or widens the window [v0, v1] around `anchor` (display

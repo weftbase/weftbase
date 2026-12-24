@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { TriangleAlertIcon } from "lucide-react"
 import * as React from "react"
 
+import { CopyId } from "@/components/console/copy-id"
 import { ErrorState, LoadingRows } from "@/components/console/empty-state"
 import { JsonView } from "@/components/console/json-view"
 import { RelativeTime } from "@/components/console/relative-time"
@@ -19,8 +20,9 @@ import {
   argsSummary,
 } from "@/lib/approval-view"
 import { useAhead } from "@/lib/clock"
-import { count, dateTime } from "@/lib/format"
+import { count, dateTime, shortId } from "@/lib/format"
 import { sessionLink } from "@/lib/search"
+import { cn } from "@/lib/utils"
 
 import { CallIcon } from "../session/call-icon"
 import { LongText } from "../session/long-text"
@@ -567,6 +569,21 @@ function CallFacts({
             {a.agent} v{version.number}
             {version.labels.length > 0 && ` (${version.labels.join(", ")})`}
           </Link>,
+        ],
+        !!a.resumed_by && [
+          "Went on as",
+          <Link
+            key="r"
+            to="/runs/$runId"
+            params={{ runId: a.resumed_by }}
+            className={cn(LINK, "font-mono")}
+          >
+            {shortId(a.resumed_by)}
+          </Link>,
+        ],
+        !!a.call_id && [
+          "Call",
+          <CopyId key="c" id={a.call_id} label="call id" />,
         ],
         place && [
           c?.turn_key ? "Session" : "Run",

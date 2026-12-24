@@ -143,6 +143,23 @@ describe("runs that are one run to the reader", () => {
     expect([middle.prev_from, middle.next_from]).toEqual([0, 3])
   })
 
+  it("say the span of a decided call once", async () => {
+    vi.spyOn(api, "runSteps").mockImplementation((id, q = {}) =>
+      Promise.resolve({
+        ...pageOf(totals[id], q, id),
+        // Both a run that waited and the one that went on have it.
+        spans: ["decided", `own-${id}`].map((s) => ({ span_id: s })) as never,
+      })
+    )
+    const all = await readSteps({ runs }, { tail: true })
+    expect(all.spans?.map((s) => s.span_id).sort()).toEqual([
+      "decided",
+      "own-a",
+      "own-b",
+      "own-c",
+    ])
+  })
+
   it("map a step back to the run that took it", () => {
     expect([0, 1, 2, 3].map((n) => partOf(runs, n))).toEqual([
       { id: "a", step: 0 },

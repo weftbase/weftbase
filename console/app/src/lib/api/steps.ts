@@ -117,7 +117,13 @@ export async function readSteps(
     prev_from: start > 0 ? Math.max(0, start - limit) : null,
     next_from: more ? (steps.at(-1)?.step ?? start) + 1 : null,
     steps,
-    spans: pages.flatMap((p) => p.spans ?? []),
+    // A decided call's span is of both runs: the one that waited and the
+    // one that went on.
+    spans: [
+      ...new Map(
+        pages.flatMap((p) => p.spans ?? []).map((s) => [s.span_id, s])
+      ).values(),
+    ],
     spans_more: pages.some((p) => p.spans_more),
   }
 }

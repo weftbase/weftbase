@@ -667,6 +667,12 @@ describe("scale and ticks", () => {
     ])
     const narrow = ticks(s, 0, s.length, 240)
     expect(narrow.map((t) => t.label)).toEqual(["0s", "30s", "1m"])
+    // Over before its second tick would come: they stand closer.
+    const short = makeScale(0, 7660)
+    expect(ticks(short, 0, 22_600, 266).map((t) => t.label)).toEqual([
+      "0s",
+      "5s",
+    ])
     // Zoomed into 2 s: sub-second ticks.
     const zoomed = ticks(s, 10_000, 12_000, 900)
     expect(zoomed[0].label).toBe("10s")

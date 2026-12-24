@@ -1008,7 +1008,7 @@ it("asks the server again until it says that the time is over", async () => {
 }, 10_000)
 
 it("names who decided, and never only a key", async () => {
-  operatorDecides("1", { status: "approved" })
+  operatorDecides("1", { status: "approved", resumed_by: "run_next" })
   operatorDecides("2", {
     status: "approved",
     actor: { kind: "key", id: "key_01ABCDEF4HH1" },
@@ -1017,6 +1017,11 @@ it("names who decided, and never only a key", async () => {
   operatorDecides("3", { status: "expired", actor: { kind: "system" } })
   await open("/approvals?status=decided&id=1")
   await says(/Approved by Support desk/)
+  // The run that went on, and the call by its id.
+  expect(
+    within(card()).getByRole("link", { name: "run_next" }).getAttribute("href")
+  ).toBe("/runs/run_next")
+  within(card()).getByText("call_1")
   fireEvent.click(rows()[1])
   await says(/Approved by API key …4HH1/)
   fireEvent.click(rows()[2])

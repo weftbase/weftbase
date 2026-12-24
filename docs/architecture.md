@@ -42,7 +42,8 @@ A session's status is its newest turn's. A turn that a limit or a stop
 condition ended reads `unknown`, because weft does not record the end of a
 turn; it reads `running` for the first 30 s.
 
-A step is `ok`, `error`, `waiting` or `running`. One document keeps
+A step is `ok`, `error`, `waiting`, `running` or `unknown` (the records
+stop inside it); a call has these and `denied`. One document keeps
 weft's word `parked` for `waiting`: the ledger's own, which
 `POST /v1/runs`, `GET /v1/runs/{id}/status` and
 `POST /v1/runs/{id}/cancel` answer.
