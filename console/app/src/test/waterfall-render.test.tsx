@@ -1,5 +1,4 @@
-// The waterfall mounted: compact mode (what a session turn embeds) and
-// full mode, on small trees. jsdom has no layout: every element is given
+// The waterfall mounted, on small trees. jsdom has no layout: every element is given
 // one width, so bars have lengths to compare.
 import {
   cleanup,
@@ -71,23 +70,17 @@ beforeAll(() => {
 afterEach(cleanup)
 
 describe("TraceWaterfall", () => {
-  it("compact: rows and ruler, no search or legend", () => {
+  it("draws a row for each span, and a click chooses one", () => {
     const onSelect = vi.fn()
     render(
-      <TraceWaterfall
-        compact
-        trace={{ spans, rootRunId: "r" }}
-        onSelect={onSelect}
-      />
+      <TraceWaterfall trace={{ spans, rootRunId: "r" }} onSelect={onSelect} />
     )
     expect(screen.getAllByRole("treeitem")).toHaveLength(3)
-    expect(screen.queryByLabelText("Search steps")).toBeNull()
-    expect(screen.queryByRole("group", { name: "Show only" })).toBeNull()
     fireEvent.click(screen.getByText("lookup_order", { exact: true }))
     expect(onSelect).toHaveBeenCalledWith("c")
   })
 
-  it("full: search filters, and nothing plays", () => {
+  it("search filters, and nothing plays", () => {
     render(<TraceWaterfall trace={{ spans, rootRunId: "r" }} selected="c" />)
     for (const name of [/play/i, /pause/i, /restart/i, /step$/i])
       expect(screen.queryByRole("button", { name })).toBeNull()

@@ -114,7 +114,7 @@ export interface TraceAttempt {
 }
 
 export interface TraceNode {
-  /** The span id (the value of `?span=`), or a synthetic id. */
+  /** The span id (a raw trace's `?span=`), or a synthetic id. */
   id: string
   /** Other ids that select this row (a folded handoff's tool span, the
    * later root spans of a chain). */
@@ -1111,40 +1111,6 @@ export function ancestorIds(model: TraceModel, id: string): string[] {
   const out: string[] = []
   for (let n = model.byId.get(id)?.parent; n; n = n.parent) out.push(n.id)
   return out
-}
-
-/** failingNode: the step a failed run failed at: the failed call that
- * ended last, else the deepest failed agent. */
-export function failingNode(model: TraceModel): TraceNode | undefined {
-  let call: TraceNode | undefined
-  let agent: TraceNode | undefined
-  for (const n of model.nodes) {
-    if (!n.failed) continue
-    if (n.base === "agent") {
-      if (!agent || n.depth >= agent.depth) agent = n
-    } else if (!call || n.end >= call.end) call = n
-  }
-  return call ?? agent
-}
-
-/** waitingNode: the row of the wait that is still open. */
-export function waitingNode(model: TraceModel): TraceNode | undefined {
-  return (
-    model.nodes.find((n) => n.kind === "waiting" && n.wait?.to === null) ??
-    [...model.nodes].reverse().find((n) => n.kind === "waiting")
-  )
-}
-
-/** landingSelection: what a run page opens with. A failed run opens on
- * the failing step, a waiting run on the waiting row, anything else
- * with nothing selected. */
-export function landingSelection(
-  model: TraceModel,
-  status: string
-): string | undefined {
-  if (status === "failed") return failingNode(model)?.id
-  if (status === "waiting") return waitingNode(model)?.id
-  return undefined
 }
 
 // ── Figures ─────────────────────────────────────────────────────────
