@@ -105,7 +105,9 @@ func ofApp(r any) bool { return str(r, "namespace") != "" }
 func ofDesk(r any) bool { return at(r, "namespace") == deskNamespace }
 
 // refundTalk is the refunds conversation of two turns and one approval.
-func refundTalk(s any) bool { return at(s, "agent") == "refunds" && at(s, "runs") == 3.0 }
+func refundTalk(s any) bool {
+	return at(s, "first_prompt") == shop.AskRefund && at(s, "turns") == 2.0
+}
 
 // tally counts rows by the string at key.
 func tally(rows []any, key string) map[string]int {
