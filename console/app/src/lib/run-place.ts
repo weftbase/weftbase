@@ -18,7 +18,10 @@ type Row = Pick<
  * run's own: its session, at its turn, or the run whose call started it.
  * undefined: the run has a page of its own. */
 export function placeOfRun(run: Row, search: RunSearch) {
-  const { view, step, call } = search
+  const { view } = search
+  // A run that was lost before its first step has none to open: its turn
+  // says what became of it.
+  const { step, call } = run.steps > 0 ? search : {}
   if (run.session_id && run.turn_key) {
     const {
       to,
@@ -46,6 +49,7 @@ export function placeOfRun(run: Row, search: RunSearch) {
  * step when it is one step. */
 function stepOf(run: Row, step: number | undefined): number | undefined {
   const first = run.first_step ?? 0
+  if (run.steps === 0) return undefined
   if (step !== undefined) return first + step
   return first > 0 || run.steps === 1 ? first : undefined
 }

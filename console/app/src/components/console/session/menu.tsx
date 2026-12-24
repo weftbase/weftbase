@@ -31,7 +31,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { ApiError, actionError } from "@/lib/api/errors"
+import { actionError, isNotFound, wasRefused } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import type { ExportFormat } from "@/lib/api/http"
 import { forget } from "@/lib/api/queries"
@@ -188,7 +188,7 @@ export function WorkspaceMenu({
 /** Why a session or a run was not deleted. The server refuses (409)
  * while a run is queued, running or waiting. */
 export function deleteError(what: "session" | "run", e: unknown): string {
-  if (e instanceof ApiError && e.status === 409)
+  if (wasRefused(e) && e.status === 409)
     return what === "session"
       ? "A run of this session is still going. Cancel it first, then delete."
       : "This run is still going. Cancel it first, then delete."
@@ -218,8 +218,21 @@ function DeleteDialog({
   const id = runs?.at(-1)
   const del = useMutation({
     mutationFn: async () => {
-      if (what === "run" && id) await api.deleteRun(id)
-      else if (session) await api.deleteSession(session)
+      const [remove, read] =
+        what === "run" && id
+          ? [() => api.deleteRun(id), () => api.run(id)]
+          : session
+            ? [() => api.deleteSession(session), () => api.session(session)]
+            : []
+      try {
+        await remove?.()
+      } catch (e) {
+        // Gone is what was asked for, whoever answered.
+        const gone = wasRefused(e)
+          ? isNotFound(e)
+          : await read?.().then(() => false, isNotFound)
+        if (!gone) throw e
+      }
     },
     onSuccess: () => {
       if (what === "run" && runs) forget(qc, { runs, session })

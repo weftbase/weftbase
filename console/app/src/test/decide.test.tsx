@@ -147,6 +147,8 @@ let slow: Map<string, () => void>
 let broken: Set<string>
 /** How the server answers a decision; undefined: it takes it. */
 let refusal: (() => Promise<Response>) | undefined
+/** What comes instead of an approval's document. */
+let unread: (() => Promise<Response>) | undefined
 let read: string[]
 let sent: { path: string; body: Record<string, unknown> }[]
 /** How far the server's clock is from this computer's; undefined: its
@@ -227,6 +229,7 @@ function answer(url: URL, init?: RequestInit): Promise<Response> {
     return json(a)
   }
   if (path.startsWith("approvals/") && a) {
+    if (unread) return unread()
     if (broken.has(id)) return error(503, "unavailable")
     const doc = () => json({ ...a, context: context(contexts[id]) })
     if (!slow.has(id)) return doc()
@@ -254,6 +257,7 @@ beforeEach(() => {
   slow = new Map()
   broken = new Set()
   refusal = undefined
+  unread = undefined
   read = []
   sent = []
   ahead = 0
@@ -673,6 +677,13 @@ const LOST: [string, () => Promise<Response>][] = [
   ["a proxy's 502", html(502)],
   ["a proxy's 504", html(504)],
   ["a proxy's 408", html(408)],
+  ["a proxy's 403", html(403)],
+  ["a proxy's 429", html(429)],
+  ["a proxy's 403 in JSON", () => json({ message: "Forbidden" }, 403)],
+  [
+    "a proxy's 409 with a code of its own",
+    () => json({ error: { code: 409, message: "Conflict" } }, 409),
+  ],
   ["a page of a proxy", html(200)],
   ["another answer than the approval", () => json({ ok: true })],
   ["a lost connection", () => Promise.reject(new TypeError("Failed to fetch"))],
@@ -703,7 +714,7 @@ it.each(LOST)("reads what counted after %s", async (_, lost) => {
   expect(text(within(card()).getByRole("status"))).toMatch(/No reply came/)
 })
 
-it.each(LOST.filter(([how]) => /503|502|connection/.test(how)))(
+it.each(LOST.filter(([how]) => /503|502|429|connection/.test(how)))(
   "lets one send again after %s only when the call still waits",
   async (_, lost) => {
     refusal = () => {
@@ -737,6 +748,19 @@ it.each(LOST.filter(([how]) => /503|502|connection/.test(how)))(
     expect(text(card())).not.toMatch(/No reply came/)
   }
 )
+
+it("does not say that a call is gone because a proxy does not find it", async () => {
+  await open("/approvals?id=1")
+  await ready()
+  refusal = () => {
+    unread = html(404)
+    return html(403)()
+  }
+  await press("a")
+  await yes()
+  await says(/It is not known whether your answer counted/)
+  expect(text(card())).not.toMatch(/gone|deleted/)
+})
 
 it("says that it does not know when it cannot read it either", async () => {
   refusal = () => {
@@ -894,6 +918,28 @@ it("shows the characters nobody can see, wherever the arguments are", async () =
     '"note": "to ⟨U+202E⟩evil⟨U+202C⟩ a⟨U+200B⟩b"'
   )
   expect(card().textContent).toContain('"id⟨U+2066⟩": ')
+})
+
+it("marks what looks like a space or like nothing, in keys too", async () => {
+  all = [ask("1", { args: { "payee\u2800": "Acme\u3164Ltd\u00A0\uFE0F" } })]
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  const oneLine = "payee⟨U+2800⟩ Acme⟨U+3164⟩Ltd⟨U+00A0⟩⟨U+FE0F⟩"
+  const asked = within(card()).getByRole("group", { name: /Approve/ })
+  expect(asked.textContent).toContain(oneLine)
+  expect(rows()[0].textContent).toContain(oneLine)
+  expect(card().textContent).toContain(
+    '"payee⟨U+2800⟩": "Acme⟨U+3164⟩Ltd⟨U+00A0⟩⟨U+FE0F⟩"'
+  )
+})
+
+it("leaves an emoji in what the user and the agent wrote", async () => {
+  contexts["1"] = { input: "Thanks ❤️ 👩‍💻", text: "Sure ✔️" }
+  await open("/approvals?id=1")
+  await ready()
+  expect(card().textContent).toContain("Thanks ❤️ 👩‍💻")
+  expect(card().textContent).toContain("Sure ✔️")
 })
 
 it("says at once that the time is over, and takes the buttons away", async () => {

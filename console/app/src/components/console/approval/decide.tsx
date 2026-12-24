@@ -9,9 +9,9 @@ import {
   cameLate,
   decide,
   refusedText,
-  wasRefused,
 } from "@/lib/api/approvals"
 import type { Decision, DecisionInput } from "@/lib/api/approvals"
+import { wasRefused } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { q } from "@/lib/api/queries"
 import type { Approval, ApprovalContext } from "@/lib/api/types"

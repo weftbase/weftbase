@@ -60,7 +60,11 @@ export function usd(n: number): string {
 
 /** What a cost is read from: a price, or the known part of one. */
 export type CostLike = Pick<CostFields, "cost_usd" | "cost_known"> &
-  Partial<Pick<CostFields, "cost_reason" | "unpriced_models">> & {
+  Partial<
+    Pick<CostFields, "cost_reason" | "cost_badge" | "unpriced_models">
+  > & {
+    /** The run is going, or its end never came. */
+    usage_partial?: boolean
     cost_partial?: { usd: number; priced?: number; of?: number }
   }
 
@@ -69,20 +73,44 @@ export type CostLike = Pick<CostFields, "cost_usd" | "cost_known"> &
  * "unknown", never "$0". */
 export function cost(c: CostLike | null | undefined): string {
   if (!c) return DASH
-  if (c.cost_known && c.cost_usd !== null) return usd(c.cost_usd)
-  if (c.cost_partial && c.cost_partial.usd > 0)
-    return `at least ${usd(c.cost_partial.usd)}`
-  return "unknown"
+  if (isWhole(c)) return usd(c.cost_usd ?? 0)
+  const known = knownCost(c)
+  return known > 0 ? `at least ${usd(known)}` : "unknown"
+}
+
+/** isWhole: the cost is known, and nothing is still to be added. */
+export const isWhole = (c: CostLike): boolean =>
+  c.cost_known && c.cost_usd !== null && !c.usage_partial
+
+/** knownCost: the cost, or the part of it that is known. */
+export const knownCost = (c: CostLike): number =>
+  c.cost_usd ?? c.cost_partial?.usd ?? 0
+
+/** isPart: the tokens counted are not all that were used: of a run that
+ * did not report its end, or of a sum that has one in it. */
+export const isPart = (c: CostLike | null | undefined): boolean =>
+  !!c && (c.usage_partial === true || c.cost_badge === "unknown")
+
+/** tokensOf: tokens, "at least" so many when they are a part. */
+export const tokensOf = (n: number, c: CostLike | null | undefined): string =>
+  n > 0 && isPart(c) ? `at least ${tokens(n)}` : tokens(n)
+
+/** costReason: why a figure is not the whole cost. */
+export const costReason = (c: CostLike): string | undefined => {
+  if (!c.usage_partial) return c.cost_reason
+  const part = "only the steps that have ended are counted"
+  // Of a price that is known, the server's reason is a note.
+  return c.cost_known || !c.cost_reason ? part : `${part}; ${c.cost_reason}`
 }
 
 /** costNote: why a cost is not the whole sum, or what the server says of
  * a known one ("scripted model"). undefined: nothing to say. */
 export function costNote(c: CostLike | null | undefined): string | undefined {
   if (!c) return undefined
-  if (c.cost_known) return c.cost_reason
+  if (isWhole(c)) return c.cost_reason
   const models = c.unpriced_models ?? []
   const why =
-    c.cost_reason ??
+    costReason(c) ??
     (models.length > 0 ? `no price for ${models.join(", ")}` : undefined)
   const head = cost(c) === "unknown" ? "Not known" : "Not the whole cost"
   return why ? `${head}: ${why}` : head
@@ -146,12 +174,20 @@ const ESCAPED: Record<string, string> = {
   "\t": "\\t",
 }
 
+/** What draws nothing, or only a gap: controls and their like (lone
+ * surrogates, private and unassigned codes), what Unicode says to ignore,
+ * every space but the plain one, and a few letters and symbols whose
+ * picture is blank. */
+const UNSEEN =
+  /[\u{16FE4}\p{C}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u2800\uFFFC\u{13441}\u{13442}\u{1D159}]|(?! )\p{Zs}/gu
+
 /** visible marks the characters that nobody can see, or that turn the
  * text around them, with their code: "⟨U+202E⟩". What a person decides
- * by must read as what runs. */
+ * by must read as what runs. For recorded values (a call's arguments,
+ * JSON), not for prose: there it would break an emoji into its parts. */
 export const visible = (s: string): string =>
   s.replace(
-    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    UNSEEN,
     (c) =>
       ESCAPED[c] ??
       `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`

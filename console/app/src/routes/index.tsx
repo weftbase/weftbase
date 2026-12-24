@@ -23,7 +23,7 @@ import { LivePill, Status } from "@/components/console/status"
 import { q } from "@/lib/api/queries"
 import type { Approval, RunRow } from "@/lib/api/types"
 import { argsSummary } from "@/lib/approval-view"
-import { count, duration, percent, tokens } from "@/lib/format"
+import { count, duration, percent } from "@/lib/format"
 import { rowCause, rowStatus, rowTimes } from "@/lib/runs"
 import {
   BREAKDOWNS,
@@ -565,16 +565,16 @@ function breakdownColumns(
     },
     {
       key: "tokens",
-      hideBelow: 710,
+      hideBelow: 760,
       header: "Tokens",
-      width: "72px",
+      width: "120px",
       align: "right",
       mono: true,
       cell: (r) =>
         r.tokens === undefined ? (
           "—"
         ) : (
-          <Num to={link(r, { sort: "tokens" })}>{tokens(r.tokens)}</Num>
+          <Num to={link(r, { sort: "tokens" })}>{r.tokens}</Num>
         ),
     },
     {
@@ -595,7 +595,7 @@ function breakdownColumns(
     },
     {
       key: "spark",
-      hideBelow: 830,
+      hideBelow: 880,
       header: RANGE_LABEL[range],
       width: "110px",
       align: "right",

@@ -30,7 +30,7 @@ import {
 import type { Item } from "@/components/console/session/model"
 import { deleteError } from "@/components/console/session/menu"
 import { timelineOf } from "@/components/console/session/timeline-input"
-import { ApiError } from "@/lib/api/errors"
+import { ApiError, NO_CODE } from "@/lib/api/errors"
 import {
   loadSessions,
   mergeEarlier,
@@ -995,7 +995,10 @@ describe("the windowed conversation", () => {
       "This run is still going. Cancel it first, then delete."
     )
     expect(deleteError("run", new ApiError(500, "internal", "boom"))).toBe(
-      "boom"
+      "It is not known whether it was done. boom. Look before you try again."
+    )
+    expect(deleteError("run", new ApiError(409, NO_CODE, "x"))).toMatch(
+      /^It is not known/
     )
   })
 })

@@ -9,7 +9,15 @@ import type {
   SessionDetail,
   SessionRow,
 } from "@/lib/api/types"
-import { DASH, cost, costNote, count, dateTime, tokens } from "@/lib/format"
+import {
+  cost,
+  costNote,
+  count,
+  DASH,
+  dateTime,
+  tokens,
+  tokensOf,
+} from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { SessionLink } from "../marker"
@@ -229,7 +237,7 @@ export function SessionFacts({
         </Row>
         <Row label="Tokens" mono>
           <span>
-            {tokens(s.usage.input_tokens + s.usage.output_tokens)}
+            {tokensOf(used, s)}
             <span className="ml-1.5 font-sans text-muted-foreground">
               {tokens(s.usage.input_tokens)} in ·{" "}
               {tokens(s.usage.output_tokens)} out
@@ -256,7 +264,7 @@ export function SessionFacts({
               title={[a.title, costNote(a.cost)].filter(Boolean).join("\n")}
             >
               <span>
-                {tokens(a.usage.input_tokens + a.usage.output_tokens)}
+                {tokensOf(a.usage.input_tokens + a.usage.output_tokens, a.cost)}
                 <span className="ml-1.5 font-sans text-muted-foreground">
                   {a.cost ? costWords(a.cost) : "cost unknown"}
                 </span>

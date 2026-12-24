@@ -22,7 +22,14 @@ import type {
   TurnStatus,
   Usage,
 } from "@/lib/api/types"
-import { cost, costNote, dateTime, duration, tokens } from "@/lib/format"
+import {
+  cost,
+  costNote,
+  dateTime,
+  duration,
+  tokens,
+  tokensOf,
+} from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 
 // ── The summary line ────────────────────────────────────────────────
@@ -117,7 +124,7 @@ export function apartOf(
 export function summaryTitle(t: ConversationTurn): string | undefined {
   if (t.run_count === 0) return undefined
   const lines = [
-    `${tokens(t.usage.input_tokens)} tokens in, ${tokens(t.usage.output_tokens)} out`,
+    `${tokensOf(t.usage.input_tokens, t)} tokens in, ${tokens(t.usage.output_tokens)} out`,
   ]
   if (t.waited_ms > 0 || t.waiting)
     lines.push("The time it waited for a person is not in its own time")
@@ -125,7 +132,7 @@ export function summaryTitle(t: ConversationTurn): string | undefined {
   if (why) lines.push(why)
   for (const a of apartOf(t))
     lines.push(
-      `${a.label}, not in these figures: ${tokens(a.usage.input_tokens)} tokens in, ${tokens(a.usage.output_tokens)} out, ${a.cost ? costWords(a.cost) : "cost unknown"}`
+      `${a.label}, not in these figures: ${tokensOf(a.usage.input_tokens, a.cost)} tokens in, ${tokens(a.usage.output_tokens)} out, ${a.cost ? costWords(a.cost) : "cost unknown"}`
     )
   if (t.run_count > 1) lines.push(`${t.run_count} runs`)
   return lines.join("\n")
@@ -136,6 +143,10 @@ export function costWords(c: CostLike): string {
   const s = cost(c)
   return s === "unknown" ? "cost unknown" : s
 }
+
+/** costFact is a cost beside its label. */
+export const costFact = (c: CostLike): string =>
+  cost(c) === "unknown" ? "not known" : cost(c)
 
 // ── What a turn without a reply says ────────────────────────────────
 

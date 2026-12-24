@@ -1,1 +1,0 @@
-import{a as e}from"./dist-BNl133-x.js";import{_n as t,gn as n}from"./index-BWheRgtt.js";function r(r){let i=e();return t(i.stores.location,n(r,i))}export{r as t};

@@ -9,6 +9,7 @@ import * as React from "react"
 
 import { JsonView } from "@/components/console/json-view"
 import type { ContentPart, Message } from "@/lib/api/types"
+import { argsText } from "@/lib/approval-view"
 import { bytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -48,10 +49,13 @@ export function Value({
   value,
   depth = 2,
   tone,
+  args,
 }: {
   value: unknown
   depth?: number
   tone?: "danger"
+  /** They are the arguments of a call: what nobody can see is marked. */
+  args?: boolean
 }) {
   const parsed = typeof value === "string" ? parseJson(value) : value
   if (parsed !== undefined && parsed !== null && typeof parsed === "object")
@@ -64,7 +68,11 @@ export function Value({
           "border-danger/30 bg-danger-muted text-danger-foreground"
       )}
     >
-      {typeof value === "string" ? value || "(empty)" : JSON.stringify(value)}
+      {args
+        ? argsText(value)
+        : typeof value === "string"
+          ? value || "(empty)"
+          : JSON.stringify(value)}
     </div>
   )
 }
@@ -175,10 +183,10 @@ function Part({
           icon={WrenchIcon}
           name={name}
           what="call"
-          summary={preview(p.args)}
+          summary={preview(argsText(p.args))}
           onOpen={onCall && id ? () => onCall(id, name) : undefined}
         >
-          <Value value={p.args} />
+          <Value value={p.args} args />
         </Line>
       )
     }

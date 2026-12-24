@@ -117,7 +117,7 @@ export function InspectCall({
           {args === null || args === undefined ? (
             <Muted>The arguments were not recorded.</Muted>
           ) : (
-            <Value value={args} depth={3} />
+            <Value value={args} depth={3} args />
           )}
           {!full && c.args_bytes > 2048 && (
             <Muted>

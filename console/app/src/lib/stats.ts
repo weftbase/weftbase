@@ -15,7 +15,15 @@ import type {
   StatsTotal,
   StatsTurns,
 } from "./api/types"
-import { DASH, cost, costNote, count, percent, tokens } from "./format"
+import {
+  DASH,
+  cost,
+  costNote,
+  count,
+  percent,
+  tokens,
+  tokensOf,
+} from "./format"
 import type { Breakdown, RunsSearch } from "./search"
 
 export interface Figure {
@@ -127,7 +135,7 @@ export function figuresOf(t: OutcomeBucket): {
       title: costOf(t, used).costTitle,
     },
     tokens: {
-      value: used === 0 ? DASH : tokens(used),
+      value: used === 0 ? DASH : tokensOf(used, t),
       hint:
         used === 0
           ? undefined
@@ -159,7 +167,7 @@ export interface BreakdownRow {
   p50: number | undefined
   p95: number | undefined
   /** undefined: none to count (a tool call has no tokens). */
-  tokens: number | undefined
+  tokens: string | undefined
   cost: string
   costTitle?: string
   spark: SparkPoint[]
@@ -221,7 +229,7 @@ function agentRow(g: StatsGroup): BreakdownRow {
     turnsNote: g.turns ? turnsNote(g.turns) : undefined,
     failureNote: finished > 0 ? failureNote(o) : "No run has finished",
     ...ms(o.duration_ms),
-    tokens: used > 0 ? used : undefined,
+    tokens: used > 0 ? tokensOf(used, o) : undefined,
     cost: own.cost,
     costTitle:
       [own.costTitle, ...agentApart(g)].filter(Boolean).join("\n") || undefined,
@@ -253,7 +261,7 @@ function callRow(
         ? `${count(g.failed_calls)} of ${count(g.calls)} ${unit} failed`
         : undefined,
     ...ms(g.duration_ms),
-    tokens: used > 0 ? used : undefined,
+    tokens: used > 0 ? tokensOf(used, g) : undefined,
     ...costOf(g, used),
     spark: g.series.map((b) => ({ total: b.calls, failed: b.failed_calls })),
     link,
@@ -269,7 +277,7 @@ function errorRow(g: StatsGroup): BreakdownRow {
     runs: g.runs,
     failureRate: null,
     ...ms(g.duration_ms),
-    tokens: used > 0 ? used : undefined,
+    tokens: used > 0 ? tokensOf(used, g) : undefined,
     ...costOf(g, used),
     spark: g.series.map((b) => ({ total: b.runs, failed: b.failed })),
     link,

@@ -7,10 +7,18 @@ import { q } from "@/lib/api/queries"
 import { useSteps } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
 import type { StepLine, TurnRow } from "@/lib/api/types"
-import { cost, costNote, count, dateTime, duration, tokens } from "@/lib/format"
+import {
+  costNote,
+  count,
+  dateTime,
+  duration,
+  tokens,
+  tokensOf,
+} from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
+import { costFact } from "../model"
 import { RecordedError } from "../recorded-error"
 import { useWorkspace } from "../workspace-context"
 import { RunConfiguration } from "./configuration"
@@ -76,9 +84,9 @@ export function InspectRun({
             [
               "Tokens",
               used > 0 &&
-                `${tokens(f.usage.input_tokens)} in, ${tokens(f.usage.output_tokens)} out`,
+                `${tokensOf(f.usage.input_tokens, f)} in, ${tokens(f.usage.output_tokens)} out`,
             ],
-            ["Cost", used > 0 && (f.cost_known ? cost(f) : "not known")],
+            ["Cost", used > 0 && costFact(f)],
             ["About the cost", used > 0 && costNote(f)],
             ["Ended by", f.stopped_by?.replace(/_/g, " ")],
             [

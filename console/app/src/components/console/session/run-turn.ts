@@ -43,9 +43,8 @@ export function turnOfRun(
     (n, w) => n + (w.to ? Date.parse(w.to) - Date.parse(w.from) : 0),
     0
   )
-  const { cost_usd, cost_known, cost_reason, cost_partial } = billOf(
-    parts.map((r) => ({ ...r, chain: undefined }))
-  )
+  const { cost_usd, cost_known, cost_badge, cost_reason, cost_partial } =
+    billOf(parts.map((r) => ({ ...r, chain: undefined })))
   const asked = open.flatMap((w) => w.requested_at ?? []).sort()
   const until = open.flatMap((w) => w.expires_at ?? []).sort()
   return {
@@ -81,6 +80,7 @@ export function turnOfRun(
     usage: last.chain?.usage ?? last.usage,
     cost_usd,
     cost_known,
+    cost_badge,
     cost_reason,
     cost_partial: cost_partial as ConversationTurn["cost_partial"],
     input: input ?? first.prompt_preview ?? "",

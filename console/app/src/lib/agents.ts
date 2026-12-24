@@ -1,7 +1,7 @@
 // The inventory in words: what the Agents screens say about the
 // registry's answers. Pure.
 
-import { ApiError } from "./api/errors"
+import { actionError, wasRefused } from "./api/errors"
 import type {
   ManifestLimits,
   StoredManifest,
@@ -114,9 +114,9 @@ export function manifestAgent(
 /** moveError says why a label did not move. A 409 is the compare and
  * swap refusing: someone moved the label first. */
 export function moveError(e: unknown, label: string): string {
-  if (e instanceof ApiError && e.status === 409)
+  if (wasRefused(e) && e.status === 409)
     return `The ${label} label was moved by someone else while this was open, so nothing changed. The versions below are current: check where ${label} points now and move it again if you still want to.`
-  if (e instanceof ApiError && e.status === 403)
+  if (wasRefused(e) && e.status === 403)
     return "This credential may not move labels."
-  return e instanceof Error ? e.message : String(e)
+  return actionError(e)
 }

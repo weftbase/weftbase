@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Textarea } from "@/components/ui/textarea"
-import { actionError } from "@/lib/api/errors"
+import { actionError, wasRefused } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { afterRunWrite } from "@/lib/api/queries"
 import type { TurnStatus } from "@/lib/api/types"
@@ -45,15 +45,18 @@ export function RunActions({
     onSettled: refresh,
   })
   const why = CANCEL[status]
+  const failed =
+    cancel.error &&
+    `${wasRefused(cancel.error) ? "Not cancelled: " : ""}${actionError(cancel.error)}`
   return (
     <>
-      {why && cancel.error && (
+      {why && failed && (
         <span
           role="alert"
           className="max-w-64 truncate text-xs text-danger-foreground"
-          title={actionError(cancel.error)}
+          title={failed}
         >
-          Not cancelled: {actionError(cancel.error)}
+          {failed}
         </span>
       )}
       {status === "running" && <SendMessage runId={runId} onSent={refresh} />}

@@ -12,7 +12,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { ApiError } from "@/lib/api/errors"
+import { ApiError, NO_CODE } from "@/lib/api/errors"
 import type * as HttpModule from "@/lib/api/http"
 import { RunActions } from "@/components/console/session/actions"
 import { appUrl } from "@/components/console/session/header"
@@ -27,14 +27,15 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/console/compare/dialog", () => ({
   CompareDialog: () => null,
 }))
-const { steer, cancel, deleteRun } = vi.hoisted(() => ({
+const { steer, cancel, deleteRun, run } = vi.hoisted(() => ({
   steer: vi.fn(() => new Promise(() => {})), // never answers: in flight
   cancel: vi.fn(),
   deleteRun: vi.fn(),
+  run: vi.fn(),
 }))
 vi.mock("@/lib/api/http", async (orig) => {
   const m = await orig<typeof HttpModule>()
-  return { ...m, api: { ...m.api, steer, cancel, deleteRun } }
+  return { ...m, api: { ...m.api, steer, cancel, deleteRun, run } }
 })
 
 afterEach(() => {
@@ -99,6 +100,17 @@ describe("Cancel", () => {
   })
 })
 
+describe("a proxy's no", () => {
+  it("is not said to be the server's", async () => {
+    cancel.mockRejectedValueOnce(new ApiError(403, NO_CODE, "HTTP 403"))
+    mount("running")
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }))
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toMatch(/^It is not known whether it was done/)
+    expect(alert.textContent).not.toMatch(/Not cancelled/)
+  })
+})
+
 describe("Open in app", () => {
   it("is a link only for http and https addresses", () => {
     expect(appUrl("https://shop.example/orders/1")).toBe(
@@ -160,5 +172,42 @@ describe("Delete", () => {
       ["approvals"],
     ])
       expect(keys).toContain(JSON.stringify(k))
+  })
+
+  const ask = async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <WorkspaceMenu
+          run={{ ids: ["run_1"], title: "The run", hasChildren: false }}
+        />
+      </QueryClientProvider>
+    )
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "More actions" }),
+      { button: 0, ctrlKey: false }
+    )
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Delete run/ }))
+    fireEvent.click(await screen.findByRole("button", { name: "Delete run" }))
+  }
+  it("looks whether it is gone when no clear answer came", async () => {
+    deleteRun.mockRejectedValueOnce(new ApiError(429, NO_CODE, "HTTP 429"))
+    run.mockRejectedValueOnce(new ApiError(404, "not_found", "no such run"))
+    await ask()
+    await waitFor(() => expect(navigate).toHaveBeenCalled())
+    expect(run).toHaveBeenCalledWith("run_1")
+  })
+  it("says that it is not known when it is still there", async () => {
+    deleteRun.mockRejectedValueOnce(new ApiError(429, NO_CODE, "HTTP 429"))
+    run.mockResolvedValueOnce({ id: "run_1" })
+    await ask()
+    const alert = await screen.findByRole("alert")
+    expect(alert.textContent).toMatch(/^It is not known/)
+    expect(navigate).not.toHaveBeenCalled()
+  })
+  it("does not look when the server refused it", async () => {
+    deleteRun.mockRejectedValueOnce(new ApiError(409, "run_active", "x"))
+    await ask()
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Cancel it/)
+    expect(run).not.toHaveBeenCalled()
   })
 })
