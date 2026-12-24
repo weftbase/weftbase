@@ -82,11 +82,16 @@ func sendStockTraces(ctx context.Context, speed shop.Speed, base, key string) er
 				str("http.request.method", "POST"), num("http.response.status_code", 201)),
 		),
 	}}
+	return postOTLP(ctx, base, key, "/otlp/v1/traces", body)
+}
+
+// postOTLP sends one OTLP/JSON export request.
+func postOTLP(ctx context.Context, base, key, path string, body any) error {
 	b, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", base+"/otlp/v1/traces", bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, "POST", base+path, bytes.NewReader(b))
 	if err != nil {
 		return err
 	}
@@ -98,7 +103,7 @@ func sendStockTraces(ctx context.Context, speed shop.Speed, base, key string) er
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("POST /otlp/v1/traces: %s", resp.Status)
+		return fmt.Errorf("POST %s: %s", path, resp.Status)
 	}
 	return nil
 }

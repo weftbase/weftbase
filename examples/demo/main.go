@@ -5,6 +5,7 @@
 //
 //	go run ./examples/demo            # from the repository root
 //	go run ./examples/demo -every 0   # the first batch only
+//	go run ./examples/demo -large     # and two sessions of some 10,000 steps
 //
 // The agents (package shop) are programs of their own, as every agent on
 // Weftbase is: the demo compiles ./build and the node runs each binary as
@@ -17,16 +18,17 @@
 // prod label to the second version and back (rollout), while neither
 // build stops.
 //
-// Three small agents (shop/extras.go) add the less common things a run
-// can be, stock.go sends traces that are not weft runs, and threads.go
-// holds a conversation kept by weft's thread package in this process.
+// The agents of shop/extras.go and shop/warehouse.go add the less common
+// things a run can be, stock.go sends traces that are not weft runs, and
+// threads.go and office.go hold conversations kept by weft's thread
+// package in this process. A session's title says what it shows.
 // Every other run is admitted through the public API (POST /v1/runs), and
 // every model is scripted: succeeded runs with parallel tool calls, a
 // delegation to a subagent, a run that fails on a tool and one on the
 // model, a cancelled run, conversations of several turns, and refunds
 // that wait for a person (each parked call is an approval, decided
-// through /v1/approvals): some approved, one denied, one left pending for
-// you to decide.
+// through /v1/approvals): some approved, some denied, some left pending
+// for you to decide.
 package main
 
 import (
@@ -69,6 +71,7 @@ type config struct {
 	every   time.Duration // a new run this often after the first batch (0: never)
 	console string        // a Console dev server to print a second sign-in link for
 	pending int           // after the first batch, every Nth refund is left for a person (0: none)
+	large   bool          // after the first batch, the two sessions of some 10,000 steps
 	before  []scene       // played ahead of the first batch
 	serial  bool          // play the scenes one after the other
 	in      io.Reader     // Enter on it prints a fresh sign-in link (nil: never)
@@ -96,6 +99,7 @@ func main() {
 	flags.DurationVar(&cfg.every, "every", 4*time.Second, "start a new run this often after the first batch (0: never)")
 	flags.StringVar(&cfg.console, "console", "http://localhost:3000", "also print a sign-in link for a Console dev server at this `url` (\"\": none)")
 	flags.IntVar(&cfg.pending, "pending-every", 0, "after the first batch, leave every `n`th refund pending for you to decide (0: decide them all)")
+	flags.BoolVar(&cfg.large, "large", false, "after the first batch, also play one run and one turn of some 10,000 steps each (minutes)")
 	_ = flags.Parse(os.Args[1:])
 
 	if err := run(ctx, cfg, nil); err != nil {
@@ -124,7 +128,7 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	// another version.
 	say("building the agents…")
 	builds := []*build{{agents: "support", release: 1}, {agents: "support", release: 2},
-		{agents: "refunds", release: 1}, {agents: "refunds", release: 2}, {agents: "extras", release: 1}}
+		{agents: "refunds", release: 1}, {agents: "refunds", release: 2}, {agents: "extras", release: 1}, {agents: "labels", release: 1}}
 	for _, b := range builds {
 		if err := b.compile(ctx, dir); err != nil {
 			return err
@@ -137,9 +141,11 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	key := newKey()
 	logger := slog.New(slog.NewTextHandler(cfg.out, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	app, err := weftbase.New(weftbase.DataDir(dir), weftbase.BootstrapKey(key), weftbase.Logger(logger),
-		// A payout nobody decides is denied after a few seconds (the
-		// other agents' approvals wait for as long as it takes).
+		// A payout nobody decides is denied after a few seconds, a
+		// warehouse order after a quarter of an hour (the other agents'
+		// approvals wait for as long as it takes).
 		weftbase.AgentApprovalExpiry("payouts", max(time.Duration(float64(6*time.Second)*cfg.speed), 400*time.Millisecond)),
+		weftbase.AgentApprovalExpiry("warehouse", 15*time.Minute),
 		weftbase.TimerPoll(100*time.Millisecond))
 	if err != nil {
 		return err
@@ -155,8 +161,8 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	go func() { _ = srv.Serve(ln) }()
 	go func() { _ = app.Run(context.Background()) }()
 
-	// This process has runs of its own (threads.go): they report to the
-	// node like any app's, traces and log lines over OTLP.
+	// This process has runs of its own (threads.go, office.go): they
+	// report to the node like any app's, traces and log lines over OTLP.
 	flush := exporter.Install(exporter.Remote(base, key), otel.Service("weftbase-demo"), otel.Slog(), otel.NoEnv())
 
 	// The stop, in the order that loses nothing: this process sends what
@@ -173,22 +179,24 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 	}()
 
 	// Deploy them. The node keeps its own copy of each binary.
+	crash := filepath.Join(dir, "crash")
+	_ = os.Remove(crash) // an earlier demo's, in a directory that is kept
 	versions := map[string][]string{}
 	for _, b := range builds {
 		vs, err := app.Local(b.path,
-			weftbase.LocalEnv("DEMO_SPEED="+strconv.FormatFloat(cfg.speed, 'f', -1, 64)),
+			weftbase.LocalEnv("DEMO_SPEED="+strconv.FormatFloat(cfg.speed, 'f', -1, 64), "DEMO_CRASH="+crash),
 			weftbase.LocalOutput(cfg.out))
 		if err != nil {
 			return err
 		}
 		_ = os.Remove(b.path)
-		if b.agents != "extras" { // the agents deployed twice
+		if b.agents == "support" || b.agents == "refunds" { // deployed twice
 			versions[b.agents] = append(versions[b.agents], vs[0].ID)
 		}
 	}
 
 	// Labels: the first release is prod, the second is staging.
-	c := client{base: base, key: key}
+	c := client{base: base, key: key, crash: crash}
 	for agent, vs := range versions {
 		for i, label := range []string{"prod", "staging"} {
 			if err := c.post(ctx, "/v1/agents/"+agent+"/labels/"+label, map[string]any{"version": vs[i], "reason": "demo setup"}, nil); err != nil {
@@ -244,6 +252,19 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 		}
 		return err
 	}
+	if cfg.large {
+		say("playing one run and one turn of some 10,000 steps, for some minutes…")
+		start := time.Now()
+		// One after the other: both at once is more than the node stores
+		// as it comes, and the traces that must wait are dropped.
+		if err := c.playAll(ctx, speed, largeBatch(), true); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		say("the two long ones took %s", time.Since(start).Round(time.Second))
+	}
 	if cfg.every > 0 {
 		say("first batch done; a new run every %s (Ctrl-C to stop)", cfg.every)
 	} else {
@@ -285,15 +306,18 @@ func run(ctx context.Context, cfg config, ready func(url, key string)) error {
 // ── What gets played ─────────────────────────────────────────────────
 
 // scene is one conversation: an agent, the version to run ("" is the
-// prod label), the user's messages (each one is a run; more than one
-// makes a session), and what happens when a run waits for a person:
-// "approve", "deny", "leave pending", "expire" (nobody decides: the
-// node denies it when the agent's approval expiry passes), or "cancel"
-// (the last run is cancelled while it runs). A scene can also be a function
+// prod label), the user's messages (each one is a run; a title or more
+// than one makes a session), and what happens when a run waits for a
+// person: "approve", "deny", "leave pending", "expire" (nobody decides: the
+// node denies it when the agent's approval expiry passes), "cancel" (the
+// last run is cancelled while it runs), or "crash" (the labels build dies
+// while it runs the message's second step). A scene can also be a function
 // of its own (do).
 type scene struct {
+	title   string
 	agent   string
 	version string
+	upgrade string // the version from the second message on ("": the same)
 	prompts []string
 	then    string
 	meta    map[string]string // run metadata (identity: a public id, the page it came from)
@@ -318,13 +342,36 @@ func firstBatch(base, key string) []scene {
 		{agent: "refunds", version: "label:staging", prompts: []string{shop.AskRefund77}, then: "leave pending"},
 		// shop/extras.go
 		{agent: "concierge", prompts: []string{shop.AskGift},
-			meta: map[string]string{"weft.session.public_id": "pub_gift_4471", "weft.page_url": "https://shop.example/gifts/coffee"}},
+			title: "Coffee gift: the first model kept failing, another one answered",
+			meta:  map[string]string{"weft.session.public_id": "pub_gift_4471", "weft.page_url": "https://shop.example/gifts/coffee"}},
 		{agent: "reports", prompts: []string{shop.AskReport}},
 		{agent: "reports", prompts: []string{shop.AskReport}}, // queued behind the first
 		{agent: "payouts", prompts: []string{shop.AskPayout}, then: "expire"},
 		{do: func(ctx context.Context, speed shop.Speed) error { return sendStockTraces(ctx, speed, base, key) }},
+		// shop/warehouse.go
+		{agent: "warehouse", prompts: []string{shop.AskRestock, shop.AskRestockPan},
+			title: "Restocking two products: one step failed, then the whole second request"},
+		{agent: "warehouse", prompts: []string{shop.AskCourier}, title: "Courier invoice: the bank did not answer, it may have been paid"},
+		{agent: "warehouse", prompts: []string{shop.AskQuotes, shop.AskQuoteMore}, title: "Eight suppliers asked for a price at the same time"},
+		{agent: "warehouse", prompts: []string{shop.AskOrder}, then: "leave pending", title: "Kettle order: needs an answer within 15 minutes"},
+		{agent: "labels", prompts: []string{shop.AskLabels}, then: "crash", title: "Shipping labels: the worker was lost while printing"},
+		{agent: "refunds", prompts: []string{shop.AskBoth}, then: "leave pending", title: "Two refunds in one message, both wait for a yes"},
+		{agent: "refunds", prompts: []string{shop.AskThree}, then: "deny", title: "Three refunds in one message, all refused"},
+		{agent: "refunds", prompts: []string{shop.AskPolicy, shop.AskCredit}, upgrade: "label:staging",
+			title: "Store credit: a newer version of the agent took over"},
 		// threads.go
 		{do: deskSession},
+		// office.go
+		{do: func(ctx context.Context, speed shop.Speed) error { return officeSessions(ctx, speed, base, key) }},
+	}
+}
+
+// largeBatch is what -large adds: some 10,000 steps as one run, and as
+// one turn of a session an app keeps, where each step is a run.
+func largeBatch() []scene {
+	return []scene{
+		{agent: "stocktake", prompts: []string{shop.AskStocktake}, title: "Stocktake of 9,999 shelves, in one run"},
+		{do: stocktakeSession},
 	}
 }
 
@@ -348,7 +395,10 @@ var steady = []scene{
 
 // ── Playing a scene over /v1 ─────────────────────────────────────────
 
-type client struct{ base, key string }
+type client struct {
+	base, key string
+	crash     string // the file that ends the labels build once it exists
+}
 
 // runStatus is the part of a run's status (GET /v1/runs/{id}/status)
 // the demo reads.
@@ -392,15 +442,15 @@ func (c client) rollout(ctx context.Context, speed shop.Speed, versions []string
 	return nil
 }
 
-// play runs a scene's messages one after the other. Several messages
-// share a session id (the weft.session.id metadata key), and each run
+// play runs a scene's messages one after the other. The messages of a
+// session share its id (the weft.session.id metadata key), and each run
 // gets the conversation so far as its input.
 func (c client) play(ctx context.Context, speed shop.Speed, s scene) error {
 	if s.do != nil {
 		return s.do(ctx, speed)
 	}
 	var session string
-	if len(s.prompts) > 1 {
+	if s.title != "" || len(s.prompts) > 1 {
 		session = "ses_" + newID()
 	}
 	var history []core.Message
@@ -413,8 +463,15 @@ func (c client) play(ctx context.Context, speed shop.Speed, s scene) error {
 		if session != "" {
 			meta["weft.session.id"], meta["weft.turn"] = session, strconv.Itoa(turn+1)
 		}
+		if s.title != "" {
+			meta["weft.session.title"] = s.title
+		}
+		version := s.version
+		if turn > 0 && s.upgrade != "" {
+			version = s.upgrade
+		}
 		var run runStatus
-		if err := c.post(ctx, "/v1/runs", map[string]any{"agent": s.agent, "version": s.version,
+		if err := c.post(ctx, "/v1/runs", map[string]any{"agent": s.agent, "version": version,
 			"input": map[string]any{"messages": history}, "metadata": meta}, &run); err != nil {
 			return err
 		}
@@ -424,6 +481,14 @@ func (c client) play(ctx context.Context, speed shop.Speed, s scene) error {
 			}
 			pause(ctx, speed, 2500*time.Millisecond)
 			return c.post(ctx, "/v1/runs/"+run.ID+"/cancel", map[string]any{"reason": "the customer closed the chat"}, nil)
+		}
+		if s.then == "crash" {
+			if err := c.reported(ctx, run.ID); err != nil {
+				return err
+			}
+			if err := os.WriteFile(c.crash, nil, 0o600); err != nil {
+				return err
+			}
 		}
 		// A run that waits for a person is parked: each call it waits
 		// on is an approval. Deciding the last one resumes the run as a
@@ -492,6 +557,29 @@ func (c client) decide(ctx context.Context, speed shop.Speed, runID, then string
 	return decided.ResumedBy, nil
 }
 
+// reported waits until the node has what a run's second step sent before
+// its tool call ends: the model's answer and the call.
+func (c client) reported(ctx context.Context, id string) error {
+	for {
+		var step struct {
+			Attempts []struct {
+				Outcome string `json:"outcome"`
+			} `json:"attempts"`
+			ToolCalls []any `json:"tool_calls"`
+		}
+		// Not found until its first record is in.
+		if err := c.get(ctx, "/v1/runs/"+id+"/steps/1", &step); err == nil &&
+			len(step.ToolCalls) == 1 && len(step.Attempts) == 1 && step.Attempts[0].Outcome == "ok" {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
 // wait polls a run's status until it is one of want.
 func (c client) wait(ctx context.Context, id string, want ...string) (runStatus, error) {
 	for {
@@ -557,7 +645,7 @@ func (c client) do(ctx context.Context, method, path string, body, out any) erro
 
 // build is one release of some agents, as one binary.
 type build struct {
-	agents  string // what ./build serves: support, refunds or extras
+	agents  string // what ./build serves: support, refunds, extras or labels
 	release int
 	path    string
 }
