@@ -5,8 +5,8 @@
 // The server decides what differs: a row's `changed`, `changes`,
 // `unknown` and `differs` are taken as they come. This file only adds
 // what a person needs to read a row:
-//   - the row's name, as the waterfall names a model call ("Call
-//     lookup_order", "Hand off to billing", "Reply");
+//   - the row's name: what the model did ("Call lookup_order", "Hand off
+//     to billing", "Reply"), as each step is one row here;
 //   - inside a column the server flagged, which call it is (another
 //     tool, the same tool with other arguments, a call one side lacks);
 //   - a step's duration and model, which /v1/diff does not carry, read
@@ -195,8 +195,7 @@ const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y)
 const list = (names: string[]) =>
   `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`
 
-/** stepName names a step by what the model did, as the waterfall names
- * a model call (trace-waterfall/model.ts, nameModelCalls). */
+/** stepName names a step by what the model did. */
 export function stepName(
   calls: readonly CompareCall[],
   side: DiffSide

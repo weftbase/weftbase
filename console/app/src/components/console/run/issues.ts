@@ -26,18 +26,12 @@ export interface Issues {
   tone: "default" | "warning" | "danger"
 }
 
-/** issuesOf: what went wrong in a run, each call once. While the trace
- * plays, only the calls up to the playhead: the rows' counters have no
- * time. */
-export function issuesOf(
-  chain: ChainView,
-  s: TraceStats,
-  playing: boolean
-): Issues {
+/** issuesOf: what went wrong in a run, each call once. */
+export function issuesOf(chain: ChainView, s: TraceStats): Issues {
   const sum = (key: (typeof COUNTERS)[number][0] | "log_error" | "log_warn") =>
-    playing ? 0 : chain.runs.reduce((n, r) => n + (r[key] ?? 0), 0)
+    chain.runs.reduce((n, r) => n + (r[key] ?? 0), 0)
   // A failed call is why a run failed; without one the run itself counts.
-  const runFailed = !playing && chain.status === "failed" && s.failed === 0
+  const runFailed = chain.status === "failed" && s.failed === 0
   const counted = COUNTERS.map(([key, one, many]) => ({
     n: sum(key),
     one,

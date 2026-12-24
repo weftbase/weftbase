@@ -8,6 +8,7 @@
 //   tool     Wrench           the lane hue dimmed, shorter (h-2.5)
 //   handoff  CornerDownRight  as tool, plus a connector line in the child's hue
 //   waiting  Hourglass        diagonal hatch outline on neutral (span-hatch)
+//   unknown  CircleHelp       dashed outline, hatched the other way (span-unknown)
 //   failed   OctagonX         danger pill with a ✕; the row's name is red
 //   other    Circle           thin neutral bar (a stock OTel span)
 //
@@ -17,10 +18,12 @@
 //       is a subagent (weft.tool.origin = "subagent")
 //   any other gen_ai.operation.name (chat, …) → model
 //   no gen_ai.operation.name              → other
-// "waiting" and "failed" are states laid over a kind.
+// "waiting", "failed" and "unknown" (nobody recorded how the call ended)
+// are states laid over a kind.
 
 import {
   BotIcon,
+  CircleHelpIcon,
   CircleIcon,
   CornerDownRightIcon,
   HourglassIcon,
@@ -33,10 +36,18 @@ import type { LucideIcon } from "lucide-react"
 import type { Span } from "./api/types"
 
 export type SpanKind =
-  "agent" | "model" | "tool" | "handoff" | "waiting" | "failed" | "other"
+  | "agent"
+  | "model"
+  | "tool"
+  | "handoff"
+  | "waiting"
+  | "failed"
+  | "unknown"
+  | "other"
 
 /** How the bar is drawn. The lane supplies the hue for solid and dim. */
-export type BarStyle = "summary" | "solid" | "dim" | "hatch" | "failed" | "thin"
+export type BarStyle =
+  "summary" | "solid" | "dim" | "hatch" | "failed" | "unknown" | "thin"
 
 export interface SpanKindInfo {
   label: string
@@ -68,6 +79,12 @@ export const SPAN_KINDS: Record<SpanKind, SpanKindInfo> = {
     legend: true,
   },
   failed: { label: "Failed", icon: OctagonXIcon, bar: "failed", legend: true },
+  unknown: {
+    label: "Outcome unknown",
+    icon: CircleHelpIcon,
+    bar: "unknown",
+    legend: true,
+  },
   other: { label: "Other span", icon: CircleIcon, bar: "thin", legend: false },
 }
 
@@ -78,6 +95,7 @@ export const SPAN_KIND_ORDER: readonly SpanKind[] = [
   "waiting",
   "handoff",
   "failed",
+  "unknown",
 ]
 
 const attr = (s: Span, k: string): string | undefined => {
@@ -86,7 +104,9 @@ const attr = (s: Span, k: string): string | undefined => {
 }
 
 /** baseKind is what the span is, before any state is laid over it. */
-export function baseKind(span: Span): Exclude<SpanKind, "waiting" | "failed"> {
+export function baseKind(
+  span: Span
+): Exclude<SpanKind, "waiting" | "failed" | "unknown"> {
   const op = attr(span, "gen_ai.operation.name")
   if (op === "invoke_agent" || op === "create_agent") return "agent"
   if (op === "execute_tool")

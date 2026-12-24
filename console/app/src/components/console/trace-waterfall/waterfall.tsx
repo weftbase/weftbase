@@ -1,70 +1,41 @@
 import {
-  ChevronRightIcon,
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
-  FoldVerticalIcon,
   ListTreeIcon,
-  PauseIcon,
-  PlayIcon,
-  RotateCcwIcon,
-  RotateCwIcon,
-  ScissorsIcon,
   SearchIcon,
-  SkipBackIcon,
-  SkipForwardIcon,
-  TriangleAlertIcon,
-  WandSparklesIcon,
-  XIcon,
   ZoomOutIcon,
 } from "lucide-react"
-import type { LucideIcon } from "lucide-react"
 import * as React from "react"
 
 import { LivePill } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  cost as formatCost,
-  count,
-  duration,
-  offset,
-  tokens,
-} from "@/lib/format"
+import { count, duration, offset, tokens } from "@/lib/format"
 import { usePref } from "@/lib/prefs"
-import { SPAN_KINDS, SPAN_KIND_ORDER } from "@/lib/span-kind"
 import { cn } from "@/lib/utils"
 
-import { SPEEDS } from "./clock"
-import type { Speed } from "./clock"
+import { Legend } from "./legend"
+import { amountOf, amountTicks } from "./measure"
+import type { Amount, Measure } from "./measure"
 import {
   allExpandable,
   ancestorIds,
   defaultCollapsed,
   gist,
   repairedText,
-  summarySegments,
   visibleRows,
 } from "./model"
 import type { LegendKind, TraceInput, TraceNode, TraceRow } from "./model"
-import { pan, ticks, zoomAt } from "./scale"
+import { CUT, ROW, Row, indentOf, labelOf, labelWidth } from "./row"
+import { gapText, pan, ticks, zoomAt } from "./scale"
 import { useTraceView } from "./use-trace-view"
 import type { TraceView } from "./use-trace-view"
 
 // The trace waterfall. One bordered
 // container: a toolbar (search, fold), the "Steps" header over the name
-// column and the ruler over the chart, the rows, and a footer with the
-// transport and the legend. See CONVENTIONS.md, "Waterfall", for the
+// column and the ruler over the chart, the rows, and the legend. See CONVENTIONS.md, "Waterfall", for the
 // props and how to embed it.
 
-const ROW = 26
-const INDENT = 14
 const PAD_L = 8
 const OVERSCAN = 6
 // The name column: sized to its names until a person drags the divider.
@@ -74,21 +45,24 @@ const NAME_AUTO: Record<"full" | "compact", [number, number]> = {
   full: [200, 440],
   compact: [180, 340],
 }
+/** Under this the rows drop what their icons and tooltips say. */
+const NARROW = 480
 // The chart keeps at least this much when the divider is dragged.
 const CHART_MIN = 200
 
 export interface TraceWaterfallProps {
-  /** The spans and what is known beside them. The component keeps its
-   * own playhead. Use this, or `view`. */
+  /** The spans and what is known beside them. Use this, or `view`. */
   trace?: TraceInput
-  /** A view made by useTraceView, when the page needs the playhead too
-   * (a stat strip that follows it). */
+  /** A view made by useTraceView, when the page needs its figures too. */
   view?: TraceView
   /** The selected row: a span id (or a row id the model made). */
   selected?: string
   /** A row was chosen (click, Enter) or the selection closed (Esc). */
   onSelect?: (id: string | undefined) => void
-  /** No toolbar, strip, footer or legend: for a session turn. The
+  /** What a bar's length stands for. Tokens and cost are drawn as a share
+   * of the largest bar shown. */
+  measure?: Measure
+  /** No toolbar, strip or legend: for a session turn. The
    * container grows with its rows up to `maxHeight`. */
   compact?: boolean
   /** Draw the stat strip inside the container (a raw trace). The run
@@ -130,6 +104,7 @@ function Waterfall({
   view,
   selected,
   onSelect,
+  measure = "time",
   compact = false,
   strip = false,
   maxHeight = 360,
@@ -139,7 +114,8 @@ function Waterfall({
   id = "trace",
   className,
 }: TraceWaterfallProps & { view: TraceView }) {
-  const { model, scale, playback, live } = view
+  const { model, scale, live } = view
+  const uid = React.useId()
   // "": nobody has dragged the divider; the names decide.
   const [storedName, setStoredName] = usePref(`wb.waterfall.${id}.name`, "")
   const [query, setQuery] = React.useState("")
@@ -148,7 +124,8 @@ function Waterfall({
     new Set()
   )
   const [cursor, setCursor] = React.useState<string | undefined>(selected)
-  const [zoom, setZoom] = React.useState<[number, number] | null>(null)
+  const [zoomed, setZoom] = React.useState<[number, number] | null>(null)
+  const zoom = measure === "time" ? zoomed : null
   const [band, setBand] = React.useState<[number, number] | null>(null)
   const [scrollTop, setScrollTop] = React.useState(0)
   const [size, setSize] = React.useState({ w: 0, h: 0, bar: 0 })
@@ -177,6 +154,23 @@ function Waterfall({
     () => visibleRows(model, { collapsed, query, kinds }),
     [model, collapsed, query, kinds]
   )
+  const indexOf = React.useMemo(
+    () => new Map(rows.map((r, i) => [r.node, i])),
+    [rows]
+  )
+  // null while bars are time.
+  const amounts = React.useMemo(() => {
+    if (measure === "time") return null
+    const of = new Map<TraceNode, Amount>()
+    let max = 0
+    for (const r of rows) {
+      const a = amountOf(r.node, measure, r.expanded)
+      if (!a) continue
+      of.set(r.node, a)
+      max = Math.max(max, a.value ?? 0)
+    }
+    return { of, max: max || 1 }
+  }, [rows, measure])
   const filtering = query.trim() !== "" || kinds.size > 0
   const selectedNode = selected ? model.byId.get(selected) : undefined
   const selectedId = selectedNode?.id
@@ -185,14 +179,14 @@ function Waterfall({
   React.useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
-    const measure = () =>
+    const read = () =>
       setSize({
         w: el.clientWidth,
         h: el.clientHeight,
         bar: el.offsetWidth - el.clientWidth,
       })
-    measure()
-    const ro = new ResizeObserver(measure)
+    read()
+    const ro = new ResizeObserver(read)
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
@@ -200,11 +194,13 @@ function Waterfall({
   // names need, within bounds. In a narrow container the names give way
   // first.
   const [autoMin, autoMax] = NAME_AUTO[compact ? "compact" : "full"]
+  const narrow = size.w > 0 && size.w < NARROW
   const fonts = useFontsReady()
   const autoName = React.useMemo(
-    () => Math.min(autoMax, Math.max(autoMin, nameWidthOf(model.nodes))),
+    () =>
+      Math.min(autoMax, Math.max(autoMin, nameWidthOf(model.nodes, narrow))),
     // Measured again when the page's fonts have loaded.
-    [model.nodes, autoMin, autoMax, fonts]
+    [model.nodes, autoMin, autoMax, fonts, narrow]
   )
   const chosenName = Number(storedName) || undefined
   // The widest the divider goes here: the chart keeps its minimum.
@@ -222,15 +218,28 @@ function Waterfall({
   const plotW = React.useMemo(() => {
     const room = chartW - PAD_L - 8
     let w = room
-    for (const n of model.nodes) {
-      if (n.kind === "marker") continue
-      const frac = scale.length > 0 ? scale.toDisplay(n.end) / scale.length : 1
-      if (frac <= 0) continue
-      const label = labelWidth(n, model.slowestId === n.id)
-      w = Math.min(w, (room - 6 - label) / frac)
+    const fit = (share: number, label: number) => {
+      if (share > 0) w = Math.min(w, (room - 6 - label) / share)
     }
+    if (amounts)
+      for (const a of amounts.of.values())
+        fit(
+          (a.value ?? 0) / amounts.max,
+          labelWidth(narrow ? a.short : a.text, false)
+        )
+    else
+      for (const n of model.nodes)
+        if (n.kind !== "marker")
+          fit(
+            scale.toDisplay(n.end) / scale.length,
+            labelWidth(labelOf(n, undefined, narrow), model.slowestId === n.id)
+          )
     return Math.max(1, Math.max(w, room * 0.35))
-  }, [chartW, model, scale])
+  }, [chartW, model, scale, amounts, narrow])
+  const xOfAmount = React.useCallback(
+    (value: number) => PAD_L + (value / (amounts?.max ?? 1)) * plotW,
+    [amounts, plotW]
+  )
   const v0 = zoom ? zoom[0] : 0
   const v1 = zoom
     ? Math.min(zoom[1], Math.max(scale.length, zoom[0] + 1))
@@ -313,13 +322,21 @@ function Waterfall({
     v1,
     length: scale.length,
     dOf: dOfClientX,
+    on: measure === "time",
   })
-  zoomRef.current = { v0, v1, length: scale.length, dOf: dOfClientX }
+  zoomRef.current = {
+    v0,
+    v1,
+    length: scale.length,
+    dOf: dOfClientX,
+    on: measure === "time",
+  }
   React.useEffect(() => {
     const el = root.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       const z = zoomRef.current
+      if (!z.on) return
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
         const next = zoomAt(
@@ -343,10 +360,10 @@ function Waterfall({
     return () => el.removeEventListener("wheel", onWheel)
   }, [])
 
-  // The ruler: click seeks, drag selects a range to zoom, double-click resets.
+  // The ruler: drag selects a range to zoom, double-click resets.
   const drag = React.useRef<{ from: number; moved: boolean } | null>(null)
   const onRulerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return
+    if (e.button !== 0 || measure !== "time") return
     e.currentTarget.setPointerCapture(e.pointerId)
     drag.current = { from: dOfClientX(e.clientX), moved: false }
   }
@@ -361,21 +378,43 @@ function Waterfall({
     const g = drag.current
     drag.current = null
     setBand(null)
-    if (!g) return
+    if (!g?.moved) return
     const to = dOfClientX(e.clientX)
-    if (g.moved) {
-      const a = Math.min(g.from, to)
-      const b = Math.max(g.from, to)
-      if (b - a > 1) setZoom([a, b])
-    } else if (playback.enabled) playback.seek(to)
+    const a = Math.min(g.from, to)
+    const b = Math.max(g.from, to)
+    if (b - a > 1) setZoom([a, b])
+  }
+  /** Zoom on the row the keys are on. */
+  const zoomBy = (factor: number) => {
+    const n = cursor === undefined ? undefined : model.byId.get(cursor)
+    const at = n ? scale.toDisplay((n.start + n.end) / 2) : (v0 + v1) / 2
+    const next = zoomAt(
+      v0,
+      v1,
+      Math.max(v0, Math.min(v1, at)),
+      factor,
+      scale.length
+    )
+    setZoom(next[1] - next[0] >= scale.length - 0.5 ? null : next)
   }
 
-  const toggle = (nodeId: string) =>
-    setCollapsed((c) => {
-      const next = new Set(c)
-      if (!next.delete(nodeId)) next.add(nodeId)
-      return next
-    })
+  // Stable, so that a scroll renders only the rows that come in.
+  const toggle = React.useCallback(
+    (nodeId: string) =>
+      setCollapsed((c) => {
+        const next = new Set(c)
+        if (!next.delete(nodeId)) next.add(nodeId)
+        return next
+      }),
+    []
+  )
+  const select = React.useRef(onSelect)
+  select.current = onSelect
+  const pick = React.useCallback((n: TraceNode) => {
+    setTip(null)
+    setCursor(n.id)
+    select.current?.(n.id)
+  }, [])
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return
@@ -387,6 +426,27 @@ function Waterfall({
       reveal(row.node.id)
     }
     const row = i >= 0 ? rows[i] : undefined
+    if (measure === "time") {
+      if (e.key === "+" || e.key === "=") zoomBy(0.5)
+      else if (e.key === "-") zoomBy(2)
+      else if (e.key === "0") setZoom(null)
+      else if (zoom && e.shiftKey && /^Arrow(Left|Right)$/.test(e.key))
+        setZoom(
+          pan(v0, v1, (e.key === "ArrowLeft" ? -span : span) / 4, scale.length)
+        )
+      else return moveBy(e, i, row, go)
+      e.preventDefault()
+      return
+    }
+    moveBy(e, i, row, go)
+  }
+
+  const moveBy = (
+    e: React.KeyboardEvent,
+    i: number,
+    row: TraceRow | undefined,
+    go: (j: number) => void
+  ) => {
     switch (e.key) {
       case "ArrowDown":
         go(i + 1)
@@ -421,10 +481,6 @@ function Waterfall({
         if (selectedId) onSelect?.(undefined)
         else return
         break
-      case " ":
-        if (compact || !playback.enabled) return
-        playback.toggle()
-        break
       default:
         return
     }
@@ -438,49 +494,79 @@ function Waterfall({
     rows.length,
     Math.ceil((scrollTop + viewH) / ROW) + OVERSCAN
   )
-  const stuck = stickyRows(rows, scrollTop)
+  const stuck = stickyRows(rows, indexOf, scrollTop)
 
   // A trace without a row yet (a queued run) has no time to rule.
   const none = model.nodes.length === 0
   const tickList = React.useMemo(
-    () => (none ? [] : ticks(scale, v0, v1, plotW)),
-    [none, scale, v0, v1, plotW]
+    () =>
+      none
+        ? []
+        : amounts
+          ? amountTicks(amounts.max, plotW, measure as "tokens" | "cost").map(
+              (t) => ({ x: xOfAmount(t.d), label: t.label })
+            )
+          : ticks(scale, v0, v1, plotW).map((t) => ({
+              x: xOf(t.d),
+              label: t.label,
+            })),
+    [none, amounts, measure, scale, v0, v1, plotW, xOf, xOfAmount]
   )
-  const playing = !playback.atEnd
-  const headX = xOf(playback.at)
-  // A tick's label is drawn right of its line: leave it out where it
-  // would run under a compressed wait or past the chart's edge.
-  const labelled = (t: { d: number; label: string }) => {
-    const from = xOf(t.d)
-    const to = from + 6 + t.label.length * 6.8
+  // Where a long wait is cut out: its middle, and its length on the ruler.
+  const cuts = React.useMemo(() => {
+    if (amounts) return []
+    let free = 0
+    return scale.gaps.flatMap((gap) => {
+      const x = xOf((gap.d0 + gap.d1) / 2)
+      if (x < 0 || x > chartW) return []
+      const text = gapText(gap)
+      const w = text.length * 6.8 + 12
+      const left = Math.max(0, Math.min(chartW - w - 2, x - w / 2))
+      // Two waits close together: the second is said on its row only.
+      const fits = left >= free
+      if (fits) free = left + w + 4
+      return [{ x, text, left, w, fits }]
+    })
+  }, [amounts, scale, xOf, chartW])
+  const cutXs = React.useMemo(() => cuts.map((c) => c.x), [cuts])
+  // A tick's label is drawn right of its line: left out where it would
+  // run under a wait's length or past the chart's edge.
+  const labelled = (t: { x: number; label: string }) => {
+    const to = t.x + 6 + t.label.length * 6.8
     if (to > chartW) return false
-    return !scale.gaps.some((g) => xOf(g.d0) < to && xOf(g.d1) > from)
-  }
-  const nowT = playing ? scale.toReal(playback.at) : Infinity
-
-  const rowProps = {
-    nameW,
-    chartW,
-    xAt,
-    model,
-    scaleEnd: scale.t1,
-    cursor,
-    selectedId,
-    nowT,
-    filtering,
-    compact,
-    onToggle: toggle,
-    onPick: (n: TraceNode) => {
-      setTip(null)
-      setCursor(n.id)
-      onSelect?.(n.id)
-    },
-    onTip: setTip,
+    return !cuts.some((c) => c.fits && c.left < to && c.left + c.w > t.x)
   }
 
-  const gapBands = scale.gaps
-    .map((g) => ({ left: xOf(g.d0), right: xOf(g.d1), gap: g }))
-    .filter((g) => g.right > 0 && g.left < chartW)
+  const rowOf = (r: TraceRow, top: number, stay = false) => {
+    const n = r.node
+    const at = indexOf.get(n)!
+    const up = n.parent?.base === "model" ? indexOf.get(n.parent) : undefined
+    return (
+      <Row
+        key={n.id}
+        id={`${uid}${stay ? "stay" : ""}${n.id}`}
+        row={r}
+        top={top}
+        askedUp={stay || up === undefined ? undefined : at - up}
+        nameW={nameW}
+        chartW={chartW}
+        xAt={xAt}
+        cuts={cutXs}
+        slowest={!amounts && model.slowestId === n.id}
+        amount={amounts ? (amounts.of.get(n) ?? null) : undefined}
+        xOfAmount={xOfAmount}
+        isCursor={n.id === cursor}
+        isSelected={n.id === selectedId}
+        filtering={filtering}
+        narrow={narrow}
+        now={view.ticking ? model.t1 : 0}
+        onToggle={toggle}
+        onPick={pick}
+        onTip={setTip}
+      />
+    )
+  }
+  const cursorAt = rows.findIndex((r) => r.node.id === cursor)
 
   return (
     <div
@@ -494,22 +580,14 @@ function Waterfall({
       {!compact && (
         <div className="flex h-9 flex-none items-center gap-2 border-b pr-2 pl-3">
           <span className="text-sm font-medium">Trace</span>
-          {live ? (
-            <LivePill state={stream ?? "live"} />
-          ) : (
-            playing && (
-              <span className="truncate text-xs text-muted-foreground">
-                Playback of the recorded run
-              </span>
-            )
-          )}
-          <div className="ml-auto flex items-center gap-1">
+          {live && <LivePill state={stream ?? "live"} />}
+          <div className="ml-auto flex min-w-0 items-center gap-1">
             {zoom && (
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() => setZoom(null)}
-                title="Reset zoom (double-click the ruler)"
+                title="Reset zoom (0, or double-click the ruler)"
               >
                 <ZoomOutIcon />
                 Reset zoom
@@ -539,7 +617,7 @@ function Waterfall({
             >
               <ChevronsDownUpIcon />
             </Button>
-            <label className="relative flex h-7 w-56 min-w-0 flex-shrink items-center">
+            <label className="relative flex h-7 w-56 min-w-0 items-center">
               <SearchIcon className="pointer-events-none absolute left-2 size-3.5 text-subtle-foreground" />
               <input
                 ref={search}
@@ -563,7 +641,7 @@ function Waterfall({
                 }}
                 placeholder="Search steps"
                 aria-label="Search steps"
-                className="h-7 w-full rounded-input border border-input bg-input-background pr-9 pl-7 text-sm outline-none placeholder:text-subtle-foreground focus-visible:border-ring [&::-webkit-search-cancel-button]:hidden"
+                className="h-7 w-full min-w-0 rounded-input border border-input bg-input-background pr-9 pl-7 text-sm outline-none placeholder:text-subtle-foreground focus-visible:border-ring [&::-webkit-search-cancel-button]:hidden"
               />
               <Kbd size="sm" className="absolute right-1.5">
                 ⌘F
@@ -606,14 +684,10 @@ function Waterfall({
             )}
           </div>
           <div
-            role="slider"
-            aria-label="Time"
-            aria-valuemin={0}
-            aria-valuemax={Math.round(scale.length)}
-            aria-valuenow={Math.round(playback.at)}
-            aria-valuetext={duration(scale.toReal(playback.at) - scale.t0)}
-            tabIndex={-1}
-            className="relative min-w-0 flex-1 cursor-crosshair touch-none overflow-hidden select-none"
+            className={cn(
+              "relative min-w-0 flex-1 touch-none overflow-hidden select-none",
+              !amounts && "cursor-crosshair"
+            )}
             onPointerDown={onRulerDown}
             onPointerMove={onRulerMove}
             onPointerUp={onRulerUp}
@@ -621,34 +695,30 @@ function Waterfall({
               drag.current = null
               setBand(null)
             }}
-            onDoubleClick={() => {
-              setZoom(null)
-              // The two clicks of the double-click moved the playhead.
-              if (!playback.playing) playback.seek(scale.length)
-            }}
-            title="Click to move the playhead · drag to zoom · double-click to reset"
+            onDoubleClick={() => setZoom(null)}
+            title={amounts ? undefined : "Drag to zoom · double-click to reset"}
           >
             {tickList.map((t) => (
               <span
-                key={t.d}
+                key={t.x}
                 className="absolute top-0 flex h-full items-center border-l pl-1 font-mono text-[11px] whitespace-nowrap text-subtle-foreground"
-                style={{ left: xOf(t.d) }}
+                style={{ left: t.x }}
               >
                 {labelled(t) ? t.label : ""}
               </span>
             ))}
-            {gapBands.map(({ left, right, gap }) => (
-              <span
-                key={gap.from}
-                className="absolute inset-y-1.5 overflow-hidden rounded-sm bg-card px-1 text-center font-mono text-[11px] leading-4 whitespace-nowrap text-subtle-foreground"
-                style={{ left: left + 1, width: Math.max(0, right - left - 2) }}
-                title={`Waited ${duration(gap.to - gap.from)} on a person (drawn short)`}
-              >
-                {right - left > 64
-                  ? `waited ${duration(gap.to - gap.from)}`
-                  : ""}
-              </span>
-            ))}
+            {cuts.map(
+              (c) =>
+                c.fits && (
+                  <span
+                    key={c.x}
+                    className="absolute inset-y-1 rounded-sm border border-input bg-background px-1 text-center font-mono text-[11px] leading-[18px] whitespace-nowrap text-foreground"
+                    style={{ left: c.left, width: c.w }}
+                  >
+                    {c.text}
+                  </span>
+                )
+            )}
             {band && (
               <span
                 className="absolute inset-y-0 bg-foreground/10"
@@ -658,12 +728,6 @@ function Waterfall({
                 }}
               />
             )}
-            {playing && headX >= 0 && headX <= chartW && (
-              <span
-                className="absolute bottom-0 size-2 -translate-x-1/2 translate-y-1/2 rounded-full bg-foreground"
-                style={{ left: headX }}
-              />
-            )}
           </div>
         </div>
 
@@ -671,7 +735,7 @@ function Waterfall({
           className={cn("relative min-h-0", !compact && "flex-1")}
           style={compact ? { height: Math.max(viewH, ROW * 2) } : undefined}
         >
-          {/* Behind the rows: gridlines and the hatched gaps. */}
+          {/* Behind the rows: gridlines. */}
           <div
             aria-hidden
             className="pointer-events-none absolute inset-y-0 overflow-hidden"
@@ -679,16 +743,9 @@ function Waterfall({
           >
             {tickList.map((t) => (
               <span
-                key={t.d}
+                key={t.x}
                 className="absolute inset-y-0 border-l border-border/60"
-                style={{ left: xOf(t.d) }}
-              />
-            ))}
-            {gapBands.map(({ left, right, gap }) => (
-              <span
-                key={gap.from}
-                className="absolute inset-y-0 border-y-0 span-hatch opacity-25"
-                style={{ left, width: Math.max(0, right - left) }}
+                style={{ left: t.x }}
               />
             ))}
           </div>
@@ -697,8 +754,16 @@ function Waterfall({
             ref={scroller}
             role="tree"
             aria-label="Trace steps"
+            aria-activedescendant={
+              cursorAt >= first && cursorAt < last
+                ? `${uid}${rows[cursorAt].node.id}`
+                : undefined
+            }
             tabIndex={0}
             onKeyDown={onKeyDown}
+            onFocus={() => {
+              if (cursorAt < 0) setCursor(rows.at(0)?.node.id)
+            }}
             onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
             onMouseLeave={() => setTip(null)}
             onDoubleClick={(e) => {
@@ -731,15 +796,9 @@ function Waterfall({
               </div>
             ) : (
               <div className="relative" style={{ height: rows.length * ROW }}>
-                {rows.slice(first, last).map((r, k) => (
-                  <Row
-                    key={r.node.id}
-                    row={r}
-                    top={(first + k) * ROW}
-                    prev={rows.at(first + k - 1)?.node}
-                    {...rowProps}
-                  />
-                ))}
+                {rows
+                  .slice(first, last)
+                  .map((r, k) => rowOf(r, (first + k) * ROW))}
               </div>
             )}
           </div>
@@ -750,20 +809,18 @@ function Waterfall({
               className="absolute top-0 left-0 z-20 border-b bg-card"
               style={{ right: size.bar, height: stuck.length * ROW }}
             >
-              {stuck.map((r, k) => (
-                <Row key={r.node.id} row={r} top={k * ROW} {...rowProps} />
-              ))}
+              {stuck.map((r, k) => rowOf(r, k * ROW, true))}
             </div>
           )}
 
-          {/* Over the rows: the playhead. */}
-          {playing && headX >= 0 && headX <= chartW && (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-y-0 z-30 w-px bg-foreground/70"
-              style={{ left: nameW + headX }}
+          {/* Over the rows: the cuts, as far down as there are rows. */}
+          {cuts.map((c) => (
+            <Cut
+              key={c.x}
+              x={nameW + c.x}
+              height={rows.length * ROW - scrollTop}
             />
-          )}
+          ))}
         </div>
         <NameResizer
           width={nameW}
@@ -776,8 +833,8 @@ function Waterfall({
       </div>
 
       {!compact && (
-        <Footer
-          view={view}
+        <Legend
+          model={model}
           kinds={kinds}
           onKinds={(k) => {
             setKinds(k)
@@ -788,6 +845,30 @@ function Waterfall({
 
       {tip && <Tip tip={tip} model={view.model} />}
     </div>
+  )
+}
+
+/** Cut: two torn edges down the rows, where a wait was cut short. */
+function Cut({ x, height }: { x: number; height: number }) {
+  const id = React.useId()
+  return (
+    <svg
+      aria-hidden
+      data-cut
+      width={CUT * 2}
+      className="pointer-events-none absolute top-0 z-20 max-h-full bg-card stroke-neutral"
+      style={{ left: x - CUT, height: Math.max(0, height) }}
+    >
+      <pattern
+        id={id}
+        width={CUT * 2}
+        height={16}
+        patternUnits="userSpaceOnUse"
+      >
+        <path d="M1 0L4 8L1 16M12 0L15 8L12 16" fill="none" />
+      </pattern>
+      <rect width="100%" height="100%" stroke="none" fill={`url(#${id})`} />
+    </svg>
   )
 }
 
@@ -809,10 +890,12 @@ function useFontsReady(): boolean {
 
 /** stickyRows: the agent rows that stay at the top: the agent ancestors
  * of the first row under the stack whose own row has scrolled away. */
-function stickyRows(rows: TraceRow[], scrollTop: number): TraceRow[] {
+function stickyRows(
+  rows: TraceRow[],
+  index: ReadonlyMap<TraceNode, number>,
+  scrollTop: number
+): TraceRow[] {
   if (scrollTop <= 0 || rows.length === 0) return []
-  const index = new Map<TraceNode, number>()
-  rows.forEach((r, i) => index.set(r.node, i))
   let stack: TraceRow[] = []
   for (let pass = 0; pass < 4; pass++) {
     const at = Math.floor((scrollTop + stack.length * ROW) / ROW)
@@ -902,390 +985,49 @@ function NameResizer({
   )
 }
 
-const GLYPH: Record<NonNullable<TraceNode["glyph"]>["what"], LucideIcon> = {
-  truncated: ScissorsIcon,
-  max_tokens: FoldVerticalIcon,
-  repaired: WandSparklesIcon,
-}
-
-function iconOf(n: TraceNode): LucideIcon {
-  if (n.kind === "marker") return FoldVerticalIcon
-  if (n.kind === "waiting") return SPAN_KINDS.waiting.icon
-  return SPAN_KINDS[n.base === "marker" ? "other" : n.base].icon
-}
-
-/** labelWidth estimates the pixels the label after a bar takes (mono
- * 12px: 7.3px a character), with the "Slowest" badge. */
-function labelWidth(n: TraceNode, slowest: boolean): number {
-  return barLabel(n, Infinity).length * 7.3 + (slowest ? 58 : 0)
-}
-
 // Text is measured on a canvas in the page's own font; where there is
-// no canvas (tests) a per-character estimate stands in.
-let ruler: CanvasRenderingContext2D | null | undefined
-function textWidth(text: string, px: number, weight: number): number {
-  if (ruler === undefined && typeof CanvasRenderingContext2D === "undefined")
-    ruler = null
-  if (ruler === undefined) {
-    try {
-      ruler = document.createElement("canvas").getContext("2d")
-    } catch {
-      ruler = null
+// no canvas (tests) a per-character estimate stands in. A long run says
+// the same few names thousands of times: each is measured once.
+function textMeter(): (text: string, px: number, weight: number) => number {
+  let canvas: CanvasRenderingContext2D | null = null
+  if (typeof CanvasRenderingContext2D !== "undefined")
+    canvas = document.createElement("canvas").getContext("2d")
+  const family = getComputedStyle(document.body).fontFamily
+  const seen = new Map<string, number>()
+  return (text, px, weight) => {
+    if (!canvas) return text.length * px * 0.56
+    const key = `${weight} ${text}`
+    let w = seen.get(key)
+    if (w === undefined) {
+      canvas.font = `${weight} ${px}px ${family}`
+      w = canvas.measureText(text).width
+      seen.set(key, w)
     }
+    return w
   }
-  if (!ruler) return text.length * px * 0.56
-  ruler.font = `${weight} ${px}px ${getComputedStyle(document.body).fontFamily}`
-  return ruler.measureText(text).width
 }
 
 /** nameWidthOf: the name column a tree needs: indent, chevron, icon, the
  * name and its muted word, the marks after them. */
-function nameWidthOf(nodes: readonly TraceNode[]): number {
+function nameWidthOf(nodes: readonly TraceNode[], narrow: boolean): number {
+  const textWidth = textMeter()
   let w = 0
   for (const n of nodes)
     w = Math.max(
       w,
       6 +
-        n.depth * INDENT +
+        n.depth * indentOf(narrow) +
         16 +
         6 +
         20 +
         6 +
         textWidth(n.label, 13, n.base === "agent" ? 600 : 500) +
         (n.failed ? 18 : 0) +
-        (n.secondary ? 6 + textWidth(n.secondary, 12, 400) : 0) +
+        (n.secondary && !narrow ? 6 + textWidth(n.secondary, 12, 400) : 0) +
         (n.glyph ? 18 : 0) +
         12
     )
   return Math.ceil(w)
-}
-
-/** barLabel: the one muted label after a bar. */
-function barLabel(n: TraceNode, now: number): string {
-  const end = Math.min(n.end, now)
-  const d = duration(Math.max(0, end - n.start))
-  if (n.kind === "waiting") {
-    if (n.wait?.to === null && now === Infinity) return `waiting ${d}`
-    return n.end > n.start ? `waited ${d}` : "did not run"
-  }
-  if (n.cost && n.end <= now && (n.cost.cost_known || n.cost.cost_partial))
-    return `${d} · ${formatCost(n.cost)}`
-  return d
-}
-
-interface RowProps {
-  row: TraceRow
-  top: number
-  /** The row above, for the handoff connector. */
-  prev?: TraceNode
-  nameW: number
-  chartW: number
-  xAt: (t: number) => number
-  model: TraceView["model"]
-  scaleEnd: number
-  cursor: string | undefined
-  selectedId: string | undefined
-  /** The playhead in real time; Infinity at rest. */
-  nowT: number
-  filtering: boolean
-  compact: boolean
-  onToggle: (id: string) => void
-  onPick: (n: TraceNode) => void
-  onTip: (t: { node: TraceNode; x: number; y: number } | null) => void
-}
-
-const Row = React.memo(function WaterfallRow({
-  row,
-  top,
-  prev,
-  nameW,
-  chartW,
-  xAt,
-  model,
-  cursor,
-  selectedId,
-  nowT,
-  filtering,
-  onToggle,
-  onPick,
-  onTip,
-}: RowProps) {
-  const n = row.node
-  const Icon = iconOf(n)
-  const isSelected = n.id === selectedId
-  const isCursor = n.id === cursor
-  const later = n.start > nowT
-  const agent = n.base === "agent"
-  const failed = n.failed
-  const Glyph = n.glyph ? GLYPH[n.glyph.what] : undefined
-
-  return (
-    <div
-      role="treeitem"
-      aria-level={n.depth + 1}
-      aria-selected={isSelected}
-      aria-expanded={row.expandable ? row.expanded : undefined}
-      data-row={n.id}
-      data-kind={n.kind}
-      className={cn(
-        "group/row absolute right-0 left-0 flex cursor-default",
-        later && "opacity-35"
-      )}
-      style={{ top, height: ROW }}
-      onClick={() => onPick(n)}
-      onMouseMove={(e) => onTip({ node: n, x: e.clientX, y: e.clientY })}
-    >
-      <div
-        className={cn(
-          "relative z-10 flex flex-none items-center gap-1.5 border-r bg-card pr-2 group-hover/row:bg-muted",
-          isSelected && "bg-muted",
-          isCursor && "shadow-[inset_2px_0_0_var(--ring)]"
-        )}
-        style={{ width: nameW, paddingLeft: 6 + n.depth * INDENT }}
-        title={[n.label, n.model ?? n.secondary].filter(Boolean).join(" · ")}
-      >
-        {Array.from({ length: n.depth }, (_, i) => (
-          <span
-            key={i}
-            aria-hidden
-            className="absolute inset-y-0 w-px bg-border"
-            style={{ left: 6 + i * INDENT + 8 }}
-          />
-        ))}
-        {row.expandable ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            aria-label={row.expanded ? "Collapse" : "Expand"}
-            disabled={filtering}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggle(n.id)
-            }}
-            className="relative z-10 flex size-4 flex-none items-center justify-center rounded-sm bg-inherit text-subtle-foreground hover:text-foreground"
-          >
-            <ChevronRightIcon
-              className={cn(
-                "size-3.5 transition-transform",
-                row.expanded && "rotate-90"
-              )}
-            />
-          </button>
-        ) : (
-          <span className="w-4 flex-none" />
-        )}
-        <span
-          className={cn(
-            "flex size-5 flex-none items-center justify-center rounded-[5px] border bg-background",
-            failed
-              ? "text-danger-foreground"
-              : n.lane.index === 0 || n.kind === "waiting"
-                ? "text-muted-foreground"
-                : n.lane.text
-          )}
-        >
-          <Icon className="size-3" />
-        </span>
-        <span
-          className={cn(
-            "min-w-0 flex-initial truncate text-sm",
-            agent ? "font-semibold" : "font-medium",
-            n.kind === "marker" && "font-normal text-muted-foreground",
-            failed && "text-danger-foreground"
-          )}
-        >
-          {n.label}
-        </span>
-        {failed && (
-          <TriangleAlertIcon
-            aria-label="Failed"
-            className="size-3 flex-none text-danger-foreground"
-          />
-        )}
-        {n.secondary && (
-          <span className="min-w-0 flex-[1_10_auto] truncate text-xs text-subtle-foreground">
-            {n.secondary}
-          </span>
-        )}
-        {Glyph && (
-          <Glyph
-            aria-label={n.glyph!.title}
-            className="ml-auto size-3 flex-none text-warning-foreground"
-          />
-        )}
-      </div>
-      <div
-        data-chart
-        className={cn(
-          "relative min-w-0 flex-1 group-hover/row:bg-muted/60",
-          isSelected && "bg-muted/60"
-        )}
-      >
-        <Bar
-          n={n}
-          prev={prev}
-          xAt={xAt}
-          nowT={nowT}
-          model={model}
-          chartW={chartW}
-        />
-      </div>
-    </div>
-  )
-})
-
-function Bar({
-  n,
-  prev,
-  xAt,
-  nowT,
-  model,
-  chartW,
-}: {
-  n: TraceNode
-  prev?: TraceNode
-  xAt: (t: number) => number
-  nowT: number
-  model: TraceView["model"]
-  chartW: number
-}) {
-  const x0 = xAt(n.start)
-  if (n.start > nowT) return null
-  const end = Math.min(n.end, nowT)
-  const cut = n.end > nowT
-  const x1 = Math.max(xAt(end), x0 + (n.kind === "marker" ? 0 : 3))
-  const w = x1 - x0
-  const label = barLabel(n, nowT)
-  const slowest = model.slowestId === n.id && !cut
-  const lw = label.length * 7.3 + (slowest ? 58 : 0)
-  const pulse = n.running && n.kind !== "waiting" && "motion-safe:live-pulse"
-  // The label goes after the bar; before it when it would run out of
-  // the chart there (a narrow or zoomed chart); and when neither side
-  // has the room, over the bar's end on a chip.
-  const place =
-    x1 + 6 + lw <= chartW ? "after" : x0 - 6 - lw >= 0 ? "before" : "inside"
-
-  let bar: React.ReactNode
-  if (n.kind === "marker") {
-    bar = (
-      <span
-        className="absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 bg-neutral"
-        style={{ left: x0 }}
-      />
-    )
-  } else if (n.base === "agent") {
-    bar = (
-      <span
-        className="absolute top-1/2 h-3.5 -translate-y-1/2"
-        style={{ left: x0, width: w }}
-      >
-        <span
-          className={cn(
-            "absolute inset-x-0 top-1/2 h-px -translate-y-1/2",
-            n.lane.solid,
-            "opacity-40"
-          )}
-        />
-        {summarySegments(n).map((s, i) => {
-          if (s.start > nowT) return null
-          const a = xAt(s.start) - x0
-          const b = Math.max(xAt(Math.min(s.end, nowT)) - x0, a + 2)
-          return (
-            <span
-              key={i}
-              className={cn(
-                "absolute top-1/2 h-2 -translate-y-1/2 rounded-full",
-                s.style === "solid" && s.lane.solid,
-                s.style === "dim" && s.lane.dim,
-                s.style === "failed" && "bg-span-failed",
-                s.style === "hatch" && "span-hatch"
-              )}
-              style={{ left: a, width: b - a }}
-            />
-          )
-        })}
-      </span>
-    )
-  } else {
-    const style =
-      n.kind === "failed"
-        ? "failed"
-        : n.kind === "waiting"
-          ? "hatch"
-          : n.base === "model"
-            ? "solid"
-            : n.base === "other"
-              ? "thin"
-              : "dim"
-    bar = (
-      <span
-        className={cn(
-          "absolute top-1/2 flex -translate-y-1/2 items-center justify-center overflow-hidden rounded-full",
-          style === "solid" && cn("h-3.5", n.lane.solid),
-          style === "dim" && cn("h-2.5", n.lane.dim),
-          style === "hatch" && "h-3.5 span-hatch",
-          style === "failed" && "h-3.5 bg-span-failed",
-          style === "thin" && "h-1 bg-lane-0",
-          pulse,
-          n.running && "transition-[width] duration-200 ease-linear"
-        )}
-        style={{ left: x0, width: w }}
-      >
-        {style === "failed" && w >= 12 && (
-          <XIcon
-            strokeWidth={3}
-            className="size-2.5 text-span-failed-foreground"
-          />
-        )}
-        {n.retry && style !== "failed" && w >= 14 && (
-          <RotateCwIcon
-            strokeWidth={2.5}
-            className="size-2.5 text-background"
-          />
-        )}
-      </span>
-    )
-  }
-
-  // The handoff connector: an elbow in the child's hue from the row
-  // above down to where the child starts.
-  const connector = n.handed && prev && (
-    <span
-      aria-hidden
-      className={cn(
-        "absolute w-1.5 rounded-bl-[4px] border-b border-l",
-        n.lane.border
-      )}
-      style={{ left: x0 - 7, top: -ROW / 2 + 8, height: ROW - 8 }}
-    />
-  )
-
-  return (
-    <>
-      {connector}
-      {bar}
-      <span
-        className={cn(
-          "absolute top-1/2 flex -translate-y-1/2 items-center gap-1.5 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums",
-          place === "inside" && "rounded-sm bg-card/90 px-1"
-        )}
-        style={
-          place === "after"
-            ? { left: x1 + 6 }
-            : place === "before"
-              ? { right: chartW - x0 + 6 }
-              : { right: Math.max(4, chartW - x1 + 4) }
-        }
-      >
-        {label}
-        {slowest && (
-          <span className="rounded-sm bg-span-slowest-muted px-1 font-sans text-[11px] leading-4 font-medium text-span-slowest">
-            Slowest
-          </span>
-        )}
-      </span>
-    </>
-  )
 }
 
 function Tip({
@@ -1316,7 +1058,7 @@ function Tip({
           {offset(n.start - model.t0)} ·{" "}
           {n.running && n.kind !== "waiting"
             ? "running"
-            : duration(Math.max(0, n.end - n.start))}
+            : labelOf(n, undefined, false)}
           {n.tokensIn !== undefined &&
             n.base === "model" &&
             ` · ${tokens(n.tokensIn)} in, ${tokens(n.tokensOut ?? 0)} out`}
@@ -1342,13 +1084,15 @@ function Strip({ view }: { view: TraceView }) {
     ["Errors", count(s.failed), s.failed > 0],
   ]
   return (
-    <dl className="grid flex-none grid-cols-6 border-b">
+    <dl className="grid flex-none grid-cols-6 border-b max-sm:grid-cols-3">
       {cells.map(([label, value, danger], i) => (
         <div
           key={label}
           className={cn(
             "flex min-w-0 flex-col gap-0.5 px-3 py-2",
-            i > 0 && "border-l"
+            i % 3 > 0 && "border-l",
+            i === 3 && "sm:border-l",
+            i > 2 && "max-sm:border-t"
           )}
         >
           <dt className="truncate text-xs text-muted-foreground">{label}</dt>
@@ -1360,146 +1104,5 @@ function Strip({ view }: { view: TraceView }) {
         </div>
       ))}
     </dl>
-  )
-}
-
-function Swatch({ kind }: { kind: LegendKind }) {
-  switch (kind) {
-    case "model":
-      return <span className="h-2.5 w-4 rounded-full bg-lane-1" />
-    case "tool":
-      return <span className="h-2 w-4 rounded-full bg-lane-1-dim" />
-    case "waiting":
-      return <span className="h-2.5 w-4 rounded-full span-hatch" />
-    case "handoff":
-      return (
-        <span className="mb-1 h-2 w-2.5 rounded-bl-[4px] border-b border-l border-lane-2" />
-      )
-    case "failed":
-      return (
-        <span className="flex h-2.5 w-4 items-center justify-center rounded-full bg-span-failed">
-          <XIcon
-            strokeWidth={3}
-            className="size-2 text-span-failed-foreground"
-          />
-        </span>
-      )
-  }
-}
-
-function Footer({
-  view,
-  kinds,
-  onKinds,
-}: {
-  view: TraceView
-  kinds: ReadonlySet<LegendKind>
-  onKinds: (k: ReadonlySet<LegendKind>) => void
-}) {
-  const { playback: p, scale, live } = view
-  const at = scale.toReal(p.at) - scale.t0
-  const total = scale.t1 - scale.t0
-  return (
-    <div className="@container flex h-9 flex-none items-center gap-1 overflow-hidden border-t pr-2 pl-1.5">
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label={p.playing ? "Pause" : "Play"}
-        title={
-          live
-            ? "Playback is available when the run has ended"
-            : p.playing
-              ? "Pause (Space)"
-              : "Play the recorded run (Space)"
-        }
-        disabled={!p.enabled}
-        onClick={p.toggle}
-      >
-        {p.playing ? <PauseIcon /> : <PlayIcon />}
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Restart"
-        title="Restart"
-        disabled={!p.enabled}
-        onClick={p.restart}
-      >
-        <RotateCcwIcon />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Previous step"
-        title="Previous step"
-        disabled={!p.enabled}
-        onClick={() => p.step(-1)}
-      >
-        <SkipBackIcon />
-      </Button>
-      <Button
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Next step"
-        title="Next step"
-        disabled={!p.enabled || p.atEnd}
-        onClick={() => p.step(1)}
-      >
-        <SkipForwardIcon />
-      </Button>
-      <Select
-        value={String(p.speed)}
-        onValueChange={(v) => p.setSpeed(Number(v) as Speed)}
-        disabled={!p.enabled}
-      >
-        <SelectTrigger
-          size="sm"
-          aria-label="Playback speed"
-          className="w-16 font-mono text-xs"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {SPEEDS.map((s) => (
-            <SelectItem key={s} value={String(s)} className="font-mono text-xs">
-              {s}×
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {/* At rest the total is the page's Duration; the readout is the
-          playhead's. */}
-      {!p.atEnd && (
-        <span className="ml-1 font-mono text-xs whitespace-nowrap text-muted-foreground tabular-nums @max-md:hidden">
-          {duration(at)} / {duration(total)}
-        </span>
-      )}
-
-      <div className="ml-auto flex items-center gap-0.5">
-        {SPAN_KIND_ORDER.map((k) => {
-          const kind = k as LegendKind
-          const on = kinds.has(kind)
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              title={
-                on ? "Show every kind" : `Show only: ${SPAN_KINDS[k].label}`
-              }
-              onClick={() => onKinds(on ? new Set() : new Set([kind]))}
-              className={cn(
-                "flex h-6 items-center gap-1.5 rounded-sm px-1.5 text-xs whitespace-nowrap text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
-                on && "bg-muted text-foreground",
-                kinds.size > 0 && !on && "opacity-50"
-              )}
-            >
-              <Swatch kind={kind} />
-              <span className="@max-3xl:sr-only">{SPAN_KINDS[k].label}</span>
-            </button>
-          )
-        })}
-      </div>
-    </div>
   )
 }

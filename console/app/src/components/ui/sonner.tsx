@@ -17,8 +17,8 @@ import { useTheme } from "@/lib/theme"
 const SIDEBAR = 200
 const SIDEBAR_RAIL = 44
 const NARROW = "(max-width: 1000px)"
-// Above a page's bottom bar (the waterfall's transport row: 16px of page
-// padding and 36px of bar).
+// Above a page's bottom bar (the waterfall's legend: 16px of page padding
+// and 36px of bar).
 const ABOVE_BOTTOM_BAR = 60
 
 function useNarrow(): boolean {

@@ -19,7 +19,7 @@ import { Messages, parseJson } from "./messages"
 
 // The Transcript tab: the conversation as a person reads it, ending with
 // the run's final output. "As of step N" shows what the model had seen
-// at that step; during playback it follows the playhead.
+// at that step.
 //
 // A run that parked and was resumed is one conversation and one count of
 // steps: the steps before a park are the earlier run's, and "as of step
@@ -70,7 +70,6 @@ export function wholeOf(docs: readonly (Transcript | undefined)[]): Message[] {
 export function TranscriptTab({
   chain,
   step,
-  playheadStep,
   outputType,
   onStep,
   onCall,
@@ -78,9 +77,6 @@ export function TranscriptTab({
   chain: ChainView
   /** The step in the address (`?step=`), counted through the chain. */
   step: number | undefined
-  /** The step the playhead is in, while playback is under way (counted
-   * through the chain). */
-  playheadStep: number | undefined
   /** The name of the run's typed output, when it has one. */
   outputType?: string
   onStep: (step: number | undefined) => void
@@ -89,10 +85,8 @@ export function TranscriptTab({
 }) {
   const run = chain.last
   const total = chainSteps(chain)
-  const wanted = step ?? playheadStep
   // A step the chain has not taken (an old link) is the whole run.
-  const asOf = wanted !== undefined && wanted < total ? wanted : undefined
-  const follows = step === undefined && asOf !== undefined
+  const asOf = step !== undefined && step < total ? step : undefined
   const at = locateStep(chain, asOf ?? 0)
   const seen = useQuery({
     ...q.transcript(at.run.id, at.step),
@@ -168,7 +162,6 @@ export function TranscriptTab({
             ))}
           </SelectContent>
         </Select>
-        {follows && <span>following the playhead</span>}
         {asOf !== undefined && (
           <span>what the model had seen when step {asOf} began</span>
         )}
