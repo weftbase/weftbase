@@ -184,11 +184,11 @@ function ResponsiveNavLink(props: React.ComponentProps<typeof NavLink>) {
 function useNarrow(): boolean {
   return React.useSyncExternalStore(
     (l) => {
-      const mq = matchMedia("(max-width: 1000px)")
+      const mq = matchMedia("(width < 1000px)")
       mq.addEventListener("change", l)
       return () => mq.removeEventListener("change", l)
     },
-    () => matchMedia("(max-width: 1000px)").matches,
+    () => matchMedia("(width < 1000px)").matches,
     () => false
   )
 }
