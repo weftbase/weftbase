@@ -125,8 +125,9 @@ export function RunWorkspace({
 
   const { run, step, call, agent } = search
   const chosen = React.useMemo(
-    () => ({ run, step, call, agent }),
-    [run, step, call, agent]
+    // Without records there is nothing in it to choose.
+    () => (recorded ? { run, step, call, agent } : {}),
+    [recorded, run, step, call, agent]
   )
 
   if (!parts || !last || !turn)

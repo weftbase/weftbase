@@ -777,3 +777,21 @@ it("shows a call the approvals of its own step", async () => {
   await inspected("lookup_order")
   expect(text(inspector())).not.toMatch(/refused|denied/i)
 })
+
+it("opens a run whose records are gone, though the link names a step", async () => {
+  runs = {
+    gone: {
+      status: "failed",
+      steps: 0,
+      ledger_only: true,
+      holes: [],
+      finished: at(9),
+    },
+  }
+  await open("/runs/gone?step=0&call=c1")
+  expect(
+    await screen.findByText(/its records were deleted, or never arrived/)
+  ).toBeTruthy()
+  await inspected("This run")
+  expect(document.body.textContent).not.toMatch(/not found|no such step/i)
+})
