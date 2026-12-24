@@ -5,7 +5,7 @@
   "script-src": [
     "'self'",
     "'sha256-Ng1EraLad94Be5lFrtI+9K03sMUx0kKDEMv2LizIlBo='",
-    "'sha256-E07VJbLAEz9TLdHigiu6qcIzT8LUr3BKMo0JqZHCIFE='",
+    "'sha256-Ms859U1UNh5tabhh4U1OeGJYLVXbQpeJxvTnT9NO+qs='",
     "'sha256-REkTQ3mZNdOnZ0xWxlKdqBEAWdIVpJdIT6tm57gvq8Y='"
   ],
   "style-src": [
