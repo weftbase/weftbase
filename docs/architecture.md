@@ -39,8 +39,8 @@ decision the turn's next step is another run.
 | `unknown` | turns | its last step asked for calls and nothing came after |
 
 A session's status is its newest turn's. A turn that a limit or a stop
-condition ended reads `unknown`, because weft does not record the end of a
-turn; it reads `running` for the first 30 s.
+condition ended reads `unknown`, because the status is read from the
+runs, not from weft's `turn.end` record; it reads `running` for the first 30 s.
 
 A step is `ok`, `error`, `waiting`, `running` or `unknown` (the records
 stop inside it); a call has these and `denied`. One document keeps
@@ -230,7 +230,7 @@ it and the route table to the same operations and actions.
 - `queue`: durable items (kind, route = the AgentVersion, priority,
   `run_at`, concurrency key, payload) claimed under a lease with a
   fencing token, and the timer table. The store is authoritative.
-- A build made with weft before v0.27.0 is refused when it registers
+- A build made with weft before v0.29.0 is refused when it registers
   (`worker.OldestWeft`): the node cannot read what it records.
 - `sessions`: the run ledger. `Admit` resolves the version, writes the
   run (`agent_version`, `resolved_via`, `tenant_id`), enqueues it and

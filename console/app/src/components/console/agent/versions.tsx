@@ -38,7 +38,7 @@ export function LabelChip({ label }: { label: string }) {
 }
 
 const NEW = "__new__"
-const LABEL_RE = /^[a-z0-9][a-z0-9._-]{0,62}$/
+const LABEL_RE = /^[a-z0-9._-]{1,64}$/
 
 /** Move label: point a label at this version (promote or roll back).
  * The request names what the label holds now (`expected`), so if
