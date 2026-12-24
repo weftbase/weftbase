@@ -61,21 +61,17 @@ type LedgerRun struct {
 }
 
 // Settle gives r, the stored row of the run or as much as the ledger
-// alone can say, the failure or the cancel that its trace stops short of.
-// Its usage stays what its steps recorded.
+// alone can say, the failure or the cancel that its trace stops short of,
+// and the reason of a cancel, of which a trace says only that it came. Its
+// usage stays what its steps recorded.
 func (l LedgerRun) Settle(r *RunRow) {
-	if r.Status == StatusSucceeded || r.Status == StatusFailed {
-		return
+	open := r.Status != StatusSucceeded && r.Status != StatusFailed
+	switch {
+	case l.Status == TurnFailed && open:
+		r.Status, r.ErrorType, r.Err = StatusFailed, cmp.Or(r.ErrorType, l.ErrorType), cmp.Or(r.Err, l.Err)
+	case l.Status == TurnCancelled && (open || r.ErrorType == ErrorTypeCancelled):
+		r.Status, r.ErrorType, r.Err = StatusFailed, ErrorTypeCancelled, cmp.Or(l.Err, r.Err)
 	}
-	switch l.Status {
-	case TurnFailed:
-		r.Status, r.ErrorType = StatusFailed, cmp.Or(r.ErrorType, l.ErrorType)
-	case TurnCancelled:
-		r.Status, r.ErrorType = StatusFailed, ErrorTypeCancelled
-	default:
-		return
-	}
-	r.Err = cmp.Or(r.Err, l.Err)
 }
 
 type ledgerKey struct{}

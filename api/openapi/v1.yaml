@@ -2388,7 +2388,7 @@ components:
         status: { $ref: "#/components/schemas/RunStatus" }
         children_count: { type: integer }
         children_failed: { type: integer }
-        err: { type: string }
+        err: { type: string, description: "The error the run ended with; of a cancelled run the reason given for the cancel, when one was." }
         steps: { type: integer, description: "The steps the run began: the total of /v1/runs/{id}/steps." }
         pending: { type: integer }
         stop_reason: { type: string }
@@ -2919,7 +2919,7 @@ components:
         run_id: { type: string }
         restarts: { type: array, items: { type: string }, description: "The other runs that tried the step, oldest first." }
         status: { type: string, enum: [ok, error, waiting, running, unknown], description: "unknown: the records stop inside the step." }
-        error: { type: string, description: "The first line of the recorded error, at most 200 characters." }
+        error: { type: string, description: "The first line of the recorded error, at most 200 characters; the reason given for the cancel that cut the step off." }
         error_type: { type: string }
         started: { type: [string, "null"], format: date-time }
         finished: { type: [string, "null"], format: date-time, description: "Null: no end of it is recorded." }
