@@ -43,6 +43,7 @@ and OTLP ingest.
 go run ./examples/demo -every 0          # the first batch only
 go run ./examples/demo -speed 0          # no scripted latency
 go run ./examples/demo -pending-every 3  # leave every third refund for you to approve
+go run ./examples/demo -large            # also two sessions of some 10,000 steps (takes minutes)
 ```
 
 Press Enter in its terminal for a fresh sign-in link.
