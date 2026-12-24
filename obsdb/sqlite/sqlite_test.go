@@ -662,7 +662,7 @@ func TestNewerSchemaRefused(t *testing.T) {
 	// Hand-apply a migration ahead of this binary's highest, then a
 	// schema it never heard of.
 	for _, stmt := range []string{
-		`INSERT INTO obsdb_migrations (version, epoch, applied_at) SELECT 9999, epoch, applied_at FROM obsdb_migrations`,
+		`INSERT INTO obsdb_migrations (version, epoch, applied_at) SELECT 9999, epoch, applied_at FROM obsdb_migrations WHERE version = 1`,
 		`UPDATE obsdb_migrations SET epoch = 'weft-9.9'`,
 	} {
 		raw, err := sqlOpen(path)

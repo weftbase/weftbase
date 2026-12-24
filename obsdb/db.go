@@ -52,6 +52,11 @@ type DB interface {
 	// left out but for the runs of inputs: it holds the whole conversation
 	// so far, and a turn's runs each have one.
 	Transcripts(ctx context.Context, runs, inputs []string) (map[string][]TranscriptBatch, error)
+	// StepRecords are the records of some steps of several runs, by run,
+	// without the rest of either: a run or a turn may have 10,000. One
+	// range per run; a run with no record of its steps, or unknown, is
+	// absent.
+	StepRecords(ctx context.Context, steps []RunSteps) (map[string]StepRecords, error)
 	// Compactions returns the compactions a run's records name (weft's ADR
 	// 0028 §8): every run-scope view in index order, then the session
 	// markers thread filed under the run's turn, in emission order — what a reader needs to draw the compaction and
@@ -197,6 +202,27 @@ type TranscriptBatch struct {
 	Input        bool
 	InputDerived bool // Input was inferred by the backend, not read from the record
 	Messages     json.RawMessage
+}
+
+// RunSteps are the steps [From, To) of a run, numbered as the run
+// numbers them; −1 is what the run did in no step (its own span).
+type RunSteps struct {
+	Run      string
+	From, To int
+}
+
+// StepRecords is what is stored of some steps of a run.
+type StepRecords struct {
+	// Spans are the steps' chat, attempt and tool spans in start order, a
+	// session's calls included: their spans name the call, not the run.
+	Spans []Span
+	// Messages are the steps' messages, without the run's input.
+	Messages []TranscriptBatch
+	// Events are by position, from the step_start of From to that of To,
+	// it included when it is stored: a gap before it is the range's. The
+	// first step's go back to the run's start (a resume has events ahead
+	// of it), the last one's on to the run's end.
+	Events []PosEvent
 }
 
 // TranscriptBodies returns the batches' bodies in order — Transcript's

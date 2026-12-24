@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 )
@@ -286,21 +288,22 @@ func openHelpers(events []obsdb.SessionEvent) []helper {
 // and not at all otherwise.
 func placeApprovals(ctx context.Context, src Source, ts []*turn) error {
 	ts = slices.DeleteFunc(slices.Clone(ts), func(t *turn) bool { return len(t.Approvals) == 0 || len(t.Runs) == 0 })
-	var asked, traces []string
+	var asked []string
+	var steps []traceStep
 	for _, t := range ts {
 		for _, r := range t.asking() {
-			asked, traces = append(asked, r.ID), append(traces, r.TraceID)
+			asked, steps = append(asked, r.ID), append(steps, traceStep{r.TraceID, r.FirstStep})
 		}
 	}
 	if len(asked) == 0 {
 		return nil
 	}
-	said, err := src.Transcripts(ctx, asked, nil)
-	if err != nil {
-		return err
-	}
-	ran, err := src.TraceCalls(ctx, distinct(traces))
-	if err != nil {
+	var said map[string][]obsdb.TranscriptBatch
+	var ran []Call
+	var g errgroup.Group
+	g.Go(func() (err error) { said, err = src.Transcripts(ctx, asked, nil); return err })
+	g.Go(func() (err error) { ran, err = src.TraceCalls(ctx, stepsOf(steps)); return err })
+	if err := g.Wait(); err != nil {
 		return err
 	}
 	at := byStep(ran)

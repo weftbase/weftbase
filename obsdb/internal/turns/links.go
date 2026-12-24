@@ -5,6 +5,7 @@
 package turns
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -46,15 +47,41 @@ func CallOf(id, call, trace, tool string, step int, spanID string, failed bool, 
 type LinkSource interface {
 	// Runs are the stored runs among ids.
 	Runs(ctx context.Context, ids []string) ([]obsdb.RunRow, error)
-	// TraceRuns are the runs of the traces.
-	TraceRuns(ctx context.Context, traces []string) ([]obsdb.RunRow, error)
+	// TraceRuns are the runs whose first step is one of the steps.
+	TraceRuns(ctx context.Context, steps []Steps) ([]obsdb.RunRow, error)
 	// Calls are the call spans naming one of the ids, TraceCalls those of
-	// the traces; neither has a span that names a stored run.
+	// the steps; neither has a span that names a stored run.
 	Calls(ctx context.Context, ids []string) ([]Call, error)
-	TraceCalls(ctx context.Context, traces []string) ([]Call, error)
+	TraceCalls(ctx context.Context, steps []Steps) ([]Call, error)
 	// Spent is what the runs' own model calls and the stored Subagent
 	// children they hold (obsdb.OwnUsage) reported.
 	Spent(ctx context.Context, ids []string) (map[string]core.Usage, error)
+}
+
+// Steps are the steps [From, To) of a trace.
+type Steps struct {
+	Trace    string
+	From, To int
+}
+
+func (s Steps) Has(trace string, step int) bool {
+	return s.Trace == trace && step >= s.From && step < s.To
+}
+
+// stepsOf are the steps at, neighbours joined.
+func stepsOf(at []traceStep) []Steps {
+	slices.SortFunc(at, func(a, b traceStep) int {
+		return cmp.Or(strings.Compare(a.trace, b.trace), cmp.Compare(a.step, b.step))
+	})
+	var out []Steps
+	for _, s := range at {
+		if n := len(out); n > 0 && out[n-1].Trace == s.trace && s.step <= out[n-1].To {
+			out[n-1].To = s.step + 1
+		} else {
+			out = append(out, Steps{s.trace, s.step, s.step + 1})
+		}
+	}
+	return out
 }
 
 // Own is whether no run started r: it is a turn's own run.
@@ -134,6 +161,15 @@ func (l linker) link(r *obsdb.RunRow) {
 	}
 }
 
+// asking are the steps that asked for the calls.
+func asking(calls []Call) []traceStep {
+	out := make([]traceStep, len(calls))
+	for i, c := range calls {
+		out[i] = traceStep{c.TraceID, c.Step}
+	}
+	return out
+}
+
 func byStart(a, b obsdb.RunRow) int {
 	if c := a.Started.Compare(b.Started); c != 0 {
 		return c
@@ -170,11 +206,7 @@ func Link(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) error {
 	if err != nil || len(calls) == 0 {
 		return err
 	}
-	traces := make([]string, len(calls))
-	for i, c := range calls {
-		traces[i] = c.TraceID
-	}
-	runs, err := src.TraceRuns(ctx, distinct(traces))
+	runs, err := src.TraceRuns(ctx, stepsOf(asking(calls)))
 	if err != nil {
 		return err
 	}
@@ -189,16 +221,16 @@ func Link(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) error {
 // for: a session runs them after the run, so their spans are none of its
 // own.
 func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) error {
-	var traces []string
+	var steps []traceStep
 	for _, r := range rows {
 		if _, ok := keyOf(*r); ok && r.StoppedBy == callsReturned {
-			traces = append(traces, r.TraceID)
+			steps = append(steps, traceStep{r.TraceID, r.FirstStep})
 		}
 	}
-	if len(traces) == 0 {
+	if len(steps) == 0 {
 		return nil
 	}
-	calls, err := src.TraceCalls(ctx, distinct(traces))
+	calls, err := src.TraceCalls(ctx, stepsOf(steps))
 	if err != nil {
 		return err
 	}
@@ -206,11 +238,7 @@ func CallProblems(ctx context.Context, src LinkSource, rows []*obsdb.RunRow) err
 	if len(calls) == 0 {
 		return nil
 	}
-	traces = nil
-	for _, c := range calls {
-		traces = append(traces, c.TraceID)
-	}
-	runs, err := src.TraceRuns(ctx, distinct(traces))
+	runs, err := src.TraceRuns(ctx, stepsOf(asking(calls)))
 	if err != nil {
 		return err
 	}
@@ -267,35 +295,48 @@ func Asked(ctx context.Context, src LinkSource, ids []string) ([]Call, error) {
 	if err != nil {
 		return nil, err
 	}
-	var traces []string
+	by, err := AskedBy(ctx, src, rows)
+	if err != nil {
+		return nil, err
+	}
+	var out []Call
+	for _, r := range rows {
+		out = append(out, by[r.ID]...)
+	}
+	slices.SortFunc(out, func(a, b Call) int { return strings.Compare(a.ID, b.ID) })
+	// A call run twice has two spans.
+	return slices.CompactFunc(out, func(a, b Call) bool { return a.ID == b.ID && a.TraceID == b.TraceID }), nil
+}
+
+// AskedBy is the calls each of the stored runs rows asked for, by its id.
+func AskedBy(ctx context.Context, src LinkSource, rows []obsdb.RunRow) (map[string][]Call, error) {
+	var steps []traceStep
 	for _, r := range rows {
 		if _, ok := keyOf(r); ok {
-			traces = append(traces, r.TraceID)
+			steps = append(steps, traceStep{r.TraceID, r.FirstStep})
 		}
 	}
-	if traces = distinct(traces); len(traces) == 0 {
+	if len(steps) == 0 {
 		return nil, nil
 	}
-	calls, err := src.TraceCalls(ctx, traces)
+	calls, err := src.TraceCalls(ctx, stepsOf(steps))
 	if err != nil || len(calls) == 0 {
 		return nil, err
 	}
-	runs, err := src.TraceRuns(ctx, traces)
+	runs, err := src.TraceRuns(ctx, stepsOf(asking(calls)))
 	if err != nil {
 		return nil, err
 	}
 	l, at := newLinker(nil, nil, runs), byStep(calls)
-	var out []Call
+	out := map[string][]Call{}
 	for _, r := range rows {
 		k, ok := keyOf(r)
 		if by := l.runs[k]; !ok || by == nil || by.ID != r.ID {
 			continue // of a step tried twice, the answered attempt asked
 		}
-		out = append(out, at[traceStep{r.TraceID, r.FirstStep}]...)
+		out[r.ID] = at[traceStep{r.TraceID, r.FirstStep}]
 	}
-	slices.SortFunc(out, func(a, b Call) int { return strings.Compare(a.ID, b.ID) })
-	// A call run twice has two spans.
-	return slices.CompactFunc(out, func(a, b Call) bool { return a.ID == b.ID && a.TraceID == b.TraceID }), nil
+	return out, nil
 }
 
 // Names is what a link to Run may name: the run itself or, in the run's

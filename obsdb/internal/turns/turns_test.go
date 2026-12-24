@@ -302,16 +302,26 @@ func (s source) Runs(_ context.Context, ids []string) ([]obsdb.RunRow, error) {
 	return pick(s.runs, ids, func(r obsdb.RunRow) string { return r.ID })
 }
 
-func (s source) TraceRuns(_ context.Context, traces []string) ([]obsdb.RunRow, error) {
-	return pick(s.runs, traces, func(r obsdb.RunRow) string { return r.TraceID })
+func (s source) TraceRuns(_ context.Context, steps []Steps) (out []obsdb.RunRow, err error) {
+	for _, r := range s.runs {
+		if slices.ContainsFunc(steps, func(s Steps) bool { return s.Has(r.TraceID, r.FirstStep) }) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 func (s source) Calls(_ context.Context, ids []string) ([]Call, error) {
 	return pick(s.calls, ids, func(c Call) string { return c.ID })
 }
 
-func (s source) TraceCalls(_ context.Context, traces []string) ([]Call, error) {
-	return pick(s.calls, traces, func(c Call) string { return c.TraceID })
+func (s source) TraceCalls(_ context.Context, steps []Steps) (out []Call, err error) {
+	for _, c := range s.calls {
+		if slices.ContainsFunc(steps, func(s Steps) bool { return s.Has(c.TraceID, c.Step) }) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }
 
 func (s source) Spent(context.Context, []string) (map[string]core.Usage, error) { return nil, nil }

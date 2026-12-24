@@ -1,12 +1,16 @@
 package clickhouse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
@@ -79,54 +83,99 @@ func (l links) Runs(ctx context.Context, ids []string) (out []obsdb.RunRow, err 
 	return out, nil
 }
 
-func (l links) TraceRuns(ctx context.Context, traces []string) (out []obsdb.RunRow, err error) {
-	for len(traces) > 0 {
+func (l links) TraceRuns(ctx context.Context, steps []turns.Steps) (out []obsdb.RunRow, err error) {
+	for traces, from, to := spanned(steps); len(traces) > 0; {
 		n := idChunk(traces)
-		in, args := "("+placeholders(n)+")", anys(traces[:n])
-		rows, err := l.d.narrowRuns(ctx, l.now, l.cut, runIDsBy("TraceID", n), args, "TraceID IN "+in, args)
+		args := anys(traces[:n])
+		rows, err := l.d.narrowRuns(ctx, l.now, l.cut, runIDsBy("TraceID", n), args,
+			"TraceID IN ("+placeholders(n)+") AND FirstStep >= ? AND FirstStep < ?", append(args, from, to))
 		if err != nil {
 			return nil, err
 		}
-		out, traces = append(out, rows...), traces[n:]
+		for _, r := range rows {
+			if holds(steps, r.TraceID, r.FirstStep) {
+				out = append(out, r)
+			}
+		}
+		traces = traces[n:]
 	}
 	return out, nil
 }
 
-func (l links) Calls(ctx context.Context, ids []string) ([]turns.Call, error) {
-	return l.calls(ctx, "RunId", ids)
+// spanned are the traces of steps, ordered by trace, and the range all of
+// the steps are in: one statement reads the traces, holds keeps the
+// steps.
+func spanned(steps []turns.Steps) (traces []string, from, to int) {
+	for i, s := range steps {
+		if i == 0 || s.Trace != steps[i-1].Trace {
+			traces = append(traces, s.Trace)
+		}
+		if i == 0 {
+			from = s.From
+		}
+		from, to = min(from, s.From), max(to, s.To)
+	}
+	return traces, from, to
 }
 
-func (l links) TraceCalls(ctx context.Context, traces []string) ([]turns.Call, error) {
-	return l.calls(ctx, "TraceId", traces)
+func holds(steps []turns.Steps, trace string, step int) bool {
+	i, _ := slices.BinarySearchFunc(steps, step, func(s turns.Steps, step int) int {
+		if c := strings.Compare(s.Trace, trace); c != 0 {
+			return c
+		}
+		return cmp.Compare(s.To, step+1)
+	})
+	return i < len(steps) && steps[i].Has(trace, step)
 }
 
-// calls reads the call spans whose column (otel_traces' RunId or
-// TraceId, both bloom-indexed) is one of values. A span under an id that
-// is no run (weft_runs' IsRun) is a call's.
-func (l links) calls(ctx context.Context, column string, values []string) ([]turns.Call, error) {
-	var out []turns.Call
-	for len(values) > 0 {
-		n := idChunk(values)
-		found, err := l.callsOf(ctx, callsSQL(column, n), anys(values[:n]))
+// Calls and TraceCalls read the call spans by otel_traces' RunId or
+// TraceId, both bloom-indexed. A span under an id that is no run
+// (weft_runs' IsRun) is a call's.
+func (l links) Calls(ctx context.Context, ids []string) (out []turns.Call, err error) {
+	for len(ids) > 0 {
+		n := idChunk(ids)
+		found, err := l.callsOf(ctx, callsSQL("RunId", n), append(anys(ids[:n]), 0, math.MaxInt32))
 		if err != nil {
 			return nil, err
 		}
-		out, values = append(out, found...), values[n:]
+		out, ids = append(out, found...), ids[n:]
 	}
 	return out, nil
 }
 
+func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) (out []turns.Call, err error) {
+	for traces, from, to := spanned(steps); len(traces) > 0; {
+		n := idChunk(traces)
+		found, err := l.callsOf(ctx, callsSQL("TraceId", n), append(anys(traces[:n]), from, to))
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range found {
+			if holds(steps, c.TraceID, c.Step) {
+				out = append(out, c)
+			}
+		}
+		traces = traces[n:]
+	}
+	return out, nil
+}
+
+// stepOf is a span's step, NULL for none.
+const stepOf = "toInt32OrNull(SpanAttributes['weft.step.index'])"
+
+// callsSQL is the calls of the spans whose column is one of n values and
+// whose step is in a range; it takes these binds twice.
 func callsSQL(column string, n int) string {
-	in := column + " IN (" + placeholders(n) + ") AND RunId != ''"
-	return `SELECT RunId, SpanAttributes['gen_ai.tool.call.id'], TraceId, SpanAttributes['gen_ai.tool.name'], assumeNotNull(toInt32OrNull(SpanAttributes['weft.step.index'])) AS Step, SpanId,
+	in := column + " IN (" + placeholders(n) + ") AND RunId != '' AND " + stepOf + " >= ? AND " + stepOf + " < ?"
+	return `SELECT RunId, SpanAttributes['gen_ai.tool.call.id'], TraceId, SpanAttributes['gen_ai.tool.name'], assumeNotNull(` + stepOf + `) AS Step, SpanId,
 		StatusCode IN ('Error', 'STATUS_CODE_ERROR'), SpanAttributes['error.type'], SpanAttributes['weft.tool.denied'] = 'true',
 		SpanAttributes['weft.tool.truncated_bytes'], SpanAttributes['weft.tool.args_repaired'] = 'true' FROM otel_traces
-		WHERE ` + in + ` AND toInt32OrNull(SpanAttributes['weft.step.index']) >= 0
+		WHERE ` + in + `
 		AND RunId NOT IN (SELECT r.RunId FROM weft_runs AS r WHERE r.IsRun = 1 AND r.RunId IN (SELECT RunId FROM otel_traces WHERE ` + in + `))`
 }
 
 func (l links) callsOf(ctx context.Context, sql string, args []any) ([]turns.Call, error) {
-	rs, err := l.d.conn.Query(ctx, sql, append(args, args...)...)
+	rs, err := l.d.conn.Query(ctx, sql, slices.Concat(args, args)...)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +265,8 @@ const narrowColumns = `RunId, max(ParentRunID) AS ParentRunID, max(CallerRunID) 
 	max(Provider) AS Provider, max(Model) AS Model, max(Derived) AS Derived,
 	max(InputTokens) AS InputTokens, max(OutputTokens) AS OutputTokens, max(CachedInputTokens) AS CachedInputTokens,
 	max(CacheWriteTokens) AS CacheWriteTokens, max(ReasoningTokens) AS ReasoningTokens, max(CalledSubagent) AS CalledSubagent,
-	max(SessionParent) AS SessionParent, ` + metaUnion + ` AS RunMeta`
+	max(ManifestHash) AS ManifestHash, max(InstructionsHash) AS InstructionsHash,
+	groupUniqArrayArray(Problems) AS Problems, max(SessionParent) AS SessionParent, ` + metaUnion + ` AS RunMeta`
 
 // runIDsBy narrows a read of weft_runs to the runs one of whose rows has
 // one of n values in column.
@@ -247,17 +297,19 @@ func (d *DB) narrowRuns(ctx context.Context, now time.Time, cut runsCut, narrow 
 		var turn, steps, pending int32
 		var first *int32
 		var ended, failed bool
+		var problems []string
 		var meta string
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.CallerRunID, &r.ResumedFrom, &r.TraceID, &r.Agent,
 			&r.Namespace, &r.SessionID, &r.PublicID, &turn, &first, &steps, &pending,
 			&r.StoppedBy, &r.ErrorType, &r.Started, &r.LastSeen, &r.Finished, &ended, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
-			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &meta); err != nil {
+			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &r.ManifestHash, &r.InstructionsHash, &problems, &meta); err != nil {
 			return nil, err
 		}
 		if r.Meta, err = metaOf(meta); err != nil {
 			return nil, fmt.Errorf("clickhouse: run %s: %w", r.ID, err)
 		}
+		r.Problems = obsdb.CountProblems(problems)
 		r.Turn, r.FirstStep, r.Steps, r.Pending = int(turn), stepOrNone(first), int(steps), int(pending)
 		r.Started, r.LastSeen = r.Started.UTC(), r.LastSeen.UTC()
 		if r.Finished != nil {
@@ -396,30 +448,32 @@ func sessionKeysSQL(q obsdb.SessionQuery, cut runsCut) (string, []any) {
 const ownTurnCH = `(ParentRunID = '' AND CallerRunID = '')`
 
 func (s sessions) Facts(ctx context.Context, keys []obsdb.SessionKey) (f turns.Facts, err error) {
-	if f.Runs, err = s.runsOf(ctx, "SessionID", keys); err != nil {
-		return f, err
-	}
-	if err = turns.Lost(ctx, s, rowPtrs(f.Runs)); err != nil {
-		return f, err
-	}
-	var linked []string
-	for _, r := range f.Runs {
-		for _, id := range []string{r.ParentRunID, r.CallerRunID} {
-			if id != "" {
-				linked = append(linked, id)
+	var g errgroup.Group
+	g.Go(func() (err error) {
+		if f.Runs, err = s.runsOf(ctx, "SessionID", keys); err != nil {
+			return err
+		}
+		var linked []string
+		for _, r := range f.Runs {
+			for _, id := range []string{r.ParentRunID, r.CallerRunID} {
+				if id != "" {
+					linked = append(linked, id)
+				}
 			}
 		}
-	}
-	if f.Calls, err = s.Calls(ctx, dedup(linked)); err != nil {
-		return f, err
-	}
-	if f.Helpers, err = s.runsOf(ctx, "SessionParent", keys); err != nil {
-		return f, err
-	}
-	if err = turns.Lost(ctx, s, rowPtrs(f.Helpers)); err != nil {
-		return f, err
-	}
-	if f.Events, err = s.Events(ctx, keys, turns.EventKinds); err != nil {
+		if f.Calls, err = s.Calls(ctx, dedup(linked)); err != nil {
+			return err
+		}
+		return turns.Lost(ctx, s, rowPtrs(f.Runs))
+	})
+	g.Go(func() (err error) {
+		if f.Helpers, err = s.runsOf(ctx, "SessionParent", keys); err != nil {
+			return err
+		}
+		return turns.Lost(ctx, s, rowPtrs(f.Helpers))
+	})
+	g.Go(func() (err error) { f.Events, err = s.Events(ctx, keys, turns.EventKinds); return err })
+	if err := g.Wait(); err != nil {
 		return f, err
 	}
 	if parents := turns.Parents(f.Runs); len(parents) > 0 {
@@ -504,4 +558,154 @@ func (s sessions) Rows(ctx context.Context, ids []string) (out []obsdb.RunRow, e
 		out, ids = append(out, rows...), ids[n:]
 	}
 	return out, s.d.fillCounts(ctx, rowPtrs(out), s.cut)
+}
+
+func (d *DB) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (_ map[string]obsdb.StepRecords, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	return turns.StepRecords(ctx, d.sessions(ctx), steps)
+}
+
+// ranges are the runs of steps with where each one's range starts and
+// ends, as binds of one statement (idChunk); rest are those left.
+func ranges(steps []obsdb.RunSteps) (ids []string, from, to []int64, rest []obsdb.RunSteps) {
+	for _, s := range steps {
+		ids = append(ids, s.Run)
+	}
+	n := idChunk(ids)
+	for _, s := range steps[:n] {
+		from, to = append(from, int64(s.From)), append(to, int64(s.To))
+	}
+	return ids[:n], from, to, steps[n:]
+}
+
+// inRange is whether column of a row of run RunId is in the run's range:
+// the binds are the runs, where each starts, the runs, where each ends.
+func inRange(column string) string {
+	return column + " >= " + ofRun + " AND " + column + " < " + ofRun
+}
+
+// ofRun is the value the second bind has for run RunId of the first.
+const ofRun = "transform(RunId, ?, CAST(?, 'Array(Int64)'), toInt64(0))"
+
+func (s sessions) StepSpans(ctx context.Context, steps []obsdb.RunSteps) (out []obsdb.Span, err error) {
+	for len(steps) > 0 {
+		ids, from, to, rest := ranges(steps)
+		spans, err := s.d.querySpans(ctx, "SELECT "+spanColumns+" FROM otel_traces WHERE RunId IN (?) AND "+inRange("ifNull("+stepOf+", -1)")+spanDedup, ids, ids, from, ids, to)
+		if err != nil {
+			return nil, err
+		}
+		out, steps = append(out, spans...), rest
+	}
+	return out, nil
+}
+
+func (s sessions) CallSpans(ctx context.Context, calls []turns.Call) (out []obsdb.Span, err error) {
+	ids := map[string][]string{}
+	for _, c := range calls {
+		ids[c.TraceID] = append(ids[c.TraceID], c.ID)
+	}
+	for trace, ids := range ids {
+		for len(ids) > 0 {
+			n := idChunk(ids)
+			spans, err := s.d.querySpans(ctx, callSpans(n)+spanDedup, slices.Concat([]any{trace}, anys(ids[:n]))...)
+			if err != nil {
+				return nil, err
+			}
+			out, ids = append(out, spans...), ids[n:]
+		}
+	}
+	return out, nil
+}
+
+func (s sessions) StockSpans(ctx context.Context, run string) ([]obsdb.Span, error) {
+	return s.d.RunSpans(ctx, run)
+}
+
+func (s sessions) StepMessages(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.TranscriptBatch, error) {
+	out := map[string][]obsdb.TranscriptBatch{}
+	for len(steps) > 0 {
+		ids, from, to, rest := ranges(steps)
+		if err := s.d.messages(ctx, "RunId IN (?) AND Input != 1 AND "+inRange("Step"), []any{ids, ids, from, ids, to}, nil, out); err != nil {
+			return nil, err
+		}
+		steps = rest
+	}
+	for run := range out {
+		out[run] = obsdb.DedupBatches(out[run])
+	}
+	return out, nil
+}
+
+func (s sessions) StepEvents(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.PosEvent, error) {
+	out := map[string][]obsdb.PosEvent{}
+	for len(steps) > 0 {
+		ids, from, to, rest := ranges(steps)
+		if err := s.stepEvents(ctx, ids, from, to, out); err != nil {
+			return nil, err
+		}
+		steps = rest
+	}
+	return out, nil
+}
+
+func (s sessions) stepEvents(ctx context.Context, ids []string, from, to []int64, out map[string][]obsdb.PosEvent) error {
+	// Where the ranges start and end, by position.
+	rs, err := s.d.conn.Query(ctx, `SELECT RunId, minIf(Pos, Step >= `+ofRun+` AND Step < `+ofRun+`), countIf(Step >= `+ofRun+` AND Step < `+ofRun+`),
+		minIf(Pos, Step >= `+ofRun+`), countIf(Step >= `+ofRun+`)
+		FROM weft_records WHERE RunId IN (?) AND Kind = 'event' AND EventType = 'step_start' AND Step >= 0 GROUP BY RunId`,
+		ids, from, ids, to, ids, from, ids, to, ids, to, ids, to, ids)
+	if err != nil {
+		return err
+	}
+	type bounds struct{ lo, hi int64 }
+	at := map[string]bounds{}
+	for i, id := range ids {
+		at[id] = bounds{math.MaxInt64, math.MaxInt64}
+		if from[i] < 0 {
+			at[id] = bounds{0, math.MaxInt64}
+		}
+	}
+	for rs.Next() {
+		var id string
+		var lo, hi int64
+		var starts, ends uint64
+		if err := rs.Scan(&id, &lo, &starts, &hi, &ends); err != nil {
+			_ = rs.Close()
+			return err
+		}
+		b := at[id]
+		if starts > 0 {
+			b.lo = min(b.lo, lo)
+		}
+		if ends > 0 {
+			b.hi = hi
+		}
+		at[id] = b
+	}
+	_ = rs.Close()
+	if err := rs.Err(); err != nil {
+		return err
+	}
+	los, his := make([]int64, len(ids)), make([]int64, len(ids))
+	for i, id := range ids {
+		los[i], his[i] = at[id].lo, at[id].hi
+	}
+	if rs, err = s.d.conn.Query(ctx, `SELECT RunId, Pos, Time, Body, Content, TruncatedBytes FROM weft_records FINAL
+		WHERE RunId IN (?) AND Kind = 'event' AND Pos >= `+ofRun+` AND Pos <= `+ofRun+` ORDER BY RunId, Pos`, ids, ids, los, ids, his); err != nil {
+		return err
+	}
+	defer func() { _ = rs.Close() }()
+	for rs.Next() {
+		var id string
+		var ev obsdb.PosEvent
+		if err := rs.Scan(&id, &ev.Pos, &ev.Time, &ev.Event, &ev.Content, &ev.TruncatedBytes); err != nil {
+			return err
+		}
+		ev.Time = timeOf(ev.Time)
+		out[id] = append(out[id], ev)
+	}
+	return rs.Err()
 }

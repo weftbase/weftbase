@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
 	"github.com/weftbase/weftbase/obsdb/internal/caps"
@@ -480,9 +482,16 @@ func (d *DB) Run(ctx context.Context, id string) (_ obsdb.RunDetail, err error) 
 	defer d.closedErr(&err)
 	now := time.Now()
 	cut := d.runsCut(ctx)
-	rows, err := d.queryRunRows(ctx, now,
-		"SELECT "+runFinalColumns+" FROM weft_runs FINAL WHERE RunId = ? AND IsRun = 1"+cut.where(), id)
-	if err != nil {
+	var rows []obsdb.RunRow
+	var names turns.Names
+	var g errgroup.Group
+	g.Go(func() (err error) {
+		rows, err = d.queryRunRows(ctx, now,
+			"SELECT "+runFinalColumns+" FROM weft_runs FINAL WHERE RunId = ? AND IsRun = 1"+cut.where(), id)
+		return err
+	})
+	g.Go(func() (err error) { names, err = d.namesOf(ctx, id, cut); return err })
+	if err := g.Wait(); err != nil {
 		return obsdb.RunDetail{}, err
 	}
 	if len(rows) == 0 {
@@ -492,10 +501,6 @@ func (d *DB) Run(ctx context.Context, id string) (_ obsdb.RunDetail, err error) 
 	// key (a superset: some row of each child names the parent); the
 	// equality then reads their merged rows. Without it FINAL merges
 	// the whole table for every run page.
-	names, err := d.namesOf(ctx, id, cut)
-	if err != nil {
-		return obsdb.RunDetail{}, err
-	}
 	cond, args := names.Linked("ParentRunID", "TraceID")
 	children, err := d.queryRunRows(ctx, now,
 		"SELECT "+runFinalColumns+" FROM weft_runs FINAL WHERE "+
@@ -682,13 +687,11 @@ func (d *DB) fillCounts(ctx context.Context, rows []*obsdb.RunRow, cut runsCut) 
 	// thousands of runs read in chunks, each well under the cap.
 	for len(ids) > 0 {
 		n := idChunk(ids)
-		if err := d.fillCountsOf(ctx, ids[:n], byID); err != nil {
-			return err
-		}
-		if err := d.fillPreviewsOf(ctx, ids[:n], byID); err != nil {
-			return err
-		}
-		if err := d.fillResumedByOf(ctx, ids[:n], byID, cut); err != nil {
+		var g errgroup.Group
+		g.Go(func() error { return d.fillCountsOf(ctx, ids[:n], byID) })
+		g.Go(func() error { return d.fillPreviewsOf(ctx, ids[:n], byID) })
+		g.Go(func() error { return d.fillResumedByOf(ctx, ids[:n], byID, cut) })
+		if err := g.Wait(); err != nil {
 			return err
 		}
 		ids = ids[n:]
@@ -926,10 +929,16 @@ func (d *DB) Transcripts(ctx context.Context, runs, inputs []string) (_ map[stri
 // transcripts adds the batches of runs to out, the input's of inputs,
 // some of runs, alone.
 func (d *DB) transcripts(ctx context.Context, runs, inputs []string, out map[string][]obsdb.TranscriptBatch) error {
-	wanted, args := `Input != 1`, anys(runs)
+	wanted, args := `RunId IN (`+placeholders(len(runs))+`) AND Input != 1`, anys(runs)
 	if len(inputs) > 0 {
-		wanted, args = `(Input != 1 OR RunId IN (`+placeholders(len(inputs))+`))`, append(args, anys(inputs)...)
+		wanted, args = `RunId IN (`+placeholders(len(runs))+`) AND (Input != 1 OR RunId IN (`+placeholders(len(inputs))+`))`, append(args, anys(inputs)...)
 	}
+	return d.messages(ctx, wanted, args, inputs, out)
+}
+
+// messages adds the batches of the messages records cond keeps to out,
+// an inferred input of inputs' runs alone.
+func (d *DB) messages(ctx context.Context, cond string, args []any, inputs []string, out map[string][]obsdb.TranscriptBatch) error {
 	// Growth records only (Reason = ''): a compaction view (weft's ADR 0028
 	// §8) is not transcript; Compactions reads it.
 	// Step is weft_records.Step and Input weft_records.Input (0004;
@@ -937,7 +946,7 @@ func (d *DB) transcripts(ctx context.Context, runs, inputs []string, out map[str
 	// has its index 0 inferred and marked so (obsdb.TranscriptBatch).
 	rs, err := d.conn.Query(ctx,
 		`SELECT RunId, Pos, Step, Input, Body FROM weft_records FINAL
-		WHERE RunId IN (`+placeholders(len(runs))+`) AND Kind = 'messages' AND Reason = '' AND Pos >= 0 AND `+wanted+`
+		WHERE `+cond+` AND Kind = 'messages' AND Reason = '' AND Pos >= 0
 		ORDER BY RunId, Pos`, args...)
 	if err != nil {
 		return err

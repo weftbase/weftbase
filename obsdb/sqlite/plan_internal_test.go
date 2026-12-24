@@ -170,6 +170,7 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 	started, startedArgs := startedBy(keys)
 	narrow := `SELECT ` + narrowColumns + ` FROM runs WHERE `
 	ids := jsonList([]string{"a", "b"})
+	steps := `[{"Trace": "t", "Run": "a", "From": 1, "To": 2}]`
 	for _, c := range []struct {
 		name, sql string
 		args      []any
@@ -177,10 +178,14 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 	}{
 		{"runs", narrow + of + ` AND session_id <> ''`, ofArgs, "runs_session_turns"},
 		{"sessions started", narrow + started, startedArgs, "runs_session_parent"},
-		{"runs of traces", narrow + `trace_id IN (SELECT value FROM json_each(?))`, []any{ids}, "runs_trace"},
+		{"runs of steps", narrow + traceRunsWhere, []any{steps}, "runs_trace (trace_id=? AND first_step>? AND first_step<?)"},
 		{"events", `SELECT body FROM session_events WHERE ` + of, ofArgs, "session_events_turn"},
-		{"calls", callsSQL(`run_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`), []any{ids}, "spans_run"},
-		{"calls of traces", callsSQL(`trace_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`), []any{ids}, "spans_trace_start"},
+		{"calls", callsSQL(`run_id = w.value AND run_id <> ''`), []any{ids}, "spans_run"},
+		{"calls of steps", callsSQL(traceCallsWhere), []any{steps}, "spans_step (trace_id=? AND step>? AND step<?)"},
+		{"a step's spans", stepSpansSQL, []any{steps}, "spans_run (run_id=? AND step>? AND step<?)"},
+		{"a step's messages", stepMessagesSQL, []any{steps}, "records_step (run_id=? AND kind=? AND step>? AND step<?)"},
+		{"a step's start", stepEventsSQL, []any{steps}, "records_step (run_id=? AND kind=? AND step>? AND step<?)"},
+		{"a step's events", stepEventsSQL, []any{steps}, "records_key (run_id=? AND kind=? AND pos>? AND pos<?)"},
 		{"transcripts", transcriptsSQL, []any{ids, ids}, "records_key"},
 		{"call spans", `SELECT ` + spanColumns + ` FROM spans ` + callSpansOf, []any{ids, "t"}, "spans_run"},
 		{"a turn's markers", `SELECT body FROM session_events WHERE namespace = ? AND session_id = ? AND turn_key = ?`, []any{"", "s_1", "t"}, "session_events_turn"},

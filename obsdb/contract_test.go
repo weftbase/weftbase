@@ -442,6 +442,8 @@ func runContract(t *testing.T, backend string, open func(*testing.T) obsdb.DB) {
 			// The session records as the backend stored them, read back per
 			// session: what the case's logs.json carries.
 			t.Run("events", func(t *testing.T) { checkSessionEvents(t, backend, dir, db, threadRecordsOf(t, dir)) })
+			// A step's records against the whole run's.
+			t.Run("steps", func(t *testing.T) { obsdbtest.CheckStepRecords(t, db) })
 			// Every read of a session against its turns.
 			t.Run("filters", func(t *testing.T) { obsdbtest.CheckTurnFactFilters(t, db) })
 		})

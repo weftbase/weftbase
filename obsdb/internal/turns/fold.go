@@ -274,6 +274,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 	}
 	grants := grantsOf(events)
 	for i, t := range out {
+		t.Position = i + 1
 		if t.Status == "" {
 			t.Approvals = approvals(key, t.events, grants)
 			t.stand(i < len(out)-1, f.Children, now)

@@ -70,6 +70,17 @@ type Problems struct {
 	LogWarn, LogError int64
 }
 
+// Issues is how many issues the counters stand for (SpanIssues): the
+// observer panics of a run are one, a dropped metadata pair and an app's
+// log record are none.
+func (p Problems) Issues() int {
+	n := p.AttemptsRetried + p.Fallbacks + p.ToolErrors + p.Denied + p.Truncated + p.Repaired
+	if p.TapPanics > 0 {
+		n++
+	}
+	return int(n)
+}
+
 // Any reports whether any counter is non-zero.
 func (p Problems) Any() bool { return p != Problems{} }
 
@@ -262,6 +273,72 @@ func CountProblems(tokens []string) Problems {
 		}
 	}
 	return p
+}
+
+// IssueKind names one thing that went wrong.
+type IssueKind string
+
+const (
+	IssueRetried        IssueKind = "retried"
+	IssueFallback       IssueKind = "fallback"
+	IssueToolFailed     IssueKind = "tool_failed"
+	IssueDenied         IssueKind = "denied"
+	IssueTruncated      IssueKind = "truncated"
+	IssueRepaired       IssueKind = "repaired"
+	IssueObserverFailed IssueKind = "observer_failed"
+)
+
+// SpanIssue is one of the issues Problems counts, and the span that says
+// so: an attempt, a call, or the run itself.
+type SpanIssue struct {
+	Kind IssueKind
+	Span Span
+}
+
+// SpanIssues are the issues of a run's spans, in their order, by the
+// rules SpanProblems and CountProblems count by. A call that a rule or a
+// person denied is one, from its own span: the run's weft.run.denied
+// counts them and names none.
+func SpanIssues(spans []Span) []SpanIssue {
+	var out []SpanIssue
+	highest := map[string]int{}
+	for _, s := range spans {
+		if s.Name == "attempt" {
+			highest[s.ParentSpanID] = max(highest[s.ParentSpanID], attrInt(s.Attrs, "weft.attempt.index"))
+		}
+	}
+	seen := map[string]bool{}
+	for _, s := range spans {
+		if seen[s.SpanID] {
+			continue
+		}
+		seen[s.SpanID] = true
+		if attrTrue(s.Attrs, "weft.tool.denied") {
+			out = append(out, SpanIssue{IssueDenied, s})
+		}
+		for _, tok := range SpanProblems(s) {
+			kind, _, _ := strings.Cut(tok, ":")
+			switch kind {
+			case problemAttempt:
+				if s.StatusCode == 2 && attrInt(s.Attrs, "weft.attempt.index") < highest[s.ParentSpanID] {
+					out = append(out, SpanIssue{IssueRetried, s})
+				}
+			case problemFallbackAnswer:
+				out = append(out, SpanIssue{IssueFallback, s})
+			case problemToolFailed:
+				out = append(out, SpanIssue{IssueToolFailed, s})
+			case problemDenied:
+				out = append(out, SpanIssue{IssueDenied, s})
+			case problemTruncated:
+				out = append(out, SpanIssue{IssueTruncated, s})
+			case problemRepaired:
+				out = append(out, SpanIssue{IssueRepaired, s})
+			case problemTapPanics:
+				out = append(out, SpanIssue{IssueObserverFailed, s})
+			}
+		}
+	}
+	return out
 }
 
 // attrTrue reports a boolean attribute set true — a bool, or the

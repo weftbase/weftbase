@@ -50,11 +50,16 @@ type Turn struct {
 	// id of any of its runs Turn finds it later too.
 	Key    string
 	Number int
-	Status TurnStatus
+	// Position is the turn's place in its session, from 1.
+	Position int
+	Status   TurnStatus
 	// Runs are the turn's own runs in step order, attempts of one step
 	// in the order they started. FirstStep is each one's place in the
 	// turn: a resume goes on where the run it resumed stopped, -1 when
-	// the run named no step.
+	// the run named no step. A turn may have 10,000: the first, the last
+	// and those that stopped to wait (Pending) are whole; the others have
+	// their identity and links, times, status, steps, what stopped them,
+	// model, usage, metadata and problems.
 	Runs []RunRow
 	// LedgerRun is the turn's newest run in the ledger, "" when it holds
 	// none: Status and Waiting are then that run's.
@@ -83,6 +88,23 @@ type Turn struct {
 	// the two by model.
 	Usage, DelegatedUsage              core.Usage
 	Bill, DelegatedBill, GeneratedBill Bill
+}
+
+// Ends are the turn's first and last run: one when they are the same,
+// none when none ran.
+func (t Turn) Ends() []RunRow {
+	if len(t.Runs) < 2 {
+		return t.Runs
+	}
+	return []RunRow{t.Runs[0], t.Runs[len(t.Runs)-1]}
+}
+
+// Agent is the agent that began the turn, "" when no run is stored.
+func (t Turn) Agent() string {
+	if len(t.Runs) == 0 {
+		return ""
+	}
+	return t.Runs[0].Agent
 }
 
 // Waiting is the calls of a turn that wait for a person: how many,
@@ -122,12 +144,16 @@ type TurnDetail struct {
 
 // TurnQuery pages one session's turns in the order they began. Offset
 // is how many turns to skip; Newest reads the last Limit turns instead,
-// whatever Offset says. Limit: 0 = 50, max 500.
+// and At the page that holds the turn of that key (ErrNotFound when the
+// session has none), whatever Offset says. Limit: 0 = 50, max 500. All
+// reads every turn, whatever the others say, and none of its runs whole.
 type TurnQuery struct {
 	Session SessionKey
 	Offset  int
 	Limit   int
 	Newest  bool
+	At      string
+	All     bool
 }
 
 // TurnPage is one Turns result: Offset is the first turn's place in the

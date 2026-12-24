@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/weftbase/weftbase/obsdb"
 )
 
@@ -346,13 +348,13 @@ func answered(ctx context.Context, src Source, runs []obsdb.RunRow) (map[string]
 	for _, id := range ids {
 		typed[id] = true
 	}
-	var traces []string
+	var steps []traceStep
 	for trace, r := range last {
 		if typed[r.ID] {
-			traces = append(traces, trace)
+			steps = append(steps, traceStep{trace, r.FirstStep})
 		}
 	}
-	calls, err := src.TraceCalls(ctx, traces)
+	calls, err := src.TraceCalls(ctx, stepsOf(steps))
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +379,7 @@ func head(ctx context.Context, src Source, ss []*session) error {
 			held = append(held, s)
 		}
 	}
-	if err := fill(ctx, src, rows); err != nil {
+	if err := fill(ctx, src, rows, rows); err != nil {
 		return err
 	}
 	for _, s := range ss {
@@ -424,11 +426,21 @@ func Turns(ctx context.Context, src Source, q obsdb.TurnQuery, now time.Time) (o
 	}
 	total, limit := len(s.turns), obsdb.LimitOf(q.Limit)
 	from := min(max(q.Offset, 0), total)
-	if q.Newest {
+	switch {
+	case q.At != "":
+		i, err := s.at(q.At)
+		if err != nil {
+			return obsdb.TurnPage{}, err
+		}
+		from = i - i%limit
+	case q.Newest:
 		from = max(total-limit, 0)
 	}
+	if q.All {
+		from, limit = 0, total
+	}
 	ts := s.turns[from:min(from+limit, total)]
-	if err := fillTurns(ctx, src, ts); err != nil {
+	if err := fillTurns(ctx, src, ts, !q.All); err != nil {
 		return obsdb.TurnPage{}, err
 	}
 	page := obsdb.TurnPage{Turns: make([]obsdb.Turn, len(ts)), Offset: from, Total: total}
@@ -438,23 +450,33 @@ func Turns(ctx context.Context, src Source, q obsdb.TurnQuery, now time.Time) (o
 	return page, nil
 }
 
+// at is where the turn is that the key names, or a run of it in the
+// ledger.
+func (s *session) at(key string) (int, error) {
+	i := slices.IndexFunc(s.turns, func(t *turn) bool { return t.Key == key })
+	if i < 0 {
+		i = slices.IndexFunc(s.turns, func(t *turn) bool {
+			return slices.ContainsFunc(t.ledger, func(r obsdb.LedgerRun) bool { return r.ID == key })
+		})
+	}
+	if i < 0 {
+		return 0, fmt.Errorf("%w: turn %s of session %s", obsdb.ErrNotFound, key, s.row.Key())
+	}
+	return i, nil
+}
+
 // Turn is DB.Turn.
 func Turn(ctx context.Context, src Source, key obsdb.SessionKey, id string, now time.Time) (obsdb.TurnDetail, error) {
 	s, err := one(ctx, src, key, now)
 	if err != nil {
 		return obsdb.TurnDetail{}, err
 	}
-	i := slices.IndexFunc(s.turns, func(t *turn) bool { return t.Key == id })
-	if i < 0 {
-		i = slices.IndexFunc(s.turns, func(t *turn) bool {
-			return slices.ContainsFunc(t.ledger, func(r obsdb.LedgerRun) bool { return r.ID == id })
-		})
-	}
-	if i < 0 {
-		return obsdb.TurnDetail{}, fmt.Errorf("%w: turn %s of session %s", obsdb.ErrNotFound, id, key)
+	i, err := s.at(id)
+	if err != nil {
+		return obsdb.TurnDetail{}, err
 	}
 	t := s.turns[i]
-	if err := fillTurns(ctx, src, []*turn{t}); err != nil {
+	if err := fillTurns(ctx, src, []*turn{t}, true); err != nil {
 		return obsdb.TurnDetail{}, err
 	}
 	out := obsdb.TurnDetail{Turn: t.Turn, Steps: t.steps(), Nested: t.nested}
@@ -477,50 +499,55 @@ func Marker(body []byte) (obsdb.Compaction, error) {
 	return c, err
 }
 
-func fillTurns(ctx context.Context, src Source, ts []*turn) error {
-	var rows []*obsdb.RunRow
+// fillTurns reads what the fold does not need: whole rows, the problems
+// of the calls and the steps of the approvals. Without rows no run is
+// read whole.
+func fillTurns(ctx context.Context, src Source, ts []*turn, rows bool) error {
+	var all, whole []*obsdb.RunRow
 	for _, t := range ts {
 		for i := range t.Runs {
-			rows = append(rows, &t.Runs[i])
+			all = append(all, &t.Runs[i])
+			if i == 0 || i == len(t.Runs)-1 || t.Runs[i].Pending > 0 {
+				whole = append(whole, &t.Runs[i])
+			}
 		}
 		for i := range t.nested {
-			rows = append(rows, &t.nested[i].RunRow)
+			all, whole = append(all, &t.nested[i].RunRow), append(whole, &t.nested[i].RunRow)
 		}
 	}
-	if err := fill(ctx, src, rows); err != nil {
+	if !rows {
+		whole = nil
+	}
+	if err := fill(ctx, src, whole, all); err != nil {
 		return err
 	}
 	return placeApprovals(ctx, src, ts)
 }
 
-// fill reads the rows whole; their place in the turn and their links
-// stay as folded. One deleted since keeps what it has.
-func fill(ctx context.Context, src Source, rows []*obsdb.RunRow) error {
-	if len(rows) == 0 {
-		return nil
+// fill adds to the rows of all what went wrong in their calls, and reads
+// those of whole, some of them, whole; their place in the turn and their
+// links stay as folded. One deleted since keeps what it has.
+func fill(ctx context.Context, src Source, whole, all []*obsdb.RunRow) error {
+	var stored []obsdb.RunRow
+	var g errgroup.Group
+	g.Go(func() error { return CallProblems(ctx, src, all) })
+	if len(whole) > 0 {
+		ids := make([]string, len(whole))
+		for i, r := range whole {
+			ids[i] = r.ID
+		}
+		g.Go(func() (err error) { stored, err = src.Rows(ctx, ids); return })
 	}
-	ids := make([]string, len(rows))
-	for i, r := range rows {
-		ids[i] = r.ID
-	}
-	whole, err := src.Rows(ctx, ids)
-	if err != nil {
+	if err := g.Wait(); err != nil {
 		return err
 	}
-	ptrs := make([]*obsdb.RunRow, len(whole))
-	for i := range whole {
-		ptrs[i] = &whole[i]
-	}
-	if err := CallProblems(ctx, src, ptrs); err != nil {
-		return err
-	}
-	byID := make(map[string]obsdb.RunRow, len(whole))
-	for _, r := range whole {
+	byID := make(map[string]obsdb.RunRow, len(stored))
+	for _, r := range stored {
 		byID[r.ID] = r
 	}
-	for _, r := range rows {
+	for _, r := range whole {
 		if w, ok := byID[r.ID]; ok {
-			w.FirstStep, w.ParentRunID, w.CallerRunID = r.FirstStep, r.ParentRunID, r.CallerRunID
+			w.FirstStep, w.ParentRunID, w.CallerRunID, w.Problems = r.FirstStep, r.ParentRunID, r.CallerRunID, r.Problems
 			*r = w
 		}
 	}

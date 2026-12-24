@@ -318,16 +318,20 @@ func TestSessionReadsUseTheirIndexes(t *testing.T) {
 	if err := db.Write(context.Background(), b); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ name, sql, index string }{
-		{"runs", narrowSQL(runsCut{}, "RunId IN (?, ?)", "1 = 1"), "Keys:\nRunId\n"},
-		{"runs of sessions", runsWith("SessionID", 2), "idx_session\n"},
-		{"runs of traces", runsWith("TraceID", 2), "idx_trace\n"},
-		{"sessions started", runsWith("SessionParent", 2), "idx_session_parent\n"},
-		{"calls", callsSQL("RunId", 1), "idx_weft_run_id\n"},
-		{"calls of traces", callsSQL("TraceId", 1), "idx_trace_id\n"},
-		{"events", eventsSQL("Namespace = ? AND SessionId = ?"), "Keys:\nNamespace\nSessionId\n"},
+	binds := []any{"a", "b"}
+	for _, c := range []struct {
+		name, sql, index string
+		binds            []any
+	}{
+		{"runs", narrowSQL(runsCut{}, "RunId IN (?, ?)", "1 = 1"), "Keys:\nRunId\n", binds},
+		{"runs of sessions", runsWith("SessionID", 2), "idx_session\n", binds},
+		{"runs of traces", runsWith("TraceID", 2), "idx_trace\n", binds},
+		{"sessions started", runsWith("SessionParent", 2), "idx_session_parent\n", binds},
+		{"calls", callsSQL("RunId", 1), "idx_weft_run_id\n", []any{"a", 0, 1, "a", 0, 1}},
+		{"calls of traces", callsSQL("TraceId", 1), "idx_trace_id\n", []any{"a", 0, 1, "a", 0, 1}},
+		{"events", eventsSQL("Namespace = ? AND SessionId = ?"), "Keys:\nNamespace\nSessionId\n", binds},
 	} {
-		if p := explainIndexes(t, db, c.sql, "a", "b"); !strings.Contains(p+"\n", c.index) {
+		if p := explainIndexes(t, db, c.sql, c.binds...); !strings.Contains(p+"\n", c.index) {
 			t.Errorf("%s: the plan names no %q:\n%s", c.name, c.index, p)
 		}
 	}

@@ -529,30 +529,14 @@ func (d *DB) Events(ctx context.Context, runID string, after int64, limit int) (
 	}
 	// One row past the limit answers "is there more" in the same read.
 	rs, err := d.reads.QueryContext(ctx,
-		`SELECT pos, time_ns, body, attrs FROM records WHERE run_id = ? AND kind = 'event' AND pos > ? ORDER BY pos LIMIT ?`,
+		`SELECT run_id, pos, time_ns, body, attrs FROM records WHERE run_id = ? AND kind = 'event' AND pos > ? ORDER BY pos LIMIT ?`,
 		runID, after, limit+1)
 	if err != nil {
 		return obsdb.EventPage{}, err
 	}
 	defer func() { _ = rs.Close() }()
 	var page obsdb.EventPage
-	for rs.Next() {
-		var ev obsdb.PosEvent
-		var ns int64
-		var body, attrs []byte
-		if err := rs.Scan(&ev.Pos, &ns, &body, &attrs); err != nil {
-			return obsdb.EventPage{}, err
-		}
-		ev.Time = timeOf(ns)
-		ev.Event = json.RawMessage(body)
-		var st obsdb.StoredRecord
-		if err := storedAttrs(attrs, &st); err != nil {
-			return obsdb.EventPage{}, err
-		}
-		ev.Content, ev.TruncatedBytes = st.Content, st.TruncatedBytes
-		page.Events = append(page.Events, ev)
-	}
-	if err := rs.Err(); err != nil {
+	if err := scanEvents(rs, func(_ string, e obsdb.PosEvent) { page.Events = append(page.Events, e) }); err != nil {
 		return obsdb.EventPage{}, err
 	}
 	if len(page.Events) > limit {
@@ -573,6 +557,28 @@ func (d *DB) Events(ctx context.Context, runID string, after int64, limit int) (
 	}
 	page.Gaps = gaps
 	return page, nil
+}
+
+// scanEvents reads rows of run_id, pos, time_ns, body and attrs.
+func scanEvents(rs *sql.Rows, row func(run string, e obsdb.PosEvent)) error {
+	for rs.Next() {
+		var run string
+		var ev obsdb.PosEvent
+		var ns int64
+		var body, attrs []byte
+		if err := rs.Scan(&run, &ev.Pos, &ns, &body, &attrs); err != nil {
+			return err
+		}
+		ev.Time = timeOf(ns)
+		ev.Event = json.RawMessage(body)
+		var st obsdb.StoredRecord
+		if err := storedAttrs(attrs, &st); err != nil {
+			return err
+		}
+		ev.Content, ev.TruncatedBytes = st.Content, st.TruncatedBytes
+		row(run, ev)
+	}
+	return rs.Err()
 }
 
 // eventGaps returns the durable positions missing below the high-water
@@ -643,9 +649,15 @@ func (d *DB) Transcripts(ctx context.Context, runs, inputs []string) (_ map[stri
 		return nil, err
 	}
 	defer d.closedErr(&err)
+	return d.transcripts(ctx, transcriptsSQL, jsonList(runs), jsonList(inputs))
+}
+
+// transcripts are the batches sql selects: run_id, pos, step, body and
+// attrs, by run and position.
+func (d *DB) transcripts(ctx context.Context, sql string, args ...any) (map[string][]obsdb.TranscriptBatch, error) {
 	// step is the record's weft.step.index, stored by the write path
 	// (-1 when absent); the input flag is read from the attribute column.
-	rs, err := d.reads.QueryContext(ctx, transcriptsSQL, jsonList(runs), jsonList(inputs))
+	rs, err := d.reads.QueryContext(ctx, sql, args...)
 	if err != nil {
 		return nil, err
 	}

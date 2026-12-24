@@ -69,30 +69,39 @@ func (l links) Runs(ctx context.Context, ids []string) ([]obsdb.RunRow, error) {
 	return narrowRuns(ctx, l.q, l.now, `run_id IN (SELECT value FROM json_each(?))`, jsonList(ids))
 }
 
-func (l links) TraceRuns(ctx context.Context, traces []string) ([]obsdb.RunRow, error) {
-	return narrowRuns(ctx, l.q, l.now, `trace_id IN (SELECT value FROM json_each(?))`, jsonList(traces))
+func (l links) TraceRuns(ctx context.Context, steps []turns.Steps) ([]obsdb.RunRow, error) {
+	return narrowRuns(ctx, l.q, l.now, traceRunsWhere, jsonOf(steps))
 }
+
+// traceRunsWhere and traceCallsWhere are the rows of a JSON list of
+// turns.Steps.
+const (
+	traceRunsWhere = `runs.rowid IN (SELECT r.rowid FROM json_each(?) AS w CROSS JOIN runs AS r
+		ON r.trace_id = w.value->>'Trace' AND r.first_step >= w.value->>'From' AND r.first_step < w.value->>'To')`
+	traceCallsWhere = `trace_id = w.value->>'Trace' AND step >= w.value->>'From' AND step < w.value->>'To' AND run_id <> ''`
+)
 
 // Calls and TraceCalls: a span under an id no run row holds is a call's
 // — any other span makes its run's row (Write).
 func (l links) Calls(ctx context.Context, ids []string) ([]turns.Call, error) {
-	return l.calls(ctx, `run_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`, jsonList(ids))
+	return l.calls(ctx, `run_id = w.value AND run_id <> ''`, jsonList(ids))
 }
 
-func (l links) TraceCalls(ctx context.Context, traces []string) ([]turns.Call, error) {
-	return l.calls(ctx, `trace_id IN (SELECT value FROM json_each(?)) AND run_id <> ''`, jsonList(traces))
+func (l links) TraceCalls(ctx context.Context, steps []turns.Steps) ([]turns.Call, error) {
+	return l.calls(ctx, traceCallsWhere, jsonOf(steps))
 }
 
-// callsSQL is the calls of the spans where keeps.
+// callsSQL is the calls of the spans where keeps for w, an element of the
+// JSON list it binds.
 func callsSQL(where string) string {
 	return `SELECT run_id, COALESCE(json_extract(attrs, '$."gen_ai.tool.call.id"'), ''), trace_id, COALESCE(json_extract(attrs, '$."gen_ai.tool.name"'), ''), step, span_id, status_code = 2, COALESCE(json_extract(attrs, '$."error.type"'), ''),
 		COALESCE(json_extract(attrs, '$."weft.tool.denied"'), '') IN (1, 'true'), COALESCE(json_extract(attrs, '$."weft.tool.truncated_bytes"'), ''),
-		COALESCE(json_extract(attrs, '$."weft.tool.args_repaired"'), '') IN (1, 'true') FROM spans WHERE ` + where + `
+		COALESCE(json_extract(attrs, '$."weft.tool.args_repaired"'), '') IN (1, 'true') FROM json_each(?) AS w CROSS JOIN spans ON ` + where + `
 		AND step >= 0 AND NOT EXISTS (SELECT 1 FROM runs WHERE runs.run_id = spans.run_id)`
 }
 
-func (l links) calls(ctx context.Context, where string, args ...any) ([]turns.Call, error) {
-	rs, err := l.q.QueryContext(ctx, callsSQL(where), args...)
+func (l links) calls(ctx context.Context, where, list string) ([]turns.Call, error) {
+	rs, err := l.q.QueryContext(ctx, callsSQL(where), list)
 	if err != nil {
 		return nil, err
 	}
@@ -174,12 +183,13 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 		var started, seen int64
 		var ended sql.NullInt64
 		var finished, failed bool
+		var problems string
 		var meta []byte
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.CallerRunID, &r.ResumedFrom, &r.TraceID, &r.Agent,
 			&r.Namespace, &r.SessionID, &r.PublicID, &r.Turn, &r.FirstStep, &r.Steps, &r.Pending,
 			&r.StoppedBy, &r.ErrorType, &started, &seen, &ended, &finished, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
-			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &meta); err != nil {
+			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &r.ManifestHash, &r.InstructionsHash, &problems, &meta); err != nil {
 			return nil, err
 		}
 		if len(meta) > 2 { // more than {}
@@ -187,6 +197,7 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 				return nil, fmt.Errorf("sqlite: run %s: meta column: %w", r.ID, err)
 			}
 		}
+		r.Problems = problemsOf(problems)
 		r.Started, r.LastSeen = time.Unix(0, started).UTC(), time.Unix(0, seen).UTC()
 		if ended.Valid {
 			t := time.Unix(0, ended.Int64).UTC()
@@ -201,7 +212,8 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 const narrowColumns = `run_id, parent_run_id, caller_run_id, resumed_from, trace_id, agent,
 	namespace, session_id, public_id, turn, first_step, steps, pending, stopped_by, error_type,
 	started_ns, last_seen_ns, finished_ns, finished_ok OR root_ended, failed, provider, model, derived,
-	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, called_subagent, meta`
+	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, called_subagent,
+	manifest_hash, instructions_hash, problems, meta`
 
 // sessions is turns.Source over the database, statuses read at now.
 type sessions struct {
@@ -412,6 +424,85 @@ func (s sessions) Transcripts(ctx context.Context, runs, inputs []string) (map[s
 
 func (s sessions) Rows(ctx context.Context, ids []string) ([]obsdb.RunRow, error) {
 	return s.d.runRowsQuery(ctx, `run_id IN (SELECT value FROM json_each(?))`, []any{jsonList(ids)}, s.now)
+}
+
+func (d *DB) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (_ map[string]obsdb.StepRecords, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	return turns.StepRecords(ctx, d.sessions(), steps)
+}
+
+// The reads of StepRecords, each of a JSON list of obsdb.RunSteps, every
+// one on the index of its steps (0002).
+const (
+	stepSpansSQL = `SELECT ` + spanColumns + ` FROM json_each(?) AS w CROSS JOIN spans INDEXED BY spans_run
+		ON run_id = w.value->>'Run' AND run_id <> '' AND step >= w.value->>'From' AND step < w.value->>'To'`
+	stepMessagesSQL = `SELECT run_id, pos, step, body, attrs FROM json_each(?) AS w CROSS JOIN records INDEXED BY records_step
+		ON run_id = w.value->>'Run' AND kind = 'messages' AND step >= w.value->>'From' AND step < w.value->>'To' AND step >= 0 AND pos >= 0
+		WHERE COALESCE(json_extract(attrs, '$."weft.messages.input"'), 0) NOT IN (1, 'true') ORDER BY run_id, pos`
+	// ORDER BY step is records_step's own order: one row is read.
+	stepEventsSQL = `WITH w AS MATERIALIZED (SELECT value->>'Run' AS run, value->>'From' < 0 AS whole,
+			(SELECT r.pos FROM records AS r WHERE r.run_id = value->>'Run' AND r.kind = 'event' AND r.step >= value->>'From' AND r.step < value->>'To'
+				AND r.step >= 0 AND r.event_type = 'step_start' ORDER BY r.step LIMIT 1) AS lo,
+			(SELECT r.pos FROM records AS r WHERE r.run_id = value->>'Run' AND r.kind = 'event' AND r.step >= value->>'To'
+				AND r.step >= 0 AND r.event_type = 'step_start' ORDER BY r.step LIMIT 1) AS hi FROM json_each(?))
+		SELECT run_id, pos, time_ns, body, attrs FROM w CROSS JOIN records INDEXED BY records_key
+		ON run_id = w.run AND kind = 'event' AND pos >= iif(w.whole, 0, w.lo) AND pos <= COALESCE(w.hi, 9223372036854775807)
+		ORDER BY run_id, pos`
+)
+
+func (s sessions) StepSpans(ctx context.Context, steps []obsdb.RunSteps) (out []obsdb.Span, err error) {
+	rs, err := s.d.reads.QueryContext(ctx, stepSpansSQL, jsonOf(steps))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	return out, scanSpans(rs, nil, func(sp obsdb.Span) { out = append(out, sp) })
+}
+
+func (s sessions) CallSpans(ctx context.Context, calls []turns.Call) (out []obsdb.Span, err error) {
+	ids := map[string][]string{}
+	for _, c := range calls {
+		ids[c.TraceID] = append(ids[c.TraceID], c.ID)
+	}
+	for trace, ids := range ids {
+		rs, err := s.d.reads.QueryContext(ctx, `SELECT `+spanColumns+` FROM spans `+callSpansOf, jsonList(ids), trace)
+		if err != nil {
+			return nil, err
+		}
+		err = scanSpans(rs, nil, func(sp obsdb.Span) { out = append(out, sp) })
+		_ = rs.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (s sessions) StockSpans(ctx context.Context, run string) ([]obsdb.Span, error) {
+	return s.d.RunSpans(ctx, run)
+}
+
+func (s sessions) StepMessages(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.TranscriptBatch, error) {
+	return s.d.transcripts(ctx, stepMessagesSQL, jsonOf(steps))
+}
+
+func (s sessions) StepEvents(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.PosEvent, error) {
+	rs, err := s.d.reads.QueryContext(ctx, stepEventsSQL, jsonOf(steps))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	out := map[string][]obsdb.PosEvent{}
+	return out, scanEvents(rs, func(run string, e obsdb.PosEvent) { out[run] = append(out[run], e) })
+}
+
+// jsonOf is a list of ranges as the one bind json_each reads.
+func jsonOf[T turns.Steps | obsdb.RunSteps](ranges []T) string {
+	b, _ := json.Marshal(ranges) // names and numbers always encode
+	return string(b)
 }
 
 // jsonList is ids as the one bind json_each reads, however many there
