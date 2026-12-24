@@ -119,7 +119,7 @@ function toolColumns(range: Window): Column<ToolRow>[] {
     {
       key: "denied",
       hideBelow: 860,
-      header: "Denied",
+      header: "Refused",
       width: "64px",
       align: "right",
       mono: true,

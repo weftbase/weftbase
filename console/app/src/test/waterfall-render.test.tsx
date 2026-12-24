@@ -277,7 +277,7 @@ describe("a refused call", () => {
       />
     )
     expect(row(/^lookup_order/).getAttribute("aria-label")).toBe(
-      "lookup_order, denied, did not run"
+      "lookup_order, refused, did not run"
     )
   })
 })

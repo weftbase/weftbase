@@ -149,7 +149,7 @@ describe("ApprovalOutcome", () => {
     )
     expect(screen.getByText("approval expired")).toBeTruthy()
     rerender(<ApprovalOutcome outcome="denied" />)
-    expect(screen.getByText("approval denied")).toBeTruthy()
+    expect(screen.getByText("approval refused")).toBeTruthy()
     rerender(<ApprovalOutcome outcome="approved" />)
     expect(container.textContent).toBe("")
     rerender(<ApprovalOutcome outcome="pending" />)
@@ -174,7 +174,7 @@ describe("approvals_outcome on a runs row", () => {
   }
   it("says an expiry and a denial, and is quiet otherwise", () => {
     expect(shown("expired")).toMatch(/approval expired/)
-    expect(shown("denied")).toMatch(/approval denied/)
+    expect(shown("denied")).toMatch(/approval refused/)
     expect(shown("approved")).not.toMatch(/approval/)
     expect(shown("pending")).not.toMatch(/approval/)
   })

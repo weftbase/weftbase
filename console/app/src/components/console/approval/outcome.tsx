@@ -16,8 +16,8 @@ const TEXT: Partial<
       "Nobody decided in time: the call was skipped and the run went on without it.",
   },
   denied: {
-    label: "approval denied",
-    title: "A person denied a call: the run went on without it.",
+    label: "approval refused",
+    title: "A person refused a call: the run went on without it.",
   },
 }
 

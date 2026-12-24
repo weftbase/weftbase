@@ -167,7 +167,7 @@ const COUNTERS: [keyof RunRow, string, string][] = [
   ["attempts_retried", "retried attempt", "retried attempts"],
   ["fallbacks", "fallback", "fallbacks"],
   ["tool_errors", "tool error", "tool errors"],
-  ["denied", "denied call", "denied calls"],
+  ["denied", "refused call", "refused calls"],
   ["truncated", "truncated output", "truncated outputs"],
   ["repaired", "repaired arguments", "repaired arguments"],
 ]

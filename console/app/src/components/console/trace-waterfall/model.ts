@@ -260,12 +260,6 @@ function glyphOf(s: Span): TraceNode["glyph"] {
   return undefined
 }
 
-/** A refused call, in words, after its name. */
-const DENIAL: Record<Denial, string> = {
-  not_run: "denied",
-  refused: "denied",
-}
-
 function noteOf(s: Span): string | undefined {
   if (s.attrs["weft.tool.approved"]) {
     const by = str(s.attrs["weft.tool.approved_by"])
@@ -310,7 +304,7 @@ function nodeOf(s: Span, lane: Lane): TraceNode {
       base === "model" || base === "agent"
         ? shortModel(model)
         : denied
-          ? DENIAL[denied]
+          ? "refused"
           : base === "tool" || base === "handoff"
             ? origin && origin !== "local" && origin !== "subagent"
               ? origin
@@ -1223,7 +1217,7 @@ export function gist(n: TraceNode): string {
   const tail = n.failed
     ? ` · failed${n.spans[0]?.attrs["error.type"] ? ` (${String(n.spans[0].attrs["error.type"])})` : ""}`
     : n.denied
-      ? ` · ${DENIAL[n.denied]}${n.denied === "not_run" ? ", did not run" : ""}`
+      ? ` · refused${n.denied === "not_run" ? ", did not run" : ""}`
       : n.kind === "unknown"
         ? " · outcome unknown"
         : n.kind === "waiting"

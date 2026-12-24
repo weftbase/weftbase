@@ -582,9 +582,9 @@ describe("a denied call", () => {
     expect(n).toMatchObject({
       kind: "tool",
       failed: false,
-      secondary: "denied",
+      secondary: "refused",
     })
-    expect(gist(n)).toBe("Tool call issue_refund · denied, did not run")
+    expect(gist(n)).toBe("Tool call issue_refund · refused, did not run")
     expect(m.nodes.some((x) => x.failed)).toBe(false)
   })
   it("is a tool call that was denied when a layer refused it on the way", () => {
@@ -594,7 +594,7 @@ describe("a denied call", () => {
       failed: 0,
       denied: 1,
     })
-    expect(m.byId.get("denied")).toMatchObject({ secondary: "denied" })
+    expect(m.byId.get("denied")).toMatchObject({ secondary: "refused" })
   })
 })
 

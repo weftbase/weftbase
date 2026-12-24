@@ -68,7 +68,7 @@ export function statsNotes(
     out.push("The runs counted are only the newest of this window.")
   if (s.turns_capped)
     out.push(
-      "The turns, summaries and denied calls counted are only those of the newest sessions of this window."
+      "The turns, summaries and refused calls counted are only those of the newest sessions of this window."
     )
   if (s.groups_cut) out.push(`${count(s.groups_cut)} more rows are not shown.`)
   return out
@@ -246,7 +246,7 @@ function callRow(
     runs: g.runs,
     calls: g.calls,
     callsNote:
-      g.denials > 0 ? `${count(g.denials)} more were denied` : undefined,
+      g.denials > 0 ? `${count(g.denials)} more were refused` : undefined,
     failureRate: g.calls > 0 ? g.failure_rate : null,
     failureNote:
       g.calls > 0

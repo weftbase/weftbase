@@ -222,7 +222,7 @@ what it did as the one muted word ("asked for 2 calls", "answered", else
 the short model name); the calls it asked for are the rows under it, by
 the tool's name, with its source only when that is not the app. A call
 that waited for a person is one row: hatched while it waited, then its
-own bar. A refused call (`spanDenial`) has "denied" as its muted word, and
+own bar. A refused call (`spanDenial`) has "refused" as its muted word, and
 "did not run" for a time when it never started; it is neither a failure
 nor, then, a tool call that is counted.
 
