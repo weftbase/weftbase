@@ -83,6 +83,7 @@ type runRow struct {
 	controlFields
 	untold       bool           // a worker had it and it left no trace: what it spent is not known
 	bill         runCost        // what costFields and delegatedFields say, for a chain's sum
+	workedBefore time.Duration  // obsdb.RunRow's, for the statistics
 	ID           string         `json:"id"`
 	ParentRunID  string         `json:"parent_run_id"`
 	ParentCallID string         `json:"parent_call_id"`
@@ -245,6 +246,7 @@ type runRow struct {
 // interrupted and is shown, never hidden.
 func row(rec obsdb.RunRow) runRow {
 	out := runRow{
+		workedBefore:  rec.WorkedBefore,
 		ID:            rec.ID,
 		ParentRunID:   rec.ParentRunID,
 		ParentCallID:  rec.ParentCallID,

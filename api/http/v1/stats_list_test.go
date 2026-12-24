@@ -225,3 +225,71 @@ func TestStatisticsAgreeWithTheList(t *testing.T) {
 		}
 	})
 }
+
+// TestStatisticsTakeWholeRuns: a run that waited for a person twice has one
+// duration, the time it worked, where it is counted: with its last part,
+// also when an earlier one began before the window.
+func TestStatisticsTakeWholeRuns(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := New(DB(db)).Handler()
+		at := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Second)
+		run := func(n int, id, from string, start, took time.Duration, attrs map[string]any) {
+			trace := fmt.Sprintf("%032x", n)
+			sp := obsdb.Span{TraceID: trace, SpanID: trace[16:], Name: "invoke_agent support", StatusCode: 1, Start: at.Add(start), End: at.Add(start + took),
+				Attrs: map[string]any{"gen_ai.operation.name": "invoke_agent", "weft.record.v": int64(2), "weft.run.id": id, "gen_ai.agent.name": "support"}, Resource: map[string]any{}}
+			if from != "" {
+				sp.Attrs["weft.resumed_from"] = from
+			}
+			if maps.Copy(sp.Attrs, attrs); attrs["error.type"] != nil {
+				sp.StatusCode = 2
+			}
+			if err := db.Write(t.Context(), obsdb.Batch{Spans: []obsdb.Span{sp}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		waits := map[string]any{"weft.run.pending": int64(1)}
+		run(1, "a1", "", -10*time.Minute, 4*time.Second, waits)
+		run(2, "a2", "a1", 10*time.Minute, 3*time.Second, waits)
+		run(3, "a3", "a2", 70*time.Minute, 2*time.Second, nil) // 9 s, in the second hour
+		run(4, "b1", "", 5*time.Minute, 5*time.Second, waits)
+		run(5, "b2", "b1", 20*time.Minute, time.Second, map[string]any{"error.type": "max_steps"}) // 6 s, failed in the first
+		run(6, "c1", "", 30*time.Minute, time.Second, nil)
+		run(7, "d1", "", 40*time.Minute, 8*time.Second, waits) // waits still
+		q := url.Values{"since": {at.Format(time.RFC3339)}, "until": {at.Add(2 * time.Hour).Format(time.RFC3339)}, "buckets": {"2"}}.Encode()
+
+		type bucket struct {
+			Runs     int
+			Duration *statsPercentiles `json:"duration_ms"`
+		}
+		is := func(of string, got *statsPercentiles, p50, p95 float64, n int64) {
+			t.Helper()
+			if got == nil || *got != (statsPercentiles{p50, p95, n}) {
+				t.Errorf("%s: %+v, want %v, %v over %d", of, got, p50, p95, n)
+			}
+		}
+		var total struct {
+			Total  bucket
+			Series []bucket
+		}
+		want200(t, h, "/v1/stats?by=total&"+q, &total)
+		if total.Total.Runs != 4 {
+			t.Errorf("%d runs, want 4", total.Total.Runs)
+		}
+		is("total", total.Total.Duration, 6000, 9000, 3)
+		is("the first hour", total.Series[0].Duration, 1000, 6000, 2)
+		is("the second", total.Series[1].Duration, 9000, 9000, 1)
+		groups := func(query string) statsGroup {
+			var page statsBody
+			want200(t, h, "/v1/stats?"+query+"&"+q, &page)
+			if len(page.Groups) != 1 {
+				t.Fatalf("%s: %+v", query, page.Groups)
+			}
+			return page.Groups[0]
+		}
+		agent := groups("by=agent")
+		is("by=agent", agent.DurationMS, 6000, 9000, 3)
+		is("its outcomes", agent.Outcomes.DurationMS, 6000, 9000, 3)
+		is("by=agent, those that succeeded", groups("by=agent&status=succeeded").DurationMS, 1000, 9000, 2)
+		is("by=error_type", groups("by=error_type").DurationMS, 6000, 6000, 1)
+	})
+}

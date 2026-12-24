@@ -63,7 +63,7 @@ func statsRunsSQL(q obsdb.StatsQuery, names linkNames, buckets int, width time.D
 	args = append(args, innerArgs...)
 	args = append(args, condArgs...)
 	return `CREATE TEMPORARY TABLE sr ENGINE = Memory AS SELECT RunId AS rid, ` + key + ` AS rkey, toInt64(Failed = 1 AND NOT ` + cancelled + `) AS rfailed,
-		toInt64(Failed = 1 AND ` + cancelled + `) AS rcancelled, toUnixTimestamp64Nano(Started) AS rstart, Finished AS rfin,
+		toInt64(Failed = 1 AND ` + cancelled + `) AS rcancelled, Finished AS rfin,
 		TraceID AS rtrace, ifNull(FirstStep, -1) AS rfirst,
 		SessionID != '' AND Turn > 0 AND TraceID != '' AND rfirst >= 0 AND ParentRunID = '' AND CallerRunID = '' AS rstep,
 		Derived AS rderived, Provider AS rprovider, Model AS rmodel,
@@ -486,14 +486,11 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return nil
 		}
 	}
-	durations, dargs := `SELECT `+key+` AS k, (toUnixTimestamp64Nano(assumeNotNull(rfin)) - rstart) / 1e6 AS v
-		FROM sr WHERE rfin IS NOT NULL`, []any(nil)
 	if op != "" {
-		durations = `SELECT ` + key + ` AS k, sDur AS v FROM (` + joined + `) WHERE sOp = ?`
-		dargs = append(append([]any{}, jargs...), op)
-	}
-	if err := query(statsPercentiles(durations), dargs, scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.Duration = p })); err != nil {
-		return obsdb.StatsPage{}, err
+		durations := `SELECT ` + key + ` AS k, sDur AS v FROM (` + joined + `) WHERE sOp = ?`
+		if err := query(statsPercentiles(durations), append(append([]any{}, jargs...), op), scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.Duration = p })); err != nil {
+			return obsdb.StatsPage{}, err
+		}
 	}
 	if q.By != obsdb.StatsByTool {
 		ttft := `SELECT ` + key + ` AS k, assumeNotNull(sTTFT) AS v FROM (` + joined + `) WHERE sOp = 'chat' AND sTTFT IS NOT NULL`

@@ -218,7 +218,7 @@ func (d *DB) statsRuns(ctx context.Context, q obsdb.StatsQuery, buckets int, wid
 	args := []any{buckets - 1, q.Since.UnixNano(), int64(width)}
 	args = append(args, wargs...)
 	args = append(args, q.Since.UnixNano(), q.Until.UnixNano())
-	return `CREATE TEMP TABLE r AS SELECT run_id, agent, error_type, started_ns, finished_ns, trace_id, first_step, namespace, session_id,
+	return `CREATE TEMP TABLE r AS SELECT run_id, agent, error_type, finished_ns, trace_id, first_step, namespace, session_id,
 		session_id <> '' AND turn > 0 AND trace_id <> '' AND first_step >= 0 AND parent_run_id = '' AND caller_run_id = '' AS is_step, steps > 0 AS answered,
 		failed = 1 AND error_type <> '` + obsdb.ErrorTypeCancelled + `' AS failed, failed = 1 AND error_type = '` + obsdb.ErrorTypeCancelled + `' AS cancelled,
 		derived, provider, model, input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
@@ -551,11 +551,6 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return obsdb.StatsPage{}, err
 		}
 	}
-	// Durations: the runs' for a run-level group, the calls' otherwise.
-	durations := `SELECT k, dur_ms AS v FROM work`
-	if op == "" {
-		durations = `SELECT ` + key + ` AS k, (r.finished_ns - r.started_ns) / 1e6 AS v FROM r WHERE r.finished_ns IS NOT NULL`
-	}
 	scanPct := func(set func(*obsdb.StatsPercentiles, obsdb.Percentiles)) func(*sql.Rows) error {
 		return func(rows *sql.Rows) error {
 			var k string
@@ -567,8 +562,10 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return nil
 		}
 	}
-	if err := query(percentileSQL(durations), nil, scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.Duration = p })); err != nil {
-		return obsdb.StatsPage{}, err
+	if op != "" {
+		if err := query(percentileSQL(`SELECT k, dur_ms AS v FROM work`), nil, scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.Duration = p })); err != nil {
+			return obsdb.StatsPage{}, err
+		}
 	}
 	if q.By != obsdb.StatsByTool {
 		if err := query(percentileSQL(`SELECT k, ttft_ms AS v FROM work WHERE ttft_ms IS NOT NULL`), nil, scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.TTFT = p })); err != nil {

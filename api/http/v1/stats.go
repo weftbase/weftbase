@@ -83,8 +83,10 @@ import (
 //	                    usage priced at its model at read time; unknown
 //	                    — never $0 — when a model with usage has no
 //	                    price; null for by=tool (no model usage)
-//	duration_ms         {p50, p95, n}: run durations for agent and
-//	                    error_type, call durations otherwise; null when n=0
+//	duration_ms         {p50, p95, n}: how long the finished runs worked
+//	                    for agent and error_type (outcomes' own: a chain is
+//	                    one run, its waits left out), call durations
+//	                    otherwise; null when n=0
 //	ttft_ms             {p50, p95, n} over the model calls' weft.ttft_ms;
 //	                    null when none
 //	retry_rate          retried / calls (model calls that took more
@@ -403,10 +405,13 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 		if page.By == obsdb.StatsByAgent && query.CountsTurns() {
 			sg.Turns = turnsOf(g.Turns, g.TurnTime)
 		}
-		if o := runs[g.Key]; o != nil && page.By == obsdb.StatsByAgent {
-			s.spend(o, g, query)
-			sg.Outcomes = &o.total
-			sg.OutcomeSeries = o.series
+		if o := runs[g.Key]; o != nil {
+			sg.DurationMS = o.total.DurationMS
+			if page.By == obsdb.StatsByAgent {
+				s.spend(o, g, query)
+				sg.Outcomes = &o.total
+				sg.OutcomeSeries = o.series
+			}
 		}
 		out.Groups = append(out.Groups, sg)
 	}
@@ -672,8 +677,9 @@ type statsTotalBucket struct {
 	// Turns are the turns that began; null when a filter only a run can
 	// pass is set (parent).
 	Turns *statsTurns `json:"turns"`
-	// DurationMS is over the bucket's finished runs, start to end; null
-	// when none finished.
+	// DurationMS is how long the bucket's finished runs worked: a chain
+	// is one, without what it waited for a person. Null when none
+	// finished.
 	DurationMS *statsPercentiles `json:"duration_ms"`
 
 	durations []float64
@@ -700,7 +706,11 @@ func (b *statsTotalBucket) add(r, end runRow) {
 		b.Interrupted++
 	}
 	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting && !r.LedgerOnly {
-		b.durations = append(b.durations, float64(r.Finished.Sub(r.Started).Microseconds())/1000)
+		ended := *r.Finished
+		if r.endedParked != nil && r.parkedAt.Before(ended) {
+			ended = *r.parkedAt // the rest of it was a wait
+		}
+		b.durations = append(b.durations, float64((ended.Sub(r.Started)+r.workedBefore).Microseconds())/1000)
 	}
 }
 

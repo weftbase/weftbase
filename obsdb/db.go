@@ -27,7 +27,8 @@ type DB interface {
 	// Oldest not read) that started from since on and before until,
 	// newest first, at most limit, each with what counting them asks for
 	// and no more: ID, ParentRunID (as recorded), Agent, Status,
-	// ErrorType, Pending, ResumedBy, Started, Finished and LastSeen.
+	// ErrorType, Pending, ResumedBy, Started, Finished, LastSeen and
+	// WorkedBefore.
 	Outcomes(ctx context.Context, q RunQuery, since, until time.Time, limit int) ([]RunRow, error)
 	Run(ctx context.Context, id string) (RunDetail, error) // ErrNotFound
 	// Events pages a run's durable events in position order. after is
@@ -614,6 +615,10 @@ type RunRow struct {
 	// not fail, a failure whose root carried none, or a run still
 	// going. The larger when several roots differ (both backends).
 	ErrorType string
+	// WorkedBefore is how long the runs this one goes on with ran, start
+	// to end each, whenever they started: the waits between them are not
+	// in it. Outcomes' alone, 0 on every other row.
+	WorkedBefore time.Duration
 	// Problems are the run's problem counters (Problems): failed
 	// attempts, fallbacks, tool errors, denials, truncated results —
 	// derived at ingest from its spans; the log counters are filled on

@@ -255,10 +255,11 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     (RunRow.ChildLost). A tool or step group is of the calls stored.
 //   - ApprovalsDenied, ApprovalsExpired (total): the approvals of
 //     sessions that were closed so in the window.
-//   - Duration: run durations (Finished − Started, the runs that
-//     finished) for agent and error_type; the calls' span durations for
-//     model, tool and step. TTFT: the model calls' weft.ttft_ms (none
-//     for tool). Both in milliseconds, nearest-rank percentiles.
+//   - Duration (model, tool, step): the calls' span durations. How long
+//     a run worked is not here: a run that waited is several here, and
+//     DB.Outcomes has what the ones before it worked. TTFT: the model
+//     calls' weft.ttft_ms (none for tool). Both in milliseconds,
+//     nearest-rank percentiles.
 //   - Delegated, DelegatedModels and DelegatedRuns (by=agent alone):
 //     the model calls of the runs below the group's runs in their
 //     Subagent trees (core child ids: <run id>/<step>/<call>, at any

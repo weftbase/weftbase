@@ -121,6 +121,12 @@ func (d *DB) Runs(ctx context.Context, q obsdb.RunQuery) (_ obsdb.RunPage, err e
 	return page, nil
 }
 
+// workedBeforeColumn is RunRow.WorkedBefore: the chain is followed by
+// run id, each run once.
+const workedBeforeColumn = `CASE WHEN resumed_from = '' THEN 0 ELSE (WITH RECURSIVE before(id) AS (
+		SELECT runs.resumed_from UNION SELECT b.resumed_from FROM before CROSS JOIN runs AS b ON b.run_id = before.id WHERE b.resumed_from <> '')
+	SELECT COALESCE(SUM(MAX(b.finished_ns - b.started_ns, 0)), 0) FROM before CROSS JOIN runs AS b ON b.run_id = before.id) END`
+
 func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.Time, limit int) (_ []obsdb.RunRow, err error) {
 	if err := d.checkOpen(); err != nil {
 		return nil, err
@@ -132,7 +138,7 @@ func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.T
 		return nil, err
 	}
 	rs, err := d.reads.QueryContext(ctx, `SELECT run_id, parent_run_id, agent, finished_ok OR root_ended, failed, error_type, pending, `+resumedByColumn+`,
-		started_ns, finished_ns, last_seen_ns FROM runs WHERE `+where+` AND started_ns >= ? AND started_ns < ? ORDER BY started_ns DESC, run_id DESC LIMIT ?`,
+		started_ns, finished_ns, last_seen_ns, `+workedBeforeColumn+` FROM runs WHERE `+where+` AND started_ns >= ? AND started_ns < ? ORDER BY started_ns DESC, run_id DESC LIMIT ?`,
 		append(args, since.UnixNano(), until.UnixNano(), limit)...)
 	if err != nil {
 		return nil, err
@@ -144,7 +150,7 @@ func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.T
 		var ended, failed bool
 		var started, seen int64
 		var finished sql.NullInt64
-		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.Agent, &ended, &failed, &r.ErrorType, &r.Pending, &r.ResumedBy, &started, &finished, &seen); err != nil {
+		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.Agent, &ended, &failed, &r.ErrorType, &r.Pending, &r.ResumedBy, &started, &finished, &seen, &r.WorkedBefore); err != nil {
 			return nil, err
 		}
 		r.Started, r.LastSeen = time.Unix(0, started).UTC(), time.Unix(0, seen).UTC()
