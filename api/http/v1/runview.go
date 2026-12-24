@@ -87,8 +87,8 @@ type controlFields struct {
 	// ManifestDrift: the manifest the run reported (manifest_hash) is
 	// not the one its AgentVersion registered.
 	ManifestDrift bool `json:"manifest_drift,omitempty"`
-	// LedgerOnly marks a row the trace store does not hold yet (a
-	// queued run): everything a trace would say is empty.
+	// LedgerOnly marks a run the trace store does not hold (queued, or
+	// it left no trace): everything a trace would say is empty.
 	LedgerOnly bool `json:"ledger_only,omitempty"`
 	// Chain is set where the run is one of several a park and its
 	// resume link (on a list only with chains=1).
@@ -107,9 +107,9 @@ type controlFields struct {
 	// own end is the park.
 	endedParked *time.Time
 
-	// unstarted is the status of the run's resume when no worker started
-	// that one (the statistics count the chain here, under it).
-	unstarted string
+	// place is where a list has the row when that is not at its own start:
+	// a chain's first run, shown where its last traced run is.
+	place *pageKey
 
 	// parkedAt is when the ledger parked the run. The ledger learns of
 	// a park from the worker's ack, before the run's last records reach
@@ -459,6 +459,9 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 		r.Issues++
 	}
 	r.Status = runStatus(r, &lr)
+	if lr.Lost() { // also of a run that ended and could not say so
+		r.ErrorType = cmp.Or(r.ErrorType, sessions.ErrWorkerLost)
+	}
 	r.ResolvedVia = lr.ResolvedVia
 	if lr.ParkedAt != nil && lr.ResumedBy == "" && sessions.Terminal(lr.Status) && lr.FinishedAt != nil {
 		f := *lr.FinishedAt
@@ -481,12 +484,6 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 	if lr.ResumedBy != "" && r.ResumedBy == "" {
 		r.ResumedBy = lr.ResumedBy // the resume is admitted before any span of it arrives
 	}
-	if next, ok := c.ledger[lr.ResumedBy]; ok && lr.ResumedBy != "" && next.StartedAt == nil {
-		switch next.Status {
-		case sessions.StatusQueued, sessions.StatusFailed, sessions.StatusCancelled:
-			r.unstarted = runStatus(&runRow{}, &next)
-		}
-	}
 	if lr.ResumeOf != "" && r.ResumedFrom == "" {
 		r.ResumedFrom = lr.ResumeOf
 	}
@@ -497,8 +494,7 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 	}
 }
 
-// ledgerRow is the row of a run only the ledger knows (queued: nothing
-// of it has been traced).
+// ledgerRow is the row of a run only the ledger knows.
 func (c *control) ledgerRow(lr sessions.Run) runRow {
 	r := runRow{ID: lr.ID, Agent: lr.Agent, Meta: map[string]string{}, Started: lr.CreatedAt, LastSeen: lr.CreatedAt,
 		ResumedFrom: lr.ResumeOf, ResumedBy: lr.ResumedBy}
@@ -569,6 +565,23 @@ func (c *control) fetch(cost *coster, ids []string) {
 			}
 		}
 	}
+}
+
+// endOf is the last run of r's chain, when no trace has a run of it after
+// r: the chain is then shown and counted at r. False when one has.
+func (c *control) endOf(cost *coster, r runRow) (end runRow, here bool) {
+	end = r
+	for n := 0; end.ResumedBy != "" && n < maxLinks; n++ {
+		if _, ok := c.ledger[end.ResumedBy]; !ok {
+			return r, false // a trace named it
+		}
+		next, ok := c.read(cost, end.ResumedBy)
+		if !ok || !next.LedgerOnly {
+			return r, false
+		}
+		end = next
+	}
+	return end, true
 }
 
 // read is one run's row with its control fields: the trace store's,
@@ -822,16 +835,17 @@ func inputText(in wire.Input) string {
 //     dropped (the run it continues is a row of its own, at its start).
 //     Where the read is filtered or sorted (mapped: a status, a
 //     search), a chain is shown where its last traced run is read, as
-//     its first run's row; a run that was resumed is skipped unless what
-//     resumed it is a queued run no trace names yet (that chain is shown
-//     there). Either way a chain is one row, on one page only;
-//   - status: the rows of one status (a chain's is its last run's);
+//     its first run's row, and where no trace has any of it at its first
+//     run. Either way a chain is one row, on one page only;
+//   - status, errorType: the rows of one status or kind of error (a
+//     chain's is its last run's);
 //   - approvals: the chains held to the outcome of their approvals.
 //
 // The trace store pages before any of this, so a reader that asks for
 // limit rows keeps reading the store until it has them (fill).
 type view struct {
 	status    string
+	errorType string // where the ledger has a word too
 	chains    bool
 	approvals string // "" | pending | expired | denied | approved
 	mapped    bool
@@ -839,7 +853,9 @@ type view struct {
 
 // folds reports whether the view drops or replaces rows: a page then
 // has to be filled, and the store's total is an upper bound.
-func (v view) folds() bool { return v.chains || v.status != "" || v.approvals != "" }
+func (v view) folds() bool {
+	return v.chains || v.status != "" || v.errorType != "" || v.approvals != ""
+}
 
 // prepare reads, in a bounded number of reads, what keep needs of a
 // page of decorated rows: their chains.
@@ -852,14 +868,12 @@ func (v view) prepare(ctl *control, cost *coster, rows []runRow) {
 // keep is one decorated row through the view: the row to show, or
 // false. prepare has read the page's chains.
 func (v view) keep(ctl *control, cost *coster, row runRow) (runRow, bool) {
+	kind := row.ErrorType
 	if v.chains {
-		if v.mapped && row.ResumedBy != "" {
-			next, ok := ctl.read(cost, row.ResumedBy)
-			if !ok || !next.LedgerOnly {
-				return row, false // its chain is shown where its last run is
+		if v.mapped {
+			if _, here := ctl.endOf(cost, row); !here {
+				return row, false
 			}
-			// What resumed it is queued, with no trace yet: its chain is
-			// shown here, or it would be shown nowhere.
 		}
 		if !v.mapped && row.ResumedFrom != "" {
 			return row, false // its chain's first run is a row of its own
@@ -870,12 +884,14 @@ func (v view) keep(ctl *control, cost *coster, row runRow) (runRow, bool) {
 				if !ok {
 					return row, false
 				}
+				at := keyOf(row)
 				row = head
+				row.place = &at
 			}
-			row.Chain, row.Status, row.ApprovalsOutcome = ch, ch.Status, ch.ApprovalsOutcome
+			row.Chain, row.Status, row.ApprovalsOutcome, kind = ch, ch.Status, ch.ApprovalsOutcome, ch.ErrorType
 		}
 	}
-	if v.status != "" && row.Status != v.status {
+	if v.status != "" && row.Status != v.status || v.errorType != "" && kind != v.errorType {
 		return row, false
 	}
 	if v.approvals != "" && row.ApprovalsOutcome != v.approvals {
@@ -892,7 +908,12 @@ func viewParams(w http.ResponseWriter, r *http.Request, q url.Values, ctl *contr
 	if v.status, ok = statusParam(w, r, q); !ok {
 		return v, false
 	}
-	v.mapped = v.status != ""
+	if ctl.controlled() {
+		if v.errorType = query.ErrorType; query.ErrorType == sessions.ErrWorkerLost {
+			query.ErrorType = "" // the ledger's own: no trace says it
+		}
+	}
+	v.mapped = v.status != "" || v.errorType != ""
 	if !ctl.controlled() {
 		// With a ledger the trace store is not asked for the word: where
 		// a run has a ledger row the ledger's word wins, and the two can
@@ -941,21 +962,70 @@ const (
 // fillStorePage is the store page a folded read asks for.
 const fillStorePage = 200
 
-// unstartedQuery is the ledger's side of a list: the runs no worker
-// started, which no trace names, under the list's filters; ok false when
-// the list's filters cannot hold one (it has no stop and no trace).
-func (s *Server) unstartedQuery(ctl *control, query obsdb.RunQuery, v view) (sessions.UnstartedQuery, bool) {
+// admittedQuery is the ledger's side of a list, for the runs that left no
+// trace, under the list's filters; ok false when these ask for what only a
+// trace says.
+func (s *Server) admittedQuery(ctl *control, query obsdb.RunQuery, v view) (sessions.AdmittedQuery, bool) {
 	narrowed := query.PublicID != "" || query.StoppedBy != "" || query.ErrorType != "" ||
-		query.IDPrefix != "" || query.Errs != nil || len(query.Meta) > 0 || query.TurnBelow > 0 || query.TurnAbove > 0 ||
-		(query.ParentRunID != "" && query.ParentRunID != "*") || v.approvals != ""
-	// The ledger's sessions are the empty namespace's.
-	narrowed = narrowed || query.Session.Namespace != ""
-	word, ok := map[string]string{"": "", statusQueued: sessions.StatusQueued, statusFailed: sessions.StatusFailed, statusCancelled: sessions.StatusCancelled}[v.status]
-	if !ctl.controlled() || narrowed || !ok {
-		return sessions.UnstartedQuery{}, false
+		query.IDPrefix != "" || query.Errs != nil || query.TurnBelow > 0 || query.TurnAbove > 0 ||
+		(query.ParentRunID != "" && query.ParentRunID != "*") ||
+		query.Session.Namespace != "" // the ledger's sessions are the empty one's
+	if !ctl.controlled() || narrowed {
+		return sessions.AdmittedQuery{}, false
 	}
-	return sessions.UnstartedQuery{Status: word, Agent: query.Agent, SessionID: query.Session.ID, Before: query.Before, BeforeID: query.BeforeID,
-		Oldest: query.Oldest, Resumes: !v.chains || v.status == statusQueued}, true
+	return sessions.AdmittedQuery{Agent: query.Agent, SessionID: query.Session.ID, Meta: query.Meta, Before: query.Before, BeforeID: query.BeforeID,
+		Oldest: query.Oldest, Resumes: !v.chains, Kept: s.keptSince()}, true
+}
+
+// untracedPage is a read of the runs that left no trace.
+type untracedPage struct {
+	rows  []runRow
+	total int      // the runs no worker started, and of the others those read
+	last  *pageKey // where the read stopped; nil when it read them all
+}
+
+// untraced reads the rows q and the view keep of the runs no trace names,
+// until it has want.
+func (c *control) untraced(cost *coster, v view, q sessions.AdmittedQuery, want int) (out untracedPage) {
+	q.Limit = 500
+	found, deadline := 0, c.s.now().Add(fillBudget)
+	for scans := 0; ; scans++ {
+		page, unstarted, err := c.s.ledger.Admitted(c.ctx, c.sc, q)
+		if c.fail(err); c.err != nil {
+			return out
+		}
+		ids := make([]string, len(page))
+		for i, a := range page {
+			ids[i], q.Before, q.BeforeID = a.ID, a.CreatedAt, a.ID
+		}
+		c.fetch(cost, ids)
+		var rows []runRow
+		for _, a := range page {
+			switch row := c.rows[a.ID]; {
+			case row.LedgerOnly:
+				rows = append(rows, row)
+				if a.Started {
+					found++
+				}
+			case !a.Started:
+				found-- // its worker was lost before it said so: the trace store has it
+			}
+		}
+		v.prepare(c, cost, rows)
+		for _, row := range rows {
+			if kept, ok := v.keep(c, cost, row); ok {
+				out.rows = append(out.rows, kept)
+			}
+		}
+		out.total = unstarted + found
+		if len(page) < q.Limit {
+			return out
+		}
+		if len(out.rows) >= want || scans+1 >= fillScanPages || !c.s.now().Before(deadline) {
+			out.last = &pageKey{q.Before, q.BeforeID}
+			return out
+		}
+	}
 }
 
 // pageKey is a row's place in a list: (started, id), newest first
@@ -965,37 +1035,58 @@ type pageKey struct {
 	id string
 }
 
-func keyOf(r runRow) pageKey { return pageKey{r.Started, r.ID} }
+func keyOf(r runRow) pageKey {
+	if r.place != nil {
+		return *r.place
+	}
+	return pageKey{r.Started, r.ID}
+}
 
 // ahead reports whether a comes before b in the list's order.
 func ahead(a, b pageKey, oldest bool) bool {
 	if !a.at.Equal(b.at) {
 		return a.at.After(b.at) != oldest
 	}
-	return (a.id > b.id) != oldest
+	if oldest {
+		return a.id < b.id
+	}
+	return a.id > b.id
 }
 
-// mergeUnstarted merges the ledger's own rows into a list page the trace
-// store filled: by (started, id), the page cut at want, its cursor
-// where the merged page ends. traceNext is the trace store's own cursor
-// (nil when it is exhausted); full says the ledger may hold more rows
-// past the ones read.
-func mergeUnstarted(out *runsPage, unstarted []runRow, want int, oldest, full bool) {
-	var cursor *pageKey
+// mergeUntraced merges the runs without a trace into a list page the trace
+// store filled: by place, the page cut at want and where the first of the
+// two reads stopped.
+func mergeUntraced(out *runsPage, own untracedPage, want int, oldest bool) {
+	cursor := own.last
 	if out.NextBefore != nil {
 		k := pageKey{at: *out.NextBefore}
 		if out.NextBeforeID != nil {
 			k.id = *out.NextBeforeID
 		}
-		cursor = &k
-	}
-	merged := append([]runRow{}, out.Runs...)
-	for _, q := range unstarted {
-		if cursor == nil || ahead(keyOf(q), *cursor, oldest) {
-			merged = append(merged, q)
+		if cursor == nil || ahead(k, *cursor, oldest) {
+			cursor = &k
 		}
 	}
-	slices.SortStableFunc(merged, func(a, b runRow) int {
+	out.Runs = slices.DeleteFunc(append(out.Runs, own.rows...), func(r runRow) bool {
+		return cursor != nil && ahead(*cursor, keyOf(r), oldest)
+	})
+	byPlace(out.Runs, oldest)
+	if len(out.Runs) > want {
+		out.Runs = out.Runs[:want]
+		k := keyOf(out.Runs[want-1])
+		cursor = &k
+	}
+	out.NextBefore, out.NextBeforeID = nil, nil
+	if cursor != nil {
+		out.NextBefore = &cursor.at
+		if cursor.id != "" {
+			out.NextBeforeID = &cursor.id
+		}
+	}
+}
+
+func byPlace(rows []runRow, oldest bool) {
+	slices.SortStableFunc(rows, func(a, b runRow) int {
 		switch {
 		case ahead(keyOf(a), keyOf(b), oldest):
 			return -1
@@ -1004,40 +1095,27 @@ func mergeUnstarted(out *runsPage, unstarted []runRow, want int, oldest, full bo
 		}
 		return 0
 	})
-	switch {
-	case len(merged) > want:
-		merged = merged[:want]
-		k := keyOf(merged[want-1])
-		cursor = &k
-	case cursor == nil && full && len(merged) > 0:
-		k := keyOf(merged[len(merged)-1])
-		cursor = &k
-	}
-	out.Runs = merged
-	out.NextBefore, out.NextBeforeID = nil, nil
-	if cursor != nil {
-		at, id := cursor.at, cursor.id
-		out.NextBefore = &at
-		if id != "" {
-			out.NextBeforeID = &id
-		}
-	}
 }
 
 // serveQueuedRuns answers /v1/runs?status=queued: the ledger's
 // queued runs alone (no trace names them), paged by (created_at, id)
 // and counted exactly; a queued resume reads as its chain's row.
-func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *control, qq sessions.UnstartedQuery, v view, want int) {
+func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *control, qq sessions.AdmittedQuery, v view, want int) {
 	out := runsPage{Runs: []runRow{}, TotalExact: true}
-	qq.Limit = want
-	runs, total, err := s.ledger.Unstarted(r.Context(), ctl.sc, qq)
-	if err != nil {
-		ctl.fail(err)
+	qq.Limit, qq.Unstarted, qq.Status, qq.Resumes = want, true, sessions.StatusQueued, true
+	runs, total, err := s.ledger.Admitted(r.Context(), ctl.sc, qq)
+	ctl.fail(err)
+	ids := make([]string, len(runs))
+	for i, a := range runs {
+		ids[i] = a.ID
 	}
+	held := ctl.ledgerRuns(ids)
 	cost := s.coster(r.Context())
 	rows := make([]runRow, 0, len(runs))
-	for _, lr := range runs {
-		rows = append(rows, ctl.ledgerRow(lr))
+	for _, id := range ids {
+		if lr, ok := held[id]; ok {
+			rows = append(rows, ctl.ledgerRow(lr))
+		}
 	}
 	v.prepare(ctl, cost, rows)
 	for _, row := range rows {

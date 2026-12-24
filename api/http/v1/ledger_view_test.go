@@ -110,6 +110,10 @@ func (c *runCountingDB) ErrorCounts(ctx context.Context, q obsdb.SearchQuery) ([
 	return c.DB.(obsdb.Aggregator).ErrorCounts(ctx, q)
 }
 
+func (c *runCountingDB) Search(ctx context.Context, q obsdb.SearchQuery) (obsdb.RunPage, error) {
+	return c.DB.(obsdb.Searcher).Search(ctx, q)
+}
+
 func (c *runCountingDB) SessionEvents(ctx context.Context, q obsdb.SessionEventQuery) (obsdb.SessionEventPage, error) {
 	return c.DB.(obsdb.SessionEventReader).SessionEvents(ctx, q)
 }
@@ -842,8 +846,8 @@ func TestUnknownBodyFieldsAreRefused(t *testing.T) {
 			t.Errorf("POST /v1/runs %s = %d %s, want 400", body, code, out)
 		}
 	}
-	if _, total, err := f.ledger.Unstarted(context.Background(), f.s, sessions.UnstartedQuery{}); err != nil || total != 0 {
-		t.Errorf("%d runs were started, %v", total, err)
+	if runs, _, err := f.ledger.Admitted(context.Background(), f.s, sessions.AdmittedQuery{}); err != nil || len(runs) != 0 {
+		t.Errorf("%d runs were started, %v", len(runs), err)
 	}
 	if code, out := post("/v1/runs", `{"agent":"support","session_id":"s1","input":{"prompt":"hi"}}`); code != http.StatusAccepted {
 		t.Fatalf("a right body: %d %s", code, out)

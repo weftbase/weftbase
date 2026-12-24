@@ -391,7 +391,7 @@ func TestLateDecisionRacingTheTimer(t *testing.T) {
 		if ts := strings.Join(f.typesOf(t, "approval"), ","); ts != "approval.requested,approval.expired" {
 			t.Errorf("approval events = %s", ts)
 		}
-		if resumes, _, err := f.l.Unstarted(ctx, f.s, sessions.UnstartedQuery{Resumes: true}); err != nil || len(resumes) != 1 {
+		if resumes, _, err := f.l.Admitted(ctx, f.s, sessions.AdmittedQuery{Unstarted: true, Resumes: true}); err != nil || len(resumes) != 1 {
 			t.Errorf("resumes = %+v, %v, want one", resumes, err)
 		}
 	}

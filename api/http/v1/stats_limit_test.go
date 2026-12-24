@@ -54,7 +54,7 @@ type heldStats struct {
 	most int
 }
 
-func (h *heldStats) Stats(ctx context.Context, _ obsdb.StatsQuery) (obsdb.StatsPage, error) {
+func (h *heldStats) Stats(ctx context.Context, q obsdb.StatsQuery) (obsdb.StatsPage, error) {
 	h.mu.Lock()
 	h.now++
 	h.most = max(h.most, h.now)
@@ -66,7 +66,7 @@ func (h *heldStats) Stats(ctx context.Context, _ obsdb.StatsQuery) (obsdb.StatsP
 	}()
 	select {
 	case <-h.free:
-		return obsdb.StatsPage{}, nil
+		return obsdb.StatsPage{By: q.By, Since: q.Since, Until: q.Until, Buckets: 1}, nil
 	case <-ctx.Done():
 		return obsdb.StatsPage{}, ctx.Err()
 	}

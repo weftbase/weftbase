@@ -371,12 +371,16 @@ paths:
 
         A row is one logical run by default: a park and its resumes are
         one row, at the chain's first run, carrying `chain` (chains=0
-        lists every run as it is). The list merges the runs no worker
-        started (queued, or ended before one had them), which are in the
-        ledger alone (`ledger_only`), by when they were admitted, under
-        the same cursor; `total` counts the trace store's match plus
-        those — an upper bound unless `total_exact`. A page the
-        read's budget cut is `partial`.
+        lists every run as it is). A run that left no trace (queued, or
+        its worker was lost before it sent any) is in the run ledger
+        alone (`ledger_only`) and is listed by when it was admitted. The
+        search has them too, unless it looks for what only a trace says
+        (q, tool, model, error, min_tokens, min_cost); where it sorts by
+        something other than the start they come last, and a page can
+        hold more rows than `limit` by them. `total` counts the trace
+        store's match, the runs no worker started, and the others
+        without a trace that this page read: it is the number of rows
+        when `total_exact`. A page the read's budget cut is `partial`.
 
         Reads of the trace store under a tenant's key are not
         tenant-scoped (the ledger's fields and its own rows
@@ -389,7 +393,7 @@ paths:
           in: query
           description: >-
             Only rows that read this word, from the trace store and the
-            run ledger: queued rows come from the ledger alone (paged by
+            run ledger, whose word wins: queued rows come from the ledger alone (paged by
             created_at, counted exactly; a queued resume reads as its
             chain's row). Means the same in the list and in the search
             (q, since, until, sort, …). A page is filled: the store is
@@ -423,7 +427,7 @@ paths:
           schema: { type: string }
         - { name: all, in: query, description: true is parent=*, schema: { type: boolean } }
         - { name: stopped_by, in: query, schema: { type: string } }
-        - { name: error_type, in: query, schema: { type: string } }
+        - { name: error_type, in: query, description: "The kind of error the row has (a chain's is its last run's); worker_lost is the run ledger's.", schema: { type: string } }
         - { name: error_class, in: query, schema: { type: string } }
         - { name: id_prefix, in: query, schema: { type: string } }
         - { name: turn_below, in: query, schema: { type: integer, minimum: 1 } }
@@ -1361,7 +1365,15 @@ paths:
         is one message of a session and all it took. A call is one model
         call (by=tool: one tool call). All are counted in the bucket
         their run or turn started in, a call in its run's. by=total is
-        one series with no grouping. Tokens and cost count each model
+        one series with no grouping.
+        The runs of by=total, the outcomes of by=agent and the runs of
+        by=error_type are the rows GET /v1/runs lists for the same window
+        and filters, under the same status: each run of the run ledger
+        once, with a trace or without; a parked run and its resumes one,
+        where the last of them that left a trace started; by=error_type,
+        the failed ones by the kind of error the row has (worker_lost
+        where the ledger lost the worker). A run without a trace counts
+        when it was admitted, and has no calls, tokens or cost. Tokens and cost count each model
         call once, at the model that was asked, and the summaries of the
         sessions' compactions; a model with no price makes the cost null.
         A denied tool call that never ran counts in denials and in no
@@ -2327,7 +2339,7 @@ components:
         resolved_via: { type: string, description: "label:<name> | latest | pin | migrate (a run the ledger admitted)" }
         placement: { type: string, enum: [local, remote], description: Where the run's version executes (a run the ledger admitted). }
         manifest_drift: { type: boolean, description: The manifest the run reported is not the one its AgentVersion registered. }
-        ledger_only: { type: boolean, description: "A run the trace store does not hold yet (queued): the trace's fields are empty." }
+        ledger_only: { type: boolean, description: "A run the trace store does not hold (queued, or it left no trace): the trace's fields are empty." }
         chain: { $ref: "#/components/schemas/Chain" }
         approvals_outcome: { type: string, enum: [pending, expired, denied, approved], description: "With chain: what happened to the logical run's approvals, worst first." }
         usage_partial: { type: boolean, description: "The run is running, or its end never arrived: usage and cost are what its steps that ended reported." }
@@ -2422,7 +2434,7 @@ components:
       type: object
       required: [total, total_exact, runs, next_before, next_before_id]
       properties:
-        total: { type: integer, description: "The trace store's match plus the runs no worker started; an upper bound unless total_exact." }
+        total: { type: integer, description: "The trace store's match, the runs no worker started, and the others without a trace that this page read; the number of rows when total_exact." }
         total_exact: { type: boolean }
         partial: { type: boolean, description: "The read's budget (store pages or time) cut the page before it held limit rows: it may be short; next_before reads on." }
         runs: { type: array, items: { $ref: "#/components/schemas/RunRow" } }
@@ -2605,7 +2617,7 @@ components:
         duration_ms: { $ref: "#/components/schemas/StatsPercentiles", description: "The finished turns' own time, without what they waited for a person." }
     StatsOutcomes:
       type: object
-      description: "The runs and the turns that started in the bucket, by status, and what the calls spent. A parked run and its resume are one run. by=agent: the calls of the agent's own runs."
+      description: "The runs and the turns that started in the bucket, by status, and what the calls spent. A parked run and its resumes are one run; a run that left no trace counts too. by=agent: the calls of the agent's own runs."
       required: [t, runs, succeeded, failed, cancelled, waiting, queued, running, interrupted, failure_rate, turns, input_tokens, output_tokens, cost_usd, cost_known, cache, duration_ms]
       properties:
         t: { type: string, format: date-time }
@@ -2636,7 +2648,7 @@ components:
       required: [key, runs, failed, cancelled, failure_rate, turns, calls, failed_calls, input_tokens, output_tokens, cost_usd, cost_known, cache, duration_ms, ttft_ms, retried, retry_rate, denials, series]
       properties:
         key: { type: string }
-        runs: { type: integer, description: "Its traced runs, a parked run and its resume two (outcomes counts them as one); for model, tool and step, the runs that made a call in it." }
+        runs: { type: integer, description: "by=error_type: the failed runs, as the list has them. by=agent: its traced runs, a parked run and its resume two (outcomes counts them as one). For model, tool and step, the runs that made a call in it." }
         failed: { type: integer, description: "The runs that failed, cancelled ones not among them." }
         cancelled: { type: integer }
         failure_rate: { type: [number, "null"], description: "Of the calls: failed_calls / calls. Null for agent and error_type: an agent's is outcomes.failure_rate." }
@@ -2653,7 +2665,7 @@ components:
         cache: { type: string }
         unpriced_models: { type: array, items: { type: string } }
         cost_partial: { $ref: "#/components/schemas/CostPartial" }
-        duration_ms: { $ref: "#/components/schemas/StatsPercentiles", description: "Of the runs for agent and error_type, of the calls otherwise." }
+        duration_ms: { $ref: "#/components/schemas/StatsPercentiles", description: "Of the traced runs for agent and error_type, of the calls otherwise." }
         ttft_ms: { $ref: "#/components/schemas/StatsPercentiles" }
         retried: { type: integer, description: Model calls that took more than one try. }
         retry_rate: { type: [number, "null"], description: retried / calls. }

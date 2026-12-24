@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/sessions"
 )
 
 // GET /v1/runs?q= (search): runs found by what they said and did —
@@ -249,7 +250,7 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if byCost || minCost != nil {
-		s.serveCostSearch(w, r, srch, query, byCost, minCost, facets, v)
+		s.serveCostSearch(w, r, srch, query, byCost, minCost, facets, v, ctl)
 		return
 	}
 	// As the list does: with a view that folds, the store is read until
@@ -263,7 +264,8 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 		out.Sort = string(query.Sort)
 	}
 	c := s.coster(r.Context())
-	first, exhausted := query.Offset == 0, false
+	from, exhausted := query.Offset, false
+	var last pageKey // of the store's rows read
 	deadline := s.now().Add(fillBudget)
 	for scans := 0; ; scans++ {
 		page, err := srch.Search(r.Context(), query)
@@ -282,6 +284,9 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, c.row(rec))
 		}
 		ctl.decorate(rows)
+		for _, row := range rows {
+			ctl.rows[row.ID] = row
+		}
 		v.prepare(ctl, c, rows)
 		if ctl.unavailable(w, r) {
 			return
@@ -296,6 +301,9 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		if read > 0 {
+			last = keyOf(rows[read-1])
+		}
 		query.Offset += read
 		exhausted = len(page.Runs) == 0 || query.Offset >= page.Total
 		if !v.folds() || exhausted || len(out.Runs) >= want {
@@ -309,8 +317,43 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 	if next, cut := searchCursor(query.Offset, exhausted); next != nil || cut {
 		out.NextOffset, out.Partial = next, out.Partial || cut
 	}
-	if v.folds() {
-		out.TotalExact = first && exhausted
+	aq, withLedger := s.searchAdmitted(ctl, query, v)
+	if withLedger {
+		// The runs that left no trace: in start order those between the
+		// page's rows, else, as nothing they are sorted by is known, last.
+		byStart := out.Sort == string(obsdb.SortStarted)
+		read := byStart || exhausted
+		if from > 0 {
+			before := query
+			before.Offset, before.Limit = from-1, 1
+			page, err := srch.Search(r.Context(), before)
+			if err != nil {
+				dbError(w, r, "search", "", err)
+				return
+			}
+			if read = read && len(page.Runs) > 0; read && byStart {
+				aq.Before, aq.BeforeID = page.Runs[0].Started, page.Runs[0].ID
+			}
+		}
+		if byStart && !exhausted {
+			aq.End = last.at
+		}
+		if read {
+			own := ctl.untraced(c, v, aq, maxUntraced)
+			out.Total += own.total
+			out.Partial = out.Partial || own.last != nil
+			for _, row := range own.rows {
+				if aq.End.IsZero() || !ahead(last, keyOf(row), false) {
+					out.Runs = append(out.Runs, row)
+				}
+			}
+			if byStart {
+				byPlace(out.Runs, false)
+			}
+		}
+	}
+	if v.folds() || withLedger {
+		out.TotalExact = from == 0 && exhausted && !out.Partial
 		if out.TotalExact {
 			out.Total = len(out.Runs)
 		}
@@ -319,6 +362,19 @@ func (s *Server) serveSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, r, http.StatusOK, out)
+}
+
+// maxUntraced is about how many runs without a trace a search page takes
+// beside its limit: the offset counts the trace store's rows, so what is
+// left out has no page of its own.
+const maxUntraced = 500
+
+// searchAdmitted is admittedQuery for a search: what it looks for in a
+// trace leaves out the runs without one.
+func (s *Server) searchAdmitted(ctl *control, query obsdb.SearchQuery, v view) (sessions.AdmittedQuery, bool) {
+	aq, ok := s.admittedQuery(ctl, query.RunQuery, v)
+	aq.Since, aq.Until = query.Since, query.Until
+	return aq, ok && query.Text == "" && query.Tool == "" && query.Model == "" && query.Error == "" && query.MinTokens == 0
 }
 
 // searchCursor is a filled search's next_offset: the next store row to
@@ -340,7 +396,7 @@ func searchCursor(offset int, exhausted bool) (next *int, cut bool) {
 // ties keep the newest-first order; unpriced runs last), then paged by
 // query's offset and limit.
 func (s *Server) serveCostSearch(w http.ResponseWriter, r *http.Request, srch obsdb.Searcher,
-	query obsdb.SearchQuery, byCost bool, minCost *float64, facets *searchFacets, v view) {
+	query obsdb.SearchQuery, byCost bool, minCost *float64, facets *searchFacets, v view, ctl *control) {
 	offset, limit := query.Offset, obsdb.LimitOf(query.Limit)
 	scan := query
 	scan.Offset, scan.Limit = 0, 500
@@ -410,7 +466,6 @@ func (s *Server) serveCostSearch(w http.ResponseWriter, r *http.Request, srch ob
 		n := costSortCap
 		out.CostSortCap = &n
 	}
-	ctl := s.control(r)
 	next := offset
 	for next < len(hits) && len(out.Runs) < limit && ctl.err == nil {
 		// A page's worth of rows at a time: decorated and their chains
@@ -432,14 +487,21 @@ func (s *Server) serveCostSearch(w http.ResponseWriter, r *http.Request, srch ob
 			}
 		}
 	}
-	if ctl.unavailable(w, r) {
-		return
-	}
 	if next < len(hits) {
 		out.NextOffset = &next
 	}
-	out.TotalExact = !v.folds() || (offset == 0 && next >= len(hits))
-	if v.folds() && out.TotalExact {
+	aq, withLedger := s.searchAdmitted(ctl, query, v)
+	withLedger = withLedger && minCost == nil
+	if withLedger && next == len(hits) && (offset == 0 || offset < len(hits)) { // last, as every run of an unknown cost
+		own := ctl.untraced(c, v, aq, maxUntraced)
+		out.Runs, out.Total, out.Partial = append(out.Runs, own.rows...), out.Total+own.total, own.last != nil
+	}
+	if ctl.unavailable(w, r) {
+		return
+	}
+	folds := v.folds() || withLedger
+	out.TotalExact = !folds || (offset == 0 && next >= len(hits) && !out.Partial)
+	if folds && out.TotalExact {
 		out.Total = len(out.Runs)
 	}
 	writeJSON(w, r, http.StatusOK, out)

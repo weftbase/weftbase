@@ -989,19 +989,8 @@ func (l *Ledger) ByID(ctx context.Context, s tenant.Scope, ids []string) (map[st
 		return nil, tenant.ErrZeroScope
 	}
 	err := l.db.Read(ctx, func(tx store.Tx) error {
-		where, scope := within(s, "")
-		for len(ids) > 0 {
-			n := min(len(ids), 200)
-			args := append([]any{}, scope...)
-			for _, id := range ids[:n] {
-				args = append(args, id)
-			}
-			args = append(args, scope...)
-			for _, id := range ids[:n] {
-				args = append(args, id)
-			}
-			q := selectRun + ` WHERE ` + where + ` AND (id IN (` + placeholders(n) + `) OR chain_id IN
-				(SELECT chain_id FROM runs WHERE ` + where + ` AND id IN (` + placeholders(n) + `) AND chain_id <> ''))`
+		for chunk := range slices.Chunk(ids, 200) {
+			q, args := byID(s, chunk)
 			rows, err := store.Query(tx, q, args...)
 			if err != nil {
 				return err
@@ -1009,100 +998,135 @@ func (l *Ledger) ByID(ctx context.Context, s tenant.Scope, ids []string) (map[st
 			if err := scanRuns(rows, func(r Run) { out[r.ID] = r }); err != nil {
 				return err
 			}
-			ids = ids[n:]
 		}
 		return nil
 	})
 	return out, err
 }
 
-// UnstartedQuery pages the runs no worker started (Unstarted).
-type UnstartedQuery struct {
-	Status    string // "" every one; StatusQueued, StatusFailed, StatusCancelled
-	Agent     string // "" every agent
-	SessionID string // "" every run
+// byID is ByID's query. The unary plus keeps a read to the ids: by
+// the scope's own index it is one of every run of the project.
+func byID(s tenant.Scope, ids []string) (string, []any) {
+	byIDs, args := within(s, "+")
+	inner, scope := within(s, "")
+	some := make([]any, len(ids))
+	for i, id := range ids {
+		some[i] = id
+	}
+	in := `id IN (` + placeholders(len(ids)) + `)`
+	return selectRun + ` WHERE ` + byIDs + ` AND id IN (SELECT id FROM runs WHERE ` + in + ` UNION SELECT id FROM runs WHERE ` + inner + ` AND chain_id IN
+		(SELECT chain_id FROM runs WHERE ` + byIDs + ` AND ` + in + ` AND chain_id <> ''))`, slices.Concat(args, some, scope, scope, some)
+}
+
+// AdmittedQuery pages the runs the ledger took in (Admitted).
+type AdmittedQuery struct {
+	// Unstarted keeps only the runs no worker started: those that wait for
+	// one, and those that failed or were cancelled before one had them.
+	Unstarted bool
+	Status    string            // "" every one
+	Agent     string            // "" every agent
+	SessionID string            // "" every run
+	Meta      map[string]string // the metadata has all of these
 	// Resumes keeps the resumes too; without it only the runs
 	// that resume nothing (a resume's chain is listed by its first run).
 	Resumes bool
 	// Before / BeforeID is the cursor (created_at, id): the runs after
 	// that one in the page order. Oldest turns the order around (oldest
-	// first; the cursor then reads the runs after it).
+	// first; the cursor then reads the runs after it). End is the last
+	// created_at a page reads (zero: it reads on).
 	Before   time.Time
 	BeforeID string
+	End      time.Time
 	Oldest   bool
 	// Since / Until bound created_at (zero: none), [Since, Until).
 	Since, Until time.Time
-	Limit        int // default 100, at most 500
+	// Kept leaves out the runs that were over before it (zero: none).
+	Kept  time.Time
+	Limit int // default 100
 }
 
-// Unstarted pages the runs s can read that no worker started: those that
-// wait for one (queued) and those that failed or were cancelled before
-// one had them. Newest first; total is every one the query matches, the
-// cursor aside.
-func (l *Ledger) Unstarted(ctx context.Context, s tenant.Scope, q UnstartedQuery) (runs []Run, total int, err error) {
+// Admitted is a run by its place in the page order.
+type Admitted struct {
+	ID        string
+	CreatedAt time.Time
+	Started   bool // by a worker
+}
+
+// Admitted pages the runs s can read, newest first. unstarted is every one
+// no worker started that the query matches, the cursor and End aside.
+func (l *Ledger) Admitted(ctx context.Context, s tenant.Scope, q AdmittedQuery) (runs []Admitted, unstarted int, err error) {
 	if s.IsZero() {
 		return nil, 0, tenant.ErrZeroScope
 	}
 	if q.Limit <= 0 {
 		q.Limit = 100
 	}
-	q.Limit = min(q.Limit, 500)
 	where, args := within(s, "")
-	where += ` AND started_at IS NULL AND status IN (?, ?, ?)`
+	add := func(cond string, vals ...any) { where, args = where+" AND "+cond, append(args, vals...) }
 	if q.Status != "" {
-		args = append(args, q.Status, q.Status, q.Status)
-	} else {
-		args = append(args, StatusQueued, StatusFailed, StatusCancelled)
+		add(`status = ?`, q.Status)
 	}
 	if q.Agent != "" {
-		where += ` AND agent = ?`
-		args = append(args, q.Agent)
+		add(`agent = ?`, q.Agent)
 	}
 	if q.SessionID != "" {
-		where += ` AND session_id = ?`
-		args = append(args, q.SessionID)
+		add(`session_id = ?`, q.SessionID)
+	}
+	for k, v := range q.Meta {
+		add(hasMeta, k, v)
 	}
 	if !q.Resumes {
-		where += ` AND resume_of = ''`
+		add(`resume_of = ''`)
 	}
 	if !q.Since.IsZero() {
-		where += ` AND created_at >= ?`
-		args = append(args, q.Since.UTC().Format(tsFormat))
+		add(`created_at >= ?`, q.Since.UTC().Format(tsFormat))
 	}
 	if !q.Until.IsZero() {
-		where += ` AND created_at < ?`
-		args = append(args, q.Until.UTC().Format(tsFormat))
+		add(`created_at < ?`, q.Until.UTC().Format(tsFormat))
 	}
-	page, pargs := where, append([]any{}, args...)
-	order := ` ORDER BY created_at DESC, id DESC`
+	if !q.Kept.IsZero() {
+		add(`(updated_at >= ? OR status IN ('queued', 'running') OR status = 'parked' AND resumed_by = '')`, q.Kept.UTC().Format(tsFormat))
+	}
+	const noWorker = ` AND started_at IS NULL AND status IN ('queued', 'failed', 'cancelled')`
+	counted, cargs := where+noWorker, slices.Clone(args)
+	if q.Unstarted {
+		where += noWorker
+	} else if q.Status == "" { // every one, by the index that has them by time
+		add(`status IN (?, ?, ?, ?, ?, ?)`, StatusQueued, StatusRunning, StatusParked, StatusSucceeded, StatusFailed, StatusCancelled)
+	}
+	order, after, until := ` ORDER BY created_at DESC, id DESC`, "<", ">="
 	if q.Oldest {
-		order = ` ORDER BY created_at, id`
+		order, after, until = ` ORDER BY created_at, id`, ">", "<="
 	}
-	if !q.Before.IsZero() {
-		at := q.Before.UTC().Format(tsFormat)
-		cmp := "<"
-		if q.Oldest {
-			cmp = ">"
-		}
-		if q.BeforeID != "" {
-			page += ` AND (created_at ` + cmp + ` ? OR (created_at = ? AND id ` + cmp + ` ?))`
-			pargs = append(pargs, at, at, q.BeforeID)
-		} else {
-			page += ` AND created_at ` + cmp + ` ?`
-			pargs = append(pargs, at)
-		}
+	if at := q.Before.UTC().Format(tsFormat); !q.Before.IsZero() && q.BeforeID != "" {
+		add(`(created_at `+after+` ? OR created_at = ? AND id `+after+` ?)`, at, at, q.BeforeID)
+	} else if !q.Before.IsZero() {
+		add(`created_at `+after+` ?`, at)
+	}
+	if !q.End.IsZero() {
+		add(`created_at `+until+` ?`, q.End.UTC().Format(tsFormat))
 	}
 	err = l.db.Read(ctx, func(tx store.Tx) error {
-		if err := store.QueryRow(tx, `SELECT COUNT(*) FROM runs WHERE `+where, args...).Scan(&total); err != nil {
+		if err := store.QueryRow(tx, `SELECT COUNT(*) FROM runs WHERE `+counted, cargs...).Scan(&unstarted); err != nil {
 			return err
 		}
-		rows, err := store.Query(tx, selectRun+` WHERE `+page+order+` LIMIT ?`, append(pargs, q.Limit)...)
+		rows, err := store.Query(tx, `SELECT id, created_at, started_at IS NOT NULL FROM runs WHERE `+where+order+` LIMIT ?`, append(args, q.Limit)...)
 		if err != nil {
 			return err
 		}
-		return scanRuns(rows, func(r Run) { runs = append(runs, r) })
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var r Admitted
+			var at string
+			if err := rows.Scan(&r.ID, &at, &r.Started); err != nil {
+				return err
+			}
+			r.CreatedAt = parseTS(at)
+			runs = append(runs, r)
+		}
+		return rows.Err()
 	})
-	return runs, total, err
+	return runs, unstarted, err
 }
 
 // ErrActive: a delete of a run that is queued, running or waiting on a
@@ -1478,6 +1502,9 @@ func RootRunID(id string) string {
 	return id
 }
 
+// hasMeta is that a run's metadata has a key with a value.
+const hasMeta = `EXISTS (SELECT 1 FROM json_each(metadata) WHERE json_each.key = ? AND json_each.value = ?)`
+
 // SessionQuery keeps the runs of one agent ("" any) whose metadata holds
 // every pair, and of their sessions those with a run in hand or one
 // changed since Since.
@@ -1500,7 +1527,7 @@ func (l *Ledger) Sessions(ctx context.Context, s tenant.Scope, q SessionQuery) (
 			where, args = where+` AND agent = ?`, append(args, q.Agent)
 		}
 		for k, v := range q.Meta {
-			where += ` AND EXISTS (SELECT 1 FROM json_each(metadata) WHERE json_each.key = ? AND json_each.value = ?)`
+			where += ` AND ` + hasMeta
 			args = append(args, k, v)
 		}
 		rows, err := store.Query(tx, `SELECT session_id, MAX(updated_at) FROM runs WHERE `+where+` AND session_id <> ''

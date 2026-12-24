@@ -35,11 +35,15 @@ func (s *Server) withLedger(r *http.Request) *http.Request {
 	if s.ledger == nil || sc.IsZero() {
 		return r
 	}
-	h := heldRuns{ledger: s.ledger, sc: sc}
-	if s.retain > 0 {
-		h.since = s.now().Add(-s.retain)
+	return r.WithContext(obsdb.WithLedger(r.Context(), heldRuns{ledger: s.ledger, sc: sc, since: s.keptSince()}))
+}
+
+// keptSince is where the trace retention stands; zero without one.
+func (s *Server) keptSince() time.Time {
+	if s.retain <= 0 {
+		return time.Time{}
 	}
-	return r.WithContext(obsdb.WithLedger(r.Context(), h))
+	return s.now().Add(-s.retain)
 }
 
 func (h heldRuns) Sessions(ctx context.Context, q obsdb.LedgerQuery) ([]obsdb.SessionSeen, error) {

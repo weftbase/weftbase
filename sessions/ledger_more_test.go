@@ -157,8 +157,8 @@ func TestConcurrentLastDecisionsResumeOnce(t *testing.T) {
 			}
 		}
 		got, _ := f.l.Get(ctx, f.s, run.ID)
-		resumes, _, err := f.l.Unstarted(ctx, f.s, sessions.UnstartedQuery{Resumes: true})
-		if err != nil || got.ResumedBy == "" || len(resumes) != 1 || resumes[0].ResumeOf != run.ID {
+		resumes, _, err := f.l.Admitted(ctx, f.s, sessions.AdmittedQuery{Unstarted: true, Resumes: true})
+		if err != nil || got.ResumedBy == "" || len(resumes) != 1 || resumes[0].ID != got.ResumedBy {
 			t.Fatalf("resumed_by %q, queued resumes %+v, %v; want one", got.ResumedBy, resumes, err)
 		}
 	}
@@ -221,8 +221,8 @@ func TestProjectScopeReadsEveryTenant(t *testing.T) {
 	if m, err := f.l.ByID(ctx, f.s, []string{run.ID}); err != nil || m[run.ID].TenantID != "ten_acme" {
 		t.Errorf("ByID = %v, %v", m, err)
 	}
-	if q, n, err := f.l.Unstarted(ctx, f.s, sessions.UnstartedQuery{}); err != nil || n != 1 || len(q) != 1 {
-		t.Errorf("Unstarted = %d %v, %v", n, q, err)
+	if q, n, err := f.l.Admitted(ctx, f.s, sessions.AdmittedQuery{Unstarted: true}); err != nil || n != 1 || len(q) != 1 {
+		t.Errorf("Admitted = %d %v, %v", n, q, err)
 	}
 	other, _ := tenant.NewScope(tenant.DefaultProject, tenant.DefaultEnv, "ten_other")
 	if _, err := f.l.Get(ctx, other, run.ID); !errors.Is(err, store.ErrNotFound) {
@@ -250,9 +250,9 @@ func TestQueuedPages(t *testing.T) {
 	}
 	for _, oldest := range []bool{false, true} {
 		var got []string
-		q := sessions.UnstartedQuery{Limit: 3, Oldest: oldest}
+		q := sessions.AdmittedQuery{Unstarted: true, Limit: 3, Oldest: oldest}
 		for {
-			page, total, err := f.l.Unstarted(ctx, f.s, q)
+			page, total, err := f.l.Admitted(ctx, f.s, q)
 			if err != nil || total != 7 {
 				t.Fatalf("total %d, %v", total, err)
 			}

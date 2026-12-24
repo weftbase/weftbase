@@ -328,7 +328,7 @@ func (s *Server) agentStats(w http.ResponseWriter, r *http.Request, names []stri
 	// count them: top-level runs, a parked run and its resume one run,
 	// a cancelled run not a failure.
 	ctl := s.control(r)
-	pass, err := s.outcomes(r.Context(), ctl, obsdb.RunQuery{}, since, until, 1, true)
+	pass, err := s.outcomes(r.Context(), ctl, obsdb.RunQuery{}, "", since, until, 1)
 	if ctl.unavailable(w, r) {
 		return nil, nil, false
 	}
@@ -501,7 +501,7 @@ func (s *Server) serveAgentsSummary(w http.ResponseWriter, r *http.Request, agen
 	since, _ := windowSince(r.URL.Query().Get("since"), until)
 	if len(others) > 0 {
 		ctl := s.control(r)
-		pass, err := s.outcomes(r.Context(), ctl, obsdb.RunQuery{ParentRunID: "*"}, since, until, 1, true)
+		pass, err := s.outcomes(r.Context(), ctl, obsdb.RunQuery{ParentRunID: "*"}, "", since, until, 1)
 		if ctl.unavailable(w, r) {
 			return
 		}

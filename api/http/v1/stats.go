@@ -344,12 +344,13 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 	out := statsBody{By: string(page.By), Since: page.Since, Until: page.Until, Buckets: page.Buckets,
 		BucketMS: page.Bucket.Milliseconds(), BucketStarts: bucketStarts(page.Since, page.Bucket, page.Buckets),
 		Groups: make([]statsGroup, 0, len(page.Groups)), GroupsCut: page.GroupsCut, TurnsCapped: page.TurnsCapped}
-	// by=agent: the runs by outcome (status), for the group and
-	// each bucket, read from the run rows.
+	// The runs, for the group and each bucket, are counted as the list
+	// shows them.
 	var pass outcomePass
-	if page.By == obsdb.StatsByAgent && query.Status == "" {
+	runs := map[string]*outcomeSeries{}
+	if query.By.RunLevel() {
 		ctl := s.control(r)
-		pass, err = s.outcomes(r.Context(), ctl, query.RunQuery, page.Since, page.Until, page.Buckets, true)
+		pass, err = s.outcomes(r.Context(), ctl, query.RunQuery, word, page.Since, page.Until, page.Buckets)
 		if ctl.unavailable(w, r) {
 			return
 		}
@@ -358,28 +359,47 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out.OutcomesCapped = pass.capped
+		if runs = pass.byAgent; page.By == obsdb.StatsByErrorType {
+			runs = pass.byError
+			page.Groups = slices.DeleteFunc(page.Groups, func(g obsdb.StatsGroup) bool { return runs[g.Key] == nil })
+		}
 	}
-	// An agent none of whose runs a worker started has no trace: it is
-	// a group all the same.
-	for _, name := range slices.Sorted(maps.Keys(pass.byAgent)) {
+	// A group none of whose runs left a trace is one all the same.
+	for _, name := range slices.Sorted(maps.Keys(runs)) {
 		if page.GroupsCut == 0 && !slices.ContainsFunc(page.Groups, func(g obsdb.StatsGroup) bool { return g.Key == name }) {
 			page.Groups = append(page.Groups, obsdb.StatsGroup{Key: name, Series: make([]obsdb.StatsBucket, page.Buckets)})
 		}
 	}
 	for _, g := range page.Groups {
+		if page.By == obsdb.StatsByErrorType {
+			failedAs(&g, runs[g.Key])
+		}
 		sg := s.statsGroupOf(page.By, g)
 		sg.RunsQuery = runsQueryOf(q, query, page.By, g.Key)
 		if page.By == obsdb.StatsByAgent && query.CountsTurns() {
 			sg.Turns = turnsOf(g.Turns, g.TurnTime)
 		}
-		if o := pass.byAgent[g.Key]; o != nil {
+		if o := runs[g.Key]; o != nil && page.By == obsdb.StatsByAgent {
 			s.spend(o, g, query)
 			sg.Outcomes = &o.total
 			sg.OutcomeSeries = o.series
 		}
 		out.Groups = append(out.Groups, sg)
 	}
+	if page.By == obsdb.StatsByErrorType {
+		slices.SortStableFunc(out.Groups, func(a, b statsGroup) int { return cmp.Compare(b.Runs, a.Runs) })
+	}
 	writeJSON(w, r, http.StatusOK, out)
+}
+
+// failedAs gives a kind of error the runs that count as failed with it. Of
+// those whose own trace does not say so the usage is not known.
+func failedAs(g *obsdb.StatsGroup, o *outcomeSeries) {
+	g.Unknown.Unreported += max(o.total.Runs-g.Runs, 0)
+	g.Runs, g.Failed = o.total.Runs, o.total.Failed
+	for i := range g.Series {
+		g.Series[i].Runs, g.Series[i].Failed = o.series[i].Runs, o.series[i].Failed
+	}
 }
 
 // ratio is n / d, null when d is 0, rounded to 6 decimals.
@@ -565,11 +585,10 @@ func bucketStarts(since time.Time, width time.Duration, n int) []time.Time {
 // statsTotalRows of them: Capped says the window held more and the
 // oldest buckets are short), each in the bucket it started in, under its
 // status — the ledger's word where it holds the run, as the
-// runs list shows it — and a run no worker started (queued, or ended
-// before one had it) is counted too, from the ledger (at its admission).
-// Top-level runs only unless parent says otherwise, and a parked run with
-// its resume is one run, counted at the resume (at the parked run where no
-// worker started the resume).
+// runs list shows it — and a run of the ledger that left no trace is
+// counted too (at its admission). Top-level runs only unless parent says
+// otherwise, and a parked run with its resumes is one run, counted at the
+// last that left a trace (at the first where none did).
 //
 // The turns, the tokens and the cost are the store's (obsdb.StatsByTotal):
 // each model call of every run, subagents' included, and each summary,
@@ -620,28 +639,24 @@ type statsTotalBucket struct {
 	durations []float64
 }
 
-func (b *statsTotalBucket) add(r runRow) {
-	// A parked run that was resumed is not a run of its own here: its
-	// chain is counted once, at the run that ended it (or still goes
-	// on) — at the parked run where no worker started the resume.
-	if r.ResumedBy == "" || r.unstarted != "" {
-		b.Runs++
-		switch cmp.Or(r.unstarted, r.Status) {
-		case statusQueued:
-			b.Queued++
-		case statusSucceeded:
-			b.Succeeded++
-		case statusFailed:
-			b.Failed++
-		case statusCancelled:
-			b.Cancelled++
-		case statusWaiting:
-			b.Waiting++
-		case statusRunning:
-			b.Running++
-		case statusInterrupted:
-			b.Interrupted++
-		}
+// add counts r under the status of its chain's end.
+func (b *statsTotalBucket) add(r, end runRow) {
+	b.Runs++
+	switch end.Status {
+	case statusQueued:
+		b.Queued++
+	case statusSucceeded:
+		b.Succeeded++
+	case statusFailed:
+		b.Failed++
+	case statusCancelled:
+		b.Cancelled++
+	case statusWaiting:
+		b.Waiting++
+	case statusRunning:
+		b.Running++
+	case statusInterrupted:
+		b.Interrupted++
 	}
 	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting && !r.LedgerOnly {
 		b.durations = append(b.durations, float64(r.Finished.Sub(r.Started).Microseconds())/1000)
@@ -709,7 +724,7 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 		query.ParentRunID = parentParam(q)
 	}
 	ctl := s.control(r)
-	pass, err := s.outcomes(r.Context(), ctl, query, since, until, buckets, false)
+	pass, err := s.outcomes(r.Context(), ctl, query, "", since, until, buckets)
 	if ctl.unavailable(w, r) {
 		return
 	}
@@ -785,13 +800,15 @@ type outcomeSeries struct {
 type outcomePass struct {
 	total   outcomeSeries
 	byAgent map[string]*outcomeSeries
+	byError map[string]*outcomeSeries // the failed ones by their kind
 	capped  bool
 }
 
 // outcomes reads the window's run rows that query keeps (newest first,
-// at most statsTotalRows) and counts them by status: the whole,
-// and per agent when byAgent.
-func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuery, since, until time.Time, buckets int, byAgent bool) (outcomePass, error) {
+// at most statsTotalRows) and counts those of the status word ("" all) as
+// the list shows them.
+func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuery, word string, since, until time.Time, buckets int) (outcomePass, error) {
+	query.Status = "" // the ledger's word wins
 	width := until.Sub(since) / time.Duration(buckets)
 	starts := bucketStarts(since, width, buckets)
 	fresh := func() *outcomeSeries {
@@ -801,7 +818,7 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 		}
 		return o
 	}
-	pass := outcomePass{total: *fresh(), byAgent: map[string]*outcomeSeries{}}
+	pass := outcomePass{total: *fresh(), byAgent: map[string]*outcomeSeries{}, byError: map[string]*outcomeSeries{}}
 	recs, err := s.db.Outcomes(ctx, query, since, until, statsTotalRows+1)
 	if err != nil {
 		return pass, err
@@ -809,66 +826,79 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 	if pass.capped = len(recs) > statsTotalRows; pass.capped {
 		recs = recs[:statsTotalRows]
 	}
-	read := len(recs)
-	// The rows as the list shows them: the ledger's word where the run
-	// has a ledger row, so the counts and the list agree.
-	rows := make([]runRow, len(recs))
-	for i, rec := range recs {
-		rows[i] = row(rec)
+	cost := s.coster(ctx)
+	count := func(r runRow) {
+		end, here := ctl.endOf(cost, r)
+		if !here || word != "" && end.Status != word {
+			return
+		}
+		i := min(int(r.Started.Sub(since)/width), buckets-1)
+		add := func(o *outcomeSeries) {
+			o.series[i].add(r, end)
+			o.total.add(r, end)
+		}
+		of := func(by map[string]*outcomeSeries, key string) *outcomeSeries {
+			if by[key] == nil {
+				by[key] = fresh()
+			}
+			return by[key]
+		}
+		add(&pass.total)
+		add(of(pass.byAgent, r.Agent))
+		if end.Status == statusFailed {
+			add(of(pass.byError, end.ErrorType))
+		}
 	}
-	if ctl != nil {
-		for page := range slices.Chunk(rows, 500) {
-			if ctl.decorate(page); ctl.err != nil {
+	traced := make(map[string]bool, len(recs))
+	for page := range slices.Chunk(recs, 500) {
+		rows := make([]runRow, len(page))
+		for i, rec := range page {
+			rows[i], traced[rec.ID] = row(rec), true
+		}
+		ctl.decorate(rows)
+		var next []string
+		for _, r := range rows {
+			ctl.rows[r.ID] = r
+			for id := r.ResumedBy; ctl.ledger[id].ID != ""; id = ctl.ledger[id].ResumedBy {
+				next = append(next, id)
+			}
+		}
+		ctl.fetch(cost, next)
+		for _, r := range rows {
+			count(r)
+		}
+		if ctl.err != nil {
+			return pass, ctl.err
+		}
+	}
+	// The runs that left no trace.
+	if q, ok := s.admittedQuery(ctl, query, view{chains: true}); ok {
+		if q.Since, q.Until, q.Limit = since, until, statsTotalRows; pass.capped {
+			q.Since = recs[len(recs)-1].Started
+		}
+		admitted, _, err := s.ledger.Admitted(ctx, ctl.sc, q)
+		if err != nil {
+			ctl.fail(err)
+			return pass, err
+		}
+		pass.capped = pass.capped || len(admitted) == q.Limit
+		admitted = slices.DeleteFunc(admitted, func(a sessions.Admitted) bool { return traced[a.ID] })
+		for page := range slices.Chunk(admitted, 500) {
+			ids := make([]string, len(page))
+			for i, a := range page {
+				ids[i] = a.ID
+			}
+			if ctl.fetch(cost, ids); ctl.err != nil {
 				return pass, ctl.err
 			}
-		}
-	}
-	count := func(r runRow) {
-		i := min(int(r.Started.Sub(since)/width), buckets-1)
-		pass.total.series[i].add(r)
-		pass.total.total.add(r)
-		if byAgent {
-			o := pass.byAgent[r.Agent]
-			if o == nil {
-				o = fresh()
-				pass.byAgent[r.Agent] = o
-			}
-			o.series[i].add(r)
-			o.total.add(r)
-		}
-	}
-	for _, r := range rows {
-		count(r)
-	}
-	// The runs no worker started, from the ledger, where the query can hold
-	// one (no filter such a run cannot match).
-	if ctl != nil && ctl.controlled() && len(query.Meta) == 0 && query.PublicID == "" && query.Status == "" &&
-		(query.ParentRunID == "" || query.ParentRunID == "*") {
-		traced := make(map[string]bool, len(recs))
-		for _, rec := range recs {
-			traced[rec.ID] = true
-		}
-		uq := sessions.UnstartedQuery{Agent: query.Agent, Since: since, Until: until, Limit: 500}
-		for read < statsTotalRows {
-			unstarted, _, err := s.ledger.Unstarted(ctx, ctl.sc, uq)
-			if err != nil {
-				ctl.fail(err)
-				return pass, err
-			}
-			for _, lr := range unstarted {
-				if !traced[lr.ID] {
-					count(ctl.ledgerRow(lr))
-					read++
+			for _, id := range ids {
+				if r := ctl.rows[id]; r.LedgerOnly { // else a trace of another window has it
+					count(r)
 				}
 			}
-			if len(unstarted) < uq.Limit {
-				break
-			}
-			last := unstarted[len(unstarted)-1]
-			uq.Before, uq.BeforeID = last.CreatedAt, last.ID
 		}
 	}
-	for _, o := range append([]*outcomeSeries{&pass.total}, mapValues(pass.byAgent)...) {
+	for _, o := range slices.Concat([]*outcomeSeries{&pass.total}, mapValues(pass.byAgent), mapValues(pass.byError)) {
 		for i := range o.series {
 			o.series[i].finish()
 		}

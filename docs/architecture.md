@@ -91,7 +91,11 @@ it spent waiting.
 reads the window's sessions for at most 5 seconds. `turns_capped` means
 that the time ended: turns, summaries and denied approvals are then of the newest sessions of
 the window only. `capped` (`outcomes_capped` by agent) means the same for
-runs: only the newest, at most 200,000, were read.
+runs: only the newest, at most 200,000, were read. A run counts once, as
+`GET /v1/runs` lists it for the same window and filters: with a trace or
+without, a chain as one run, under the ledger's status and kind of error.
+At most two of these reads run at once; another waits, within the ten
+seconds a read has.
 
 ### What the reads do not tell
 
@@ -292,8 +296,8 @@ derives a run's state itself (`api/http/v1/runview.go`):
   admitted, `agent_version` (id, number, labels now), `resolved_via`
   and `placement`. The ledger's word wins where it holds the run.
   `GET /v1/runs?status=` filters on the word;
-  a run no worker started (queued, or ended before one had it) is a row
-  from the ledger alone (`ledger_only`).
+  a run that left no trace (queued, or its worker was lost before it sent
+  any) is a row from the ledger alone (`ledger_only`).
 - `GET /v1/runs` lists one row per chain by default (`chains=0`
   lists every run as it is), run detail
   carries `chain` (the runs, the totals, each wait with its approvals

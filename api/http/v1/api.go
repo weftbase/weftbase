@@ -953,13 +953,13 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 	// kept (or it ends): the cursor then names the last store row read,
 	// whether or not it was kept.
 	want := obsdb.LimitOf(query.Limit)
-	uq, withUnstarted := s.unstartedQuery(ctl, query, v)
+	aq, withLedger := s.admittedQuery(ctl, query, v)
 	if v.status == statusQueued {
-		if !withUnstarted {
+		if !withLedger {
 			writeJSON(w, r, http.StatusOK, runsPage{Runs: []runRow{}, TotalExact: true})
 			return
 		}
-		s.serveQueuedRuns(w, r, ctl, uq, v, want)
+		s.serveQueuedRuns(w, r, ctl, aq, v, want)
 		return
 	}
 	if v.folds() {
@@ -985,6 +985,9 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 			rows = append(rows, c.row(rec))
 		}
 		ctl.decorate(rows)
+		for _, row := range rows {
+			ctl.rows[row.ID] = row
+		}
 		v.prepare(ctl, c, rows)
 		if ctl.unavailable(w, r) {
 			return
@@ -1031,49 +1034,22 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 			query.BeforeID = *out.NextBeforeID
 		}
 	}
-	unstartedAll := true
-	if withUnstarted {
-		// The runs no worker started, merged by when they were admitted:
-		// read from the request's own cursor, kept where they fall before
-		// the trace store's, counted exactly.
-		uq.Limit = want
-		rows := make([]runRow, 0, want)
-		uTotal, dropped := 0, 0
-		for more := true; more && len(rows) < want; {
-			unstarted, total, err := s.ledger.Unstarted(r.Context(), ctl.sc, uq)
-			if err != nil {
-				ctl.fail(err)
-			}
-			ids := make([]string, len(unstarted))
-			for i, lr := range unstarted {
-				ids[i] = lr.ID
-				uq.Before, uq.BeforeID = lr.CreatedAt, lr.ID
-			}
-			ctl.fetch(c, ids)
-			if ctl.unavailable(w, r) {
-				return
-			}
-			uTotal, more = total, len(unstarted) == want
-			for _, id := range ids {
-				if row := ctl.rows[id]; row.LedgerOnly {
-					rows = append(rows, row)
-				} else {
-					dropped++ // its worker was lost before it said so: the trace store has it
-				}
-			}
-			unstartedAll = !more
+	if withLedger {
+		// The runs that left no trace, by when they were admitted: read
+		// from the request's own cursor to where the trace store's page ends.
+		if out.NextBefore != nil {
+			aq.End = *out.NextBefore
 		}
-		uTotal -= dropped
-		before := len(out.Runs) + len(rows)
-		mergeUnstarted(&out, rows, want, query.Oldest, !unstartedAll)
-		unstartedAll = unstartedAll && len(out.Runs) == before
-		out.Total += uTotal
+		own := ctl.untraced(c, v, aq, want)
+		out.Total += own.total
+		out.Partial = out.Partial || own.last != nil && len(own.rows) < want
+		mergeUntraced(&out, own, want, query.Oldest)
 	}
-	if v.folds() {
-		// The store counted its own match, before the fold: an upper
-		// bound, exact only when this answer holds every row there is.
-		// (Without a fold both counts are exact as they stand.)
-		out.TotalExact = first && exhausted && unstartedAll && out.NextBefore == nil
+	if v.folds() || withLedger {
+		// The store counted its own match, before the fold, and a run that
+		// left no trace is known once its page is read: the count is exact
+		// only when this answer holds every row there is.
+		out.TotalExact = first && exhausted && out.NextBefore == nil
 		if out.TotalExact {
 			out.Total = len(out.Runs)
 		}
