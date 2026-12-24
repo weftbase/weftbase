@@ -103,7 +103,7 @@ export function Section({
 }) {
   return (
     <section className={cn("flex min-w-0 flex-col gap-2", className)}>
-      <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h2 className="table-head">{title}</h2>
         {action && (
           <div className="text-xs text-muted-foreground">{action}</div>

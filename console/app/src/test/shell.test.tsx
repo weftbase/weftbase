@@ -74,8 +74,14 @@ const press = (el: Element, init: KeyboardEventInit) =>
     await Promise.resolve()
   })
 
-it("opens the search once while its keys are held down", async () => {
+/** The page before it has a main part too: wait for the shell. */
+const overview = async () => {
   await open("/", "main")
+  await screen.findByRole("link", { name: "Runs" })
+}
+
+it("opens the search once while its keys are held down", async () => {
+  await overview()
   const held = { key: "k", ctrlKey: true }
   await press(document.body, held)
   await press(document.body, { ...held, repeat: true })
@@ -83,7 +89,7 @@ it("opens the search once while its keys are held down", async () => {
 })
 
 it("presses a button once while Enter is held down", async () => {
-  await open("/", "main")
+  await overview()
   const button = screen.getByRole("button", { name: "Toggle sidebar" })
   const pressed = vi.fn()
   button.addEventListener("click", pressed)
@@ -94,7 +100,7 @@ it("presses a button once while Enter is held down", async () => {
 })
 
 it("sends once while Ctrl+Enter is held down, and repeats a new line", async () => {
-  await open("/", "main")
+  await overview()
   const box = document.createElement("textarea")
   document.body.append(box)
   const down = (init: KeyboardEventInit) => fireEvent.keyDown(box, init)
@@ -105,7 +111,7 @@ it("sends once while Ctrl+Enter is held down, and repeats a new line", async () 
 })
 
 it("gives the focus back when a dialog no button opened closes", async () => {
-  await open("/", "main")
+  await overview()
   const link = screen.getByRole("link", { name: "Runs" })
   link.focus()
   await key("?")
@@ -145,7 +151,7 @@ it("goes to the page's content when a link that opened it is gone", async () => 
 
 it("says on the overview what waits in the apps too", async () => {
   appWaits = 2
-  await open("/", "main")
+  await overview()
   const link = await screen.findByRole("link", { name: "2 wait in their apps" })
   expect(link.getAttribute("href")).toBe("/approvals")
   expect(text(document.body)).not.toContain("Nothing needs attention")
@@ -154,7 +160,7 @@ it("says on the overview what waits in the apps too", async () => {
 it("does not ask for the waits of the apps without the project's key", async () => {
   projectKey = false
   const read = serve(answer)
-  await open("/", "main")
+  await overview()
   await screen.findByText("Nothing needs attention")
   expect(read.filter((p) => p.includes("include=app"))).toEqual([])
 })
