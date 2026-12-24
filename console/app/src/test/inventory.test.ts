@@ -37,11 +37,13 @@ import {
   rowCause,
   rowChildren,
   rowCost,
+  rowCostNote,
   rowIssues,
   rowStatus,
   rowSteps,
   rowTimes,
   rowTokens,
+  rowTokensText,
   rowVersion,
   runsCount,
   runsRows,
@@ -140,6 +142,20 @@ describe("a row of the runs list", () => {
     expect(costUnknown(parent)).toBe(true)
   })
 
+  it("says of a run that did not report its end what it used at least", () => {
+    const lost = rows.find((r) => r.usage_partial)!
+    expect(lost.cost_known).toBe(true)
+    expect(rowCost(lost)).toBe("at least $0.0001")
+    expect(rowTokensText(lost)).toBe("at least 778")
+    expect(rowCostNote(lost)).toMatch(/only the steps that have ended/)
+    expect(unpricedLine([lost])).toBe(
+      "1 run has no full cost: only the steps that have ended are counted."
+    )
+    expect(rowTokensText(parent)).not.toMatch(/at least/)
+    const chain = { ...chained.chain!, cost_badge: "unknown" }
+    expect(rowTokensText({ ...chained, chain })).toMatch(/^at least /)
+  })
+
   it("adds up the runs of a chain and their subagents", () => {
     const part = { ...parent, chain: undefined }
     const known = {
@@ -160,9 +176,16 @@ describe("a row of the runs list", () => {
   })
 
   it("says once, under the list, which costs are unknown and why", () => {
-    expect(rows.filter(costUnknown)).toEqual([parent])
-    expect(unpricedLine(rows)).toBe(
+    const lost = rows.filter((r) => r.usage_partial)
+    expect(lost).toHaveLength(1)
+    expect(new Set(rows.filter(costUnknown))).toEqual(
+      new Set([parent, ...lost])
+    )
+    expect(unpricedLine([parent])).toBe(
       "1 run has no full cost: no price for acme/acme-billing-ft-1."
+    )
+    expect(unpricedLine(rows)).toBe(
+      "2 runs have no full cost: no price for acme/acme-billing-ft-1; only the steps that have ended are counted."
     )
     expect(unpricedLine([parent, parent])).toMatch(/^2 runs have no full cost/)
     expect(unpricedLine(rows.filter((r) => !costUnknown(r)))).toBeUndefined()

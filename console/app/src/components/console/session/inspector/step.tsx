@@ -18,7 +18,6 @@ import {
 import type { StepsOf } from "@/lib/api/steps"
 import type { Message, StepDoc, StepLine, Transcript } from "@/lib/api/types"
 import {
-  cost,
   costNote,
   count,
   dateTime,
@@ -29,7 +28,7 @@ import {
 import { cn } from "@/lib/utils"
 
 import { LongText } from "../long-text"
-import { costWords } from "../model"
+import { costFact, costWords } from "../model"
 import { RecordedError } from "../recorded-error"
 import { firstLine, stepTitle, triedBy } from "../words"
 import { useWorkspace } from "../workspace-context"
@@ -174,7 +173,7 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
               line.usage.reasoning_tokens &&
                 tokens(line.usage.reasoning_tokens),
             ],
-            ["Cost", used > 0 && (line.cost_known ? cost(line) : "not known")],
+            ["Cost", used > 0 && costFact(line)],
             ["About the cost", used > 0 && costNote(line)],
             ["Ended because", d?.reason?.replace(/_/g, " ")],
           ]}

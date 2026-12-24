@@ -9,6 +9,7 @@ import {
   percent,
   shortId,
   tokens,
+  tokensOf,
   usd,
   visible,
 } from "@/lib/format"
@@ -118,5 +119,33 @@ describe("visible", () => {
   it("leaves alone what one can see", () => {
     const seen = "Acme Ltd, Zoë 東京 Ελλάδα Москва 😀 e\u0301 ₂ ⟨x⟩"
     expect(visible(seen)).toBe(seen)
+  })
+})
+
+describe("a figure of a part", () => {
+  const part = {
+    cost_usd: 0.0001,
+    cost_known: true,
+    cost_reason: "no cache split reported",
+    usage_partial: true,
+  }
+  it("is the least it is, with why", () => {
+    expect(cost(part)).toBe("at least $0.0001")
+    expect(costNote(part)).toBe(
+      "Not the whole cost: only the steps that have ended are counted"
+    )
+    expect(tokensOf(12_400, part)).toBe("at least 12.4k")
+    // Of a turn or a session, the server's word for it is the badge.
+    const turn = { cost_usd: null, cost_known: false, cost_badge: "unknown" }
+    expect(tokensOf(900, turn)).toBe("at least 900")
+  })
+  it("says nothing when nothing of it is known", () => {
+    expect(cost({ ...part, cost_usd: 0 })).toBe("unknown")
+    expect(tokensOf(0, part)).toBe("0")
+  })
+  it("leaves whole figures as they are", () => {
+    const unpriced = { cost_usd: null, cost_known: false }
+    expect(tokensOf(900, { ...unpriced, cost_badge: "unpriced" })).toBe("900")
+    expect(tokensOf(900, undefined)).toBe("900")
   })
 })

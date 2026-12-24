@@ -14,7 +14,7 @@ import type {
   SessionDetail,
 } from "@/lib/api/types"
 import { serverNow } from "@/lib/clock"
-import { cost, costNote, count, duration, tokens } from "@/lib/format"
+import { cost, costNote, count, duration, tokens, tokensOf } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -221,7 +221,7 @@ function Figures({
   if (used > 0)
     figures.push(
       {
-        text: `${tokens(used)} tokens`,
+        text: `${tokensOf(used, bill)} tokens`,
         title: `${tokens(usage.input_tokens)} in, ${tokens(usage.output_tokens)} out`,
       },
       {

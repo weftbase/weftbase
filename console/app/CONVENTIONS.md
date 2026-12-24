@@ -49,10 +49,14 @@ reference implementations of everything below.
 Formatters (`src/lib/format.ts`): `duration(ms)`, `between(start, end, now)`,
 `tokens(n)`, `count(n)`, `cost(costFields)`, `usd(n)`, `percent(ratio)`,
 `ago(iso)`, `dateTime(iso)`, `bytes(n)`, `shortId(id)`, `visible(text)`
-(invisible and direction-changing characters as "⟨U+202E⟩": `JsonView`
-and the one-line arguments use it). All take
+(what draws nothing or only a gap, every space but the plain one, and what
+turns the text, as "⟨U+202E⟩": `JsonView`, `argsSummary`, `argsLine` and
+`argsText` use it, for a call's arguments and other recorded JSON; prose is
+left alone, or an emoji would fall apart). All take
 `null`/`undefined` and answer "—" (cost: "unknown", or "at least $x" for a
-partly priced sum).
+sum of which a part has no price, or a run that did not report its end:
+`usage_partial`). Tokens beside a cost are `tokensOf(n, costFields)`, "at
+least" by the same rule.
 
 ## Density recipes
 

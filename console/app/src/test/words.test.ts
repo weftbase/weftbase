@@ -28,6 +28,7 @@ import type {
   RunRow,
   StepLine,
 } from "@/lib/api/types"
+import { cost, tokensOf } from "@/lib/format"
 import { placeOfRun } from "@/lib/run-place"
 import { validateRun, validateSession } from "@/lib/search"
 
@@ -397,6 +398,22 @@ describe("a run of no session", () => {
       input: "Refund it",
       usage: { input_tokens: 5 },
     })
+  })
+
+  it("counts at least what its parts used when one was lost", () => {
+    const priced = {
+      cost_usd: 0.0015,
+      cost_known: true,
+      delegated_cost_known: true,
+    }
+    const lost = part("b", {
+      ...priced,
+      usage: { input_tokens: 440, output_tokens: 40 },
+      usage_partial: true,
+    })
+    const t = turnOfRun([part("a", priced), lost], undefined, undefined)
+    expect(tokensOf(480, t)).toBe("at least 480")
+    expect(cost(t)).toBe("at least $0.0030")
   })
 
   it("takes the arguments of a wait from the run's own approvals", () => {

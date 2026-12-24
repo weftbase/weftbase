@@ -4,14 +4,15 @@ import { useNow } from "@/components/console/relative-time"
 import { Status } from "@/components/console/status"
 import type { ChainView } from "@/lib/api/chain"
 import {
-  DASH,
   between,
   cost,
   costNote,
   count,
+  DASH,
   duration,
   shortId,
   tokens,
+  tokensOf,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -105,7 +106,7 @@ export function CompareTotals({ a, b }: { a: ChainView; b: ChainView }) {
             {[
               [duration(t.durationMs ?? between(t.started, null, now)), waited],
               [
-                used > 0 ? tokens(used) : DASH,
+                used > 0 ? tokensOf(used, t.cost) : DASH,
                 used > 0
                   ? `${tokens(t.usage.input_tokens)} input, ${tokens(t.usage.output_tokens)} output`
                   : "",

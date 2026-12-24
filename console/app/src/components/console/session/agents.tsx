@@ -4,7 +4,15 @@ import { useNow } from "@/components/console/relative-time"
 import { StatusBadge } from "@/components/console/status"
 import type { FamilyNode } from "@/lib/api/types"
 import { serverNow } from "@/lib/clock"
-import { cost, costNote, count, duration, tokens } from "@/lib/format"
+import {
+  cost,
+  costNote,
+  count,
+  duration,
+  isPart,
+  knownCost,
+  tokensOf,
+} from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -80,14 +88,18 @@ const usedBy = ({ usage }: FamilyNode) =>
   usage.input_tokens + usage.output_tokens
 
 function total(nodes: readonly FamilyNode[]): string {
-  const usd = nodes.reduce((n, x) => n + (x.cost_usd ?? 0), 0)
+  const usd = nodes.reduce((n, x) => n + knownCost(x), 0)
   const all: CostLike = {
     cost_usd: usd,
     cost_known: nodes.every((n) => n.cost_known || usedBy(n) === 0),
+    cost_badge: nodes.some(isPart) ? "unknown" : undefined,
     cost_partial: { usd },
   }
   const price = cost(all)
-  return `${tokens(nodes.reduce((n, x) => n + usedBy(x), 0))} tokens, ${price === "unknown" ? "cost unknown" : price}`
+  return `${tokensOf(
+    nodes.reduce((n, x) => n + usedBy(x), 0),
+    all
+  )} tokens, ${price === "unknown" ? "cost unknown" : price}`
 }
 
 /** Where a bar begins and how long it is, in hundredths of its scale. */
@@ -202,7 +214,7 @@ function Row({
                 )}
               </span>
             )}
-            <span>{tokens(usedBy(n))} tokens</span>
+            <span>{tokensOf(usedBy(n), n)} tokens</span>
             {usedBy(n) > 0 && (
               <span title={costNote(n)}>
                 {cost(n) === "unknown" ? "cost unknown" : cost(n)}

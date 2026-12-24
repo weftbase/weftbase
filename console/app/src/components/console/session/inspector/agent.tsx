@@ -2,9 +2,10 @@ import { Facts, Fold, Muted, Text } from "@/components/console/run/fold"
 import { StatusBadge } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import type { FamilyNode } from "@/lib/api/types"
-import { cost, costNote, count, dateTime, tokens } from "@/lib/format"
+import { costNote, count, dateTime, tokens, tokensOf } from "@/lib/format"
 
 import { placeOf } from "../family"
+import { costFact } from "../model"
 import { RecordedError } from "../recorded-error"
 import { useWorkspace } from "../workspace-context"
 import { Frame } from "./frame"
@@ -69,12 +70,10 @@ export function InspectAgent({
             ["Ended", n.finished && dateTime(n.finished)],
             [
               "Its own tokens",
-              sent + wrote > 0 && `${tokens(sent)} in, ${tokens(wrote)} out`,
+              sent + wrote > 0 &&
+                `${tokensOf(sent, n)} in, ${tokens(wrote)} out`,
             ],
-            [
-              "Its own cost",
-              sent + wrote > 0 && (n.cost_known ? cost(n) : "not known"),
-            ],
+            ["Its own cost", sent + wrote > 0 && costFact(n)],
             ["About the cost", sent + wrote > 0 && costNote(n)],
             ["Issues", n.issues > 0 && count(n.issues)],
           ]}

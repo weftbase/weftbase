@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/tooltip"
 import type { RunRow } from "@/lib/api/types"
 import { serverNow } from "@/lib/clock"
-import { count, duration, tokens } from "@/lib/format"
+import { count, duration } from "@/lib/format"
 import {
   rowCause,
   rowChildren,
@@ -23,6 +23,7 @@ import {
   rowSteps,
   rowTimes,
   rowTokens,
+  rowTokensText,
   rowUsage,
   rowVersion,
 } from "@/lib/runs"
@@ -200,12 +201,11 @@ function Agent({ run }: { run: RunRow }) {
 }
 
 function Tokens({ run }: { run: RunRow }) {
-  const n = rowTokens(run)
-  if (n === undefined) return <>—</>
+  if (rowTokens(run) === undefined) return <>—</>
   const u = rowUsage(run)
   return (
     <span title={`${count(u.input_tokens)} in · ${count(u.output_tokens)} out`}>
-      {tokens(n)}
+      {rowTokensText(run)}
     </span>
   )
 }
@@ -305,9 +305,9 @@ export function runColumns(sort?: SortState): Column<RunRow>[] {
     },
     {
       key: "tokens",
-      hideBelow: 780,
+      hideBelow: 830,
       header: head("Tokens", "tokens"),
-      width: "72px",
+      width: "120px",
       align: "right",
       mono: true,
       cell: (r) => <Tokens run={r} />,

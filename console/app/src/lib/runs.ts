@@ -6,7 +6,17 @@
 // cost are the row's.
 
 import type { RunRow, RunStatus, RunsList, RunsQuery, Usage } from "./api/types"
-import { DASH, cost, costNote, count } from "./format"
+import {
+  DASH,
+  cost,
+  costNote,
+  costReason,
+  count,
+  isPart,
+  isWhole,
+  knownCost,
+  tokensOf,
+} from "./format"
 import type { CostLike } from "./format"
 import type { RunsSearch } from "./search"
 
@@ -82,6 +92,12 @@ export function rowTokens(r: RunRow): number | undefined {
   return n > 0 ? n : undefined
 }
 
+/** The tokens cell: "at least" for a run that did not report its end. */
+export function rowTokensText(r: RunRow): string {
+  const n = rowTokens(r)
+  return n === undefined ? DASH : tokensOf(n, r.chain ?? r)
+}
+
 /** Whether the row handed work to subagents whose cost is not known. */
 const delegatedUnknown = (r: RunRow) =>
   !r.delegated_cost_known &&
@@ -104,11 +120,7 @@ export function billOf(rows: readonly RunRow[]): CostLike {
   }
   for (const r of rows) {
     const c = r.chain ?? r
-    part(
-      c.cost_known && c.cost_usd !== null,
-      c.cost_usd ?? c.cost_partial?.usd,
-      c.cost_reason
-    )
+    part(isWhole(c), knownCost(c), costReason(c))
     if (r.chain) continue // its subagents' are in it
     part(!delegatedUnknown(r), r.delegated_cost_usd, r.delegated_cost_reason)
   }
@@ -121,6 +133,9 @@ export function billOf(rows: readonly RunRow[]): CostLike {
     : {
         cost_usd: null,
         cost_known: false,
+        cost_badge: rows.some((r) => isPart(r.chain ?? r))
+          ? "unknown"
+          : undefined,
         cost_reason: [...why].join("; ") || undefined,
         cost_partial: { usd: sum },
       }
@@ -152,15 +167,15 @@ export function unpricedLine(rows: readonly RunRow[]): string | undefined {
       ...(r.delegated_unpriced_models ?? []),
     ]
     ms.forEach((m) => models.add(m))
-    const why = r.cost_known ? r.delegated_cost_reason : r.cost_reason
+    const why = isWhole(r) ? r.delegated_cost_reason : costReason(r)
     if (ms.length === 0 && why) reasons.add(why)
   }
   const n = unknown.length
   const head = `${count(n)} ${n === 1 ? "run has" : "runs have"} no full cost`
+  const why = [...reasons].sort()
   if (models.size > 0)
-    return `${head}: no price for ${[...models].sort().join(", ")}.`
-  if (reasons.size > 0) return `${head}: ${[...reasons].sort().join("; ")}.`
-  return `${head}.`
+    why.unshift(`no price for ${[...models].sort().join(", ")}`)
+  return why.length > 0 ? `${head}: ${why.join("; ")}.` : `${head}.`
 }
 
 const COUNTERS: [keyof RunRow, string, string][] = [
