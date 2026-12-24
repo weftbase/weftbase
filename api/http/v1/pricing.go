@@ -1,9 +1,9 @@
 package v1
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -48,10 +48,11 @@ import (
 // other provider that wraps a scripted model ships its own row: the rule
 // covers only the models this repository knows nothing bills.
 //
-// A running run is "unknown" ("running: usage
-// arrives at run end" — the core reports a run's usage once, at its
-// end), as is one whose end never arrived (no run_finish, no
-// invoke_agent span: nothing recorded its usage).
+// The core reports a run's usage once, at its end. Until then, and when
+// the end never arrived, a run row has what the steps that ended used
+// (usage_partial, the cost "so far"), and in a set's figure the run is
+// "unknown", that part in cost_partial. With no step ended its cost is
+// "unknown" ("running: usage arrives at run end").
 //
 // Run rows (lists, documents, children, search hits, live frames,
 // the export) and a step's children[] add
@@ -59,9 +60,7 @@ import (
 // core run's usage includes its Subagent children's (the core
 // rolls them up) — the runs whose id is <run id>/<step>/<call> — so
 // cost_usd is the run's own model calls: its usage minus those direct
-// children's, priced at the run's model (a step that a Fallback or
-// UseModel answered with another model is priced at the run's model in
-// this figure; the step route prices it at the answering model), and
+// children's, each call's part priced at the model that answered it, and
 // delegated_cost_usd is the sum of its Subagent descendants' own costs —
 // two numbers, never folded (null and known false when any is unpriced
 // or running). A weft session's step runs its calls after its run ended,
@@ -77,8 +76,14 @@ import (
 // sessions the turns started, whose own rows price the same calls),
 // generated_* (a Generate inside a handler) and summarizer_* (the
 // session's compactions). A step's cost_usd prices its own model call
-// (step_finish's usage) at the model that answered it, else the model
-// it requested, else the run's.
+// (step_finish's usage).
+//
+// The model that answered is what the call's span names
+// (gen_ai.response.model; the provider is its answering attempt's), or
+// for a step without that span what its step_finish names, then on the
+// run's provider: only an attempt names another. When neither names one
+// it is the model asked for, and usage that no record of a step accounts
+// for is the run's model's.
 
 // Pricing sets the table the server prices usage with.
 // Without it New uses cost.Default. The table replaces the default
@@ -149,14 +154,15 @@ type costFields struct {
 	UnpricedModels []string `json:"unpriced_models,omitempty"`
 	// CostPartial is an unknown set figure's known part: how many of its
 	// runs are priced (statistics: of its models and the runs whose usage is
-	// not known), of how many, and their
-	// sum — "≥ $x · k of n runs priced". Absent on a known figure, on a
-	// single run's, and when no part is priced.
+	// not known), of how many, and what is known of their
+	// sum — "≥ $x · k of n runs priced": of a run that is not priced whole,
+	// what the steps that ended or the models with a price come to. Absent
+	// on a known figure, and when no part is priced.
 	CostPartial *costPartial `json:"cost_partial,omitempty"`
 }
 
 // costPartial is cost_partial: usd is the priced parts' sum (rounded
-// as cost_usd), priced of of the set's parts are known.
+// as cost_usd), priced of of the set's parts are known whole.
 type costPartial struct {
 	USD    float64 `json:"usd"`
 	Priced int     `json:"priced"`
@@ -220,7 +226,7 @@ func capModels(list []string) []string {
 // fields is c on the wire: rounded, null when unknown.
 func (c cost) fields() costFields {
 	out := costFields{CostKnown: c.known, CostBadge: c.badge, CostReason: c.reason, Cache: c.cache, UnpricedModels: capModels(c.models)}
-	if !c.known && c.priced > 0 {
+	if !c.known && (c.priced > 0 || c.floor > 0) {
 		out.CostPartial = &costPartial{USD: round6(c.floor), Priced: c.priced, Of: c.runs}
 	}
 	if c.known && c.cache == cacheNotReported && out.CostReason == "" {
@@ -240,6 +246,39 @@ func round6(v float64) float64 { return math.Round(v*1e6) / 1e6 }
 func price(t *pricing.Table, provider, model string, u core.Usage) cost {
 	q := t.Price(provider, model, u)
 	return cost{usd: q.USD, known: q.Known, badge: q.Badge, reason: q.Reason, cache: q.Cache, models: q.Models}
+}
+
+// priceModels is price over the parts of one run: known when every
+// model's is.
+func priceModels(t *pricing.Table, parts []obsdb.ModelUsage) cost {
+	if len(parts) == 1 {
+		c := price(t, parts[0].Provider, parts[0].Model, parts[0].Usage)
+		c.floor, c.runs = c.usd, 1
+		return c
+	}
+	out := cost{known: true, cache: cacheExact, runs: 1}
+	var reasons []string
+	scripted := len(parts) > 0
+	for _, p := range parts {
+		c := price(t, p.Provider, p.Model, p.Usage)
+		scripted = scripted && c.badge == costScripted
+		out.floor += c.usd
+		if c.cache == cacheNotReported {
+			out.cache = cacheNotReported
+		}
+		if !c.known {
+			out.known, out.badge = false, c.badge
+			out.models, reasons = addModels(out.models, c.models...), append(reasons, c.reason)
+		}
+	}
+	if out.known {
+		out.usd = out.floor
+	}
+	out.reason = strings.Join(reasons, ", ")
+	if scripted {
+		out.badge, out.reason = costScripted, scriptedReason
+	}
+	return out
 }
 
 // coster prices run rows for one request: it reads each run's subagent
@@ -262,7 +301,10 @@ type coster struct {
 // runCost is one run's own and delegated figures.
 type runCost struct {
 	own, delegated cost
-	id             string // the run's, named in a tally's reason
+	// soFar is own of a run that has not reported its usage: what its
+	// steps that ended cost.
+	soFar *cost
+	id    string // the run's, named in a tally's reason
 	// split says the usage below is known: the children were read and
 	// the run has a Subagent child; ownUsage is the run's usage without
 	// theirs, delUsage its Subagent children's summed (each already its
@@ -422,7 +464,7 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 			delegated: cost{badge: costUnknown, reason: why, why: rec.ID + ": " + why},
 		}
 	}
-	own, delUsage := obsdb.OwnUsage(rec, all), rec.LostUsage
+	ownUsage, delUsage := obsdb.OwnUsage(rec, all), obsdb.LostChildren(rec, all)
 	var parts []runCost
 	for _, k := range all {
 		delUsage = delUsage.Add(k.Usage)
@@ -437,12 +479,17 @@ func (c *coster) compute(rec obsdb.RunRow) runCost {
 		parts = append(parts, runCost{id: rec.ID, own: cost{badge: costUnknown, reason: childLost}, delegated: cost{known: true}})
 	}
 	del := tally("child run", parts)
-	split := len(parts) > 0
+	out := runCost{own: priceModels(c.table, obsdb.OwnModels(rec, all)), delegated: del, split: len(parts) > 0, ownUsage: ownUsage, delUsage: delUsage}
 	if why := usagePending(rec); why != "" {
-		// A running run carries no usage yet: no split to show.
-		return runCost{own: cost{badge: costUnknown, reason: why, cache: cacheOf(own)}, delegated: del}
+		soFar := out.own
+		if rec.Usage == (core.Usage{}) {
+			out.split = false
+		} else {
+			out.soFar = &soFar
+		}
+		out.own = cost{badge: costUnknown, reason: why, cache: cacheOf(ownUsage), floor: soFar.floor, runs: 1}
 	}
-	return runCost{own: price(c.table, rec.Provider, rec.Model, own), delegated: del, split: split, ownUsage: own, delUsage: delUsage}
+	return out
 }
 
 // tally sums the whole bills of some runs (each one's own + delegated),
@@ -458,7 +505,7 @@ func tally(noun string, parts []runCost) cost {
 	out := cost{known: true}
 	for _, p := range parts {
 		out.usd += p.own.usd + p.delegated.usd
-		out.floor += p.own.usd + p.delegated.floor
+		out.floor += p.own.floor + p.delegated.floor
 		if p.own.known {
 			out.priced++
 		}
@@ -515,21 +562,21 @@ func (c cost) settle(noun string, yet bool) cost {
 	return c
 }
 
-// billCost prices a bill, each model's part at its own rates: known when
-// every run's usage is and every model has a price. A bill of scripted
+// billCost prices a bill: known when every run's usage is and every model
+// of it has a price. A bill of scripted
 // models alone is the scripted badge's exact $0.
 func (s *Server) billCost(b obsdb.Bill) cost {
 	out := cost{known: true}
 	open, scripted := 0, len(b) > 0
 	for _, p := range b {
-		q := price(s.pricing, p.Provider, p.Model, p.Usage)
+		q := priceModels(s.pricing, p.Models)
 		pending := p.Open + p.Unreported
 		out.runs += p.Runs
 		out.unknown += pending
 		open += p.Open
+		out.usd += q.usd
+		out.floor += q.floor
 		if q.known {
-			out.usd += q.usd
-			out.floor += q.usd
 			out.priced += p.Runs - pending
 		} else {
 			out.unpriced += p.Runs - pending
@@ -573,7 +620,7 @@ func (s *Server) billFields(b obsdb.Bill) *costFields {
 // usagePending says why a run's usage is not its bill yet: the core
 // reports a run's usage once, at its end (run_finish, the invoke_agent
 // span), so a running run — or one whose end never arrived (Finished
-// unset: the same records set both) — carries none to price; a derived
+// unset: the same records set both) — has at most a part of it; a derived
 // run whose stock spans report no usage has none either
 // (derivedUsageUnknown). "" when the usage is recorded.
 func usagePending(rec obsdb.RunRow) string {
@@ -583,7 +630,7 @@ func usagePending(rec obsdb.RunRow) string {
 	case open:
 		return runningUsage
 	case rec.Finished == nil:
-		return "the run's end (run_finish or its invoke_agent span) never arrived: its usage is not recorded"
+		return "the run's end (run_finish or its invoke_agent span) never arrived: its whole usage is not recorded"
 	}
 	return derivedUsageUnknown
 }
@@ -597,51 +644,22 @@ const derivedUsageUnknown = "the stock spans report no (or zero) usage (gen_ai.u
 
 // row is row(rec) with its cost.
 func (c *coster) row(rec obsdb.RunRow) runRow {
-	// A running run's row has no usage yet (the run reports it when it
-	// ends): what its finished steps have reported so far stands in,
-	// marked usage_partial, and is priced like any usage.
-	partial := false
-	if rec.Status == obsdb.StatusRunning && rec.Usage == (core.Usage{}) && rec.ParentRunID == "" {
-		rec.Usage, partial = progress(c.ctx, c.db, rec.ID)
-	}
 	out := row(rec)
-	out.UsagePartial = partial
 	c.fill(&out, rec)
-	if partial {
-		// Priced so far, on the run's own model: its children's part,
-		// if any, joins when the run ends.
-		f := price(c.table, rec.Provider, rec.Model, rec.Usage).fields()
-		if f.CostReason == "" {
-			f.CostReason = "so far: the steps that have ended"
-		}
-		out.costFields = f
-	}
 	return out
 }
 
-// progress is the usage a running run has reported so far, in the
-// step_finish events of the steps that ended; false when none did.
-func progress(ctx context.Context, db obsdb.DB, id string) (used core.Usage, some bool) {
-	page, err := db.Events(ctx, id, -1, 5000)
-	if err != nil {
-		return core.Usage{}, false
-	}
-	for _, e := range page.Events {
-		var ev struct {
-			Type  string     `json:"type"`
-			Usage core.Usage `json:"usage"`
-		}
-		if json.Unmarshal(e.Event, &ev) == nil && ev.Type == "step_finish" {
-			used, some = used.Add(ev.Usage), true
-		}
-	}
-	return used, some
-}
+// soFar is the reason beside a cost that is a part.
+const soFar = "so far: the steps that have ended"
 
 // fill sets a run row's cost blocks.
 func (c *coster) fill(out *runRow, rec obsdb.RunRow) {
 	rc := c.cost(rec)
 	out.costFields, out.bill = rc.own.fields(), rc
+	if rc.soFar != nil {
+		out.UsagePartial, out.costFields = true, rc.soFar.fields()
+		out.CostReason = cmp.Or(out.CostReason, soFar)
+	}
 	out.delegatedFields = rc.delegated.delegatedFields()
 	if rc.split {
 		own, del := rc.ownUsage, rc.delUsage

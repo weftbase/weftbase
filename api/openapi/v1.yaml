@@ -2324,7 +2324,7 @@ components:
         ledger_only: { type: boolean, description: "A run the trace store does not hold yet (queued): the trace's fields are empty." }
         chain: { $ref: "#/components/schemas/Chain" }
         approvals_outcome: { type: string, enum: [pending, expired, denied, approved], description: "With chain: what happened to the logical run's approvals, worst first." }
-        usage_partial: { type: boolean, description: The run is running and usage is what its finished steps reported so far. }
+        usage_partial: { type: boolean, description: "The run is running, or its end never arrived: usage and cost are what its steps that ended reported." }
         resumed_from: { type: string }
         resumed_by: { type: string }
         stopped_by: { type: string }
@@ -2552,7 +2552,7 @@ components:
         policy: { type: string, enum: [interrupt, rollback], description: "rollback: the session went on from before this turn." }
     CostPartial:
       type: object
-      description: "The known part of an unknown cost: usd is what priced of the of runs come to; in statistics the parts are the models and the runs whose usage is not known."
+      description: "The known part of an unknown cost: usd is what is known of it, priced of the of runs are priced whole; in statistics the parts are the models and the runs whose usage is not known."
       required: [usd, priced, of]
       properties:
         usd: { type: number }
@@ -3849,7 +3849,8 @@ components:
       properties:
         provider: { type: string }
         requested: { type: string, description: "The model the run asked." }
-        answered: { type: string, description: "The one that answered, when it is another." }
+        answered: { type: string, description: "The one that answered: cost_usd is at its price." }
+        answered_provider: { type: string, description: "Its provider, when that is another." }
     StepAttempt:
       description: "One try of the step's model call."
       type: object

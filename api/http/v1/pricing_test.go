@@ -531,8 +531,8 @@ func TestCostProviderAlias(t *testing.T) {
 }
 
 // TestCostRunning: a running run's usage arrives at its end, so its own
-// figure is unknown — never 0 — on the document and on a live run frame;
-// a finished frame carries the priced figure.
+// figure is unknown — never 0 — until a step ended, then what those steps
+// cost, said to be a part; a finished frame carries the priced figure.
 func TestCostRunning(t *testing.T) {
 	db := costDB(t)
 	// A run_start alone: running (last seen now).
@@ -562,7 +562,8 @@ func TestCostRunning(t *testing.T) {
 	}
 	decode(t, frames[0].data, &running)
 	decode(t, frames[1].data, &done)
-	if running.Run.CostUSD != nil || running.Run.CostBadge != costUnknown || running.Run.CostReason != "running: usage arrives at run end" {
+	// 10 × $4 ÷ 1M.
+	if usd(running.Run.CostUSD) != "0.00004" || !strings.Contains(frames[0].data, `"usage_partial":true`) {
 		t.Errorf("running frame: %s", frames[0].data)
 	}
 	// 100,000 × $4 + 10,000 × $20 = 600,000 ÷ 1M = $0.6, cache not_reported.
@@ -809,7 +810,7 @@ func TestBillCost(t *testing.T) {
 	srv := New(DB(costDB(t)), Pricing(pricing.Table{Models: []pricing.ModelPrice{{Provider: "p", ModelGlob: "a", Input: 1, Output: 1}}}))
 	defer func() { _ = srv.Close() }()
 	part := func(model string, in int64, runs, open, unreported int) obsdb.BillPart {
-		return obsdb.BillPart{ModelUsage: obsdb.ModelUsage{Provider: "p", Model: model, Usage: core.Usage{InputTokens: in}}, Runs: runs, Open: open, Unreported: unreported}
+		return obsdb.BillPart{Models: []obsdb.ModelUsage{{Provider: "p", Model: model, Usage: core.Usage{InputTokens: in}}}, Runs: runs, Open: open, Unreported: unreported}
 	}
 	for _, c := range []struct {
 		name    string
@@ -837,6 +838,29 @@ func TestBillCost(t *testing.T) {
 			c.partial != nil && *f.CostPartial != *c.partial {
 			t.Errorf("%s: %+v (partial %+v)", c.name, f, f.CostPartial)
 		}
+	}
+}
+
+// TestRunCostOfModels: a run two models answered costs what each does; with
+// one unpriced its cost is not known, and the other's part is said.
+func TestRunCostOfModels(t *testing.T) {
+	db := costDB(t)
+	srv := New(DB(db), Pricing(pricing.Table{Models: []pricing.ModelPrice{{Provider: "p", ModelGlob: "a", Input: 1}, {Provider: "q", ModelGlob: "b", Input: 10}}}))
+	defer func() { _ = srv.Close() }()
+	end := time.Now()
+	run := func(second string) runRow {
+		return srv.coster(context.Background()).row(obsdb.RunRow{ID: "r", Provider: "p", Model: "a", Finished: &end, Status: obsdb.StatusSucceeded,
+			Usage: core.Usage{InputTokens: 5_000_000},
+			Answered: []obsdb.ModelUsage{{Provider: "p", Model: "a", Usage: core.Usage{InputTokens: 1_000_000}},
+				{Provider: "q", Model: second, Usage: core.Usage{InputTokens: 2_000_000}}}})
+	}
+	// 1M at $1, 2M at $10, and the 2M no step accounts for at the run's $1.
+	if r := run("b"); usd(r.CostUSD) != "23" || r.CostPartial != nil {
+		t.Errorf("both priced: %+v", r.costFields)
+	}
+	r := run("c")
+	if r.CostUSD != nil || r.CostBadge != costUnpriced || r.CostReason != "q/c has no price" || r.CostPartial == nil || *r.CostPartial != (costPartial{USD: 3, Of: 1}) {
+		t.Errorf("one unpriced: %+v (partial %+v)", r.costFields, r.CostPartial)
 	}
 }
 

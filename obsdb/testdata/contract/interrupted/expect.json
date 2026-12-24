@@ -16,8 +16,8 @@
       "status": "interrupted",
       "steps": 0,
       "usage": {
-        "input_tokens": 0,
-        "output_tokens": 0
+        "input_tokens": 10,
+        "output_tokens": 5
       },
       "event_count": 3,
       "message_count": 2,

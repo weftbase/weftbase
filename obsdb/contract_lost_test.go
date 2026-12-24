@@ -173,8 +173,8 @@ model big $10
 model small $2`},
 			{"child never stored", ago(noChild), false, lost},
 			{"child deleted", ago(b), true, lost},
-			{"end never arrived", ago(noEnd), false, `session over $10
-turns [over $10]
+			{"end never arrived", ago(noEnd), false, `session over $12
+turns [over $12]
 all over $12
 agent asker over $2 + $10, outcomes over $2
 model big $10

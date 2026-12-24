@@ -101,6 +101,15 @@ that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
   than its calls and its stored subagents come to has an unknown cost: a
   subagent's run is missing. Statistics no longer call a cost known when a
   run's end or usage never arrived.
+- **A cost is at the price of the model that answered.** A run's, turn's or
+  session's cost was priced whole at the run's first model, also when a
+  fallback answered; statistics by model named the model that was asked. A
+  step's `model` has `answered_provider` when a model of another provider
+  answered.
+- **A run whose end never arrived has a usage**: what its steps that ended
+  used, with `usage_partial: true`, as a running one. `cost_partial` holds
+  that part, and is on a run's own cost when only some of its models have a
+  price.
 - **Retention keeps what waits for a person**, however old, and takes a turn
   or a run's tree whole or not at all. Deleting a session's last run deletes
   the rest of the session.

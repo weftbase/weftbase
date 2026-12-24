@@ -386,7 +386,7 @@ func (d *DB) queryRunRows(ctx context.Context, where string, args []any, now tim
 		return nil, err
 	}
 	src, ptrs := links{d.reads, now}, rowPtrs(out)
-	if err := turns.Lost(ctx, src, ptrs); err != nil {
+	if err := turns.Spend(ctx, src, ptrs); err != nil {
 		return nil, err
 	}
 	if err := turns.CallProblems(ctx, src, ptrs); err != nil {
@@ -575,7 +575,7 @@ func scanEvents(rs *sql.Rows, row func(run string, e obsdb.PosEvent)) error {
 		if err := storedAttrs(attrs, &st); err != nil {
 			return err
 		}
-		ev.Content, ev.TruncatedBytes = st.Content, st.TruncatedBytes
+		ev.Content, ev.TruncatedBytes, ev.Model = st.Content, st.TruncatedBytes, st.Model
 		row(run, ev)
 	}
 	return rs.Err()

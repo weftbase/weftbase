@@ -138,7 +138,7 @@ func storedAttrs(attrs []byte, r *obsdb.StoredRecord) error {
 		return err
 	}
 	str := func(k string) string { s, _ := m[k].(string); return s }
-	r.Content, r.SystemHash, r.CatalogHash = str("weft.content"), str("weft.system.hash"), str("weft.catalog.hash")
+	r.Content, r.SystemHash, r.CatalogHash, r.Model = str("weft.content"), str("weft.system.hash"), str("weft.catalog.hash"), str("gen_ai.response.model")
 	switch v := m["weft.content.truncated_bytes"].(type) {
 	case int64:
 		r.TruncatedBytes = v

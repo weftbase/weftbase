@@ -172,12 +172,13 @@ type runRow struct {
 	// what went wrong inside a run that may still have succeeded.
 	problemFields
 	Usage core.Usage `json:"usage"`
-	// UsagePartial: the run is still running, and usage (and the cost
-	// figures from it) are what its finished steps reported so far.
+	// UsagePartial: the run is still running, or its end never arrived,
+	// and usage (and the cost figures from it) are what its steps that
+	// ended reported.
 	UsagePartial bool `json:"usage_partial,omitempty"`
 	// The run's cost (pricing.go): its own model calls
-	// (cost_usd: its usage minus its subagent children's, at its own
-	// model's rates) and its descendants' (delegated_cost_usd), two
+	// (cost_usd: its usage minus its subagent children's, each call's at
+	// the rates of the model that answered it) and its descendants' (delegated_cost_usd), two
 	// numbers, never folded; null with a badge and a reason when
 	// unpriced, never 0. Computed at read time, never stored.
 	costFields
@@ -226,8 +227,8 @@ type runRow struct {
 	// run delegated (the runs list's "60/30 +60/30"): its own model calls'
 	// usage — Usage less its core Subagent children's — and theirs, summed over
 	// its children. Read time, from the children read the cost makes; both
-	// omitted on a run with no Subagent child, a running run, or when that read
-	// failed.
+	// omitted on a run with no Subagent child, one that has no usage yet, or
+	// when that read failed.
 	OwnUsage       *core.Usage `json:"own_usage,omitempty"`
 	DelegatedUsage *core.Usage `json:"delegated_usage,omitempty"`
 	// Holes is set on a run document's children[] rows only:

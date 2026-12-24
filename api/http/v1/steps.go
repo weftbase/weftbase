@@ -130,6 +130,33 @@ type stepModel struct {
 	Provider  string `json:"provider,omitempty"`
 	Requested string `json:"requested"`
 	Answered  string `json:"answered,omitempty"`
+	// AnsweredProvider is there when it is another than Provider.
+	AnsweredProvider string `json:"answered_provider,omitempty"`
+}
+
+// answeredBy sets who answered the step: what its chat span says, else
+// its last attempt that got an answer, which alone names the provider,
+// else its step_finish.
+func (m *stepModel) answeredBy(sp stepSpans, finish *obsdb.PosEvent) {
+	if sp.chat != nil {
+		m.Answered, _ = sp.chat.Attrs["gen_ai.response.model"].(string)
+	}
+	last := int64(-1)
+	provider, model := "", ""
+	for _, a := range sp.attempts {
+		got, _ := a.Attrs["gen_ai.response.model"].(string)
+		if i, _ := obsdb.AttemptIndex(a.Attrs); got != "" && a.StatusCode != 2 && i > last {
+			last, model = i, got
+			provider, _ = a.Attrs["gen_ai.provider.name"].(string)
+		}
+	}
+	m.Answered = cmp.Or(m.Answered, model)
+	if finish != nil {
+		m.Answered = cmp.Or(m.Answered, finish.Model)
+	}
+	if provider != m.Provider {
+		m.AnsweredProvider = provider
+	}
 }
 
 // stepAttempt is one model-call attempt of the step: the request record
@@ -771,17 +798,13 @@ func (s *Server) writeStep(w http.ResponseWriter, r *http.Request, sr *stepRun, 
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// stepCost prices a step's own model call at the model that answered it
-// (gen_ai.response.model — a Fallback's backup, a UseModel override),
-// else the model it requested, else the run's. A cross-provider Fallback
-// step (the backup on another provider) reads unpriced: the step's
-// provider is the request's, so the backup's model is looked up under
-// the wrong provider.
+// stepCost prices a step's own model call at the model that answered it,
+// else the model it requested, else the run's.
 func (s *Server) stepCost(m stepModel, u core.Usage, unreported bool, run obsdb.RunRow) costFields {
 	if unreported {
 		return cost{badge: costUnknown, reason: derivedUsageUnknown, cache: cacheOf(u)}.fields()
 	}
-	provider, model := m.Provider, cmp.Or(m.Answered, m.Requested)
+	provider, model := cmp.Or(m.AnsweredProvider, m.Provider), cmp.Or(m.Answered, m.Requested)
 	if model == "" {
 		provider, model = run.Provider, run.Model
 	}
@@ -1319,9 +1342,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			holes.add(obsdb.HoleDerived, "the step's requested model is the run's: no request record or chat span of the step names it", holeFix(obsdb.HoleDerived))
 		}
 	}
-	if chat != nil {
-		doc.Model.Answered, _ = chat.Attrs["gen_ai.response.model"].(string)
-	}
+	doc.Model.answeredBy(spans, evs.finish)
 
 	if first != nil {
 		doc.sysHash = first.SystemHash

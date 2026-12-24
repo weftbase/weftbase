@@ -52,7 +52,12 @@ weft's word `parked` for `waiting`: the ledger's own, which
 
 A cost is computed when it is read, from the recorded tokens and the
 price table. A session's or a turn's `cost_usd` holds the model calls of
-its runs and of their `weft.Subagent` runs, each once. Three things stand
+its runs and of their `weft.Subagent` runs, each once and at the price of
+the model that answered it. So a run whose steps a fallback answered costs
+what its steps cost. When no record says who answered, the call has the
+price of the model that was asked; tokens that no step's record accounts
+for have that of the run's model. A run made of other programs' spans has
+one total, so all of it has the price of its first model. Three things stand
 apart, each in fields of its own and in no other figure:
 
 - `delegated_*`: the helper sessions it started (their own rows hold the
@@ -62,11 +67,15 @@ apart, each in fields of its own and in no other figure:
 
 A cost that cannot be known is `null`, never 0. `cost_reason` says why
 (usually a model without a price), and `cost_partial` has the part that is
-known. The usage of a run is unknown when its end never arrived. It is
+known. A run reports its usage when it ends. Until then, and when its end
+never arrived, its row has what the steps that ended used, with
+`usage_partial: true`; in the figures of a turn or a session its cost is
+unknown, and that part is in `cost_partial`. A cost is
 also unknown when the run reports more tokens than its own calls and its
 stored `weft.Subagent` runs come to: then such a run is lost or was
 deleted, and nothing says which model it used. Statistics follow the same
-rule. One loss leaves no sign: a `weft.Subagent` run of a session's step,
+rule, but count the model calls whose spans are stored: a step known only
+by its event makes its run's usage unknown there. One loss leaves no sign: a `weft.Subagent` run of a session's step,
 because the step's usage never held its tokens. A logical run's `chain` has the whole bill of its runs, their
 `weft.Subagent` runs included.
 

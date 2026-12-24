@@ -50,6 +50,20 @@ const attemptIndexSQL = `CASE json_type(a.attrs, '$."weft.attempt.index"')
 		AND json_extract(a.attrs, '$."weft.attempt.index"') NOT GLOB '*[^0-9]*'
 		THEN CAST(json_extract(a.attrs, '$."weft.attempt.index"') AS INTEGER) END END`
 
+// answeredBy are a chat span's provider and model as columns of its row
+// of x: those that answered it (the model its span names; the provider,
+// which it does not, of its last attempt that got an answer), else those
+// it asked. attempt is a column of that attempt.
+var answeredBy = func() string {
+	attempt := func(key string) string {
+		return `(SELECT NULLIF(json_extract(a.attrs, '$."` + key + `"'), '') FROM spans AS a INDEXED BY spans_attempt
+			WHERE a.trace_id = x.trace_id AND a.parent_span_id = x.span_id AND a.name = 'attempt' AND a.status_code <> 2
+				AND json_extract(a.attrs, '$."gen_ai.response.model"') <> '' ORDER BY ` + attemptIndexSQL + ` DESC LIMIT 1)`
+	}
+	return `COALESCE(` + attempt("gen_ai.provider.name") + `, json_extract(x.attrs, '$."gen_ai.provider.name"'), '') AS provider,
+		COALESCE(NULLIF(json_extract(x.attrs, '$."gen_ai.response.model"'), ''), ` + attempt("gen_ai.response.model") + `, json_extract(x.attrs, '$."gen_ai.request.model"'), '') AS model`
+}()
+
 // spanStatsInsert derives span_stats rows from the spans the filter
 // keeps (a condition over spans' own columns, binds after it): the one
 // derivation the writer runs, the row in the span's tenancy. The rules
@@ -64,8 +78,7 @@ func spanStatsInsert(filter string) string {
 		COALESCE(CASE op WHEN 'invoke_agent' THEN json_extract(attrs, '$."gen_ai.agent.name"')
 			WHEN 'execute_tool' THEN json_extract(attrs, '$."gen_ai.tool.name"')
 			ELSE json_extract(attrs, '$."gen_ai.request.model"') END, ''),
-		COALESCE(json_extract(attrs, '$."gen_ai.provider.name"'), ''),
-		COALESCE(json_extract(attrs, '$."gen_ai.request.model"'), ''),
+		` + answeredBy + `,
 		step, start_ns, MAX(end_ns - start_ns, 0) / 1e6,
 		CASE WHEN op = 'chat' THEN CAST(json_extract(attrs, '$."weft.ttft_ms"') AS REAL) END,
 		CASE WHEN op = 'chat' THEN MAX(1, COALESCE((SELECT MAX(` + attemptIndexSQL + `)
@@ -92,14 +105,14 @@ func spanStatsInsert(filter string) string {
 // spanStatWriter is the writer's half, one per Write: the rollup row
 // of each span just stored (a no-op for a span the rollup skips) and —
 // for an attempt span — its chat span's attempts raised to the
-// attempt's index, when the chat span's row is already there (stored
-// first, its subquery could not see this attempt). Both statements are
+// attempt's index and who answered it, when the chat span's row is already
+// there (stored first, its subqueries could not see this attempt). The statements are
 // prepared once per Write, on first use: the INSERT … SELECT is long,
 // and parsing it per span was most of a span's cost
 // (BenchmarkSpanStatsIngest pins it).
 type spanStatWriter struct {
-	tx              *sql.Tx
-	insert, attempt *sql.Stmt
+	tx                        *sql.Tx
+	insert, attempt, answered *sql.Stmt
 }
 
 // spanStatsWarn is the once-per-process WARN of a span_stats write
@@ -146,6 +159,19 @@ func (w *spanStatWriter) write(ctx context.Context, s obsdb.Span) error {
 	if op, _ := s.Attrs["gen_ai.operation.name"].(string); op != "" {
 		return nil
 	}
+	if attrString(s.Attrs, "gen_ai.response.model") != "" {
+		if w.answered == nil {
+			st, err := w.tx.PrepareContext(ctx, `UPDATE span_stats SET (provider, model) = (SELECT `+answeredBy+` FROM spans AS x
+				WHERE x.trace_id = span_stats.trace_id AND x.span_id = span_stats.span_id) WHERE trace_id = ? AND span_id = ? AND op = 'chat'`)
+			if err != nil {
+				return err
+			}
+			w.answered = st
+		}
+		if _, err := w.answered.ExecContext(ctx, s.TraceID, s.ParentSpanID); err != nil {
+			return err
+		}
+	}
 	idx, ok := obsdb.AttemptIndex(s.Attrs)
 	if !ok || idx <= 1 {
 		return nil
@@ -164,7 +190,7 @@ func (w *spanStatWriter) write(ctx context.Context, s obsdb.Span) error {
 
 // close releases the prepared statements (before the commit).
 func (w *spanStatWriter) close() {
-	for _, st := range []*sql.Stmt{w.insert, w.attempt} {
+	for _, st := range []*sql.Stmt{w.insert, w.attempt, w.answered} {
 		if st != nil {
 			_ = st.Close()
 		}
@@ -223,7 +249,7 @@ func openSQL(a string, now time.Time) string {
 
 // unknownSQL is what else the row a says of a usage not known whole
 // (obsdb.UnknownRuns): it ended without one, or reported more than its
-// stored calls and children come to (turns.Lost), none of which still
+// stored calls and children come to (turns.Spend), none of which still
 // may. calls is the SQL of what its calls come to; the children are looked
 // for only where the calls fall short.
 func unknownSQL(a, calls string) (ended, short string) {
