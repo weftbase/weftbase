@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/sessions"
 )
 
 // The steps of a turn or of a run, one line each, a page at a time:
@@ -765,6 +766,9 @@ func (b *lineBuilder) line(m *madeStep) stepLine {
 		out.Calls = append(out.Calls, b.call(m, id, open))
 	}
 	out.Status = b.status(m, out)
+	if lr, lost := b.lost(m); lost && out.Status == stepUnknown {
+		out.ErrorType, out.Error = sessions.ErrWorkerLost, firstLine(lr.Error)
+	}
 	if out.Status == stepError {
 		if out.ErrorType = rec.ErrorType; chat != nil && chat.StatusCode == 2 {
 			out.Error = firstLine(chat.StatusMessage)
@@ -804,18 +808,29 @@ func (b *lineBuilder) goesOn(m *madeStep) bool {
 		}
 		return false
 	}
-	return m.sr.det.Status == obsdb.StatusRunning && b.lastOf(m.at)
+	_, lost := b.lost(m)
+	return m.sr.det.Status == obsdb.StatusRunning && b.lastOf(m.at) && !lost
+}
+
+// lost is the ledger's word for the step's run when its worker was lost
+// in or after the step, the last the run has.
+func (b *lineBuilder) lost(m *madeStep) (sessions.Run, bool) {
+	lr := b.ctl.ledger[m.at.run]
+	return lr, lr.Lost() && b.lastOf(m.at)
 }
 
 func (b *lineBuilder) status(m *madeStep, line stepLine) string {
 	rec, chat := m.sr.det.RunRow, m.spans.chat
 	waits := slices.ContainsFunc(line.Calls, func(c callLine) bool { return c.Status == stepWaiting })
 	last := b.lastOf(m.at)
+	_, lost := b.lost(m)
 	switch {
 	case waits:
 		return stepWaiting
 	case m.evs.finish != nil:
 		return stepOK
+	case lost && rec.Status != obsdb.StatusFailed:
+		return stepUnknown
 	case chat != nil && chat.StatusCode == 2:
 		return stepError
 	case last && rec.Status == obsdb.StatusFailed:

@@ -14,6 +14,7 @@ import (
 	"encoding/base32"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -244,6 +245,45 @@ func (s *Service) List(ctx context.Context, sc tenant.Scope) ([]Key, error) {
 			out = append(out, k)
 		}
 		return rows.Err()
+	})
+	return out, err
+}
+
+// Names are the names of those of ids that are keys sc covers, revoked
+// ones included: under a project-level scope every key of its project and
+// env, under a tenant's that tenant's alone.
+func (s *Service) Names(ctx context.Context, sc tenant.Scope, ids []string) (map[string]string, error) {
+	if sc.IsZero() {
+		return nil, tenant.ErrZeroScope
+	}
+	out := map[string]string{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	err := s.db.Read(ctx, func(tx store.Tx) error {
+		for chunk := range slices.Chunk(ids, 500) {
+			args := []any{sc.Project(), sc.Env(), sc.ProjectLevel(), sc.Tenant()}
+			for _, id := range chunk {
+				args = append(args, id)
+			}
+			rows, err := store.Query(tx, `SELECT id, name FROM api_keys WHERE project_id = ? AND env = ? AND (? OR tenant_id = ?)
+				AND id IN (?`+strings.Repeat(", ?", len(chunk)-1)+`)`, args...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var id, name string
+				if err := rows.Scan(&id, &name); err != nil {
+					_ = rows.Close()
+					return err
+				}
+				out[id] = name
+			}
+			if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return out, err
 }

@@ -3,6 +3,7 @@ package keys_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 
@@ -77,5 +78,49 @@ func TestImportIsIdempotent(t *testing.T) {
 	}
 	if _, _, ok := keys.Parse("wb_xx_test_abc"); ok {
 		t.Fatal("parsed an unknown kind")
+	}
+}
+
+// Names gives a scope the names of the keys it covers, revoked ones
+// included; another tenant's, another project's and an id that is no key
+// are left out.
+func TestNamesAreOfKeysTheScopeCovers(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := service(t)
+	project := tenant.Default()
+	acme, _ := project.Within("ten_acme")
+	other, _ := project.Within("ten_other")
+	live, _ := tenant.NewScope(tenant.DefaultProject, "live", tenant.ProjectTenant)
+	ids := []string{"operator", "key_none"}
+	mint := func(sc tenant.Scope, name string) string {
+		k, _, err := svc.Mint(ctx, sc, keys.Secret, name, events.System)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, k.ID)
+		return k.ID
+	}
+	ci, desk := mint(project, "ci"), mint(acme, "acme desk")
+	if err := svc.Revoke(ctx, project, desk, events.System); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		scope tenant.Scope
+		want  map[string]string
+	}{
+		{project, map[string]string{ci: "ci", desk: "acme desk"}},
+		{acme, map[string]string{desk: "acme desk"}},
+		{other, map[string]string{}},
+		{live, map[string]string{}},
+	} {
+		if got, err := svc.Names(ctx, c.scope, ids); err != nil || !maps.Equal(got, c.want) {
+			t.Errorf("%s: %v, %v; want %v", c.scope, got, err, c.want)
+		}
+	}
+	if got, err := svc.Names(ctx, project, nil); err != nil || len(got) != 0 {
+		t.Errorf("no ids: %v, %v", got, err)
+	}
+	if _, err := svc.Names(ctx, tenant.Scope{}, ids); !errors.Is(err, tenant.ErrZeroScope) {
+		t.Errorf("the zero scope: %v", err)
 	}
 }

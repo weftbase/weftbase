@@ -75,15 +75,70 @@ func TestLostRunEndsWhereTheLedgerSays(t *testing.T) {
 	end := lr.FinishedAt.UTC().Format(time.RFC3339Nano)
 
 	turn := f.ok(t, "/v1/sessions/s1/turns/"+key)["turn"].(map[string]any)
-	if turn["status"] != "failed" || turn["finished"] != end || turn["err"] != lost {
-		t.Errorf("the turn = %v at %v, err %v; want failed at %s: %s", turn["status"], turn["finished"], turn["err"], end, lost)
+	if turn["status"] != "failed" || turn["finished"] != end || turn["err"] != lost || turn["error_type"] != "worker_lost" {
+		t.Errorf("the turn = %v at %v, err %v (%v); want failed at %s: %s", turn["status"], turn["finished"], turn["err"], turn["error_type"], end, lost)
 	}
-	if run := f.ok(t, "/v1/runs/"+id); run["status"] != "failed" || run["finished"] != end || run["err"] != lost {
-		t.Errorf("the run = %v at %v, err %v; want failed at %s: %s", run["status"], run["finished"], run["err"], end, lost)
+	if run := f.ok(t, "/v1/runs/"+id); run["status"] != "failed" || run["finished"] != end || run["err"] != lost || run["error_type"] != "worker_lost" {
+		t.Errorf("the run = %v at %v, err %v (%v); want failed at %s: %s", run["status"], run["finished"], run["err"], run["error_type"], end, lost)
 	}
 	conv := rowsOf(f.ok(t, "/v1/sessions/s1/conversation"), "turns")
 	if want := float64(lr.FinishedAt.Sub(started).Milliseconds()); len(conv) != 1 || conv[0]["duration_ms"] != want {
 		t.Errorf("the conversation = %v; want one turn of %v ms", conv, want)
+	}
+}
+
+// A run nothing is stored of was lost all the same: its row and its
+// turn's say so. One that failed by itself was not lost.
+func TestLostRunNothingIsStoredOf(t *testing.T) {
+	f := newLedgerFixture(t)
+	for session, c := range map[string]struct{ err, typ string }{"s_lost": {lost, "worker_lost"}, "s_failed": {"no such agent", ""}} {
+		f.admit(t, session, "refund", 0)
+		id := f.run(t, wire.Ack{Status: wire.StatusFailed, Error: c.err})
+		row := rowsOf(f.ok(t, "/v1/sessions/"+session+"/turns"), "turns")[0]
+		if typ, _ := row["error_type"].(string); row["err"] != c.err || typ != c.typ {
+			t.Errorf("%s: the turn has err %v, error_type %v; want %q, %q", session, row["err"], row["error_type"], c.err, c.typ)
+		}
+		run := f.ok(t, "/v1/runs/"+id)
+		if typ, _ := run["error_type"].(string); run["err"] != c.err || typ != c.typ {
+			t.Errorf("%s: the run has err %v, error_type %v; want %q, %q", session, run["err"], run["error_type"], c.err, c.typ)
+		}
+	}
+}
+
+// The step a lost run stopped in reads unknown, and says why nothing more
+// is recorded, whatever the trace still takes the run for.
+func TestLostRunsLastStep(t *testing.T) {
+	f := newLedgerFixture(t)
+	f.admit(t, "s1", "refund", 0)
+	id := f.run(t, wire.Ack{Status: wire.StatusFailed, Error: lost})
+	at := time.Now().Add(-time.Second)
+	key := f.traceTurn(t, id, "s1", 1, at)
+	var recs []obsdb.Record
+	for i, e := range []struct {
+		step string
+		body string
+	}{
+		{"step_start", `{"type":"step_start","run_id":"` + id + `","index":0}`},
+		{"tool_start", `{"type":"tool_start","run_id":"` + id + `","seq":1,"call_id":"c1","name":"refund","args":{}}`},
+	} {
+		recs = append(recs, obsdb.Record{Time: at, EventName: "weft.event", TraceID: key, SpanID: "0102030405060708", Severity: 9, Body: e.body, Service: "support",
+			Attrs: map[string]any{"weft.record": "event", "weft.run.id": id, "weft.event.type": e.step, "weft.event.pos": int64(i + 1), "weft.step.index": int64(0),
+				"weft.session.id": "s1", "weft.turn": int64(1)}, Resource: map[string]any{"service.name": "support"}})
+	}
+	if err := f.traces.Write(context.Background(), obsdb.Batch{Records: recs}); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/v1/sessions/s1/turns/" + key + "/steps", "/v1/runs/" + id + "/steps"} {
+		steps := rowsOf(f.ok(t, path), "steps")
+		if len(steps) != 1 {
+			t.Fatalf("GET %s: %v; want one step", path, steps)
+		}
+		if st := steps[0]; st["status"] != "unknown" || st["error_type"] != "worker_lost" || st["error"] != lost {
+			t.Errorf("GET %s: the step is %v, %v: %v; want unknown, worker_lost: %s", path, st["status"], st["error_type"], st["error"], lost)
+		}
+		if calls := rowsOf(steps[0], "calls"); len(calls) != 1 || calls[0]["status"] != "unknown" {
+			t.Errorf("GET %s: its calls are %v; want one, unknown", path, calls)
+		}
 	}
 }
 

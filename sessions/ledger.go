@@ -192,7 +192,13 @@ func (r Run) NeverRan() bool {
 	if !Terminal(r.Status) || r.StartedAt != nil {
 		return false
 	}
-	return r.commandID == "" || r.Status == StatusFailed && !strings.HasPrefix(r.Error, ErrWorkerLost)
+	return r.commandID == "" || r.Status == StatusFailed && !r.Lost()
+}
+
+// Lost reports whether the run failed because its worker stopped
+// answering, or because none took it: its records may stop anywhere.
+func (r Run) Lost() bool {
+	return r.Status == StatusFailed && strings.HasPrefix(r.Error, ErrWorkerLost)
 }
 
 // Canceler delivers a cancel to whoever holds a running run (the

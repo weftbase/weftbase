@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/events"
@@ -105,6 +106,44 @@ func TestApprovalsDecide(t *testing.T) {
 	}
 	if byRun, _ := f.l.RunApprovals(ctx, f.s, run.ID); len(byRun[run.ID]) != 2 {
 		t.Errorf("RunApprovals = %+v", byRun)
+	}
+}
+
+// The inbox lists what expires first first, what never does last, and the
+// decided ones after, newest decision first.
+func TestApprovalsAreListedByExpiry(t *testing.T) {
+	c := &clock{t: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}
+	f := setupClock(t, c.now, sessions.WithPolicy(sessions.Policy{ApprovalExpiry: -1, MaxPinAge: -1, QueueTTL: -1}))
+	ctx := context.Background()
+	runs := map[string]string{} // name by run id
+	for _, p := range []struct{ name, expires string }{
+		{"never", ""}, {"late", "2026-11-03T15:00:00.000000000Z"}, {"soon", "2026-11-03T13:00:00.000000000Z"},
+		{"soon too", "2026-11-03T13:00:00.000000000Z"}, {"decided first", "2026-11-03T12:30:00.000000000Z"}, {"decided last", ""},
+	} {
+		c.add(time.Second)
+		run := f.parkOn(t, refund)
+		runs[run.ID] = p.name
+		if p.expires != "" {
+			f.tx(t, func(tx store.Tx) error {
+				_, err := store.Exec(tx, `UPDATE runs SET approvals_expire_at = ? WHERE id = ?`, p.expires, run.ID)
+				return err
+			})
+		}
+		if strings.HasPrefix(p.name, "decided") {
+			f.decide(t, alice, run.ID, "deny")
+			f.claim(t)
+		}
+	}
+	page, err := f.l.Approvals(ctx, f.s, sessions.ApprovalQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, a := range page.Approvals {
+		got = append(got, runs[a.RunID])
+	}
+	if want := "soon, soon too, late, never, decided last, decided first"; strings.Join(got, ", ") != want {
+		t.Errorf("listed %s, want %s", strings.Join(got, ", "), want)
 	}
 }
 

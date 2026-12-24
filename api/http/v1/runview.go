@@ -453,7 +453,12 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 	}
 	if sessions.Terminal(lr.Status) {
 		// What a trace that stops short does not say.
-		r.Err, r.CancelCause = cmp.Or(r.Err, lr.Error), cmp.Or(r.CancelCause, lr.CancelCause)
+		if r.CancelCause = cmp.Or(r.CancelCause, lr.CancelCause); r.Err == "" {
+			r.Err = lr.Error
+			if lr.Lost() {
+				r.ErrorType = cmp.Or(r.ErrorType, sessions.ErrWorkerLost)
+			}
+		}
 		if r.Finished == nil {
 			r.Finished = lr.FinishedAt
 		}
@@ -488,7 +493,7 @@ func (c *control) fromLedger(r *runRow, lr sessions.Run) {
 // of it has been traced).
 func (c *control) ledgerRow(lr sessions.Run) runRow {
 	r := runRow{ID: lr.ID, Agent: lr.Agent, Meta: map[string]string{}, Started: lr.CreatedAt, LastSeen: lr.CreatedAt,
-		ResumedFrom: lr.ResumeOf, ResumedBy: lr.ResumedBy, Err: lr.Error, CancelCause: lr.CancelCause}
+		ResumedFrom: lr.ResumeOf, ResumedBy: lr.ResumedBy}
 	for k, v := range lr.Metadata {
 		r.Meta[k] = v
 	}

@@ -381,7 +381,7 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
 		if held {
 			r := ctl.ledgerRow(lr)
 			row.Agent, row.AgentVersion, row.PromptPreview = r.Agent, r.AgentVersion, ctl.ledgerRow(ctl.ledger[lr.ChainID]).PromptPreview
-			row.CancelCause, row.Err, row.Finished = r.CancelCause, r.Err, r.Finished
+			row.CancelCause, row.ErrorType, row.Err, row.Finished = r.CancelCause, r.ErrorType, r.Err, r.Finished
 		}
 		return row
 	}
@@ -412,7 +412,8 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
 	case held && !sessions.Terminal(lr.Status):
 		row.Finished, row.DurationMS = nil, nil
 	case held && (lr.ID != last.ID || last.endedParked != nil): // no trace of its end
-		row.CancelCause, row.Err, row.Finished = lr.CancelCause, lr.Error, lr.FinishedAt
+		r := ctl.ledgerRow(lr)
+		row.CancelCause, row.ErrorType, row.Err, row.Finished = r.CancelCause, r.ErrorType, r.Err, r.Finished
 	case row.Status == string(obsdb.TurnRunning) || row.Status == string(obsdb.TurnWaiting):
 		row.Finished = nil
 	}

@@ -370,8 +370,8 @@ type ApprovalQuery struct {
 	Offset int
 }
 
-// ApprovalPage is one page: pending first (oldest request first), then
-// the decided ones, newest decision first.
+// ApprovalPage is one page: pending first (what expires first, then the
+// oldest request), then the decided ones, newest decision first.
 type ApprovalPage struct {
 	Approvals []Approval `json:"approvals"`
 	// Total is how many match; Pending how many of the scope's wait,
@@ -417,7 +417,10 @@ func (l *Ledger) Approvals(ctx context.Context, s tenant.Scope, q ApprovalQuery)
 			append(args[:scope:scope], ApprovalPending)...).Scan(&page.Pending); err != nil {
 			return err
 		}
+		// Only a pending approval's expiry is looked up. 'z' comes after
+		// every time.
 		rows, err := store.Query(tx, selectApproval+where+` ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END,
+			CASE WHEN status = 'pending' THEN COALESCE((SELECT approvals_expire_at FROM runs WHERE runs.id = approvals.run_id), 'z') ELSE '' END,
 			CASE WHEN status = 'pending' THEN requested_at ELSE '' END, decided_at DESC, id LIMIT ? OFFSET ?`,
 			append(args, q.Limit, q.Offset)...)
 		if err != nil {
