@@ -439,6 +439,18 @@ it("does not take a double click on Approve for a yes", async () => {
   await waitFor(() => expect(sent).toHaveLength(1))
 })
 
+it("does not take Enter held down on Approve for a yes", async () => {
+  await open("/approvals?id=1")
+  const approve = await ready()
+  approve.focus()
+  await press("Enter")
+  await press("Enter", { repeat: true })
+  await press("Enter", { repeat: true })
+  expect(sent).toEqual([])
+  await press("Enter")
+  await waitFor(() => expect(sent).toHaveLength(1))
+})
+
 it("refuses with Ctrl+Enter and the reason; a letter in the box is a letter", async () => {
   await open("/approvals?id=1")
   await ready()
