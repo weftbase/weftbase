@@ -77,8 +77,8 @@ pasted.
 Overview (tiles, runs by outcome, Needs attention, the Breakdown table,
 one window switch), Runs (chains folded, "+ Filter", sortable headers,
 the Traces tab), Agents (the inventory, the Tools tab, an agent's
-capabilities, versions and Move label), Approvals (the inbox and the
-decision) and Settings are complete and live, as are the command menu
+capabilities, versions and Move label), Approvals (the queue and the
+card of the call that is shown) and Settings are complete and live, as are the command menu
 (⌘K) and the shortcuts sheet (`?`). A session
 (`src/routes/sessions/$sessionId.tsx`, parts in
 `src/components/console/session/`) is one page: an outline of its turns

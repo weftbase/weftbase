@@ -239,9 +239,9 @@ export interface AgentSearch {
 }
 export const validateAgent = (s: Raw): AgentSearch => ({ v: num(s.v) })
 
-/** pending, decided (any outcome), or one outcome. */
+/** What the approvals page can show beside the calls that wait: the
+ * decided ones, or those of one outcome. */
 export const APPROVAL_STATUSES = [
-  "pending",
   "decided",
   "approved",
   "denied",
@@ -250,8 +250,9 @@ export const APPROVAL_STATUSES = [
   "cancelled",
 ] as const
 export interface ApprovalsSearch {
-  /** The approval open in the detail. */
+  /** The call whose card is shown. */
   id?: string
+  /** Absent: the calls that wait. */
   status?: (typeof APPROVAL_STATUSES)[number]
   agent?: string
   tool?: string

@@ -24,6 +24,7 @@ import type {
   ConversationTurn,
   Issue,
   RunDetail,
+  SessionRow,
   StepLine,
 } from "@/lib/api/types"
 import { routeTree } from "@/routeTree.gen"
@@ -96,6 +97,7 @@ const turn = (over: Partial<ConversationTurn>): ConversationTurn => ({
 
 /** What the server has. */
 let turns: ConversationTurn[]
+let sessions: Partial<SessionRow>[]
 let steps: Record<string, StepLine[]>
 let issues: Issue[]
 let runs: Record<string, Partial<RunDetail>>
@@ -127,6 +129,7 @@ const stepDoc = (n: string) =>
 function answer(url: URL): object | undefined {
   const path = url.pathname.replace("/v1/", "")
   const parts = path.split("/").map(decodeURIComponent)
+  if (path.startsWith("approvals/")) return docs[path]
   if (path === "meta") return { principal: { kind: "local", id: "local" } }
   if (path.startsWith("sessions/s/turns/")) {
     const all = steps[parts[3]] ?? []
@@ -147,10 +150,12 @@ function answer(url: URL): object | undefined {
       turns,
       ...conversation,
     }
+  if (path === "sessions")
+    return { sessions, total: sessions.length, next_cursor: null }
   if (path === "sessions/s/issues") return { total: issues.length, issues }
   if (parts[0] === "runs" && parts[3] !== undefined) return stepDoc(parts[3])
   if (parts[0] === "runs" && parts[2] === "steps")
-    return page(steps[parts[1]] ?? [], url.searchParams)
+    return steps[parts[1]] && page(steps[parts[1]], url.searchParams)
   if (parts[0] === "runs" && parts.length === 2 && runs[parts[1]])
     return {
       ...runFail,
@@ -211,6 +216,7 @@ beforeEach(() => {
       }),
     ],
   }
+  sessions = []
   issues = [
     {
       kind: "unknown",
@@ -260,7 +266,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function open(path: string) {
+async function open(path: string, shows = "tree") {
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
@@ -271,7 +277,7 @@ async function open(path: string) {
     },
   })
   render(<RouterProvider router={router as never} />)
-  await screen.findByRole("tree")
+  await screen.findByRole(shows)
   return { router, search: () => router.state.location.search as object }
 }
 const key = (k: string) =>
@@ -484,6 +490,33 @@ it("waits for a decision: its arguments once, and the focus stays after it", asy
     decisions: [],
     answer: { here: true },
   }
+  const approval = {
+    id: "a1",
+    run_id: "r2",
+    call_id: "c9",
+    agent: "support",
+    tool: "issue_refund",
+    args: held.args,
+    args_sha256: held.args_sha256,
+    status: "pending",
+    requested_at: at(5),
+    context: {
+      session_id: "s",
+      turn_key: "k2",
+      position: 2,
+      step: 1,
+      input: "And the other one?",
+      input_bytes: 18,
+      text: "",
+      text_bytes: 0,
+      before: [],
+      before_more: 0,
+      tool_description: "Refund an order.",
+      others: [],
+      after: null,
+    },
+  }
+  docs["approvals/a1"] = approval
   issues = []
   turns[1] = turn({
     key: "k2",
@@ -498,7 +531,7 @@ it("waits for a decision: its arguments once, and the focus stays after it", asy
   })
   const { args: _, ...bare } = held
   steps.k2 = [
-    step(0),
+    step(0, { calls: [call("c8")] }),
     step(1, {
       status: "waiting",
       calls: [
@@ -513,7 +546,7 @@ it("waits for a decision: its arguments once, and the focus stays after it", asy
       ],
     }),
   ]
-  const { search } = await open("/sessions/s")
+  const { router, search } = await open("/sessions/s")
   expect(
     await screen.findByText("Waits for your decision: issue_refund")
   ).toBeTruthy()
@@ -522,26 +555,129 @@ it("waits for a decision: its arguments once, and the focus stays after it", asy
     expect(search()).toEqual({ turn: "k2", step: 1, call: "c9" })
   )
   const box = await within(inspector()).findByRole("region", {
-    name: "Waiting for a decision",
+    name: /issue_refund/,
   })
   expect(box.textContent).toContain("1077")
-  expect(text(inspector()).match(/1077/g)).toHaveLength(1)
+  // Once in the title and once in full: the input is not shown again.
+  expect(text(inspector()).match(/1077/g)).toHaveLength(2)
   expect(inspector().textContent).not.toContain("not recorded")
 
+  const sent: unknown[] = []
   const get = globalThis.fetch
-  vi.stubGlobal("fetch", (u: string, init?: RequestInit) =>
-    init?.method === "POST"
-      ? Promise.resolve(
-          new Response(JSON.stringify({ id: "a1", status: "approved" }))
-        )
-      : get(u, init)
+  vi.stubGlobal("fetch", (u: string, init?: RequestInit) => {
+    if (init?.method !== "POST") return get(u, init)
+    sent.push(JSON.parse(String(init.body)))
+    return Promise.resolve(
+      new Response(JSON.stringify({ ...approval, status: "approved" }))
+    )
+  })
+  await key("a")
+  expect(sent).toEqual([])
+  const yes = within(box).getByRole("button", { name: /^Yes, run it/ })
+  expect(document.activeElement).toBe(yes)
+  fireEvent.click(yes)
+  await inspected(/Approved/)
+  expect(sent).toEqual([{ decision: "approve", args_sha256: held.args_sha256 }])
+  expect(inspector().contains(document.activeElement)).toBe(true)
+  // The card is that call's, not the next one's.
+  await act(() =>
+    router.navigate({
+      to: ".",
+      search: { turn: "k2", step: 0, call: "c8" },
+    } as never)
   )
-  const approve = within(box).getByRole("button", { name: "Approve" })
-  approve.focus()
-  fireEvent.click(approve)
-  await inspected(/The run continues/)
-  expect(document.activeElement?.contains(inspector())).toBe(true)
-  expect(document.activeElement).not.toBe(document.body)
+  await inspected("lookup_order")
+  expect(text(inspector())).not.toContain("issue_refund")
+})
+
+it("keeps the decided call on a run's page while the next run starts", async () => {
+  const wait = {
+    approval_id: "a1",
+    call_id: "c9",
+    tool: "issue_refund",
+    run_id: "solo",
+    step: 0,
+    state: "waiting",
+    args: { order_id: "1077" },
+    args_sha256: "ab",
+    approvers_needed: 1,
+    decisions: [],
+    answer: { here: true },
+  }
+  const refund = (over: Partial<CallLine>) =>
+    step(0, { calls: [call("c9", { name: "issue_refund", ...over })] })
+  const approval = {
+    id: "a1",
+    run_id: "solo",
+    call_id: "c9",
+    agent: "refunds",
+    tool: "issue_refund",
+    args: wait.args,
+    args_sha256: "ab",
+    status: "pending",
+    requested_at: at(5),
+  }
+  issues = []
+  docs["approvals/a1"] = approval
+  runs = { solo: { status: "waiting", steps: 1, finished: null } }
+  steps = { solo: [refund({ status: "waiting", waits: [wait] as never })] }
+  const { router } = await open("/runs/solo?step=0&call=c9")
+  await inspected("Refuse")
+  // The run that goes on is in the ledger before any record of it is.
+  const chain = {
+    status: "running",
+    runs: [{ id: "solo" }, { id: "next" }],
+  } as never
+  docs["approvals/a1"] = { ...approval, status: "approved", resumed_by: "next" }
+  runs.solo = { ...runs.solo, status: "resumed", chain } as never
+  runs.next = { status: "running", steps: 0, ledger_only: true, chain }
+  steps.solo = [refund({ waits: [{ ...wait, state: "approved" }] as never })]
+  const again = () =>
+    act(async () => {
+      await router.options.context.queryClient.invalidateQueries()
+      await new Promise((r) => setTimeout(r, 50))
+    })
+  await again()
+  await inspected(/Approved/)
+  expect(screen.queryByText(/not found/)).toBeNull()
+  runs.next = { status: "running", steps: 1, chain }
+  steps.next = [step(0, { run_id: "next", text: "Refunded." })]
+  await again()
+  await waitFor(() => expect(document.body.textContent).toContain("Refunded."))
+  expect(
+    within(inspector()).getByRole("region", { name: /issue_refund/ })
+  ).toBeTruthy()
+})
+
+it("says of a call that an app answers where that is, without buttons", async () => {
+  issues = []
+  const held = {
+    wait_id: "w1",
+    call_id: "c9",
+    tool: "start_return",
+    step: 0,
+    state: "waiting",
+    requested_at: at(5),
+    approvers_needed: 1,
+    approvers_counted: 0,
+    decisions: [],
+    answer: { here: false, reason: "The app answers it with weft." },
+  }
+  turns = [turn({ status: "waiting", finished: null, waits: [held] as never })]
+  steps.k1 = [
+    step(0, {
+      status: "waiting",
+      calls: [
+        call("c9", { name: "start_return", status: "waiting", waits: [] }),
+      ],
+    }),
+  ]
+  await open("/sessions/s?turn=k1&step=0&call=c9")
+  await inspected(/answered in its app, not here.*The app answers it with weft/)
+  await key("a")
+  expect(
+    within(inspector()).queryByRole("button", { name: /Approve|Yes/ })
+  ).toBeNull()
 })
 
 it("names the calls the timeline has no time of", async () => {
@@ -634,4 +770,58 @@ it("gives / to the find box, also beside the Timeline's own search", async () =>
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByLabelText(/^Find a step/))
   )
+})
+
+// ── The list of sessions ────────────────────────────────────────────
+
+it("lists the sessions with where they run and what they are of", async () => {
+  const row = (id: string, over: Partial<SessionRow>) => ({
+    session_id: id,
+    agent: "desk",
+    here: false,
+    turns: 2,
+    status: "succeeded",
+    outcomes: ["failed", "succeeded"],
+    usage: { input_tokens: 1234, output_tokens: 1 },
+    last_seen: at(1),
+    ...over,
+  })
+  sessions = [
+    row("a", {
+      title: "Returning the kettle",
+      first_prompt: "My kettle leaks.",
+      service: "shop-app",
+    }),
+    row("b", { first_prompt: "Hello", here: true, service: "x" }),
+    row("c", { title: "Same", first_prompt: "Same", status: "waiting" }),
+    row("d", { title: "The other way", forked_from_session: "ses_a#12" }),
+  ] as Partial<SessionRow>[]
+  await open("/sessions", "table")
+  const table = await screen.findByRole("table", { name: "Sessions" })
+  await within(table).findByText("Hello")
+  const [head, ...rows] = within(table)
+    .getAllByRole("row")
+    .map((r) =>
+      Array.from(r.children)
+        .filter((c) => c.getAttribute("role"))
+        .map((c) => text(c as HTMLElement))
+    )
+  expect(head).toEqual([
+    "State",
+    "Session",
+    "Agent",
+    "Runs in",
+    "Turns",
+    "Cost",
+    "Last activity",
+  ])
+  expect(rows.map((r) => r[3])).toEqual([
+    "shop-app",
+    "Weftbase",
+    "an app",
+    "an app",
+  ])
+  expect(rows[0][1]).toMatch(/Returning the kettle.*My kettle leaks\./)
+  expect(rows[2][1].match(/Same/g)).toHaveLength(1)
+  expect(rows[3][1]).toMatch(/fork of ses_a/)
 })

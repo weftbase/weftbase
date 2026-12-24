@@ -1,13 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import type { QueryClient } from "@tanstack/react-query"
-import {
-  Link,
-  Outlet,
-  useMatch,
-  useNavigate,
-  useRouter,
-  useRouterState,
-} from "@tanstack/react-router"
+import { Link, Outlet, useMatch } from "@tanstack/react-router"
 import {
   CheckIcon,
   CopyIcon,
@@ -21,8 +13,8 @@ import {
   UserIcon,
 } from "lucide-react"
 import * as React from "react"
-import { toast } from "sonner"
 
+import { WaitNotice } from "@/components/console/approval/notice"
 import { CommandMenu } from "@/components/console/command-menu"
 import { useCopy } from "@/components/console/copy-id"
 import { NAV, SETTINGS_NAV } from "@/components/console/nav"
@@ -53,16 +45,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { WeftbaseBrand } from "@/components/ui/weftbase-logo"
-import { runPartsQuery } from "@/lib/api/run-parts"
 import { ApiError } from "@/lib/api/errors"
 import { api } from "@/lib/api/http"
 import { useApprovalsLive, useRunsLive } from "@/lib/api/live"
-import { conversationKey, q } from "@/lib/api/queries"
-import type { ConversationView } from "@/lib/api/sessions"
+import { q } from "@/lib/api/queries"
 import type { StreamState } from "@/lib/api/stream"
 import type { Meta } from "@/lib/api/types"
 import { usePref } from "@/lib/prefs"
-import type { SessionSearch } from "@/lib/search"
 import { dateTime } from "@/lib/format"
 import { setTheme, useTheme } from "@/lib/theme"
 import type { ThemePref } from "@/lib/theme"
@@ -377,14 +366,14 @@ function ScopeChip({ meta }: { meta: Meta }) {
       <TooltipTrigger asChild>
         <span
           tabIndex={0}
-          className="inline-flex h-7 flex-none items-center gap-1.5 rounded-input border px-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
+          className="inline-flex h-7 min-w-14 items-center gap-1.5 rounded-input border px-2 text-sm outline-none focus-visible:outline-2 focus-visible:outline-ring"
         >
           <span className="max-w-40 truncate font-medium">{project}</span>
           <span className="text-subtle-foreground">/</span>
           <span
             aria-hidden
             className={cn(
-              "size-1.5 rounded-full",
+              "size-1.5 flex-none rounded-full",
               env === "live" ? "bg-success" : "bg-neutral"
             )}
           />
@@ -430,13 +419,18 @@ function TopBar({
       <button
         type="button"
         onClick={onSearch}
-        className="flex h-7 w-72 max-w-full min-w-0 items-center gap-1.5 rounded-input border border-input bg-input-background px-2 text-left text-sm text-subtle-foreground shadow-input outline-none hover:border-ring/40 focus-visible:border-ring focus-visible:shadow-focus"
+        className="flex h-7 w-72 max-w-full min-w-0 items-center gap-1.5 rounded-input border border-input bg-input-background px-2 text-left text-sm text-subtle-foreground shadow-input outline-none hover:border-ring/40 focus-visible:border-ring focus-visible:shadow-focus max-[720px]:w-auto max-[720px]:flex-none"
       >
         <SearchIcon className="size-3.5 flex-none" />
-        <span className="flex-1 truncate">Search or jump to</span>
-        <Kbd size="sm">⌘K</Kbd>
+        <span className="flex-1 truncate max-[720px]:sr-only">
+          Search or jump to
+        </span>
+        <Kbd size="sm" className="max-[720px]:hidden">
+          ⌘K
+        </Kbd>
       </button>
-      <div className="ml-auto flex items-center gap-1">
+      <div className="ml-auto flex flex-none items-center gap-1">
+        <WaitNotice />
         <NewRun
           agent={onAgent?.params.name}
           open={newRunOpen}
@@ -449,51 +443,6 @@ function TopBar({
   )
 }
 
-const APPROVAL_TOAST = "approval-waiting"
-/** How long the toast shows, and how long after it no new one is raised. */
-const APPROVAL_TOAST_MS = 6000
-const APPROVAL_TOAST_QUIET_MS = 5000
-
-/** Whether an approval asked for by `runId` is already in front of the
- * person: the inbox is open, or the page shows that run: its own (a run
- * that parked, resumed and parked again is one run on one page), its
- * parent's, or that of the session it is a turn of. */
-export function approvalOnScreen(
-  matches: readonly {
-    routeId: string
-    params: Record<string, unknown>
-    search: object
-  }[],
-  runId: string,
-  qc: QueryClient
-): boolean {
-  for (const m of matches) {
-    if (m.routeId === "/approvals/") return true
-    // A subagent's run is `<parent>/<step>/<call>`: its parent's page
-    // shows it.
-    const root = runId.split("/")[0]
-    if (root === "") continue
-    if (m.routeId === "/runs/$runId") {
-      const shown = String(m.params.runId)
-      if (shown === root) return true
-      const parts = qc.getQueryData(runPartsQuery(shown).queryKey)
-      if (parts?.some((r) => r.id === root)) return true
-    }
-    if (m.routeId === "/sessions/$sessionId") {
-      const { turns = [] } =
-        qc.getQueryData<ConversationView>(
-          conversationKey({
-            session_id: String(m.params.sessionId),
-            namespace: (m.search as SessionSearch).namespace,
-          })
-        ) ?? {}
-      if (turns.some((t) => [t.first_run_id, t.last_run_id].includes(root)))
-        return true
-    }
-  }
-  return false
-}
-
 export function AppShell({ meta }: { meta: Meta }) {
   const [searchOpen, setSearchOpen] = React.useState(false)
   const [sidebar, setSidebar] = usePref("wb.sidebar", "full")
@@ -502,56 +451,7 @@ export function AppShell({ meta }: { meta: Meta }) {
   const live = useRunsLive()
   const [keysOpen, setKeysOpen] = React.useState(false)
   const [newRunOpen, setNewRunOpen] = React.useState(false)
-  const navigate = useNavigate()
-  const router = useRouter()
-  const qc = useQueryClient()
-  /** The run the toast on screen (if any) is about. */
-  const toastFor = React.useRef("")
-  /** Until when the toast shows, and until when no new one is raised. */
-  const toastTimes = React.useRef({ until: 0, quietUntil: 0 })
-  // The one toast: a tool call began to wait on a person. It is not
-  // raised for what is already on screen (the inbox, or that run's own
-  // page, which shows the request with Approve / Deny). It goes away by
-  // itself. A newer one takes the place of the one showing (same id)
-  // without keeping it up longer, and after it has gone the next one
-  // waits a little: when approvals come one after another the toast is
-  // not there all the time (the Approvals count in the nav is).
-  useApprovalsLive((e) => {
-    const runId = typeof e.data?.run_id === "string" ? e.data.run_id : ""
-    if (approvalOnScreen(router.state.matches, runId, qc)) return
-    const now = Date.now()
-    const t = toastTimes.current
-    const showing = now < t.until
-    if (!showing && now < t.quietUntil) return
-    if (!showing) t.until = now + APPROVAL_TOAST_MS
-    t.quietUntil = t.until + APPROVAL_TOAST_QUIET_MS
-    toastFor.current = runId
-    toast("A run is waiting for your approval", {
-      id: APPROVAL_TOAST,
-      duration: t.until - now,
-      onDismiss: () => {
-        t.until = 0
-      },
-      description:
-        typeof e.data?.agent === "string" && typeof e.data.tool === "string"
-          ? `${e.data.agent} wants to call ${e.data.tool}`
-          : undefined,
-      action: {
-        label: "Review",
-        onClick: () =>
-          void navigate({ to: "/approvals", search: { id: e.resource_id } }),
-      },
-    })
-  })
-  // Going to the inbox, or to the run the toast is about, answers it:
-  // take it down.
-  const page = useRouterState({
-    select: (s) => s.matches.map((m) => m.id).join(" "),
-  })
-  React.useEffect(() => {
-    if (approvalOnScreen(router.state.matches, toastFor.current, qc))
-      toast.dismiss(APPROVAL_TOAST)
-  }, [page, router, qc])
+  useApprovalsLive()
 
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

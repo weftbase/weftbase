@@ -16,14 +16,14 @@ import {
 } from "@/components/console/filter-bar"
 import { Page, PageHeader } from "@/components/console/page-header"
 import { RelativeTime } from "@/components/console/relative-time"
-import { sessionTitle } from "@/components/console/session/model"
+import { forkOrigin, sessionTitle } from "@/components/console/session/model"
 import { OutcomeStrip } from "@/components/console/session/outcome-strip"
 import { LivePill, StatusDot } from "@/components/console/status"
 import { Button } from "@/components/ui/button"
 import { q } from "@/lib/api/queries"
 import { STATUS_HINT, STATUS_LABEL } from "@/lib/api/status"
 import type { SessionRow } from "@/lib/api/types"
-import { cost, costNote, count, tokens } from "@/lib/format"
+import { cost, costNote, count } from "@/lib/format"
 import {
   SESSION_STATES,
   sessionLink,
@@ -50,44 +50,11 @@ const STATE_LABEL: Record<(typeof SESSION_STATES)[number], string> = {
 
 const COLUMNS: Column<SessionRow>[] = [
   {
-    key: "title",
-    header: "Session",
-    width: "minmax(220px, 1fr)",
+    key: "state",
+    header: "State",
+    width: "clamp(104px, 20vw, 192px)",
     cell: (s) => (
       <span className="flex min-w-0 items-center gap-1.5">
-        <span
-          className={cn(
-            "min-w-0 truncate",
-            s.title || s.first_prompt ? "font-medium" : "text-muted-foreground"
-          )}
-        >
-          {sessionTitle(s)}
-        </span>
-        {s.namespace && (
-          <span
-            className="max-w-32 flex-none truncate rounded-sm border px-1 font-mono text-[11px] leading-4 text-muted-foreground"
-            title={`Namespace ${s.namespace}`}
-          >
-            {s.namespace}
-          </span>
-        )}
-      </span>
-    ),
-  },
-  {
-    key: "agent",
-    hideBelow: 560,
-    header: "Agent",
-    width: "minmax(96px, 160px)",
-    muted: true,
-    cell: (s) => s.agent || "—",
-  },
-  {
-    key: "status",
-    header: "Status",
-    width: "200px",
-    cell: (s) => (
-      <span className="flex items-center gap-1.5">
         <StatusDot state={s.status} />
         <span
           className="w-[72px] flex-none truncate"
@@ -95,9 +62,31 @@ const COLUMNS: Column<SessionRow>[] = [
         >
           {STATUS_LABEL[s.status]}
         </span>
-        <OutcomeStrip session={s} />
+        <OutcomeStrip session={s} className="max-[720px]:hidden" />
       </span>
     ),
+  },
+  {
+    key: "title",
+    header: "Session",
+    width: "minmax(140px, 1fr)",
+    cell: (s) => <Title session={s} />,
+  },
+  {
+    key: "agent",
+    hideBelow: 560,
+    header: "Agent",
+    width: "minmax(88px, 0.25fr)",
+    muted: true,
+    cell: (s) => s.agent || "—",
+  },
+  {
+    key: "place",
+    hideBelow: 860,
+    header: "Runs in",
+    width: "minmax(88px, 0.25fr)",
+    muted: true,
+    cell: (s) => (s.here ? "Weftbase" : s.service || "an app"),
   },
   {
     key: "turns",
@@ -109,6 +98,15 @@ const COLUMNS: Column<SessionRow>[] = [
     cell: (s) => count(s.turns),
   },
   {
+    key: "cost",
+    hideBelow: 560,
+    header: "Cost",
+    width: "136px",
+    align: "right",
+    mono: true,
+    cell: (s) => <span title={costNote(s)}>{cost(s)}</span>,
+  },
+  {
     key: "last",
     header: "Last activity",
     width: "96px",
@@ -116,24 +114,48 @@ const COLUMNS: Column<SessionRow>[] = [
     muted: true,
     cell: (s) => <RelativeTime time={s.last_seen} />,
   },
-  {
-    key: "tokens",
-    hideBelow: 860,
-    header: "Tokens",
-    width: "72px",
-    align: "right",
-    mono: true,
-    cell: (s) => tokens(s.usage.input_tokens + s.usage.output_tokens),
-  },
-  {
-    key: "cost",
-    header: "Cost",
-    width: "136px",
-    align: "right",
-    mono: true,
-    cell: (s) => <span title={costNote(s)}>{cost(s)}</span>,
-  },
 ]
+
+/** Title: what a session is called, and what it began with when that
+ * says something else; a fork, of which. */
+function Title({ session: s }: { session: SessionRow }) {
+  const title = sessionTitle(s)
+  const says = s.first_prompt && s.first_prompt !== title && s.first_prompt
+  const origin = s.forked_from_session && forkOrigin(s.forked_from_session)
+  return (
+    <span className="flex min-w-0 items-baseline gap-1.5">
+      <span
+        className={cn(
+          "min-w-0 truncate",
+          s.title || s.first_prompt ? "font-medium" : "text-muted-foreground"
+        )}
+      >
+        {title}
+      </span>
+      {origin && (
+        <span
+          className="max-w-40 flex-none truncate text-xs text-muted-foreground"
+          title={origin.session}
+        >
+          fork of {origin.session}
+        </span>
+      )}
+      {s.namespace && (
+        <span
+          className="max-w-32 flex-none truncate rounded-sm border px-1 font-mono text-[11px] leading-4 text-muted-foreground max-[720px]:hidden"
+          title={`Namespace ${s.namespace}`}
+        >
+          {s.namespace}
+        </span>
+      )}
+      {says && (
+        <span className="min-w-0 flex-1 basis-0 truncate text-muted-foreground">
+          {says}
+        </span>
+      )}
+    </span>
+  )
+}
 
 function SessionsPage() {
   const search = Route.useSearch()

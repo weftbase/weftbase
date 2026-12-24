@@ -1,7 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import * as React from "react"
 
-import { useNow } from "@/components/console/relative-time"
 import { useMe } from "@/lib/actor"
 import { isNotFound } from "@/lib/api/errors"
 import { useOutboxState, useRunLive } from "@/lib/api/live"
@@ -17,7 +16,7 @@ import { useSteps } from "@/lib/api/steps"
 import type { RunSearch } from "@/lib/search"
 
 import { InspectRun } from "./inspector/run"
-import { openWait, turnMarkers } from "./model"
+import { openCalls, turnMarkers } from "./model"
 import type { Item } from "./model"
 import { turnOfRun } from "./run-turn"
 import { Unread, Workspace } from "./workspace"
@@ -37,7 +36,6 @@ export function RunWorkspace({
   const qc = useQueryClient()
   const outbox = useOutboxState()
   const me = useMe()
-  const now = useNow()
   const query = useQuery({
     ...runPartsQuery(id),
     retry: (n, e) => !isNotFound(e) && n < 2,
@@ -114,7 +112,7 @@ export function RunWorkspace({
               turn,
               position: 1,
               markers: turnMarkers(turn, me),
-              wait: openWait(turn, Math.max(now, Date.now()), me),
+              open: openCalls(turn, me),
               // The page's head says why there is no answer.
               note: null,
               offPath: false,
@@ -122,7 +120,7 @@ export function RunWorkspace({
             },
           ]
         : [],
-    [turn, revision, now, me]
+    [turn, revision, me]
   )
   const stepsOf = React.useCallback(() => of, [of])
 

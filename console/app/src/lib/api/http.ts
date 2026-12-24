@@ -297,7 +297,8 @@ export const api = {
       include?: "app"
     } = {}
   ) => get<ApprovalsPage>("/v1/approvals", { ...q }),
-  approval: (id: string) => get<ApprovalDetail>(`/v1/approvals/${seg(id)}`),
+  approval: (id: string, signal?: AbortSignal) =>
+    get<ApprovalDetail>(`/v1/approvals/${seg(id)}`, undefined, signal),
   /** Decide one approval. args_sha256 is the approval's own value, sent
    * back: 409 args_changed when the arguments are no longer those. */
   decideApproval: (

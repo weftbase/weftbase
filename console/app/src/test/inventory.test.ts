@@ -633,18 +633,15 @@ describe("approvals", () => {
   it("names the state and who decided", () => {
     const pending = page.approvals[0]
     const denied = page.approvals.find((a) => a.status === "denied")!
-    expect(approvalState(pending)).toEqual({
-      label: "Pending",
-      tone: "waiting",
-    })
+    expect(approvalState(pending)).toEqual({ label: "Waits" })
     expect(actorText(pending.actor)).toBeUndefined()
-    expect(approvalState(denied).label).toBe("Denied")
+    expect(approvalState(denied).label).toBe("Refused")
     expect(actorText(denied.actor)).toMatch(/^API key …\w{4}$/)
     expect(actorText(denied.actor, denied.actor)).toBe("you")
     expect(denied.args_sha256).toMatch(/^[0-9a-f]{64}$/)
   })
 
-  it("keeps the inbox's selection and filters in the URL", () => {
+  it("keeps the queue's selection and filters in the URL", () => {
     expect(
       validateApprovals({ id: "appr_1", status: "decided", tool: "x", junk: 1 })
     ).toEqual({
@@ -654,7 +651,8 @@ describe("approvals", () => {
       tool: "x",
       run: undefined,
     })
-    expect(validateApprovals({ status: "nope" }).status).toBeUndefined()
+    // No status is the calls that wait; an old link that says so still is.
+    expect(validateApprovals({ status: "pending" }).status).toBeUndefined()
   })
 })
 

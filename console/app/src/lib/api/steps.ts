@@ -12,6 +12,8 @@ import * as React from "react"
 import { api } from "./http"
 import type { StepsQuery } from "./http"
 import type {
+  Catalog,
+  ToolEntry,
   Badge,
   ModelRequest,
   RunRow,
@@ -268,6 +270,7 @@ export async function growSteps(
  * holding step `want`. Every reader of one place shares it. */
 export function useSteps(of: StepsOf, wish: Wish & { enabled?: boolean }) {
   const { enabled = true } = wish
+  const key: readonly string[] = stepsKey(of)
   const query = useQuery({
     queryKey: stepsKey(of),
     queryFn: ({ client }) =>
@@ -275,6 +278,9 @@ export function useSteps(of: StepsOf, wish: Wish & { enabled?: boolean }) {
     enabled,
     // Its revision says when it is old, not its age.
     staleTime: Infinity,
+    // A run that went on is one more run: the steps before it stay.
+    placeholderData: (prev, was) =>
+      was?.queryKey.every((k, i) => k === key[i]) ? prev : undefined,
   })
   const { data, isFetching, refetch } = query
   const old = enabled && !!data && !isFetching && stale(data, wish)
@@ -372,4 +378,13 @@ export function stepRequestBadge(
   const r = s?.request
   if (!r || stepRequest(s)) return undefined
   return (r as Badge).badge || (r as Badge).reason ? (r as Badge) : undefined
+}
+
+const isCatalog = (v: unknown): v is Catalog =>
+  !!v && typeof v === "object" && Array.isArray((v as Catalog).tools)
+
+/** toolsOf: the tools the model was given at a step. */
+export function toolsOf(doc: StepDoc | undefined): ToolEntry[] | undefined {
+  const t = stepRequest(doc)?.tools
+  return isCatalog(t) ? t.tools : undefined
 }

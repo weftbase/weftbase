@@ -1,16 +1,19 @@
 import { useQuery } from "@tanstack/react-query"
+import * as React from "react"
 
+import { Elsewhere } from "@/components/console/approval/app-card"
+import { DecisionCard } from "@/components/console/approval/card"
+import { TimeLeft } from "@/components/console/approval/time-left"
 import { JsonView } from "@/components/console/json-view"
 import { Facts, Fold, Inline, Muted, Text } from "@/components/console/run/fold"
 import { Value, parseJson } from "@/components/console/run/messages"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useMe } from "@/lib/actor"
-import { stepQuery, stepRequest } from "@/lib/api/steps"
+import { stepQuery, toolsOf } from "@/lib/api/steps"
 import type { StepsOf } from "@/lib/api/steps"
 import type {
   CallLine,
-  Catalog,
   HeldCall,
   StepDoc,
   StepLine,
@@ -20,10 +23,10 @@ import { bytes, dateTime, duration } from "@/lib/format"
 
 import { CallIcon } from "../call-icon"
 import { SessionLink } from "../marker"
-import { callStories, heldMarker } from "../model"
+import { callStories, heldMarker, openCalls } from "../model"
+import type { OpenCall } from "../model"
 import { CALL_STATE, outcomeOf, tookOf } from "../words"
 import { useWorkspace } from "../workspace-context"
-import { Decision } from "./decision"
 import { Frame } from "./frame"
 import { Logs } from "./logs"
 import { Raw } from "./raw"
@@ -72,9 +75,18 @@ export function InspectCall({
   const tool = toolEntry(doc.data, c.name)
   const args = full ? full.args : (parseJson(c.args ?? "") ?? c.args)
   const result = full?.result
-  const decided = callStories(waits).filter(
-    (s) => s[s.length - 1].state !== "waiting"
-  )
+  const open = openCalls({ waits }, me)
+  // The card stays when its call is decided: it says what came of it.
+  const [card, setCard] = React.useState<OpenCall>()
+  const here = open.find((o) => o.decide)
+  if (here && !card) setCard(here)
+  const decided = callStories(waits).filter((s) => {
+    const last = s[s.length - 1]
+    return (
+      last.state !== "waiting" &&
+      (!card || last.approval_id !== card.decide?.id)
+    )
+  })
   const bad = c.status === "error" || c.status === "denied"
   const child = c.child
   const started = line.started ? Date.parse(line.started) : undefined
@@ -86,16 +98,23 @@ export function InspectCall({
       hint={agent ? `${agent} ${label}` : label}
       state={<Badge variant={TONE[c.status]}>{CALL_STATE[c.status]}</Badge>}
     >
-      {c.status === "waiting" ? (
-        <Decision waits={waits} />
+      {card?.decide ? (
+        <DecisionCard
+          key={card.decide.id}
+          id={card.decide.id}
+          known={card.decide}
+          variant="inspector"
+        />
+      ) : c.status === "waiting" ? (
+        <WaitsElsewhere open={open} />
       ) : (
         <div className="flex flex-col gap-1 border-b px-3 py-2.5 text-sm">
           <p className="line-clamp-4 break-words">{outcomeOf(c)}</p>
           {c.status === "unknown" && <Muted>{UNKNOWN_NEXT}</Muted>}
         </div>
       )}
-      {/* A decision shows them itself. */}
-      {!(c.status === "waiting" && waits.some((w) => w.args !== undefined)) && (
+      {/* The card shows them itself. */}
+      {!card && (
         <Fold id="inspect.input" title="Input">
           {args === null || args === undefined ? (
             <Muted>The arguments were not recorded.</Muted>
@@ -212,13 +231,31 @@ export function InspectCall({
   )
 }
 
-const isCatalog = (v: unknown): v is Catalog =>
-  !!v && typeof v === "object" && Array.isArray((v as Catalog).tools)
-
-/** toolsOf: the tools the model was given at a step. */
-export function toolsOf(doc: StepDoc | undefined): ToolEntry[] | undefined {
-  const t = stepRequest(doc)?.tools
-  return isCatalog(t) ? t.tools : undefined
+/** WaitsElsewhere: a call only the app of the session can answer. */
+function WaitsElsewhere({ open }: { open: OpenCall[] }) {
+  if (open.length === 0)
+    return (
+      <div className="border-b px-3 py-2.5">
+        <Muted>It waits for a decision that is not recorded.</Muted>
+      </div>
+    )
+  return open.map((o) => (
+    <section
+      key={o.key}
+      aria-label="Waits for a decision"
+      className="flex flex-col gap-2 border-b bg-surface px-3 py-2.5"
+    >
+      <TimeLeft expires={o.call.expires_at} />
+      <Elsewhere call={o} where="its app" />
+      {o.call.revision_of && <Muted>{o.noArgs}</Muted>}
+      <Facts
+        rows={[
+          ["Needs", o.approvers],
+          ["Expires", o.expires],
+        ]}
+      />
+    </section>
+  ))
 }
 
 const toolEntry = (doc: StepDoc | undefined, name: string) =>

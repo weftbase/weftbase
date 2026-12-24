@@ -237,7 +237,9 @@ export function useRunsLive(): StreamState {
           lists.invalidateWhere((k) =>
             known ? reshuffles(k, status) : takesNew(k, status)
           )
-          if (row.session_id) lists.invalidate(["sessions"])
+          // An app's session may wait for a decision now, or no longer.
+          if (row.session_id)
+            lists.invalidate(["sessions"], ["approvals", "app"])
           stats.invalidate(["stats"])
         },
         onStale: all,
@@ -412,16 +414,10 @@ export function useSessionLive({
   )
 }
 
-/** useApprovalsLive keeps the approvals inbox and its count current from
- * the outbox stream. onRequested is called for an approval asked for
- * while this page is open (the stream starts at the tail). Mounted once
- * by the shell. */
-export function useApprovalsLive(
-  onRequested?: (event: OutboxEvent) => void
-): StreamState {
+/** useApprovalsLive keeps the approvals and their count current from the
+ * outbox stream. Mounted once, by the shell. */
+export function useApprovalsLive(): StreamState {
   const qc = useQueryClient()
-  const cb = React.useRef(onRequested)
-  cb.current = onRequested
   return useHub(
     (onState) => {
       const t = throttled(qc)
@@ -429,11 +425,10 @@ export function useApprovalsLive(
         onState,
         onData(e) {
           // A decision moves the run (its frames patch the lists); what
-          // an approval changes by itself is the inbox, the lists
+          // an approval changes by itself is the queue, the lists
           // filtered on approvals and the overview's expired ones.
           t.invalidate(["approvals"])
           t.invalidateWhere((k) => approvalMoves(k, e.type))
-          if (e.type === "approval.requested") cb.current?.(e)
         },
         onStale: () => t.invalidate(["approvals"]),
       })
@@ -444,4 +439,25 @@ export function useApprovalsLive(
     },
     [qc]
   )
+}
+
+/** useDecidedLive keeps a decided approval current while the run that
+ * goes on from it moves: it says what came of the call. */
+export function useDecidedLive(id: string, run: string | undefined) {
+  const qc = useQueryClient()
+  React.useEffect(() => {
+    if (!run) return
+    const t = throttled(qc)
+    const stale = () => t.invalidate(["approvals", "one", id])
+    const close = subscribeRuns({
+      onData({ run: row }) {
+        if (rootOf(row.id) === run) stale()
+      },
+      onStale: stale,
+    })
+    return () => {
+      t.stop()
+      close()
+    }
+  }, [qc, id, run])
 }

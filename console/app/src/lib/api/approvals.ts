@@ -32,15 +32,16 @@ export function decide(
   })
 }
 
-/** decisionError turns a refused decision into a sentence. */
+/** decisionError says why a decision was not taken, or that nobody can
+ * say whether it was. */
 export function decisionError(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === "args_changed")
-      return "The arguments of this call are no longer the ones shown, so the decision was not applied. Reload to see the current arguments, then decide again."
-    if (e.code === "not_pending")
-      return "This call already has a decision: someone else decided it, or the run ended."
-  }
-  return actionError(e)
+  if (!(e instanceof ApiError) || e.code === "timeout" || e.status === 500)
+    return "No answer came from the server. It may have been recorded: this card is read again. If the call still waits, decide again."
+  if (e.code === "args_changed")
+    return "The arguments of this call are no longer the ones shown, so your answer was not taken. Reload to see the current ones, then decide again."
+  if (e.code === "not_pending")
+    return "Your answer was not taken: this call was decided before it."
+  return `Your answer was not taken. ${actionError(e)}`
 }
 
 /** The keys a decision makes stale. */

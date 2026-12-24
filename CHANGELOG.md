@@ -337,7 +337,10 @@ traces), Sessions (one page for a session: what its state is and why, an
 outline of every turn and step, the conversation or its timeline, and an
 inspector with everything recorded of a step or a call, the decision it
 waits for included; a run of no session has the same page, and a link to a
-run opens its session at that step), Approvals (the inbox), Agents
+run opens its session at that step), Approvals (the calls that wait for a
+decision beside the card of one: what led to it, exactly what would run,
+what a yes and a no do, and afterwards what came of it; also the calls
+that wait in an app's own session, which are answered there), Agents
 (the inventory, tools, versions, moving a label), Settings, "New run",
 and a command menu. It shows what the server returns; there is no mock
 data in it.
