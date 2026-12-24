@@ -309,6 +309,15 @@ const press = (k: string, over: object = {}) =>
       fireEvent.click(el, { detail: 0 })
     await Promise.resolve()
   })
+/** A yes comes from a person who has read the question. */
+const pause = (ms = 520) =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, ms))
+  })
+const yes = async () => {
+  await pause()
+  await press("Enter")
+}
 /** The outbox says that an approval moved. */
 const moved = (type = "approval.decided") =>
   act(async () => {
@@ -326,6 +335,8 @@ const ready = async () =>
   within(await screen.findByRole("region", CARD)).findByRole("button", {
     name: /^Approve/,
   })
+const theYes = () =>
+  within(card()).getByRole("button", { name: /^Yes, run it/ })
 const rows = () =>
   within(screen.getByRole("navigation", { name: "Approvals" })).getAllByRole(
     "link"
@@ -395,7 +406,7 @@ it("sends the id and the hash the card was drawn with", async () => {
   all[0] = { ...all[0], args: { order_id: "9999" }, args_sha256: "other" }
   await moved("approval.requested")
   await press("a")
-  await press("Enter")
+  await yes()
   expect(sent).toEqual([
     {
       path: "approvals/1/decision",
@@ -429,8 +440,7 @@ it("asks before it sends, with the arguments, and Esc takes it back", async () =
   const approve = await ready()
   await press("a")
   expect(sent).toEqual([])
-  const yes = within(card()).getByRole("button", { name: /^Yes, run it/ })
-  expect(document.activeElement).toBe(yes)
+  expect(document.activeElement).toBe(theYes())
   expect(
     text(within(card()).getByRole("group", { name: /Approve/ }))
   ).toContain("order_id 1 · amount_usd 129")
@@ -440,26 +450,69 @@ it("asks before it sends, with the arguments, and Esc takes it back", async () =
   expect(sent).toEqual([])
 })
 
-it("does not take a double click on Approve for a yes", async () => {
+it.each([
+  [
+    "a double click on Approve",
+    async () => {
+      fireEvent.click(await ready(), { detail: 1 })
+      fireEvent.click(theYes(), { detail: 1 })
+    },
+  ],
+  [
+    "two quick presses of Enter on Approve",
+    async () => {
+      ;(await ready()).focus()
+      await press("Enter")
+      await press("Enter")
+    },
+  ],
+  [
+    "Enter held down on Approve",
+    async () => {
+      ;(await ready()).focus()
+      await press("Enter")
+      await press("Enter", { repeat: true })
+      await press("Enter", { repeat: true })
+    },
+  ],
+  [
+    "a and at once Enter",
+    async () => {
+      await ready()
+      await press("a")
+      await press("Enter")
+    },
+  ],
+  [
+    "a run of quick presses, however long",
+    async () => {
+      await ready()
+      await press("a")
+      for (let i = 0; i < 6; i++) {
+        await pause(150)
+        await press("Enter")
+      }
+    },
+  ],
+])("does not take %s for a yes", async (_, quick) => {
   await open("/approvals?id=1")
-  fireEvent.click(await ready(), { detail: 1 })
-  const yes = within(card()).getByRole("button", { name: /^Yes, run it/ })
-  fireEvent.click(yes, { detail: 1 })
-  await act(() => new Promise((r) => setTimeout(r, 600)))
+  await quick()
+  await pause(100)
   expect(sent).toEqual([])
-  fireEvent.click(yes, { detail: 1 })
+  expect(theYes()).toBeTruthy()
+  await yes()
   await waitFor(() => expect(sent).toHaveLength(1))
 })
 
-it("does not take Enter held down on Approve for a yes", async () => {
+it("does not take d and at once Ctrl+Enter for a no", async () => {
   await open("/approvals?id=1")
-  const approve = await ready()
-  approve.focus()
-  await press("Enter")
-  await press("Enter", { repeat: true })
-  await press("Enter", { repeat: true })
+  await ready()
+  await press("d")
+  await press("Enter", { ctrlKey: true })
+  await pause(100)
   expect(sent).toEqual([])
-  await press("Enter")
+  await pause()
+  await press("Enter", { ctrlKey: true })
   await waitFor(() => expect(sent).toHaveLength(1))
 })
 
@@ -473,6 +526,7 @@ it("refuses with Ctrl+Enter and the reason; a letter in the box is a letter", as
   fireEvent.change(box, { target: { value: "already refunded" } })
   await press("Enter")
   expect(sent).toEqual([])
+  await pause()
   await press("Enter", { ctrlKey: true })
   await says(/Refused by you/)
   expect(sent[0].body).toEqual({
@@ -511,7 +565,7 @@ it("stays on what was decided, and the next one comes when asked for", async () 
   const search = await open("/approvals?id=1")
   await ready()
   await press("a")
-  await press("Enter")
+  await yes()
   await says(/Approved by you/)
   expect(search().id).toBe("1")
   const next = await within(card()).findByRole("button", { name: /^Next/ })
@@ -533,7 +587,7 @@ it("decides ten waits by the keyboard alone, each its own", async () => {
     await says(new RegExp(`order_id ${i + 10}\\b`))
     await ready()
     await press("a")
-    await press("Enter")
+    await yes()
     await says(/Approved by you/)
     if (i < 9) {
       const next = await within(card()).findByRole("button", { name: /^Next/ })
@@ -609,7 +663,7 @@ it("does not say that nothing was sent when no answer came", async () => {
   await open("/approvals?id=1")
   await ready()
   await press("a")
-  await press("Enter")
+  await yes()
   await says(/No answer came.*It may have been recorded/)
 })
 
@@ -621,7 +675,7 @@ it("says so when somebody else was first", async () => {
   await open("/approvals?id=1")
   await ready()
   await press("a")
-  await press("Enter")
+  await yes()
   await says(/Refused by Support desk/)
   expect(text(card())).toMatch(/Your answer was not taken/)
 })
@@ -662,7 +716,7 @@ it("can be decided from its arguments when the rest cannot be read", async () =>
   expect(text(card())).toMatch(/Other calls of this run may have to be decided/)
   expect(text(card())).toContain('"order_id": "1"')
   await press("a")
-  await press("Enter")
+  await yes()
   expect(sent[0].body.args_sha256).toBe(sha("1"))
 })
 
@@ -690,7 +744,9 @@ it.each([
   async (_, by) => {
     ahead = by
     const at = (ms: number) => new Date(Date.now() + by + ms).toISOString()
-    all = [ask("1", { expires_at: at(14.5 * MIN), requested_at: at(-6 * MIN) })]
+    all = [
+      ask("1", { expires_at: at(14.5 * MIN), requested_at: at(-6.5 * MIN) }),
+    ]
     await open("/approvals?id=1")
     await ready()
     await says(/14 min left/)

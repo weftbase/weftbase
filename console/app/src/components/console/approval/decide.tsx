@@ -13,8 +13,12 @@ import { noText, yesText } from "./words"
 
 export type Drawn = Pick<Approval, "id" | "tool" | "args" | "args_sha256">
 
-/** Two clicks closer than this are one double click. */
-const DOUBLE_CLICK_MS = 500
+/** How long a question is there before it takes an answer. The focus and
+ * the pointer are on its yes at once, so the second press of a double
+ * click, or of Enter pressed twice, would be one. Systems count two
+ * presses within half a second as one double click; to read the question
+ * takes longer. */
+const READ_MS = 500
 
 /** useDecision: what is being asked of the person, and the sending of
  * the answer: to the approval as it was drawn, never to what it became. */
@@ -47,7 +51,7 @@ export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
     ask(d: Decision) {
       if (sending.current) return
       if (d !== from) setText("")
-      askedAt.current = Date.now()
+      askedAt.current = performance.now()
       setFrom(d)
       setAsking(d)
       m.reset()
@@ -55,12 +59,14 @@ export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
     back() {
       if (!sending.current) setAsking(undefined)
     },
-    /** `clicks`: how many the pointer made; a key makes none. */
-    send(clicks = 0) {
+    send() {
       if (!asking || sending.current) return
-      // The yes comes up under the pointer: the second half of a double
-      // click on "Approve" is no answer to it.
-      if (clicks > 0 && Date.now() - askedAt.current < DOUBLE_CLICK_MS) return
+      const now = performance.now()
+      if (now - askedAt.current < READ_MS) {
+        // It counts from the last one: a run of presses is no answer.
+        askedAt.current = now
+        return
+      }
       if (asking === "resolve" && text.trim() === "") return
       sending.current = true
       m.mutate({
@@ -118,7 +124,7 @@ export function DecideFoot({
         </p>
         {error}
         <Row>
-          <Button autoFocus {...off} onClick={(e) => of.send(e.detail)}>
+          <Button autoFocus {...off} onClick={of.send}>
             {of.busy ? "Sending…" : "Yes, run it"} <Key>Enter</Key>
           </Button>
           {back}
@@ -162,7 +168,7 @@ export function DecideFoot({
             variant={deny ? "destructive" : "default"}
             {...off}
             disabled={empty}
-            onClick={(e) => of.send(e.detail)}
+            onClick={of.send}
           >
             {of.busy ? "Sending…" : deny ? "No, refuse it" : "Send the result"}{" "}
             <Key>Ctrl Enter</Key>

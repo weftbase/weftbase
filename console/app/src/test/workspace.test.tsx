@@ -443,6 +443,8 @@ it("waits for a decision: its arguments once, and the focus stays after it", asy
   await key("a")
   expect(sent).toEqual([])
   const yes = within(box).getByRole("button", { name: /^Yes, run it/ })
+  // A question takes no answer at once.
+  await act(() => new Promise((r) => setTimeout(r, 520)))
   expect(document.activeElement).toBe(yes)
   fireEvent.click(yes)
   await inspected(/Approved/)
