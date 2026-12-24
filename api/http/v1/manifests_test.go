@@ -59,7 +59,7 @@ func TestFileManifestIsStored(t *testing.T) {
 	if err := db.DeleteRun(context.Background(), "r_mf"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Sweep(context.Background(), time.Now().Add(time.Hour)); err != nil {
+	if _, err := db.Sweep(context.Background(), time.Now().Add(time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	if code, _, body := get(t, h, "/weftbase/v1/manifests/"+hash); code != http.StatusOK {

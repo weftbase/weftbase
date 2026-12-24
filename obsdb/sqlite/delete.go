@@ -179,12 +179,12 @@ const ofSession = `namespace = ? AND session_id = ? AND session_id <> ''`
 // stands for goes by its own time: the calls' spans (sweepParts), then the
 // sessions' records (sweepSessions), then what names neither
 // (sweepUnowned).
-func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
+func (d *DB) Sweep(ctx context.Context, before time.Time, over func(context.Context, []string) ([]string, error)) (n int, err error) {
 	if err := d.checkOpen(); err != nil {
 		return 0, err
 	}
 	defer d.closedErr(&err)
-	groups, err := d.sweepable(ctx, before)
+	groups, err := d.sweepable(ctx, before, over)
 	if err != nil {
 		return 0, err
 	}
@@ -246,7 +246,7 @@ const inItsTrace = `(NOT EXISTS (SELECT 1 FROM spans AS o WHERE o.run_id = runs.
 	OR EXISTS (SELECT 1 FROM spans AS o WHERE o.run_id = runs.run_id AND o.run_id <> '' AND o.start_ns >= %[1]s AND o.trace_id = runs.trace_id))`
 
 // sweepable reads the groups of runs a sweep takes (turns.Sweepable).
-func (d *DB) sweepable(ctx context.Context, before time.Time) ([][]string, error) {
+func (d *DB) sweepable(ctx context.Context, before time.Time, over func(context.Context, []string) ([]string, error)) ([][]string, error) {
 	const old = `last_seen_ns < ?1 AND (failed = 1 OR finished_ok = 1 OR root_ended = 1 OR last_seen_ns < ?2)`
 	args := []any{unixNS(before), time.Now().Add(-obsdb.InterruptedAfter).UnixNano()}
 	read := func(where string) (out []turns.SweepRun, err error) {
@@ -276,13 +276,10 @@ func (d *DB) sweepable(ctx context.Context, before time.Time) ([][]string, error
 		return nil, err
 	}
 	src := d.sessions()
-	var parked []obsdb.SessionKey
-	for _, r := range runs {
-		if r.Parked {
-			parked = append(parked, r.Session)
-		}
+	if err := turns.Unpark(ctx, runs, over); err != nil {
+		return nil, err
 	}
-	waiting, err := turns.Waiting(ctx, src, parked, src.now)
+	waiting, err := turns.Waiting(ctx, src, runs, src.now)
 	if err != nil {
 		return nil, err
 	}

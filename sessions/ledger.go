@@ -1601,3 +1601,36 @@ func runsOf(s tenant.Scope, sessionIDs []string) (string, []any) {
 	}
 	return selectRun + ` WHERE ` + where + ` AND session_id <> '' AND session_id IN (` + placeholders(len(sessionIDs)) + `) ORDER BY created_at, id`, args
 }
+
+// Over are those of the runs, whoever's, whose chain has ended: what the
+// retention of the traces asks of runs whose trace stops at a wait. A run
+// the ledger does not hold is not one.
+func (l *Ledger) Over(ctx context.Context, ids []string) (over []string, err error) {
+	err = l.db.Read(ctx, func(tx store.Tx) error {
+		for chunk := range slices.Chunk(ids, 200) {
+			args := make([]any, len(chunk))
+			for i, id := range chunk {
+				args[i] = id
+			}
+			rows, err := store.Query(tx, `SELECT id FROM runs AS r WHERE id IN (`+placeholders(len(chunk))+`) AND NOT EXISTS (
+				SELECT 1 FROM runs AS o WHERE o.project_id = r.project_id AND o.env = r.env AND o.chain_id = r.chain_id
+				AND (o.status IN ('queued', 'running') OR o.status = 'parked' AND o.resumed_by = ''))`, args...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					_ = rows.Close()
+					return err
+				}
+				over = append(over, id)
+			}
+			if err := rows.Close(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return over, err
+}

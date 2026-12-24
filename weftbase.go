@@ -428,7 +428,7 @@ func (a *App) sweep(ctx context.Context) {
 	defer t.Stop()
 	for {
 		cutoff := time.Now().Add(-a.cfg.retain)
-		n, err := a.traces.Sweep(ctx, cutoff)
+		n, err := a.traces.Sweep(ctx, cutoff, a.ledger.Over)
 		switch {
 		case errors.Is(err, obsdb.ErrClosed):
 			a.log.Debug("weftbase: sweeper stopped: trace database closed")

@@ -213,7 +213,7 @@ func TestSpanStatsFollowDeletes(t *testing.T) {
 	if count("r_gone") != 0 || count("r_keep") != 5 {
 		t.Errorf("after DeleteRun: r_gone %d rows (want 0), r_keep %d (want 5)", count("r_gone"), count("r_keep"))
 	}
-	if _, err := db.Sweep(ctx, time.Now()); err != nil {
+	if _, err := db.Sweep(ctx, time.Now(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(spanStatRows(t, db.reads, "1 = 1")); n != 0 {

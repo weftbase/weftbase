@@ -60,7 +60,7 @@ func TestSweepTakesRunlessSpans(t *testing.T) {
 	if spans("gone") != 1 {
 		t.Fatalf("the late call span is not stored (%d)", spans("gone"))
 	}
-	if _, err := db.Sweep(ctx, now.Add(-time.Hour)); err != nil {
+	if _, err := db.Sweep(ctx, now.Add(-time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := spans("gone"); n != 0 {

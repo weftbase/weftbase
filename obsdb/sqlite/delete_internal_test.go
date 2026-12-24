@@ -152,7 +152,7 @@ func TestSweepYieldsBetweenPasses(t *testing.T) {
 		}
 	}
 	defer func() { sweepPassHook = nil }()
-	n, err := db.Sweep(context.Background(), cutoff)
+	n, err := db.Sweep(context.Background(), cutoff, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -332,7 +332,7 @@ func TestSweepTables(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := db.Sweep(context.Background(), time.Now()); err != nil {
+				if _, err := db.Sweep(context.Background(), time.Now(), nil); err != nil {
 					t.Fatal(err)
 				}
 				kept, readKept := open(t)
@@ -372,7 +372,7 @@ func TestSweepKeepsNewerSessions(t *testing.T) {
 				}
 				db, read := open(t)
 				write(t, db, older, newer)
-				if _, err := db.Sweep(context.Background(), fixtureEpoch.Add(later/2)); err != nil {
+				if _, err := db.Sweep(context.Background(), fixtureEpoch.Add(later/2), nil); err != nil {
 					t.Fatal(err)
 				}
 				alone, readAlone := open(t)
@@ -469,11 +469,11 @@ func TestSweepTurnWhole(t *testing.T) {
 		db, read := open(t)
 		write(t, db, b)
 		before := read()
-		if n, err := db.Sweep(context.Background(), last.Add(time.Hour)); err != nil || n != 0 {
+		if n, err := db.Sweep(context.Background(), last.Add(time.Hour), nil); err != nil || n != 0 {
 			t.Errorf("a sweep in the middle of the turn took %d runs, %v", n, err)
 		}
 		same(t, "in the middle of the turn", read(), before)
-		if n, err := db.Sweep(context.Background(), last.Add(3*time.Hour)); err != nil || n != 3 {
+		if n, err := db.Sweep(context.Background(), last.Add(3*time.Hour), nil); err != nil || n != 3 {
 			t.Errorf("a sweep after the turn took %d runs, %v; want 3", n, err)
 		}
 		empty(t, "after the turn", read())
@@ -520,7 +520,7 @@ func TestSweepWaitingHelper(t *testing.T) {
 		db, read := open(t)
 		write(t, db, b)
 		before := read()
-		if n, err := db.Sweep(context.Background(), time.Now().Add(time.Hour)); err != nil || n != 0 {
+		if n, err := db.Sweep(context.Background(), time.Now().Add(time.Hour), nil); err != nil || n != 0 {
 			t.Errorf("a sweep took %d runs, %v", n, err)
 		}
 		same(t, "both", read(), before)

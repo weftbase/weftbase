@@ -84,7 +84,7 @@ func manifests(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err := db.DeleteRun(ctx(), r.id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Sweep(ctx(), time.Now().Add(time.Hour)); err != nil {
+		if _, err := db.Sweep(ctx(), time.Now().Add(time.Hour), nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := db.Vacuum(ctx()); err != nil {

@@ -201,12 +201,12 @@ const (
 // mutations at a time rather than one storm. Then what no run row stands
 // for goes by its own time: the calls' spans (sweepParts), the sessions'
 // records (sweepSessions), and what names neither (sweepUnowned).
-func (d *DB) Sweep(ctx context.Context, before time.Time) (n int, err error) {
+func (d *DB) Sweep(ctx context.Context, before time.Time, over func(context.Context, []string) ([]string, error)) (n int, err error) {
 	if err := d.checkOpen(); err != nil {
 		return 0, err
 	}
 	defer d.closedErr(&err)
-	groups, err := d.sweepable(ctx, before)
+	groups, err := d.sweepable(ctx, before, over)
 	if err != nil {
 		return 0, err
 	}
@@ -248,7 +248,7 @@ const elsewhere = `SELECT e.RunId FROM (` + sharedRuns + `) AS e JOIN (SELECT Ru
 	GROUP BY e.RunId HAVING maxIf(e.Seen, e.TraceId != w.T) >= ? AND maxIf(e.Seen, e.TraceId = w.T) < ?`
 
 // sweepable reads the groups of runs a sweep takes (turns.Sweepable).
-func (d *DB) sweepable(ctx context.Context, before time.Time) ([][]string, error) {
+func (d *DB) sweepable(ctx context.Context, before time.Time, over func(context.Context, []string) ([]string, error)) ([][]string, error) {
 	const (
 		runs = `(SELECT RunId, max(ParentRunID) AS P, max(CallerRunID) AS C, max(ResumedFrom) AS R, max(TraceID) AS T, max(Namespace) AS N, max(SessionID) AS S,
 			max(LastSeen) AS L, max(Pending) AS W, max(greatest(FinishedOK, RootEnded, Failed)) AS E FROM weft_runs GROUP BY RunId HAVING max(IsRun) = 1)`
@@ -290,13 +290,10 @@ func (d *DB) sweepable(ctx context.Context, before time.Time) ([][]string, error
 		return nil, err
 	}
 	src := d.sessions(ctx)
-	var parked []obsdb.SessionKey
-	for _, r := range old {
-		if r.Parked {
-			parked = append(parked, r.Session)
-		}
+	if err := turns.Unpark(ctx, old, over); err != nil {
+		return nil, err
 	}
-	waiting, err := turns.Waiting(ctx, src, parked, src.now)
+	waiting, err := turns.Waiting(ctx, src, old, src.now)
 	if err != nil {
 		return nil, err
 	}

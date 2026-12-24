@@ -334,7 +334,7 @@ func sessionEvents(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Sweep(ctx(), now.Add(time.Hour)); err != nil {
+		if _, err := db.Sweep(ctx(), now.Add(time.Hour), nil); err != nil {
 			t.Fatal(err)
 		}
 		for sid, want := range map[string]int{"s_sw": 0, "s_keep": 1, "s_young": 1} {

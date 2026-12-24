@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/weftbase/weft/core"
@@ -241,7 +242,8 @@ func windowSince(v string, until time.Time) (time.Time, error) {
 }
 
 // timed gives a route that reads statistics statsLimit, its wait for a
-// place among the two that may read at once included.
+// place among the two that may read at once included. The place is free
+// again once the answer begins: a client slow to take it holds up nobody.
 func (s *Server) timed(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), s.statsLimit)
@@ -249,13 +251,32 @@ func (s *Server) timed(h http.HandlerFunc) http.HandlerFunc {
 		r = r.WithContext(ctx)
 		select {
 		case s.statsReads <- struct{}{}:
-			defer func() { <-s.statsReads }()
-			h(w, r)
+			free := sync.OnceFunc(func() { <-s.statsReads })
+			defer free()
+			h(answering{w, free}, r)
 		case <-ctx.Done():
 			outOfTime(w, r) // or the client left: nobody reads an answer
 		}
 	}
 }
+
+// answering calls begun before the answer's first write.
+type answering struct {
+	http.ResponseWriter
+	begun func()
+}
+
+func (a answering) WriteHeader(status int) {
+	a.begun()
+	a.ResponseWriter.WriteHeader(status)
+}
+
+func (a answering) Write(b []byte) (int, error) {
+	a.begun()
+	return a.ResponseWriter.Write(b)
+}
+
+func (a answering) Unwrap() http.ResponseWriter { return a.ResponseWriter }
 
 // outOfTime answers for a timed route whose time is up; false for any
 // other.
@@ -788,21 +809,27 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 	}
 	if s.ledger != nil {
 		if _, sc, _ := authz.From(r.Context()); !sc.IsZero() {
-			ds, err := s.ledger.ApprovalDecisions(r.Context(), sc, since, until, q.Get("agent"))
+			from, err := s.keptSince(r.Context())
+			if err != nil {
+				dbError(w, r, "stats", "", err)
+				return
+			}
+			if from.Before(since) {
+				from = since
+			}
+			ds, err := s.ledger.ApprovalDecisions(r.Context(), sc, from, until, q.Get("agent"))
 			if err != nil {
 				writeError(w, r, http.StatusServiceUnavailable, "unavailable", "the control store could not be read: "+err.Error())
 				return
 			}
-			{
-				for _, d := range ds {
-					i := min(int(d.At.Sub(since)/width), buckets-1)
-					for _, b := range []*statsTotalBucket{&out.Total, &out.Series[i]} {
-						switch d.Status {
-						case sessions.ApprovalExpired:
-							*b.ApprovalsExpired++
-						case sessions.ApprovalDenied:
-							*b.ApprovalsDenied++
-						}
+			for _, d := range ds {
+				i := min(int(d.At.Sub(since)/width), buckets-1)
+				for _, b := range []*statsTotalBucket{&out.Total, &out.Series[i]} {
+					switch d.Status {
+					case sessions.ApprovalExpired:
+						*b.ApprovalsExpired++
+					case sessions.ApprovalDenied:
+						*b.ApprovalsDenied++
 					}
 				}
 			}

@@ -314,7 +314,7 @@ func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		writeDel(t, db, "sw_recent", recentOK)
 		writeDel(t, db, "sw_running", running)
 
-		n, err := db.Sweep(ctx(), now.Add(-time.Hour))
+		n, err := db.Sweep(ctx(), now.Add(-time.Hour), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -332,7 +332,7 @@ func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		// silent past obsdb.InterruptedAfter is interrupted and would go
 		// too, were this test slower than that.
 		alive(t, db, runningKid.id, running.id)
-		n, err = db.Sweep(ctx(), time.Now().Add(time.Hour))
+		n, err = db.Sweep(ctx(), time.Now().Add(time.Hour), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -343,7 +343,7 @@ func sweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Errorf("runs after the sweeps = %v, want the two running runs and the parent of one", got)
 		}
 		alive(t, db, runningKid.id, running.id)
-		if n, err := db.Sweep(ctx(), time.Now().Add(time.Hour)); err != nil || n != 0 {
+		if n, err := db.Sweep(ctx(), time.Now().Add(time.Hour), nil); err != nil || n != 0 {
 			t.Errorf("a sweep with nothing to take = %d, %v", n, err)
 		}
 	}
@@ -368,7 +368,7 @@ func keptSince(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		writeDel(t, db, "ks_old", delRun{id: "ks_old", t: now.Add(-3 * time.Hour), end: "ok"})
 		c, cancel := context.WithCancel(ctx())
 		cancel()
-		if _, err := db.Sweep(c, now.Add(-2*time.Hour)); err == nil {
+		if _, err := db.Sweep(c, now.Add(-2*time.Hour), nil); err == nil {
 			t.Fatal("a sweep whose context ended = nil error")
 		}
 		is("a sweep that never began", time.Time{})
@@ -380,12 +380,12 @@ func keptSince(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			{"one of an older cutoff", -4 * time.Hour, -2 * time.Hour},
 			{"one with nothing to delete", -time.Hour, -time.Hour},
 		} {
-			if _, err := db.Sweep(ctx(), now.Add(s.before)); err != nil {
+			if _, err := db.Sweep(ctx(), now.Add(s.before), nil); err != nil {
 				t.Fatal(err)
 			}
 			is(s.when, now.Add(s.want))
 		}
-		if _, err := db.Sweep(ctx(), time.Now().Add(time.Hour)); err != nil {
+		if _, err := db.Sweep(ctx(), time.Now().Add(time.Hour), nil); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := db.KeptSince(ctx()); err != nil || got.Before(now) || got.After(time.Now()) {
@@ -428,7 +428,7 @@ func sweepBatched(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 			t.Fatal(err)
 		}
 		alive(t, db, running.id)
-		n, err := db.Sweep(ctx(), time.Now().Add(time.Hour))
+		n, err := db.Sweep(ctx(), time.Now().Add(time.Hour), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

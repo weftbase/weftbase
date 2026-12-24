@@ -248,7 +248,7 @@ func TestSweepForkSharesChildRun(t *testing.T) {
 				}
 				db, read := open(t)
 				write(t, db, older, newer)
-				if _, err := db.Sweep(context.Background(), end.Add(later/2)); err != nil {
+				if _, err := db.Sweep(context.Background(), end.Add(later/2), nil); err != nil {
 					t.Fatal(err)
 				}
 				alone, readAlone := open(t)
@@ -284,13 +284,13 @@ func TestSweepTakesWhatNoRunStandsFor(t *testing.T) {
 		for name, of := range cases {
 			db, read := open(t)
 			write(t, db, of(now.Add(-48*time.Hour)))
-			if _, err := db.Sweep(ctx, now.Add(-24*time.Hour)); err != nil {
+			if _, err := db.Sweep(ctx, now.Add(-24*time.Hour), nil); err != nil {
 				t.Fatal(err)
 			}
 			empty(t, name+", swept", read())
 			write(t, db, of(now))
 			kept := read()
-			if _, err := db.Sweep(ctx, now.Add(-24*time.Hour)); err != nil {
+			if _, err := db.Sweep(ctx, now.Add(-24*time.Hour), nil); err != nil {
 				t.Fatal(err)
 			}
 			same(t, name+", young", read(), kept)
@@ -318,7 +318,7 @@ func TestSweepTakesWhatNoRunStandsFor(t *testing.T) {
 		if err := db.DeleteSession(ctx, k); !errors.Is(err, obsdb.ErrNotFound) {
 			t.Errorf("a second delete = %v, want ErrNotFound: the late rows do not name the session", err)
 		}
-		if _, err := db.Sweep(ctx, now); err != nil {
+		if _, err := db.Sweep(ctx, now, nil); err != nil {
 			t.Fatal(err)
 		}
 		empty(t, "late rows of a deleted session, swept", read())

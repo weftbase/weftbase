@@ -188,7 +188,7 @@ func TestDeleteCutShort(t *testing.T) {
 	run := func(d *DB) error { return d.DeleteRun(context.Background(), asked) }
 	const later = 240 * time.Hour
 	middle := nested.Spans[0].Start.Add(later / 2)
-	sweep := func(d *DB) error { _, err := d.Sweep(context.Background(), middle); return err }
+	sweep := func(d *DB) error { _, err := d.Sweep(context.Background(), middle, nil); return err }
 	with := func(b, more obsdb.Batch) obsdb.Batch {
 		return obsdb.Batch{Spans: append(slices.Clone(b.Spans), more.Spans...), Records: append(slices.Clone(b.Records), more.Records...)}
 	}

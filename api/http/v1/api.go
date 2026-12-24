@@ -947,7 +947,7 @@ func (s *Server) serveRuns(w http.ResponseWriter, r *http.Request) {
 		if _, ok := s.errorClasses(w, r, &sq, class, false); !ok {
 			return
 		}
-		query.Errs = sq.Errs
+		query.Errs, v.mapped = sq.Errs, true
 	}
 
 	// With a view that folds, the store is read until limit rows are

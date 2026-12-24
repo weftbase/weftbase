@@ -96,7 +96,7 @@ func TestRunlessSessionRecordsFollowTheirSession(t *testing.T) {
 	if l, e := counts(); l != 1 || e != 1 || app != 0 {
 		t.Errorf("after DeleteRun: %d thread rows in otel_logs, %d session events, %d app lines; want 1, 1, 0 (the app line goes with its run, the session's record stays while it has a run)", l, e, app)
 	}
-	if _, err := db.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
+	if _, err := db.Sweep(ctx, time.Now().Add(time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	if l, e := counts(); l != 0 || e != 0 {

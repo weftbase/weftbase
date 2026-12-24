@@ -257,10 +257,14 @@ func (s *Server) serveSessionIssues(w http.ResponseWriter, r *http.Request, id s
 func (s *Server) serveRunIssues(w http.ResponseWriter, r *http.Request, id string) {
 	det, err := s.db.Run(r.Context(), id)
 	ctl := s.control(r)
-	if ctl.lookup([]string{id}); ctl.unavailable(w, r) {
+	ctl.lookup([]string{id})
+	lr, held := ctl.ledger[id]
+	if errors.Is(err, obsdb.ErrNotFound) {
+		lr, held = ctl.untracedRun(id)
+	}
+	if ctl.unavailable(w, r) {
 		return
 	}
-	lr, held := ctl.ledger[id]
 	if err != nil && (!held || !errors.Is(err, obsdb.ErrNotFound)) {
 		dbError(w, r, "run", id, err)
 		return

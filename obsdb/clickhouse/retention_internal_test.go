@@ -167,7 +167,7 @@ func TestKeptSince(t *testing.T) {
 	}
 	cutoff := time.Now().Add(-24 * time.Hour)
 	for n, want := range []func() time.Time{window, func() time.Time { return cutoff }} { // cut at the first statement, then at the first delete
-		if _, err := (&DB{conn: &cutConn{Conn: db.conn, n: n}}).Sweep(ctx, cutoff); !errors.Is(err, errCut) {
+		if _, err := (&DB{conn: &cutConn{Conn: db.conn, n: n}}).Sweep(ctx, cutoff, nil); !errors.Is(err, errCut) {
 			t.Fatalf("a sweep cut after %d statements: %v", n, err)
 		}
 		if got, err := db.KeptSince(ctx); err != nil || want().Sub(got).Abs() > time.Minute {

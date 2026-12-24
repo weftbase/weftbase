@@ -172,7 +172,9 @@ type DB interface {
 	// calls started, a run's tree, the runs that resume one another; one
 	// that is younger or running keeps the rest. What waits for a person
 	// is kept however old: a parked run none resumed, and every run of a
-	// session that waits (SessionRow.Waiting) or whose helper does. It
+	// session that waits (SessionRow.Waiting) or whose helper does. A run
+	// canceled while it waited leaves no record of that: over tells which of
+	// the parked runs it is given wait no more (nil: as they are stored). It
 	// works in passes of at most SweepBatch groups, so a large backlog
 	// never holds the writer for the whole sweep; ctx is checked between
 	// passes. It returns how many runs it deleted, children and the
@@ -182,7 +184,7 @@ type DB interface {
 	// the newest is older than the cutoff and its turn has no run, a
 	// session's thread records once their turn is and no run of it is
 	// left.
-	Sweep(ctx context.Context, before time.Time) (int, error)
+	Sweep(ctx context.Context, before time.Time, over func(ctx context.Context, parked []string) ([]string, error)) (int, error)
 	// KeptSince is how far back the store was cleaned: a run that was over
 	// and last heard of before it is no longer here, but for one a sweep
 	// kept with its group. It is the latest cutoff of a Sweep, one that was

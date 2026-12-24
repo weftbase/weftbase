@@ -834,8 +834,8 @@ func inputText(in wire.Input) string {
 //   - chains (the default; chains=0 turns it off): one row per logical
 //     run. Where the read is unfiltered and in start order, a resume is
 //     dropped (the run it continues is a row of its own, at its start).
-//     Where the read is filtered or sorted (mapped: a status, a
-//     search), a chain is shown where its last traced run is read, as
+//     Where the read is filtered by how a run ended or sorted (mapped: a
+//     status, a search), a chain is shown where its last traced run is read, as
 //     its first run's row, and where no trace has any of it at its first
 //     run. Either way a chain is one row, on one page only;
 //   - status, errorType: the rows of one status or kind of error (a
@@ -914,7 +914,7 @@ func viewParams(w http.ResponseWriter, r *http.Request, q url.Values, ctl *contr
 			query.ErrorType = "" // the ledger's own: no trace says it
 		}
 	}
-	v.mapped = v.status != "" || v.errorType != ""
+	v.mapped = v.status != "" || v.errorType != "" || query.StoppedBy != ""
 	if !ctl.controlled() {
 		// With a ledger the trace store is not asked for the word: where
 		// a run has a ledger row the ledger's word wins, and the two can
@@ -1140,24 +1140,30 @@ func (s *Server) serveQueuedRuns(w http.ResponseWriter, r *http.Request, ctl *co
 	writeJSON(w, r, http.StatusOK, out)
 }
 
+// untracedRun is a run no trace names as the ledger has it; false for one
+// it does not hold and one whose trace was deleted (or ctl.err).
+func (c *control) untracedRun(id string) (sessions.Run, bool) {
+	lr, ok := c.ledgerRuns([]string{id})[id]
+	if !ok {
+		return lr, false
+	}
+	since, err := c.s.keptSince(c.ctx)
+	if c.fail(err); err != nil {
+		return lr, false
+	}
+	end := lr
+	for n := 0; end.ResumedBy != "" && n < maxLinks; n++ {
+		end = c.ledger[end.ResumedBy]
+	}
+	return lr, !swept(end, since)
+}
+
 // serveLedgerRun answers GET /v1/runs/{id} for a run only the ledger
 // knows; false when it is not one, one whose trace was deleted included (or
 // the ledger could not be read: ctl.err, which the caller answers).
 func (s *Server) serveLedgerRun(w http.ResponseWriter, r *http.Request, ctl *control, id string) bool {
-	lr, ok := ctl.ledgerRuns([]string{id})[id]
+	lr, ok := ctl.untracedRun(id)
 	if !ok {
-		return false
-	}
-	since, err := s.keptSince(r.Context())
-	if err != nil {
-		dbError(w, r, "run", id, err)
-		return true
-	}
-	end := lr
-	for n := 0; end.ResumedBy != "" && n < maxLinks; n++ {
-		end = ctl.ledger[end.ResumedBy]
-	}
-	if swept(end, since) {
 		return false
 	}
 	row := ctl.ledgerRow(lr)
@@ -1217,6 +1223,9 @@ func (s *Server) serveChainSpans(w http.ResponseWriter, r *http.Request, tr obsd
 	ctl := s.control(r)
 	cost := s.coster(r.Context())
 	of, ok := ctl.read(cost, id)
+	if of.LedgerOnly {
+		_, ok = ctl.untracedRun(id)
+	}
 	if ctl.unavailable(w, r) {
 		return
 	}

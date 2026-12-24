@@ -515,7 +515,7 @@ func rootSpanEndsTheRun(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if err := db.Write(ctx(), obsdb.Batch{Records: []obsdb.Record{fresh}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Sweep(ctx(), now.Add(time.Hour)); err != nil {
+		if _, err := db.Sweep(ctx(), now.Add(time.Hour), nil); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := db.Run(ctx(), "r_tracer"); !errors.Is(err, obsdb.ErrNotFound) {

@@ -105,18 +105,46 @@ func Sweepable(old, young []SweepRun, waiting map[obsdb.SessionKey]bool) [][]str
 	return out
 }
 
+// Unpark takes Parked off the runs that over (nil: none) says wait no more.
+func Unpark(ctx context.Context, runs []SweepRun, over func(context.Context, []string) ([]string, error)) error {
+	var parked []string
+	for _, r := range runs {
+		if r.Parked {
+			parked = append(parked, r.ID)
+		}
+	}
+	if over == nil || len(parked) == 0 {
+		return nil
+	}
+	ids, err := over(ctx, parked)
+	if err != nil {
+		return err
+	}
+	ended := map[string]bool{}
+	for _, id := range ids {
+		ended[id] = true
+	}
+	for i := range runs {
+		runs[i].Parked = runs[i].Parked && !ended[runs[i].ID]
+	}
+	return nil
+}
+
 // Waiting are the sessions that wait for a person, and those that wait
-// for such a one: a helper's parent, at any depth. parked are the sessions
-// with a run that has calls pending.
-func Waiting(ctx context.Context, src Source, parked []obsdb.SessionKey, now time.Time) (map[obsdb.SessionKey]bool, error) {
+// for such a one: a helper's parent, at any depth. They are looked for
+// among the sessions of the parked runs and those with an open request.
+func Waiting(ctx context.Context, src Source, runs []SweepRun, now time.Time) (map[obsdb.SessionKey]bool, error) {
 	asked, err := src.SessionsAsking(ctx, now)
 	if err != nil {
 		return nil, err
 	}
 	seen := map[obsdb.SessionKey]bool{}
-	for _, k := range slices.Concat(asked, parked) {
-		if !k.IsZero() {
-			seen[k] = true
+	for _, k := range asked {
+		seen[k] = true
+	}
+	for _, r := range runs {
+		if r.Parked && !r.Session.IsZero() {
+			seen[r.Session] = true
 		}
 	}
 	out := map[obsdb.SessionKey]bool{}

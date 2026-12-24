@@ -182,7 +182,7 @@ func TestSweptRunsStayGone(t *testing.T) {
 		want[traced] = "succeeded"
 		want[c.admitAt(t, old, "")] = "queued"
 
-		if _, err := db.Sweep(t.Context(), cutoff); err != nil {
+		if _, err := db.Sweep(t.Context(), cutoff, nil); err != nil {
 			t.Fatal(err)
 		}
 		c.shows(t, want)
@@ -236,7 +236,7 @@ func TestSweptBesideAStoredTurn(t *testing.T) {
 				"weft.session.id": "s1", "weft.turn": int64(3), "weft.run.pending": int64(1), "weft.run.stop_reason": "pending"}, Resource: map[string]any{}}}}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Sweep(t.Context(), cutoff); err != nil {
+		if _, err := db.Sweep(t.Context(), cutoff, nil); err != nil {
 			t.Fatal(err)
 		}
 		var got []string

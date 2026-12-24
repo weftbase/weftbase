@@ -232,7 +232,7 @@ type sweptDB struct {
 	swept chan time.Time
 }
 
-func (s sweptDB) Sweep(ctx context.Context, before time.Time) (int, error) {
+func (s sweptDB) Sweep(ctx context.Context, before time.Time, _ func(context.Context, []string) ([]string, error)) (int, error) {
 	select {
 	case s.swept <- before:
 	default:

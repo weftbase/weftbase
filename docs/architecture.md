@@ -364,7 +364,9 @@ store what was last heard of before that time and is over. A turn goes
 whole, with all of its steps and what their calls started; so does a run
 with its subagents' runs and the runs that resumed it. What waits for a
 person stays, however old: the run, or the whole session, and the sessions
-that wait for a helper that does. Spans and records of no run go by their
+that wait for a helper that does. A run cancelled while it waited does not,
+which only the ledger knows: `weftbase vacuum`, which reads no ledger, keeps
+it. Spans and records of no run go by their
 own age. On ClickHouse the tables also have a time to live of their own
 (records 30 days, spans and runs 90 days), which looks at the age alone.
 Retention does not touch the control store: ledger runs, approvals and

@@ -333,7 +333,7 @@ func statsDeleted(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		q.Agent = "alpha"
 		wantStats(t, a, q,
 			"alpha runs=1/1 calls=1/0 retried=0 denied=0 tok=30/15 dur=3000/3000/1 ttft=500/500/1 models=[p/m-big 30/15] series=[0/0 0/0 0/0 | 1/1 1/0 30/15]")
-		if _, err := db.Sweep(ctx(), at(2*time.Hour)); err != nil {
+		if _, err := db.Sweep(ctx(), at(2*time.Hour), nil); err != nil {
 			t.Fatal(err)
 		}
 		for _, by := range []obsdb.StatsBy{obsdb.StatsByAgent, obsdb.StatsByModel, obsdb.StatsByTool, obsdb.StatsByStep, obsdb.StatsByErrorType} {

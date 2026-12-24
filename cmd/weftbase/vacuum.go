@@ -77,7 +77,7 @@ func runVacuum(args []string, stdout, stderr io.Writer) error {
 	retain := retainFlag(fs, "to sweep first: delete the runs last seen longer ago, except what runs or waits for a person")
 	fs.Usage = func() {
 		_, _ = fmt.Fprintln(fs.Output(), "Usage: weftbase vacuum [--db sqlite://path|clickhouse://…] [--retain duration]")
-		_, _ = fmt.Fprintln(fs.Output(), "One retention sweep (with --retain or WEFT_RETAIN), then VACUUM (SQLite) or OPTIMIZE TABLE … FINAL (ClickHouse); the trace store's tables only.")
+		_, _ = fmt.Fprintln(fs.Output(), "One retention sweep (with --retain or WEFT_RETAIN), then VACUUM (SQLite) or OPTIMIZE TABLE … FINAL (ClickHouse); the trace store's tables only. A run cancelled while it waited for a person is kept: only a server with --retain can tell.")
 		printDefaults(fs)
 	}
 	if err := parse(fs, args); err != nil {
@@ -98,7 +98,7 @@ func runVacuum(args []string, stdout, stderr io.Writer) error {
 	ctx := context.Background()
 	if d > 0 {
 		cutoff := time.Now().Add(-d)
-		n, err := db.Sweep(ctx, cutoff)
+		n, err := db.Sweep(ctx, cutoff, nil)
 		if err != nil {
 			return fmt.Errorf("sweep: %w", err)
 		}

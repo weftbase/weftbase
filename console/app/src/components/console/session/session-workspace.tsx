@@ -56,15 +56,27 @@ export function SessionWorkspace({
   })
   const { mutate, isPending: reading, isError: stuck } = earlier
   // A link to a turn that is not loaded: everything from it on is read.
+  // It is named by its key or by a run of it, as a queued turn's key is.
   const { turn: wanted, run, step, call, agent, record } = search
   const offset = view?.offset ?? 0
+  const turnKey =
+    view?.turns.find(
+      (t) =>
+        wanted !== undefined &&
+        [t.key, t.first_run_id, t.last_run_id].includes(wanted)
+    )?.key ?? wanted
   const missing =
     wanted !== undefined &&
     offset > 0 &&
-    !view?.turns.some((t) => t.key === wanted)
+    !view?.turns.some((t) => t.key === turnKey)
+  const sought = React.useRef<string>(undefined)
   React.useEffect(() => {
-    if (missing && !reading && !stuck)
-      mutate(() => loadBackTo(session, wanted, offset))
+    if (missing && !reading && !stuck && sought.current !== wanted)
+      mutate(async () => {
+        const pages = await loadBackTo(session, wanted, offset)
+        sought.current = wanted
+        return pages
+      })
   }, [missing, reading, stuck, mutate, session, wanted, offset])
 
   const forkedFrom = facts?.forked_from_session
@@ -107,8 +119,8 @@ export function SessionWorkspace({
     [session]
   )
   const chosen = React.useMemo(
-    () => ({ turn: wanted, run, step, call, agent, record }),
-    [wanted, run, step, call, agent, record]
+    () => ({ turn: turnKey, run, step, call, agent, record }),
+    [turnKey, run, step, call, agent, record]
   )
 
   if (!view || view.turns.length === 0)

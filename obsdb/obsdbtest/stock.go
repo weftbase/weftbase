@@ -455,7 +455,7 @@ func derivedSweep(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		if r, err := db.Run(ctx(), obsdb.StockRunID(trace, "5d000000000000d3")); err != nil || !r.LastSeen.After(at(time.Hour)) {
 			t.Fatalf("the derived row = %+v, %v; want it seen after the cutoff (no candidate of its own)", r.RunRow, err)
 		}
-		n, err := db.Sweep(ctx(), at(time.Hour))
+		n, err := db.Sweep(ctx(), at(time.Hour), nil)
 		if err != nil || n != 2 {
 			t.Fatalf("Sweep = %d, %v; want 2 (the weft run and the derived run under its tool)", n, err)
 		}
