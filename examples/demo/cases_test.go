@@ -69,9 +69,12 @@ var demoCases = []demoCase{
 		if err := str(s.turns, 0, "err"); !strings.HasPrefix(err, "worker_lost") {
 			t.Errorf("the turn's error = %q", err)
 		}
-		run := str(getAny(t, s.c, "/v1/runs?agent=labels"), "runs", 0, "id")
-		if step := getAny(t, s.c, "/v1/runs/"+run+"/steps/1"); at(step, "tool_calls", 0, "name") != "print_labels" || at(step, "tool_calls", 0, "result") != nil {
+		if step := s.step(0, 1); at(step, "tool_calls", 0, "name") != "print_labels" || at(step, "tool_calls", 0, "result") != nil {
 			t.Errorf("the step at work when it was lost = %v", step)
+		}
+		lines := getAny(t, s.c, s.path("/turns/"+str(s.turns, 0, "key")+"/steps"))
+		if num(s.turns[0], "steps") < 1 || at(lines, "total") != 2.0 || at(lines, "steps", 0, "calls", 0, "status") != "ok" || at(lines, "steps", 1, "calls", 0, "status") != "unknown" {
+			t.Errorf("%v steps ended, and the lines are %v", at(s.turns, 0, "steps"), lines)
 		}
 	}},
 	{"Courier invoice: the bank did not answer, it may have been paid", "succeeded", 1, func(t *testing.T, s sessionReader) {
