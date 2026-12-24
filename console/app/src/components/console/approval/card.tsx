@@ -8,8 +8,7 @@ import { JsonView } from "@/components/console/json-view"
 import { RelativeTime } from "@/components/console/relative-time"
 import { Facts, Muted } from "@/components/console/run/fold"
 import { Button } from "@/components/ui/button"
-import { actorText, useMe } from "@/lib/actor"
-import { decisionError } from "@/lib/api/approvals"
+import { deciderOf, decisionError } from "@/lib/api/approvals"
 import { ApiError, isNotFound } from "@/lib/api/errors"
 import { useDecidedLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
@@ -69,7 +68,6 @@ export function DecisionCard({
   focus = false,
   onNext,
 }: DecisionCardProps) {
-  const me = useMe()
   const one = useQuery(q.approval(id))
   const read = one.data
   const [drawn, setDrawn] = React.useState<Drawn | undefined>(known ?? read)
@@ -155,10 +153,7 @@ export function DecisionCard({
 
   const { tool } = drawn
   const agent = newest.agent ?? "The agent"
-  const who = actorText(
-    newest.actor && { ...newest.actor, name: newest.actor_name },
-    me
-  )
+  const who = deciderOf(newest)
   const closed = gone
     ? {
         verdict: "This call is gone",

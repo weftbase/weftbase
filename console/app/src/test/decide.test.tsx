@@ -796,6 +796,52 @@ it("names who decided, and never only a key", async () => {
   await says(/Nobody decided in time/)
 })
 
+it("says you only of what this page sent and knows was taken", async () => {
+  const operator = {
+    status: "approved",
+    actor: { kind: "operator", id: "operator" },
+    actor_name: undefined,
+  } as const
+  operatorDecides("1", operator)
+  await open("/approvals?status=decided&id=1")
+  await says(/Approved by someone signed in here/)
+  expect(text(rows()[0])).toMatch(/Approved by someone signed in here/)
+  expect(text(document.body)).not.toMatch(/by you/)
+})
+
+it("says you of its own decision, in the queue too and when it is opened again", async () => {
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  await yes()
+  await says(/Approved by you/)
+  await waitFor(() => expect(text(rows()[0])).toMatch(/Approved by you/))
+  fireEvent.click(
+    within(screen.getByRole("navigation", { name: "Show" })).getByRole("link", {
+      name: "Decided",
+    })
+  )
+  await says(/Approved by you/)
+})
+
+it("does not say you when the same answer of another was there first", async () => {
+  const at = new Date(Date.now() - 30_000).toISOString()
+  refusal = () => {
+    operatorDecides("1", {
+      status: "approved",
+      actor: { kind: "operator", id: "operator" },
+      actor_name: undefined,
+      decided_at: at,
+    })
+    return json(all[0])
+  }
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  await yes()
+  await says(/Approved by someone signed in here 3\ds ago/)
+})
+
 // ── What is answered in an app ──────────────────────────────────────
 
 it("shows a call of an app's session, and says where it is answered", async () => {

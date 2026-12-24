@@ -4,6 +4,8 @@
 // the Console never computes one). A run continues when every one of
 // its approvals has a decision.
 
+import { actorText } from "../actor"
+import { serverNow } from "../clock"
 import { ApiError, actionError } from "./errors"
 import { api } from "./http"
 import type { Approval } from "./types"
@@ -18,19 +20,41 @@ export interface DecisionInput {
   content?: string
 }
 
+/** The decisions this page sent that counted: approval id to its
+ * decided_at. */
+const taken = new Map<string, string>()
+
+/** The server's time is known here to a second or so. */
+const CLOCK_MS = 2000
+
 /** decide sends one decision and answers the approval as it now is
  * (`resumed_by` names the run that continues, once it was the last). */
-export function decide(
+export async function decide(
   a: Pick<Approval, "id" | "args_sha256">,
   d: DecisionInput
 ): Promise<Approval> {
-  return api.decideApproval(a.id, {
+  const sent = serverNow()
+  const now = await api.decideApproval(a.id, {
     decision: d.decision,
     reason: d.reason || undefined,
     content: d.content,
     args_sha256: a.args_sha256,
   })
+  // The server takes an answer that is the same as the one that counted:
+  // a decision older than this one was somebody else's.
+  if (now.decided_at && Date.parse(now.decided_at) > sent - CLOCK_MS)
+    taken.set(a.id, now.decided_at)
+  return now
 }
+
+/** deciderOf: who decided an approval: "you" only when this page sent the
+ * decision that counted. */
+export const deciderOf = (
+  a: Partial<Pick<Approval, "id" | "decided_at" | "actor" | "actor_name">>
+): string | undefined =>
+  a.id && a.decided_at && taken.get(a.id) === a.decided_at
+    ? "you"
+    : actorText(a.actor && { ...a.actor, name: a.actor_name })
 
 /** decisionError says why a decision was not taken, or that nobody can
  * say whether it was. */

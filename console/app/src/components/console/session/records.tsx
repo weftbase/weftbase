@@ -7,8 +7,6 @@ import {
   LoadingRows,
 } from "@/components/console/empty-state"
 import { Button } from "@/components/ui/button"
-import { useMe } from "@/lib/actor"
-import type { ActorLike } from "@/lib/actor"
 import { ENTRIES_PAGE, entriesQuery, growEntries } from "@/lib/api/entries"
 import type { SessionMark } from "@/lib/api/types"
 import { count, dateTime } from "@/lib/format"
@@ -32,7 +30,6 @@ const COLUMNS =
 export function Records({ items }: { items: readonly TurnItem[] }) {
   const session = useSession()
   const { chosen, choose } = useWorkspace()
-  const me = useMe()
   const qc = useQueryClient()
   const { data, error, refetch } = useQuery(entriesQuery(session))
   const [state, setState] = React.useState<"" | "reading" | "failed">("")
@@ -118,7 +115,6 @@ export function Records({ items }: { items: readonly TurnItem[] }) {
             place={places(m)}
             before={entries[i - 1]}
             chosen={chosen.record === i}
-            me={me}
             onPick={choose}
           />
         ))}
@@ -173,7 +169,6 @@ const RecordRow = React.memo(function OneRecord({
   place,
   before,
   chosen,
-  me,
   onPick,
 }: {
   n: number
@@ -182,7 +177,6 @@ const RecordRow = React.memo(function OneRecord({
   /** The record before: the day is said where it changes. */
   before?: SessionMark
   chosen: boolean
-  me?: ActorLike
   onPick: (at: Selection) => void
 }) {
   const pick = () => onPick({ record: n })
@@ -235,7 +229,7 @@ const RecordRow = React.memo(function OneRecord({
         role="gridcell"
         className="line-clamp-2 min-w-0 break-words @max-[480px]:col-span-3"
       >
-        {recordText(m, me).text}
+        {recordText(m).text}
       </span>
     </div>
   )

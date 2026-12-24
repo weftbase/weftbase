@@ -3,7 +3,6 @@ import { Link } from "@tanstack/react-router"
 import * as React from "react"
 
 import { Facts, Muted } from "@/components/console/run/fold"
-import { useMe } from "@/lib/actor"
 import { stepQuery, toolsOf } from "@/lib/api/steps"
 import type { AppWait } from "@/lib/api/types"
 import { argsSummary } from "@/lib/approval-view"
@@ -27,7 +26,6 @@ export function AppCard({
 }) {
   const [shown, setShown] = React.useState(listed)
   if (listed && listed !== shown) setShown(listed)
-  const me = useMe()
   const card = React.useRef<HTMLElement>(null)
   const title = React.useRef<HTMLHeadingElement>(null)
   const [asked, setAsked] = React.useState(false)
@@ -58,7 +56,7 @@ export function AppCard({
         This call no longer waits, or it is not one this Console can show.
       </p>
     )
-  const [call] = openCalls({ waits: [shown.wait] }, me)
+  const [call] = openCalls({ waits: [shown.wait] })
   const tool = shown.wait.tool ?? "a tool"
   const where = shown.service ?? "its app"
   const args = doc.data?.tool_calls.find(

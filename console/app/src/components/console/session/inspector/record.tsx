@@ -4,7 +4,6 @@ import { ErrorState } from "@/components/console/empty-state"
 import { JsonView } from "@/components/console/json-view"
 import { Facts, Fold, Muted } from "@/components/console/run/fold"
 import { Button } from "@/components/ui/button"
-import { useMe } from "@/lib/actor"
 import { entriesQuery, entryQuery } from "@/lib/api/entries"
 import { count } from "@/lib/format"
 
@@ -17,7 +16,6 @@ import { Frame } from "./frame"
 export function InspectRecord({ n }: { n: number }) {
   const session = useSession()
   const { choose } = useWorkspace()
-  const me = useMe()
   const loaded = useQuery({ ...entriesQuery(session), enabled: false }).data
   const held = loaded?.entries.at(n)
   const one = useQuery({ ...entryQuery(session, n), enabled: !held })
@@ -36,7 +34,7 @@ export function InspectRecord({ n }: { n: number }) {
         )}
       </Frame>
     )
-  const line = recordText(m, me)
+  const line = recordText(m)
   const { turn_key: turn } = m
   return (
     <Frame title={m.kind} mono hint={`record ${count(n + 1)}`}>
@@ -64,9 +62,7 @@ export function InspectRecord({ n }: { n: number }) {
         )}
       </div>
       <Fold title="What it holds">
-        <Facts
-          rows={markFacts(m, me).map((f) => [f.label, f.value] as const)}
-        />
+        <Facts rows={markFacts(m).map((f) => [f.label, f.value] as const)} />
       </Fold>
       <Fold title="As recorded" open={false}>
         <JsonView value={m} depth={2} />

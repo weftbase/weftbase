@@ -1,10 +1,7 @@
-// Who did something, said once and the same way everywhere: "you" for
-// the signed-in operator, "operator op_maria", "Support desk (API key)",
-// "API key …4HH1", "system". Every screen that prints an actor uses actorText.
-
-import { useQuery } from "@tanstack/react-query"
-
-import { q } from "./api/queries"
+// Who did something, said once and the same way everywhere: "someone
+// signed in here", "operator op_maria", "Support desk (API key)", "API key
+// …4HH1", "system". Every screen that prints an actor uses actorText. It
+// never says "you": all who sign in are one operator to the server.
 
 export interface ActorLike {
   kind?: string
@@ -13,13 +10,11 @@ export interface ActorLike {
   name?: string
 }
 
-/** actorText names an actor. `me` is the signed-in principal (useMe):
- * the same operator reads "you". An "operator op_1" / "key key_1"
- * string (as some records carry it) is read the same way. undefined
- * when nobody is named. */
+/** actorText names an actor. An "operator op_1" / "key key_1" string (as
+ * some records carry it) is read the same way. undefined when nobody is
+ * named. */
 export function actorText(
-  actor: ActorLike | string | null | undefined,
-  me?: ActorLike
+  actor: ActorLike | string | null | undefined
 ): string | undefined {
   if (!actor) return undefined
   let a: ActorLike
@@ -34,21 +29,12 @@ export function actorText(
   } else a = actor
   if (a.kind === "system") return "system"
   if (!a.id) return undefined
-  if (me?.id && me.id === a.id && (me.kind ?? "") === (a.kind ?? me.kind))
-    return "you"
   if (a.kind === "key")
     return a.name
       ? `${a.name} (API key)`
       : `API key …${a.id.length > 4 ? a.id.slice(-4) : a.id}`
   // An operator whose id is the word itself has no name to add.
   if (a.kind === "operator")
-    return a.id === "operator"
-      ? "someone signed in to the Console"
-      : `operator ${a.id}`
+    return a.id === "operator" ? "someone signed in here" : `operator ${a.id}`
   return a.id
-}
-
-/** The signed-in principal, for actorText's "you". */
-export function useMe(): ActorLike | undefined {
-  return useQuery(q.meta()).data?.principal
 }

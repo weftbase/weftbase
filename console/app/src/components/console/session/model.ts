@@ -6,7 +6,6 @@
 // Tested on the server's own documents (src/test/session.test.ts).
 
 import { actorText } from "@/lib/actor"
-import type { ActorLike } from "@/lib/actor"
 import type { ConversationView } from "@/lib/api/sessions"
 import { revisionOf } from "@/lib/api/steps"
 import type {
@@ -323,33 +322,31 @@ const toolText = (w: HeldCall) => w.tool ?? "a call (its tool is not recorded)"
 
 /** whoDecided: who gave a decision, as every screen names an actor.
  * undefined when the record names nobody. */
-function whoDecided(d: HeldDecision, me?: ActorLike): string | undefined {
+function whoDecided(d: HeldDecision): string | undefined {
   if (d.via === "operator" || d.via === "key" || d.via === "system")
-    return actorText({ kind: d.via, id: d.who, name: d.actor_name }, me)
-  return actorText(d.who, me)
+    return actorText({ kind: d.via, id: d.who, name: d.actor_name })
+  return actorText(d.who)
 }
 
-const names = (ds: readonly HeldDecision[], me?: ActorLike): string => {
-  const all = new Set(
-    ds.map((d) => whoDecided(d, me)).filter((x): x is string => !!x)
-  )
+const names = (ds: readonly HeldDecision[]): string => {
+  const all = new Set(ds.map(whoDecided).filter((x): x is string => !!x))
   return [...all].join(", ")
 }
 
 const by = (who: string) => (who ? ` by ${who}` : "")
 
 /** heldText: what came of one call, without how long it took. */
-function heldText(
-  story: CallStory,
-  me?: ActorLike
-): { kind: MarkerKind; text: string; tone?: Marker["tone"] } {
+function heldText(story: CallStory): {
+  kind: MarkerKind
+  text: string
+  tone?: Marker["tone"]
+} {
   const w = newest(story)
   const tool = toolText(w)
   const applied = w.decisions.filter((d) => d.applied)
   const last = applied.at(-1)
   const editors = names(
-    story.flatMap((x) => x.decisions.filter((d) => d.outcome === "edit")),
-    me
+    story.flatMap((x) => x.decisions.filter((d) => d.outcome === "edit"))
   )
   const reason = last?.reason ? ` · ${last.reason}` : ""
   switch (w.state) {
@@ -360,22 +357,22 @@ function heldText(
       if (last?.via === "grant")
         return {
           kind: "grant",
-          text: `${tool} allowed by a grant${last.who ? ` from ${names([last], me)}` : ""}`,
+          text: `${tool} allowed by a grant${last.who ? ` from ${names([last])}` : ""}`,
         }
       if (story.length > 1)
         return {
           kind: "approval",
           text:
             `${tool} approved with edited arguments${by(editors)}` +
-            (applied.length > 0 && names(applied, me) !== editors
-              ? `, approved${by(names(applied, me))}`
+            (applied.length > 0 && names(applied) !== editors
+              ? `, approved${by(names(applied))}`
               : "") +
             reason,
         }
       return {
         kind: "approval",
         text:
-          `${tool} approved${by(names(applied, me))}` +
+          `${tool} approved${by(names(applied))}` +
           (applied.some((d) => d.always) ? ", and for every later call" : "") +
           reason,
       }
@@ -385,8 +382,8 @@ function heldText(
         tone: "danger",
         text:
           last?.via === "grant"
-            ? `${tool} refused by a grant${last.who ? ` from ${names([last], me)}` : ""}`
-            : `${tool} refused${by(names(last ? [last] : [], me))}${reason}`,
+            ? `${tool} refused by a grant${last.who ? ` from ${names([last])}` : ""}`
+            : `${tool} refused${by(names(last ? [last] : []))}${reason}`,
       }
     case "resolved":
     case "resolve_error":
@@ -394,7 +391,7 @@ function heldText(
         kind: "approval",
         text:
           `${tool} answered for the tool${w.state === "resolved" ? "" : " with an error"}` +
-          by(names(last ? [last] : [], me)) +
+          by(names(last ? [last] : [])) +
           reason,
       }
     case "edited":
@@ -457,8 +454,8 @@ const NOT_RECORDED: Record<string, string> = {
   outcome: "the outcome",
 }
 
-function decisionFacts(d: HeldDecision, me: ActorLike | undefined): Fact[] {
-  const who = whoDecided(d, me)
+function decisionFacts(d: HeldDecision): Fact[] {
+  const who = whoDecided(d)
   const out: Fact[] = [
     {
       label: "Decision",
@@ -487,15 +484,11 @@ function decisionFacts(d: HeldDecision, me: ActorLike | undefined): Fact[] {
 }
 
 /** heldMarker: one call a decision was asked for and what came of it, in
- * one line: "Waited 3.0s · refund approved by you". */
-export function heldMarker(
-  story: CallStory,
-  fallbackAt: string,
-  me?: ActorLike
-): Marker {
+ * one line: "Waited 3.0s · refund approved by Support desk (API key)". */
+export function heldMarker(story: CallStory, fallbackAt: string): Marker {
   const asked = story[0]
   const w = newest(story)
-  const told = heldText(story, me)
+  const told = heldText(story)
   const from = asked.requested_at
   const ms =
     from && w.closed_at ? Date.parse(w.closed_at) - Date.parse(from) : 0
@@ -504,7 +497,7 @@ export function heldMarker(
   if (w.tool) facts.push({ label: "Tool", value: w.tool, mono: true })
   if (from) facts.push({ label: "Asked", value: dateTime(from) })
   facts.push(
-    ...story.flatMap((x) => x.decisions).flatMap((d) => decisionFacts(d, me))
+    ...story.flatMap((x) => x.decisions).flatMap((d) => decisionFacts(d))
   )
   if (w.closed_at) facts.push({ label: "Closed", value: dateTime(w.closed_at) })
   if ((w.approvers_needed ?? 0) > 1)
@@ -548,18 +541,14 @@ export interface OpenCall {
 }
 
 /** openCalls: the calls that wait for a decision, oldest first. */
-export const openCalls = (
-  t: Pick<ConversationTurn, "waits">,
-  me?: ActorLike
-): OpenCall[] =>
+export const openCalls = (t: Pick<ConversationTurn, "waits">): OpenCall[] =>
   callStories(t.waits)
     .filter((s) => newest(s).state === "waiting")
     .map((story) => {
       const call = newest(story)
       const missing = call.not_recorded ?? []
       const editors = names(
-        story.flatMap((x) => x.decisions.filter((d) => d.outcome === "edit")),
-        me
+        story.flatMap((x) => x.decisions.filter((d) => d.outcome === "edit"))
       )
       const n = call.approvers_needed
       // A decision is bound to the call's arguments by their hash.
@@ -660,9 +649,9 @@ function valueText(v: unknown): string {
 
 /** markFacts: who, how, when first, then every other field the record
  * carries, so the expanded marker hides nothing. */
-export function markFacts(m: SessionMark, me?: ActorLike): Fact[] {
+export function markFacts(m: SessionMark): Fact[] {
   const facts: Fact[] = []
-  const who = actorText(str(m.content?.who), me)
+  const who = actorText(str(m.content?.who))
   if (who) facts.push({ label: "Who", value: who })
   const via = str(m.fields.via)
   if (via) facts.push({ label: "How", value: via })
@@ -707,8 +696,8 @@ const HELPER_STATE: Record<string, string> = {
 }
 
 /** recordText: the one line of a session's record. */
-export function recordText(m: SessionMark, me?: ActorLike): MarkLine {
-  const line = markText(m, me)
+export function recordText(m: SessionMark): MarkLine {
+  const line = markText(m)
   return m.content_mark === "stripped"
     ? { ...line, text: `${line.text} · its content was ${GONE}` }
     : line
@@ -721,7 +710,7 @@ interface MarkLine {
   session?: string
 }
 
-function markText(m: SessionMark, me?: ActorLike): MarkLine {
+function markText(m: SessionMark): MarkLine {
   const f = m.fields
   const tool = str(f.tool)
   switch (m.kind) {
@@ -767,7 +756,7 @@ function markText(m: SessionMark, me?: ActorLike): MarkLine {
       }
     case "approval.decision": {
       const outcome = str(f.outcome)
-      const who = actorText(str(m.content?.who), me)
+      const who = actorText(str(m.content?.who))
       const reason = str(m.content?.reason)
       return {
         kind: "approval",
@@ -860,8 +849,7 @@ const markKey = (m: SessionMark) => `mark:${m.entry ?? ""}:${m.kind}:${m.at}`
  * their wait ids and call ids). */
 export function markMarkers(
   marks: readonly SessionMark[],
-  told: ReadonlySet<string> = new Set(),
-  me?: ActorLike
+  told: ReadonlySet<string> = new Set()
 ): Marker[] {
   const out: Marker[] = []
   const calls = new Map<string, Marker>()
@@ -887,9 +875,9 @@ export function markMarkers(
     }
     const marker: Marker = {
       key: markKey(m),
-      ...recordText(m, me),
+      ...recordText(m),
       at: m.fact_at ?? m.at,
-      facts: markFacts(m, me),
+      facts: markFacts(m),
     }
     if (m.kind === "helper.call" && call) calls.set(call, marker)
     out.push(marker)
@@ -920,10 +908,7 @@ export interface Grant {
 }
 
 /** grantsOf: the grants a session's records speak of, oldest first. */
-export function grantsOf(
-  marks: readonly SessionMark[],
-  me?: ActorLike
-): Grant[] {
+export function grantsOf(marks: readonly SessionMark[]): Grant[] {
   const all = new Map<string, Grant>()
   for (const m of marks) {
     const id = m.kind.startsWith("grant.") && str(m.fields.grant_id)
@@ -937,7 +922,7 @@ export function grantsOf(
     if (m.kind === "grant.mint") {
       g.made = m.fact_at ?? m.at
       g.deny = f.deny === true
-      g.by = actorText(str(m.content?.who), me)
+      g.by = actorText(str(m.content?.who))
       g.reason = str(m.content?.reason)
       g.expiry = str(f.expiry)
       g.conditions = num(f.args)
@@ -960,7 +945,7 @@ const saidByNote = (t: ConversationTurn, m: SessionMark) =>
  * model's work, in time order: the calls a decision was asked for and
  * what came of them, and the session's records. What still waits is not
  * here (openCalls). */
-export function turnMarkers(t: ConversationTurn, me?: ActorLike): Marker[] {
+export function turnMarkers(t: ConversationTurn): Marker[] {
   const told = new Set(
     t.waits.flatMap((w) => (w.wait_id ? [w.wait_id, w.call_id] : [w.call_id]))
   )
@@ -969,7 +954,7 @@ export function turnMarkers(t: ConversationTurn, me?: ActorLike): Marker[] {
   const granted = new Map<string, { marker: Marker; line: string; n: number }>()
   for (const story of callStories(t.waits)) {
     if (newest(story).state === "waiting") continue
-    const marker = heldMarker(story, t.started, me)
+    const marker = heldMarker(story, t.started)
     const seen = marker.kind === "grant" ? granted.get(marker.text) : undefined
     if (seen) {
       seen.marker.text = `${seen.line}, ${++seen.n} times`
@@ -981,8 +966,7 @@ export function turnMarkers(t: ConversationTurn, me?: ActorLike): Marker[] {
   }
   const marks = markMarkers(
     t.marks.filter((m) => !saidByNote(t, m)),
-    told,
-    me
+    told
   )
   return [...held, ...marks].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }
@@ -1053,7 +1037,7 @@ export const skippedText = (s: SkippedTurn): string =>
  * no record of. */
 export function buildItems(
   c: ConversationView,
-  { me, forkedFrom }: { me?: ActorLike; forkedFrom?: string } = {}
+  { forkedFrom }: { forkedFrom?: string } = {}
 ): Item[] {
   const items: Item[] = []
   if (c.offset > 0) items.push({ type: "older", key: "older", count: c.offset })
@@ -1067,7 +1051,7 @@ export function buildItems(
       session: origin,
       turn: forked?.to,
     })
-  const loose = markMarkers(c.sessionMarks, undefined, me)
+  const loose = markMarkers(c.sessionMarks)
     .map((marker) => ({ marker, t: Date.parse(marker.at) }))
     .sort((a, b) => a.t - b.t)
   // Records older than the first loaded turn belong with the turns that
@@ -1104,8 +1088,8 @@ export function buildItems(
       key: turn.key,
       turn,
       position: positions.get(turn.key)!,
-      markers: turnMarkers(turn, me),
-      open: openCalls(turn, me),
+      markers: turnMarkers(turn),
+      open: openCalls(turn),
       note: turnNote(turn, endedBy),
       offPath: offPath(turn),
       revision: revisionOf(turn),

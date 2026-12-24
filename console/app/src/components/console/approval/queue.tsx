@@ -4,7 +4,7 @@ import * as React from "react"
 
 import { RelativeTime } from "@/components/console/relative-time"
 import { Muted } from "@/components/console/run/fold"
-import { actorText, useMe } from "@/lib/actor"
+import { deciderOf } from "@/lib/api/approvals"
 import type { AppWait, Approval } from "@/lib/api/types"
 import { approvalState, argsSummary } from "@/lib/approval-view"
 import { cn } from "@/lib/utils"
@@ -110,12 +110,8 @@ function Two({
 }
 
 function Here({ approval: a }: { approval: Approval }) {
-  const me = useMe()
   const waits = a.status === "pending"
-  const who =
-    a.status === "expired"
-      ? undefined
-      : actorText(a.actor && { ...a.actor, name: a.actor_name }, me)
+  const who = a.status === "expired" ? undefined : deciderOf(a)
   return (
     <Two
       tool={a.tool}
