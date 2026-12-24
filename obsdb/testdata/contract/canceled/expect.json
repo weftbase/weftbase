@@ -33,6 +33,9 @@
       "events_emitted": 3,
       "messages_emitted": 2,
       "error_type": "cancelled",
+      "problems": {
+        "tool_errors": 1
+      },
       "chat": [
         {
           "step": 0,
