@@ -1,7 +1,8 @@
 // What went wrong and what waits, in the order of the page: the list in
 // the outline, and the places the keys n and w go to one after the other.
 
-import type { Issue } from "@/lib/api/types"
+import type { RunPart } from "@/lib/api/steps"
+import type { FamilyNode, Issue } from "@/lib/api/types"
 import type { Selection } from "@/lib/search"
 
 import type { Below } from "./family"
@@ -29,6 +30,24 @@ const BAD: Partial<Record<TurnItem["turn"]["status"], string>> = {
   unknown: "No record of how it ended",
 }
 
+/** saysOf: whether an issue is of the very call that started an agent. A
+ * call id may come again in every step: the turn, or the part of the run,
+ * and the step must be the same. */
+function saysOf(i: Issue, n: FamilyNode, session: boolean, parts: Parts) {
+  const { from } = n
+  if (!from?.call_id || i.call_id !== from.call_id || from.step === null)
+    return false
+  if (session) return i.turn_key === from.turn_key && i.step === from.step
+  const before = (run: string | null) => parts.find((p) => p.id === run)?.before
+  const asked = before(from.run_id)
+  if (asked === undefined) return false
+  // Without a step the last one before the wait asked for the call.
+  const step = i.step ?? (before(i.run_id) ?? 0) - 1
+  return step === asked + from.step
+}
+
+type Parts = readonly RunPart[]
+
 /** problemsOf: the issues, and each turn that ended badly without an
  * issue that says so. */
 export function problemsOf(
@@ -38,7 +57,9 @@ export function problemsOf(
   /** Where the newest turn stopped. */
   stopped: Pick<Selection, "step" | "call">,
   /** The agents below that failed. */
-  below: readonly Below["failed"][number][] = []
+  below: Below["failed"] = [],
+  /** The runs a page of no session shows as one. */
+  parts: Parts = []
 ): Problem[] {
   const out = issues.map((i): Problem => ({
     at: {
@@ -51,7 +72,7 @@ export function problemsOf(
   }))
   for (const n of below) {
     // The call that started it says so already.
-    if (issues.some((i) => i.call_id && i.call_id === n.from?.call_id)) continue
+    if (issues.some((i) => saysOf(i, n, session, parts))) continue
     out.push({
       at: { agent: n.id },
       by: { turn: session ? n.from?.turn_key : undefined },

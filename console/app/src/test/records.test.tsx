@@ -200,3 +200,31 @@ it("says where the records of a session are that has none of its own", async () 
   await open(RECORDS)
   expect(await screen.findByText(/No records of its own/)).toBeTruthy()
 })
+
+it("names the step of a record's own call, not of another with its id", async () => {
+  const held = (wait_id: string | undefined, step: number) => ({
+    wait_id,
+    call_id: "call_1",
+    tool: "pay",
+    step,
+    state: "approved",
+    approvers_counted: 1,
+    decisions: [],
+  })
+  turns = [turn({ waits: [held("w1", 0), held("w2", 2)] as never })]
+  const asked = (n: number, kind: string, fields: object) =>
+    mark(n, { kind, fields: { call_id: "call_1", ...fields } })
+  marks = [
+    asked(0, "approval.request", { wait_id: "w1" }),
+    asked(1, "approval.request", { wait_id: "w2" }),
+    // No record says which of the two it is.
+    asked(2, "approval.request", {}),
+    asked(3, "helper.call", { child_session: "h" }),
+  ]
+  await open(RECORDS, "grid")
+  await waitFor(() => expect(rows()).toHaveLength(4))
+  const places = rows().map((r) =>
+    text(r.querySelectorAll<HTMLElement>("[role=gridcell]")[1])
+  )
+  expect(places).toEqual(["1.1", "1.3", "1", "1"])
+})

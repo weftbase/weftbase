@@ -753,3 +753,27 @@ it("says of a session what its head says, and of a run what a run does", async (
   await open("/runs/r1")
   await screen.findAllByText("Succeeded")
 })
+
+it("shows a call the approvals of its own step", async () => {
+  issues = []
+  const held = {
+    wait_id: "w1",
+    call_id: "call_1",
+    tool: "lookup_order",
+    step: null,
+    state: "denied",
+    requested_at: at(5),
+    closed_at: at(6),
+    approvers_needed: 1,
+    approvers_counted: 0,
+    decisions: [],
+  }
+  turns = [turn({ waits: [held] as never })]
+  steps.k1 = [
+    step(0, { calls: [call("call_1")] }),
+    step(1, { calls: [call("call_1")] }),
+  ]
+  await open("/sessions/s?turn=k1&step=0&call=call_1")
+  await inspected("lookup_order")
+  expect(text(inspector())).not.toMatch(/refused|denied/i)
+})

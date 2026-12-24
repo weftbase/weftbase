@@ -837,6 +837,62 @@ describe("the slowest mark", () => {
   })
 })
 
+describe("a call id that comes again in a later step", () => {
+  it("is another call, when no record says how the first was answered", () => {
+    const { spans, waits } = chainSpans()
+    // Answered by hand: the run that went on has no span of the call.
+    const m = buildTrace({
+      spans: [
+        ...spans.filter((s) => s.span_id !== "b1"),
+        span("execute_tool", "mail", 606_000, 607_000, {
+          span_id: "b3",
+          parent_span_id: "b",
+          run: "r2",
+          attrs: { "weft.step.index": 0, "gen_ai.tool.call.id": "c1" },
+        }),
+      ],
+      rootRunId: "r1",
+      chain: ["r1", "r2"],
+      waits,
+    })
+    expect(m.byId.get("a2")).toMatchObject({ kind: "waiting" })
+    expect(m.byId.get("b3")!.wait).toBeUndefined()
+    expect(m.byId.get("b3")!.start).toBe(T0 + 606_000)
+  })
+
+  it("has its own row while an agent of the earlier step runs", () => {
+    const m = buildTrace({
+      spans: [],
+      rootRunId: "r",
+      root: { label: "a", started: T0 },
+      now: T0 + 5000,
+      running: true,
+      liveRuns: [
+        {
+          runId: "r/0/c1",
+          parentRunId: "r",
+          callId: "c1",
+          step: 0,
+          label: "helper",
+          start: T0,
+          end: T0 + 1000,
+        },
+      ],
+      live: [
+        {
+          runId: "r",
+          kind: "tool",
+          step: 1,
+          callId: "c1",
+          label: "print",
+          start: T0 + 2000,
+        },
+      ],
+    })
+    expect(m.nodes.map((n) => n.label)).toContain("print")
+  })
+})
+
 describe("two calls of one step that wait together", () => {
   it("both wait, each on its own row", () => {
     const { spans } = chainSpans()

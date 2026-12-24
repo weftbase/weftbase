@@ -475,13 +475,61 @@ describe("a turn with no run", () => {
 })
 
 describe("a session's records (the server's golden)", () => {
-  const markers = markMarkers(marks, new Set(["r1", "r2", "e1"]))
+  const markers = markMarkers(marks, [
+    { wait_id: "w5", call_id: "r1" },
+    { wait_id: "w16", call_id: "r2" },
+    { wait_id: "w29", call_id: "e1" },
+  ])
   const texts = markers.map((m) => m.text)
 
   it("leaves what a call's approvals did to the turn's waits", () => {
     expect(marks.filter((m) => m.kind.startsWith("approval.")).length).toBe(6)
     expect(markers.filter((m) => /approval/i.test(m.text))).toEqual([])
     expect(markers.length).toBe(marks.length - 6)
+  })
+
+  it("keeps the record of an approval no wait tells of", () => {
+    const [m] = marks.filter((x) => x.kind === "approval.request")
+    const of = (over: object) => ({ ...m, fields: { ...m.fields, ...over } })
+    const told = [{ wait_id: "w5", call_id: "r1" }]
+    expect(markMarkers([m, of({ wait_id: "other" })], told)).toHaveLength(1)
+    // The use of a grant names no wait.
+    const use = { ...of({ wait_id: undefined }), kind: "grant.use" }
+    expect(markMarkers([use], told)).toEqual([])
+  })
+
+  it("gives a helper's answer to the call that started it", () => {
+    const of = (kind: string, child_session: string, state?: string) => ({
+      ...marks[0],
+      kind,
+      fields: { call_id: "call_1", child_session, state },
+    })
+    const got = markMarkers([
+      of("helper.call", "h1"),
+      of("helper.call", "h2"),
+      of("helper.result", "h1", "completed"),
+    ])
+    expect(got.map((m) => [m.session, m.facts.length])).toEqual([
+      ["h1", got[1].facts.length + 1],
+      ["h2", got[1].facts.length],
+    ])
+  })
+
+  it("keeps two uses of a grant apart that have one call id", () => {
+    const use = (tool: string, step: number) => ({
+      call_id: "call_1",
+      tool,
+      step,
+      state: "approved",
+      approvers_counted: 0,
+      decisions: [],
+    })
+    const waits = [use("pay", 0), use("mail", 1)] as never
+    const keys = turnMarkers({ ...queued.turns[0], waits, marks: [] }).map(
+      (m) => m.key
+    )
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(2)
   })
 
   it("grants given and revoked", () => {

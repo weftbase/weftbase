@@ -59,10 +59,12 @@ export function AppCard({
   const [call] = openCalls({ waits: [shown.wait] })
   const tool = shown.wait.tool ?? "a tool"
   const where = shown.service ?? "its app"
-  const args = doc.data?.tool_calls.find(
+  // The query may hold another step while the own one is not known.
+  const read = step === undefined ? undefined : doc.data
+  const args = read?.tool_calls.find(
     (c) => c.call_id === shown.wait.call_id
   )?.args
-  const about = toolsOf(doc.data)?.find((t) => t.name === tool)?.description
+  const about = toolsOf(read)?.find((t) => t.name === tool)?.description
   const reading = doc.isLoading ? "Reading…" : undefined
   return (
     <CardShell

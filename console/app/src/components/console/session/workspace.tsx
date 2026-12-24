@@ -268,7 +268,8 @@ function Body({
     issues.list,
     !!session,
     stoppedAt(steps?.steps ?? [], lastStep),
-    below
+    below,
+    "runs" in newestOf ? newestOf.runs : undefined
   )
   const waits = waitPlaces(turnItems, !!session)
   const go = (list: readonly Stop[]) =>

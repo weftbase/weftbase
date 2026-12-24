@@ -241,6 +241,15 @@ describe("the head of the page", () => {
     ).toBe("Stopped at its limit of 8 steps")
   })
 
+  it("goes to the newest call of the id that waits", () => {
+    const same = [line(0, { calls: [call()] }), line(1, { calls: [call()] })]
+    const waits = [wait({ step: null })]
+    expect(head({ status: "waiting", waits }, same).go).toMatchObject({
+      step: 1,
+      call: "c1",
+    })
+  })
+
   it.each([
     ["queued", "Waits for a worker"],
     ["running", "Working on step 2.2"],
@@ -353,6 +362,58 @@ describe("the next one", () => {
     })
     expect(nextOf([p, list[1]], p.at, items)).toBe(places[1])
   })
+  // Some model adapters use one call id in every step.
+  const freight = (over: object, id = "call_1") => {
+    const n = FAMILY.find((x) => x.agent === "freight")!
+    return { ...n, from: { ...n.from!, turn_key: "k1", call_id: id, ...over } }
+  }
+  const titles = (
+    from: object,
+    issues: Partial<Issue>[],
+    parts?: { id: string; before: number }[]
+  ) =>
+    problemsOf(
+      items,
+      issues.map((i) => issue({ tool: "mail", call_id: "call_1", ...i })),
+      !parts,
+      {},
+      [freight(from)],
+      parts
+    ).map((p) => p.title)
+
+  it("is a helper that failed, whatever another call of its id did", () => {
+    const told = { turn_key: "k1", step: 2 }
+    const both = ["freight failed", "mail failed"]
+    expect(titles({ step: 2 }, [told])).toEqual(["mail failed"])
+    expect(titles({ step: 0 }, [told]).sort()).toEqual(both)
+    expect(titles({ step: 2 }, [{ ...told, turn_key: "k2" }]).sort()).toEqual(
+      both
+    )
+    // The records do not say which step started it.
+    expect(titles({ step: null }, [told]).sort()).toEqual(both)
+  })
+
+  it("counts the steps of a run that waited and went on as one", () => {
+    const parts = [
+      { id: "r0", before: 0 },
+      { id: "r1", before: 3 },
+    ]
+    const from = (run_id: string, step: number) => ({
+      turn_key: undefined,
+      run_id,
+      step,
+    })
+    const told = { turn_key: undefined, run_id: "r1", step: 4 }
+    expect(titles(from("r1", 1), [told], parts)).toEqual(["mail failed"])
+    expect(titles(from("r0", 1), [told], parts)).toHaveLength(2)
+    // A run under one of them has steps of its own.
+    expect(titles(from("r1/1/x", 1), [told], parts)).toHaveLength(2)
+    // The call was asked for in the last step before the wait.
+    const asked = { ...told, step: null }
+    expect(titles(from("r0", 2), [asked], parts)).toEqual(["mail failed"])
+    expect(titles(from("r0", 1), [asked], parts)).toHaveLength(2)
+  })
+
   it("is a call that still waits", () => {
     const waits = [
       wait({ call_id: "done", state: "approved" }),

@@ -86,7 +86,10 @@ function OfTurn({ item, position }: { item: TurnItem; position?: number }) {
       position={position}
       waitsOf={(c, step) =>
         turn.waits.filter(
-          (w) => w.call_id === c.call_id && (w.step ?? step) === step
+          (w) =>
+            w.call_id === c.call_id &&
+            // Without a step only the call that waits now is known.
+            (w.step ?? (c.status === "waiting" ? step : undefined)) === step
         )
       }
     />

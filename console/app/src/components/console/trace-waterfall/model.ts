@@ -767,11 +767,16 @@ export function buildStructure(input: TraceInput): TraceStructure {
   // spans of two runs, and one row.
   const askedIn = new Map<TraceNode, string>()
   const parked = new Map<string, TraceNode>()
+  const late = (n: TraceNode) => Number(n.base === "model")
   for (const n of [...new Set(bySpan.values())].sort(
-    (a, b) => a.start - b.start
+    (a, b) => a.start - b.start || late(a) - late(b)
   )) {
+    const run = `${canon(n.runId)} `
+    // The next step began: from here the same call id is another call.
+    if (n.base === "model")
+      for (const k of parked.keys()) if (k.startsWith(run)) parked.delete(k)
     if (!n.callId || (n.base !== "tool" && n.base !== "handoff")) continue
-    const key = `${canon(n.runId)} ${n.callId}`
+    const key = run + n.callId
     const before = parked.get(key)
     parked.delete(key)
     if (n.kind === "waiting") parked.set(key, n)
@@ -823,7 +828,10 @@ export function buildStructure(input: TraceInput): TraceStructure {
         c.kind === "tool" &&
         (agentOfRun.has(`${c.runId}/${c.step ?? ""}/${c.callId ?? ""}`) ||
           liveRuns.some(
-            (r) => r.parentRunId === c.runId && r.callId === c.callId
+            (r) =>
+              r.parentRunId === c.runId &&
+              r.callId === c.callId &&
+              (r.step ?? c.step) === c.step
           ))
       )
         continue

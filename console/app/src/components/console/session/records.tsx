@@ -13,7 +13,7 @@ import { count, dateTime } from "@/lib/format"
 import type { Selection } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
-import { recordText } from "./model"
+import { isOf, recordText } from "./model"
 import { useRoving } from "@/components/console/roving"
 import type { TurnItem } from "./turn"
 import {
@@ -151,13 +151,12 @@ function placesOf(items: readonly TurnItem[]) {
   return (m: SessionMark): string => {
     const item = turns.get(m.turn_key ?? "")
     if (!item) return m.turn ? `no. ${m.turn}` : ""
-    const { call_id: call, wait_id: wait } = m.fields
-    const step = item.turn.waits.find(
-      (w) =>
-        (wait !== undefined && w.wait_id === wait) ||
-        (call !== undefined && w.call_id === call)
-    )?.step
-    return typeof step === "number"
+    // A call id may come again in another step: then none is said.
+    const steps = new Set(
+      item.turn.waits.filter((w) => isOf(m, w)).map((w) => w.step)
+    )
+    const [step] = steps
+    return steps.size === 1 && typeof step === "number"
       ? stepLabel(item.position, step)
       : String(item.position)
   }

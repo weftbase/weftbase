@@ -526,7 +526,7 @@ export function heldMarker(story: CallStory, fallbackAt: string): Marker {
     .filter((x) => x.args !== undefined)
     .map((x) => ({ tool: x.tool ?? "the call", value: x.args }))
   return {
-    key: `held:${asked.wait_id ?? asked.approval_id ?? asked.call_id}`,
+    key: `held:${asked.wait_id ?? asked.approval_id ?? `${asked.call_id}/${asked.step}`}`,
     ...told,
     kind: waited ? "wait" : told.kind,
     text: waited
@@ -857,13 +857,26 @@ function markText(m: SessionMark): MarkLine {
 
 const markKey = (m: SessionMark) => `mark:${m.entry ?? ""}:${m.kind}:${m.at}`
 
+/** isOf: whether a record is of a held call: by its wait, and by the call
+ * id, which may come again in every step, only where one of them names
+ * no wait. */
+export const isOf = (
+  m: SessionMark,
+  w: Pick<HeldCall, "wait_id" | "call_id">
+): boolean => {
+  if (!m.kind.startsWith("approval.") && m.kind !== "grant.use") return false
+  const wait = str(m.fields.wait_id)
+  return wait && w.wait_id
+    ? wait === w.wait_id
+    : w.call_id === str(m.fields.call_id)
+}
+
 /** markMarkers turns a session's records into markers, each thing told
  * once: a call given to a helper session and its answer are one line,
- * and what a call's approvals did is left to the turn's waits (`told`:
- * their wait ids and call ids). */
+ * and what a call's approvals did is left to the turn's waits (`told`). */
 export function markMarkers(
   marks: readonly SessionMark[],
-  told: ReadonlySet<string> = new Set()
+  told: readonly Pick<HeldCall, "wait_id" | "call_id">[] = []
 ): Marker[] {
   const out: Marker[] = []
   const calls = new Map<string, Marker>()
@@ -871,12 +884,11 @@ export function markMarkers(
     const call = str(m.fields.call_id)
     // The receipt of a plain message: the message is a turn itself.
     if (m.kind === "receipt" && m.fields.input !== "steer") continue
-    if (m.kind.startsWith("approval.") || m.kind === "grant.use") {
-      const wait = str(m.fields.wait_id)
-      if ((wait && told.has(wait)) || (call && told.has(call))) continue
-    }
-    if (m.kind === "helper.result" && call) {
-      const asked = calls.get(call)
+    if (told.some((w) => isOf(m, w))) continue
+    // The call id alone may come again in every step.
+    const helper = `${call} ${str(m.fields.child_session)}`
+    if (m.kind === "helper.result") {
+      const asked = calls.get(helper)
       if (asked) {
         const state = HELPER_STATE[str(m.fields.state) ?? ""]
         if (state) asked.text = `Handed to a helper session: ${state}`
@@ -893,7 +905,7 @@ export function markMarkers(
       at: m.fact_at ?? m.at,
       facts: markFacts(m),
     }
-    if (m.kind === "helper.call" && call) calls.set(call, marker)
+    if (m.kind === "helper.call") calls.set(helper, marker)
     out.push(marker)
   }
   return out
@@ -960,9 +972,6 @@ const saidByNote = (t: ConversationTurn, m: SessionMark) =>
  * what came of them, and the session's records. What still waits is not
  * here (openCalls). */
 export function turnMarkers(t: ConversationTurn): Marker[] {
-  const told = new Set(
-    t.waits.flatMap((w) => (w.wait_id ? [w.wait_id, w.call_id] : [w.call_id]))
-  )
   const held: Marker[] = []
   // The same grant allowing the same tool several times is one line.
   const granted = new Map<string, { marker: Marker; line: string; n: number }>()
@@ -980,7 +989,7 @@ export function turnMarkers(t: ConversationTurn): Marker[] {
   }
   const marks = markMarkers(
     t.marks.filter((m) => !saidByNote(t, m)),
-    told
+    t.waits
   )
   return [...held, ...marks].sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
 }

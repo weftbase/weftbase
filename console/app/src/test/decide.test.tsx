@@ -243,6 +243,11 @@ function answer(url: URL, init?: RequestInit): Promise<Response> {
   }
   if (path === "agents/summary") return json({ agents: [] })
   if (path === "tools") return json({ tools: [] })
+  if (path === "sessions/s_app/turns/k9/steps/0")
+    return json({
+      turn: { step: 0 },
+      tool_calls: [{ call_id: "c9", args: { order: "1042" } }],
+    })
   return error(404, "not_found")
 }
 
@@ -1086,6 +1091,17 @@ it("shows a call of an app's session, and says where it is answered", async () =
   appWaits = []
   await moved()
   await says(/no longer waits/i)
+})
+
+it("shows no arguments of another step's call", async () => {
+  all = []
+  appWaits = [appWait()]
+  await open()
+  await says(/1042/)
+  appWaits = [appWait({ wait: { ...appWait().wait, step: null } })]
+  await moved()
+  await says(/start_return/)
+  expect(text(card())).not.toContain("1042")
 })
 
 it("does not ask for the apps' calls with a tenant's key", async () => {

@@ -259,7 +259,8 @@ function ownHeadline({
         }
       const step =
         w.step ??
-        steps.find((s) => s.calls.some((c) => c.call_id === w.call_id))?.step
+        steps.findLast((s) => s.calls.some((c) => c.call_id === w.call_id))
+          ?.step
       const tool = w.tool ?? "a call"
       const here = w.answer?.here !== false
       return {
