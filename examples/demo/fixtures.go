@@ -55,7 +55,6 @@ func route(path string) source { return source{route: func(*played) string { ret
 // fixtureTable is every file of fixtureDir and its source.
 var fixtureTable = map[string]source{
 	"compare-diff-replay.json":    golden("diff-replay"),
-	"events-ok.json":              golden("events-ok"),
 	"meta.json":                   golden("meta"),
 	"run-children-holes.json":     golden("run-children-holes"),
 	"run-fail.json":               golden("run-fail"),

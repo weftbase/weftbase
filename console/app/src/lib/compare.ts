@@ -52,11 +52,9 @@ export interface CompareStep {
   runId: string
   /** The step's ordinal in its own run. */
   step: number
-  /** Its number as its run's page shows it: counted through the chain
-   * (lib/api/chain.ts, chainStep). */
+  /** Its number as its run's page shows it: from 1, counted through the
+   * chain. */
   no: number
-  /** The span of its model call: what selects its row on the run page. */
-  spanId?: string
   name: string
   /** ok | waiting | error | … */
   status: string
@@ -132,7 +130,6 @@ export interface StepFacts {
   model?: string
   /** The span of the step's model call (the call's own, not an
    * attempt's, when both are there). */
-  spanId?: string
   /** The tools of the step that are subagents. */
   handoffs: Set<string>
 }
@@ -169,8 +166,6 @@ export function stepFacts(
         str(s.attrs["gen_ai.response.model"]) ??
         str(s.attrs["gen_ai.request.model"]) ??
         f.model
-      if (s.attrs["weft.attempt.index"] === undefined) f.spanId = s.span_id
-      else f.spanId ??= s.span_id
     }
     const from = Date.parse(s.start)
     const to = Date.parse(s.end)
@@ -269,8 +264,7 @@ function stepOf(
   return {
     runId,
     step,
-    no: before + step,
-    spanId: facts?.spanId,
+    no: before + step + 1,
     name: stepName(calls, side),
     status: side.status,
     failed: side.status === "error",
@@ -391,7 +385,7 @@ export function buildCompare(
         key: `${segment}:${r.step}`,
         segment,
         step: r.step,
-        no: (only === "b" ? base.b : base.a) + r.step,
+        no: (only === "b" ? base.b : base.a) + r.step + 1,
         kind,
         what,
         unknown: only ? [] : r.unknown.map((c) => COLUMN[c]),
@@ -418,9 +412,9 @@ function alignedNote(doc: DiffDoc): string | undefined {
   const al = doc.aligned
   if (!al) return undefined
   if (al.replay === "both")
-    return `Both runs were taken from ${al.source}: A from its step #${al.a_from}, B from its step #${al.b_from}. Steps are numbered as in that run.`
+    return `Both runs were taken from ${al.source}: A from its step ${al.a_from + 1}, B from its step ${al.b_from + 1}. Steps are numbered as in that run.`
   const [side, from] = al.replay === "a" ? ["A", al.a_from] : ["B", al.b_from]
-  return `${side} was taken from the other run at its step #${from}: the steps before it were kept, not run again.`
+  return `${side} was taken from the other run at its step ${from + 1}: the steps before it were kept, not run again.`
 }
 
 // ── What the page lists ─────────────────────────────────────────────
@@ -492,5 +486,5 @@ export function summaryOf(model: CompareModel): string {
   const first = model.rows.find(
     (r) => r.kind === "changed" || r.kind === "only_a" || r.kind === "only_b"
   )
-  return `${model.differing} of ${steps(total)} differ${model.differing === 1 ? "s" : ""}${first ? `, from step #${first.no}` : ""}.`
+  return `${model.differing} of ${steps(total)} differ${model.differing === 1 ? "s" : ""}${first ? `, from step ${first.no}` : ""}.`
 }

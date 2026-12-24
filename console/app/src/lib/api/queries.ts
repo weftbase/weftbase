@@ -21,6 +21,10 @@
 //   ["session", namespace, id, "conversation"]  the windowed conversation
 //   ["session", namespace, id, "turn", key]     one turn's timeline
 //   ["session", namespace, id, "family"]  ["run", id, "family"]
+//   ["session", namespace, id, "turn", key]     one turn's runs
+//   ["session", namespace, id, "issues"]        what went wrong in it
+//   ["steps" | "step" | "step-spans" | "step-search", …]  steps.ts: not
+//     under a session or a run, a tick reads its newest page only
 
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 import type { QueryClient } from "@tanstack/react-query"
@@ -28,7 +32,10 @@ import type { QueryClient } from "@tanstack/react-query"
 import { api, isSearch } from "./http"
 import { loadSessions, refreshConversation } from "./sessions"
 import type { ConversationView, SessionsFilter } from "./sessions"
+import { forgetSteps } from "./steps"
+import type { RunPart } from "./steps"
 import type {
+  IssuesPage,
   RunsCursor,
   RunsList,
   RunsQuery,
@@ -144,6 +151,42 @@ export const q = {
     queryOptions({
       queryKey: ["run", id, "family"],
       queryFn: () => api.runFamily(id),
+    }),
+  /** One turn, with the runs its calls started. */
+  turn: (s: SessionRef, key: string) =>
+    queryOptions({
+      queryKey: [...sessionKey(s), "turn", key],
+      queryFn: () => api.turn(s, key),
+    }),
+  /** What went wrong in a session, oldest first, by pages. */
+  sessionIssues: (s: SessionRef) =>
+    infiniteQueryOptions({
+      queryKey: [...sessionKey(s), "issues"],
+      queryFn: ({ pageParam }) =>
+        api.sessionIssues(s, { limit: ISSUES_PAGE, offset: pageParam }),
+      initialPageParam: 0,
+      getNextPageParam: (last) => last.next_offset ?? undefined,
+    }),
+  /** What went wrong in the runs that are one run to the reader, by its
+   * steps as they are numbered through. */
+  runIssues: (runs: readonly RunPart[]) =>
+    queryOptions({
+      queryKey: ["run", runs[0].id, "issues", runs.length],
+      queryFn: async (): Promise<IssuesPage> => {
+        const pages = await Promise.all(
+          runs.map((r) => api.runIssues(r.id, { limit: ISSUES_PAGE }))
+        )
+        return {
+          total: pages.reduce((n, p) => n + p.total, 0),
+          next_offset: null,
+          issues: pages.flatMap((p, i) =>
+            p.issues.map((x) => ({
+              ...x,
+              step: x.step === null ? null : x.step + runs[i].before,
+            }))
+          ),
+        }
+      },
     }),
   traces: (query: { notRun?: boolean; limit?: number } = {}) =>
     queryOptions({
@@ -297,6 +340,7 @@ async function runsWithPublicId(
       }
 }
 
+const ISSUES_PAGE = 100
 /** Rows per page of the Approvals inbox. */
 export const APPROVALS_PAGE = 50
 /** The key of q.conversationWindow(s). */
@@ -319,6 +363,7 @@ export function forget(
     | { session: SessionRef; runs?: undefined }
 ) {
   for (const id of what.runs ?? []) qc.removeQueries({ queryKey: ["run", id] })
+  forgetSteps(qc, what)
   if (!what.runs) {
     // A whole session: its page and every turn's run.
     qc.removeQueries({ queryKey: sessionKey(what.session) })

@@ -1,4 +1,4 @@
-// The run page's actions: one steer per send, Cancel wherever a run can
+// The actions of the workspace: one steer per send, Cancel wherever a run can
 // be cancelled (with its error on screen), only web addresses as "Open
 // in app", and a delete that leaves no stale cache behind.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -14,7 +14,9 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ApiError } from "@/lib/api/errors"
 import type * as HttpModule from "@/lib/api/http"
-import { RunActions, appUrl } from "@/components/console/run/actions"
+import { RunActions } from "@/components/console/session/actions"
+import { appUrl } from "@/components/console/session/header"
+import { WorkspaceMenu } from "@/components/console/session/menu"
 import type { RunStatus } from "@/lib/api/types"
 
 const { navigate } = vi.hoisted(() => ({ navigate: vi.fn() }))
@@ -40,19 +42,10 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-const mount = (
-  status: RunStatus,
-  extra: Partial<React.ComponentProps<typeof RunActions>> = {},
-  qc = new QueryClient()
-) =>
+const mount = (status: RunStatus) =>
   render(
-    <QueryClientProvider client={qc}>
-      <RunActions
-        runId="run_1"
-        status={status}
-        hasChildren={false}
-        {...extra}
-      />
+    <QueryClientProvider client={new QueryClient()}>
+      <RunActions runId="run_1" status={status} />
     </QueryClientProvider>
   )
 
@@ -132,13 +125,17 @@ describe("Delete", () => {
     ])
       qc.setQueryData(key, { id: "x" })
     const spy = vi.spyOn(qc, "invalidateQueries")
-    mount(
-      "succeeded",
-      {
-        chainIds: ["run_0", "run_1"],
-        session: { session_id: "ses_1", namespace: "shop" },
-      },
-      qc
+    render(
+      <QueryClientProvider client={qc}>
+        <WorkspaceMenu
+          session={{ session_id: "ses_1", namespace: "shop" }}
+          run={{
+            ids: ["run_0", "run_1"],
+            title: "The run of turn 1",
+            hasChildren: false,
+          }}
+        />
+      </QueryClientProvider>
     )
     fireEvent.pointerDown(
       screen.getByRole("button", { name: "More actions" }),

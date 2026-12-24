@@ -29,7 +29,19 @@ const SHORTCUTS: { title: string; keys: [string[], string][] }[] = [
     ],
   },
   {
-    title: "A run's timeline",
+    title: "A session or a run",
+    keys: [
+      [["n"], "Next problem"],
+      [["w"], "Next call that waits for a decision"],
+      [["/"], "Go to a step, or find a tool"],
+      [["↑", "↓"], "Move in the outline (also j and k)"],
+      [["←", "→"], "Fold or unfold a turn"],
+      [["Enter"], "Open what is recorded of it"],
+      [["Esc"], "Close it"],
+    ],
+  },
+  {
+    title: "Its timeline",
     keys: [
       [["↑", "↓"], "Move between steps"],
       [["←", "→"], "Fold or unfold a step"],

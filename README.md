@@ -152,8 +152,8 @@ curl -H "$AUTH" $API/runs -d '{"agent":"support","input":{"prompt":"Where is ord
 ```
 
 **5. See it.** The answer to `curl` has the run's `id`. In the Console the
-run is under Runs: open it for its steps, its tool call and the
-transcript. From the terminal:
+run is under Runs: open it for its steps, its tool call and what
+the model read and wrote. From the terminal:
 
 ```sh
 weftbase runs              # the newest runs

@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils"
 
 // A conversation as a person reads it: who spoke, what they said, and
 // each tool call and tool result folded to one line that opens in place.
-// Used by the Transcript tab and by a model call's Input and Output.
+// Used by the inspector: what a step read and wrote.
 
 const ROLE: Record<string, string> = {
   system: "System",

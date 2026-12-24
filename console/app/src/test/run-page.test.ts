@@ -1,33 +1,16 @@
 // The run page's logic that is not the waterfall's drawing: a child run
-// in flight, a model call's attempts, the steps and logs of a chain.
+// in flight, a model call's attempts, its parts, its steps and logs.
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { wholeOf } from "@/components/console/run/transcript-tab"
-import {
-  describeWait,
-  liveRunOf,
-  versionOf,
-} from "@/components/console/run/use-run"
+import { liveRunOf } from "@/components/console/session/timeline-input"
 import { buildTrace } from "@/components/console/trace-waterfall/model"
-import {
-  chainStep,
-  chainSteps,
-  loadLogsRound,
-  locateStep,
-  logFrontier,
-  stepsBefore,
-  treeRunIds,
-  waitOf,
-} from "@/lib/api/chain"
+import { stepsBefore } from "@/lib/api/chain"
 import type { ChainView } from "@/lib/api/chain"
 import { api } from "@/lib/api/http"
-import type {
-  LogsPage,
-  RunDetail,
-  RunRow,
-  Span,
-  Transcript,
-} from "@/lib/api/types"
+import { loadLogsRound, logFrontier } from "@/lib/api/logs"
+import { chosenBy, stepParts } from "@/lib/api/run-parts"
+import { partOf } from "@/lib/api/steps"
+import type { LogsPage, RunDetail, RunRow, Span } from "@/lib/api/types"
 import { offset } from "@/lib/format"
 
 const T0 = Date.parse("2026-01-01T00:00:00Z")
@@ -226,20 +209,13 @@ describe("the steps of a chain", () => {
   // Parked after 2 steps, resumed for 1, parked again, resumed for 1.
   const chain = chainOf([run("a", 2), run("b", 1), run("c", 1)])
 
-  it("are numbered through its runs", () => {
-    expect(chainSteps(chain)).toBe(4)
-    expect(chainStep(chain, "a", 1)).toBe(1)
-    expect(chainStep(chain, "b", 0)).toBe(2)
-    expect(chainStep(chain, "c", 0)).toBe(3)
-    // A child run keeps its own numbering.
-    expect(chainStep(chain, "a/1/call", 0)).toBeUndefined()
-  })
+  const parts = stepParts(chain.runs)
 
   it("map back to the run that took them", () => {
-    expect(locateStep(chain, 0)).toMatchObject({ run: { id: "a" }, step: 0 })
-    expect(locateStep(chain, 1)).toMatchObject({ run: { id: "a" }, step: 1 })
-    expect(locateStep(chain, 2)).toMatchObject({ run: { id: "b" }, step: 0 })
-    expect(locateStep(chain, 3)).toMatchObject({ run: { id: "c" }, step: 0 })
+    expect(partOf(parts, 0)).toMatchObject({ id: "a", step: 0 })
+    expect(partOf(parts, 1)).toMatchObject({ id: "a", step: 1 })
+    expect(partOf(parts, 2)).toMatchObject({ id: "b", step: 0 })
+    expect(partOf(parts, 3)).toMatchObject({ id: "c", step: 0 })
   })
 
   it("start where the run says its own begin", () => {
@@ -247,61 +223,13 @@ describe("the steps of a chain", () => {
     const own = (id: string, steps: number, own_first_step: number) =>
       ({ ...run(id, steps), own_first_step }) as RunDetail
     const c = chainOf([own("a", 2, 3), own("b", 1, 5)])
-    expect(chainStep(c, "a", 3)).toBe(0)
-    expect(chainStep(c, "b", 5)).toBe(2)
-    expect(locateStep(c, 0)).toMatchObject({ run: { id: "a" }, step: 3 })
-    expect(locateStep(c, 2)).toMatchObject({ run: { id: "b" }, step: 5 })
     expect(stepsBefore(c, "b")).toBe(2)
     expect(stepsBefore(c, "x")).toBeUndefined()
-  })
-
-  it("read as one conversation", () => {
-    const msg = (text: string) => ({
-      role: "user" as const,
-      content: [{ type: "text" as const, text }],
-    })
-    const doc = (
-      ...batches: [input: boolean, ...texts: string[]][]
-    ): Transcript => ({
-      batches: batches.map(([input, ...texts], index) => ({
-        index,
-        step: 0,
-        input,
-        messages: texts.map(msg),
-      })),
-    })
-    const text = (docs: (Transcript | undefined)[]) =>
-      wholeOf(docs).map((m) => (m.content[0] as { text: string }).text)
-    // The resume's input repeats what the parked run recorded.
-    expect(
-      text([
-        doc([true, "q"], [false, "call"]),
-        doc([true, "q", "call"], [false, "result", "done"]),
-      ])
-    ).toEqual(["q", "call", "result", "done"])
-    // Nothing recorded for the parked run: the resume's input is all there is.
-    expect(text([doc(), doc([true, "q", "call"], [false, "done"])])).toEqual([
-      "q",
-      "call",
-      "done",
-    ])
   })
 })
 
 describe("the logs of a tree", () => {
   afterEach(() => vi.restoreAllMocks())
-
-  it("are read for every run: the chain, its children, and what the spans name", () => {
-    const chain = chainOf(
-      [run("a", 1, [row({ id: "a/0/x", started: iso(50) })]), run("b", 1)],
-      [
-        span("1", "", "chat", "m", 10, 20, "a"),
-        span("2", "", "chat", "m", 30, 40, "a/0/x/0/y"),
-        span("3", "", "chat", "m", 60, 70, "a/0/x"),
-      ]
-    )
-    expect(treeRunIds(chain)).toEqual(["a", "b", "a/0/x/0/y", "a/0/x"])
-  })
 
   const page = (from: number, n: number, more: boolean): LogsPage => ({
     logs: Array.from({ length: n }, (_, i) => ({
@@ -372,33 +300,6 @@ describe("offset", () => {
   })
 })
 
-describe("who decided a wait", () => {
-  const wait = waitOf({
-    run: "a",
-    resumed_by: "b",
-    from: iso(0),
-    to: iso(5000),
-    approvals: [],
-    decided_by: [
-      { kind: "operator", id: "op_maria" },
-      { kind: "key", id: "key_01ABCD4HH1" },
-    ],
-  })
-
-  it("is named as everywhere else, the signed-in operator as you", () => {
-    expect(describeWait(wait)).toBe(
-      "Decided by operator op_maria, API key …4HH1"
-    )
-    expect(describeWait(wait, { kind: "operator", id: "op_maria" })).toBe(
-      "Decided by you, API key …4HH1"
-    )
-  })
-
-  it("says nothing while the wait lasts", () => {
-    expect(describeWait({ ...wait, to: null })).toBeUndefined()
-  })
-})
-
 describe("the version of a resumed run", () => {
   const admitted = (id: string, version: string, via: string) =>
     ({
@@ -406,34 +307,24 @@ describe("the version of a resumed run", () => {
       agent_version: { id: version, number: 1, labels: ["staging"] },
       resolved_via: via,
     }) as unknown as RunDetail
-  it("was resolved as the server says of the run that chose it", () => {
-    // The resume is pinned to the version the parked run ran.
-    expect(
-      versionOf([
-        admitted("a", "v1", "label:staging"),
-        admitted("b", "v1", "pin"),
-      ]).resolvedVia
-    ).toBe("label:staging")
+  it("was chosen by the part that first ran on it", () => {
+    // What goes on is pinned to the version the part before it ran.
+    const parts = [
+      admitted("a", "v1", "label:staging"),
+      admitted("b", "v1", "pin"),
+    ]
+    expect(chosenBy(parts, "b")).toBe("label:staging")
   })
   it("is a pin where the run itself asked for one", () => {
-    expect(versionOf([admitted("a", "v1", "pin")]).resolvedVia).toBe("pin")
+    expect(chosenBy([admitted("a", "v1", "pin")], "a")).toBe("pin")
   })
-  it("names the move where a resume went on with another version", () => {
-    expect(
-      versionOf([
-        admitted("a", "v1", "label:prod"),
-        admitted("b", "v2", "migrate"),
-        admitted("c", "v2", "pin"),
-      ])
-    ).toMatchObject({ id: "v2", resolvedVia: "migrate" })
-  })
-  it("is empty for a run the server did not admit", () => {
-    expect(versionOf([{ id: "a" } as RunDetail])).toEqual({
-      id: undefined,
-      number: undefined,
-      labels: [],
-      resolvedVia: undefined,
-      drift: false,
-    })
+  it("names the move where a part went on with another version", () => {
+    const parts = [
+      admitted("a", "v1", "label:prod"),
+      admitted("b", "v2", "migrate"),
+      admitted("c", "v2", "pin"),
+    ]
+    expect(chosenBy(parts, "c")).toBe("migrate")
+    expect(chosenBy(parts, "a")).toBe("label:prod")
   })
 })

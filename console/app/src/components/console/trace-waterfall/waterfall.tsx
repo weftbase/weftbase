@@ -41,10 +41,8 @@ const OVERSCAN = 6
 // The name column: sized to its names until a person drags the divider.
 const NAME_MIN = 160
 const NAME_MAX = 640
-const NAME_AUTO: Record<"full" | "compact", [number, number]> = {
-  full: [200, 440],
-  compact: [180, 340],
-}
+const NAME_AUTO_MIN = 200
+const NAME_AUTO_MAX = 440
 /** Under this the rows drop what their icons and tooltips say. */
 const NARROW = 480
 // The chart keeps at least this much when the divider is dragged.
@@ -62,19 +60,13 @@ export interface TraceWaterfallProps {
   /** What a bar's length stands for. Tokens and cost are drawn as a share
    * of the largest bar shown. */
   measure?: Measure
-  /** No toolbar, strip or legend: for a session turn. The
-   * container grows with its rows up to `maxHeight`. */
-  compact?: boolean
-  /** Draw the stat strip inside the container (a raw trace). The run
-   * page draws its own above the tabs and leaves this off. */
+  /** Draw the stat strip inside the container (a raw trace). */
   strip?: boolean
-  /** Compact mode: the tallest the rows area gets, in pixels. */
-  maxHeight?: number
   /** Shown instead of rows when there are no spans. */
   empty?: React.ReactNode
   /** The live stream's state, for the pill; shown while the view is live. */
   stream?: "connecting" | "live" | "reconnecting"
-  /** Take the keyboard on mount (the run page's timeline). */
+  /** Take the keyboard on mount (a raw trace). */
   autoFocus?: boolean
   /** Names the remembered name-column width. */
   id?: string
@@ -105,9 +97,7 @@ function Waterfall({
   selected,
   onSelect,
   measure = "time",
-  compact = false,
   strip = false,
-  maxHeight = 360,
   empty,
   stream,
   autoFocus = false,
@@ -193,14 +183,16 @@ function Waterfall({
   // The name column: as wide as the person made it, else as wide as its
   // names need, within bounds. In a narrow container the names give way
   // first.
-  const [autoMin, autoMax] = NAME_AUTO[compact ? "compact" : "full"]
   const narrow = size.w > 0 && size.w < NARROW
   const fonts = useFontsReady()
   const autoName = React.useMemo(
     () =>
-      Math.min(autoMax, Math.max(autoMin, nameWidthOf(model.nodes, narrow))),
+      Math.min(
+        NAME_AUTO_MAX,
+        Math.max(NAME_AUTO_MIN, nameWidthOf(model.nodes, narrow))
+      ),
     // Measured again when the page's fonts have loaded.
-    [model.nodes, autoMin, autoMax, fonts, narrow]
+    [model.nodes, fonts, narrow]
   )
   const chosenName = Number(storedName) || undefined
   // The widest the divider goes here: the chart keeps its minimum.
@@ -298,14 +290,10 @@ function Waterfall({
     if (autoFocus) scroller.current?.focus({ preventScroll: true })
   }, [autoFocus])
 
-  // "/" and ⌘F focus the search (full mode only: one search per page).
+  // ⌘F focuses the search; "/" is the page's own box.
   React.useEffect(() => {
-    if (compact) return
     const onKey = (e: KeyboardEvent) => {
-      const find = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f"
-      const slash =
-        e.key === "/" && !e.metaKey && !e.ctrlKey && !typing(e.target)
-      if (!find && !slash) return
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "f") return
       if (!root.current?.offsetParent) return // not on screen (another tab)
       e.preventDefault()
       search.current?.focus()
@@ -313,7 +301,7 @@ function Waterfall({
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
-  }, [compact])
+  }, [])
 
   // Zoom: ctrl+wheel and pinch (which browsers report as ctrl+wheel);
   // a sideways wheel pans a zoomed chart.
@@ -488,7 +476,7 @@ function Waterfall({
   }
 
   // Windowing: only the rows near the viewport are in the DOM.
-  const viewH = compact ? Math.min(rows.length * ROW, maxHeight) : size.h || 400
+  const viewH = size.h || 400
   const first = Math.max(0, Math.floor(scrollTop / ROW) - OVERSCAN)
   const last = Math.min(
     rows.length,
@@ -572,86 +560,83 @@ function Waterfall({
     <div
       ref={root}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-alert border bg-card",
-        !compact && "h-full",
+        "flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-alert border bg-card",
         className
       )}
     >
-      {!compact && (
-        <div className="flex h-9 flex-none items-center gap-2 border-b pr-2 pl-3">
-          <span className="text-sm font-medium">Trace</span>
-          {live && <LivePill state={stream ?? "live"} />}
-          <div className="ml-auto flex min-w-0 items-center gap-1">
-            {zoom && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setZoom(null)}
-                title="Reset zoom (0, or double-click the ruler)"
-              >
-                <ZoomOutIcon />
-                Reset zoom
-              </Button>
-            )}
+      <div className="flex h-9 flex-none items-center gap-2 border-b pr-2 pl-3">
+        <span className="text-sm font-medium">Trace</span>
+        {live && <LivePill state={stream ?? "live"} />}
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          {zoom && (
             <Button
-              size="icon-sm"
+              size="sm"
               variant="ghost"
-              aria-label="Expand all"
-              title="Expand all"
-              disabled={filtering}
-              onClick={() => setCollapsed(new Set())}
+              onClick={() => setZoom(null)}
+              title="Reset zoom (0, or double-click the ruler)"
             >
-              <ChevronsUpDownIcon />
+              <ZoomOutIcon />
+              Reset zoom
             </Button>
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Collapse all"
-              title="Collapse all"
-              disabled={filtering}
-              onClick={() => {
-                const all = allExpandable(model)
-                for (const r of model.roots) all.delete(r.id)
-                setCollapsed(all)
+          )}
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Expand all"
+            title="Expand all"
+            disabled={filtering}
+            onClick={() => setCollapsed(new Set())}
+          >
+            <ChevronsUpDownIcon />
+          </Button>
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="Collapse all"
+            title="Collapse all"
+            disabled={filtering}
+            onClick={() => {
+              const all = allExpandable(model)
+              for (const r of model.roots) all.delete(r.id)
+              setCollapsed(all)
+            }}
+          >
+            <ChevronsDownUpIcon />
+          </Button>
+          <label className="relative flex h-7 w-56 min-w-0 items-center">
+            <SearchIcon className="pointer-events-none absolute left-2 size-3.5 text-subtle-foreground" />
+            <input
+              ref={search}
+              type="search"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                if (scroller.current) scroller.current.scrollTop = 0
               }}
-            >
-              <ChevronsDownUpIcon />
-            </Button>
-            <label className="relative flex h-7 w-56 min-w-0 items-center">
-              <SearchIcon className="pointer-events-none absolute left-2 size-3.5 text-subtle-foreground" />
-              <input
-                ref={search}
-                type="search"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value)
-                  if (scroller.current) scroller.current.scrollTop = 0
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    e.stopPropagation()
-                    if (query) setQuery("")
-                    else scroller.current?.focus()
-                  } else if (e.key === "Enter" || e.key === "ArrowDown") {
-                    e.preventDefault()
-                    const hit = rows.find((r) => !r.expandable) ?? rows.at(0)
-                    if (hit) setCursor(hit.node.id)
-                    scroller.current?.focus()
-                  }
-                }}
-                placeholder="Search steps"
-                aria-label="Search steps"
-                className="h-7 w-full min-w-0 rounded-input border border-input bg-input-background pr-9 pl-7 text-sm outline-none placeholder:text-subtle-foreground focus-visible:border-ring [&::-webkit-search-cancel-button]:hidden"
-              />
-              <Kbd size="sm" className="absolute right-1.5">
-                ⌘F
-              </Kbd>
-            </label>
-          </div>
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.stopPropagation()
+                  if (query) setQuery("")
+                  else scroller.current?.focus()
+                } else if (e.key === "Enter" || e.key === "ArrowDown") {
+                  e.preventDefault()
+                  const hit = rows.find((r) => !r.expandable) ?? rows.at(0)
+                  if (hit) setCursor(hit.node.id)
+                  scroller.current?.focus()
+                }
+              }}
+              placeholder="Search steps"
+              aria-label="Search steps"
+              className="h-7 w-full min-w-0 rounded-input border border-input bg-input-background pr-9 pl-7 text-sm outline-none placeholder:text-subtle-foreground focus-visible:border-ring [&::-webkit-search-cancel-button]:hidden"
+            />
+            <Kbd size="sm" className="absolute right-1.5">
+              ⌘F
+            </Kbd>
+          </label>
         </div>
-      )}
+      </div>
 
-      {strip && !compact && <Strip view={view} />}
+      {strip && <Strip view={view} />}
       {model.repaired && (
         <p
           role="note"
@@ -661,9 +646,7 @@ function Waterfall({
         </p>
       )}
 
-      <div
-        className={cn("relative flex min-h-0 flex-col", !compact && "flex-1")}
-      >
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {/* "Steps" over the names, the ruler over the chart. */}
         <div
           className="flex h-7 flex-none border-b text-xs text-muted-foreground"
@@ -731,10 +714,7 @@ function Waterfall({
           </div>
         </div>
 
-        <div
-          className={cn("relative min-h-0", !compact && "flex-1")}
-          style={compact ? { height: Math.max(viewH, ROW * 2) } : undefined}
-        >
+        <div className="relative min-h-0 flex-1">
           {/* Behind the rows: gridlines. */}
           <div
             aria-hidden
@@ -832,16 +812,14 @@ function Waterfall({
         />
       </div>
 
-      {!compact && (
-        <Legend
-          model={model}
-          kinds={kinds}
-          onKinds={(k) => {
-            setKinds(k)
-            if (scroller.current) scroller.current.scrollTop = 0
-          }}
-        />
-      )}
+      <Legend
+        model={model}
+        kinds={kinds}
+        onKinds={(k) => {
+          setKinds(k)
+          if (scroller.current) scroller.current.scrollTop = 0
+        }}
+      />
 
       {tip && <Tip tip={tip} model={view.model} />}
     </div>

@@ -4,12 +4,17 @@ import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, it } from "vitest"
 
 import { approvalOnScreen } from "@/components/console/app-shell"
-import { chainQuery } from "@/lib/api/chain"
-import type { ChainView } from "@/lib/api/chain"
+import { conversationKey } from "@/lib/api/queries"
+import { runPartsQuery } from "@/lib/api/run-parts"
+import type { RunDetail } from "@/lib/api/types"
 
-const on = (routeId: string, params: Record<string, unknown> = {}) => [
-  { routeId: "__root__", params },
-  { routeId, params },
+const on = (
+  routeId: string,
+  params: Record<string, unknown> = {},
+  search: object = {}
+) => [
+  { routeId: "__root__", params, search },
+  { routeId, params, search },
 ]
 
 describe("the approval toast", () => {
@@ -28,12 +33,26 @@ describe("the approval toast", () => {
   })
 
   it("knows a run that continues the one on the page", () => {
-    qc.setQueryData(chainQuery("run_a").queryKey, {
-      runs: [{ id: "run_a" }, { id: "run_a2" }],
-    } as unknown as ChainView)
+    qc.setQueryData(runPartsQuery("run_a").queryKey, [
+      { id: "run_a" },
+      { id: "run_a2" },
+    ] as RunDetail[])
     const page = on("/runs/$runId", { runId: "run_a" })
     expect(approvalOnScreen(page, "run_a2", qc)).toBe(true)
     expect(approvalOnScreen(page, "run_c", qc)).toBe(false)
+  })
+
+  it("is not raised on the page of the session that asks", () => {
+    const session = { session_id: "s1", namespace: "shop" }
+    qc.setQueryData(conversationKey(session), {
+      turns: [{ first_run_id: "run_s", last_run_id: "run_s2" }],
+    })
+    const page = (namespace?: string) =>
+      on("/sessions/$sessionId", { sessionId: "s1" }, { namespace })
+    expect(approvalOnScreen(page("shop"), "run_s2", qc)).toBe(true)
+    expect(approvalOnScreen(page("shop"), "run_b", qc)).toBe(false)
+    // The same id in another namespace is another session.
+    expect(approvalOnScreen(page(), "run_s2", qc)).toBe(false)
   })
 
   it("is raised everywhere else", () => {

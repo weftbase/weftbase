@@ -144,19 +144,32 @@ export const validateRuns = (s: Raw): RunsSearch => ({
   sort: oneOf(s.sort, RUNS_SORTS),
 })
 
-export const RUN_TABS = ["timeline", "transcript", "logs", "details"] as const
-export interface RunSearch {
-  tab?: (typeof RUN_TABS)[number]
-  /** The span selected in the waterfall. */
-  span?: string
-  /** The step the transcript is shown as of. */
+// ── A session or a run, open ─────────────────────────────────────────
+/** What the workspace shows in its middle; absent: the conversation. */
+export const VIEWS = ["timeline"] as const
+/** What is chosen in it. Steps are counted from 0 here and in the API;
+ * the page shows them from 1. */
+export interface Selection {
+  /** A turn, by its key. */
+  turn?: string
+  /** A run a call of that turn started: `step` and `call` are its own. */
+  run?: string
   step?: number
+  call?: string
 }
-export const validateRun = (s: Raw): RunSearch => ({
-  tab: oneOf(s.tab, RUN_TABS),
-  span: str(s.span),
-  step: num(s.step),
-})
+export interface RunSearch extends Omit<Selection, "turn"> {
+  view?: (typeof VIEWS)[number]
+}
+export const validateRun = (s: Raw): RunSearch => {
+  const step = num(s.step)
+  return {
+    view: oneOf(s.view, VIEWS),
+    run: str(s.run),
+    step,
+    // A call is one of its step's.
+    call: step === undefined ? undefined : str(s.call),
+  }
+}
 
 // ── Sessions ────────────────────────────────────────────────────────
 /** What the list filters on: the newest turn's status, but for waiting
@@ -184,23 +197,25 @@ export const validateSessions = (s: Raw): SessionsSearch => ({
   agent: str(s.agent),
 })
 
-export interface SessionSearch {
+export interface SessionSearch extends RunSearch, Selection {
   /** With the id in the path, which session; absent for the empty one. */
   namespace?: string
-  /** The turn whose waterfall is open: its key. */
-  turn?: string
 }
-export const validateSession = (s: Raw): SessionSearch => ({
-  namespace: str(s.namespace),
-  turn: str(s.turn),
-})
+export const validateSession = (s: Raw): SessionSearch => {
+  const turn = str(s.turn)
+  return {
+    namespace: str(s.namespace),
+    turn,
+    ...validateRun(turn ? s : { view: s.view }),
+  }
+}
 
-/** sessionLink: the link to a session's page, at one of its turns. */
-export const sessionLink = (s: SessionRef, turn?: string) =>
+/** sessionLink: the link to a session's page, at what is chosen in it. */
+export const sessionLink = (s: SessionRef, at: Selection = {}) =>
   ({
     to: "/sessions/$sessionId",
     params: { sessionId: s.session_id },
-    search: { namespace: s.namespace, turn } satisfies SessionSearch,
+    search: { namespace: s.namespace, ...at } satisfies SessionSearch,
   }) as const
 
 // ── Traces, agents, approvals ───────────────────────────────────────

@@ -53,15 +53,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { WeftbaseBrand } from "@/components/ui/weftbase-logo"
-import { chainQuery } from "@/lib/api/chain"
+import { runPartsQuery } from "@/lib/api/run-parts"
 import { ApiError } from "@/lib/api/errors"
-import type { ChainView } from "@/lib/api/chain"
 import { api } from "@/lib/api/http"
 import { useApprovalsLive, useRunsLive } from "@/lib/api/live"
-import { q } from "@/lib/api/queries"
+import { conversationKey, q } from "@/lib/api/queries"
+import type { ConversationView } from "@/lib/api/sessions"
 import type { StreamState } from "@/lib/api/stream"
 import type { Meta } from "@/lib/api/types"
 import { usePref } from "@/lib/prefs"
+import type { SessionSearch } from "@/lib/search"
 import { dateTime } from "@/lib/format"
 import { setTheme, useTheme } from "@/lib/theme"
 import type { ThemePref } from "@/lib/theme"
@@ -184,11 +185,11 @@ function ResponsiveNavLink(props: React.ComponentProps<typeof NavLink>) {
 function useNarrow(): boolean {
   return React.useSyncExternalStore(
     (l) => {
-      const mq = matchMedia("(max-width: 1000px)")
+      const mq = matchMedia("(width < 1000px)")
       mq.addEventListener("change", l)
       return () => mq.removeEventListener("change", l)
     },
-    () => matchMedia("(max-width: 1000px)").matches,
+    () => matchMedia("(width < 1000px)").matches,
     () => false
   )
 }
@@ -454,23 +455,41 @@ const APPROVAL_TOAST_MS = 6000
 const APPROVAL_TOAST_QUIET_MS = 5000
 
 /** Whether an approval asked for by `runId` is already in front of the
- * person: the inbox is open, or the page is that run's (the run itself,
- * its parent's, or any run of the chain it continues: a run that parked,
- * resumed and parked again is one run on one page). */
+ * person: the inbox is open, or the page shows that run: its own (a run
+ * that parked, resumed and parked again is one run on one page), its
+ * parent's, or that of the session it is a turn of. */
 export function approvalOnScreen(
-  matches: readonly { routeId: string; params: Record<string, unknown> }[],
+  matches: readonly {
+    routeId: string
+    params: Record<string, unknown>
+    search: object
+  }[],
   runId: string,
   qc: QueryClient
 ): boolean {
   for (const m of matches) {
     if (m.routeId === "/approvals/") return true
-    if (m.routeId !== "/runs/$runId" || runId === "") continue
-    const shown = String(m.params.runId)
     // A subagent's run is `<parent>/<step>/<call>`: its parent's page
     // shows it.
-    if (shown === runId || shown === runId.split("/")[0]) return true
-    const chain = qc.getQueryData<ChainView>(chainQuery(shown).queryKey)
-    if (chain?.runs.some((r) => r.id === runId.split("/")[0])) return true
+    const root = runId.split("/")[0]
+    if (root === "") continue
+    if (m.routeId === "/runs/$runId") {
+      const shown = String(m.params.runId)
+      if (shown === root) return true
+      const parts = qc.getQueryData(runPartsQuery(shown).queryKey)
+      if (parts?.some((r) => r.id === root)) return true
+    }
+    if (m.routeId === "/sessions/$sessionId") {
+      const { turns = [] } =
+        qc.getQueryData<ConversationView>(
+          conversationKey({
+            session_id: String(m.params.sessionId),
+            namespace: (m.search as SessionSearch).namespace,
+          })
+        ) ?? {}
+      if (turns.some((t) => [t.first_run_id, t.last_run_id].includes(root)))
+        return true
+    }
   }
   return false
 }

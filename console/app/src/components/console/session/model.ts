@@ -8,6 +8,7 @@
 import { actorText } from "@/lib/actor"
 import type { ActorLike } from "@/lib/actor"
 import type { ConversationView } from "@/lib/api/sessions"
+import { revisionOf } from "@/lib/api/steps"
 import type {
   Approval,
   ConversationTurn,
@@ -40,6 +41,25 @@ function shortDuration(ms: number): string {
 const isOpen = (t: Pick<ConversationTurn, "status">) =>
   t.status === "running" || t.status === "waiting" || t.status === "queued"
 
+/** closedWaits: how long the waits that ended took; the time two of them
+ * shared is counted once. */
+function closedWaits(waits: readonly HeldCall[]): number {
+  let sum = 0
+  let until = -Infinity
+  const spans = waits
+    .map((w) => [
+      Date.parse(w.requested_at ?? ""),
+      Date.parse(w.closed_at ?? ""),
+    ])
+    .filter(([from, to]) => to >= from)
+    .sort((a, b) => a[0] - b[0])
+  for (const [from, to] of spans) {
+    sum += Math.max(0, to - Math.max(from, until))
+    until = Math.max(until, to)
+  }
+  return sum
+}
+
 /** turnTimes: the turn's own time, and how long a person had it. An
  * open turn is measured to now, one whose end is not stored to when it
  * was last heard of. */
@@ -49,7 +69,8 @@ export function turnTimes(
 ): { own: number; waited: number } {
   const going = t.status === "waiting" && t.waiting
   const waited =
-    t.waited_ms +
+    // The row counts the waits that ended once the turn is over.
+    (isOpen(t) ? Math.max(t.waited_ms, closedWaits(t.waits)) : t.waited_ms) +
     (going ? Math.max(0, now - Date.parse(t.waiting?.oldest ?? "")) : 0)
   if (t.duration_ms !== null) return { own: t.duration_ms, waited }
   const end = isOpen(t) ? now : Date.parse(t.finished ?? t.last_seen)
@@ -918,6 +939,10 @@ export type Item =
       wait?: OpenWait
       note: TurnNote | null
       offPath: boolean
+      /** What the turn says of its steps: another one means they may
+       * have changed. Every reader of the steps goes by this one: two
+       * that differ would each make the other read again, for ever. */
+      revision: string
       /** The position of the turn whose message ended this one. */
       endedBy?: number
     }
@@ -1009,6 +1034,7 @@ export function buildItems(
       wait: openWait(turn, now, me),
       note: turnNote(turn, endedBy),
       offPath: offPath(turn),
+      revision: revisionOf(turn),
       endedBy,
     })
   }

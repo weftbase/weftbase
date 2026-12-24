@@ -245,3 +245,17 @@ export async function loadEarlier(
   }
   return pages
 }
+
+/** loadBackTo reads the turns from the page that holds turn `key` up to
+ * the turn at index `to`: what a link to an old turn needs. */
+export async function loadBackTo(
+  session: SessionRef,
+  key: string,
+  to: number
+): Promise<Conversation[]> {
+  const { offset } = await api.conversation(session, {
+    at: key,
+    limit: TURNS_PAGE,
+  })
+  return loadEarlier(session, offset, to)
+}

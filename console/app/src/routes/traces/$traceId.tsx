@@ -6,7 +6,7 @@ import * as React from "react"
 import { CopyId } from "@/components/console/copy-id"
 import { ErrorState } from "@/components/console/empty-state"
 import { Page, PageHeader } from "@/components/console/page-header"
-import { SpanDetail } from "@/components/console/run/span-detail"
+import { SpanDetail } from "@/components/console/span-detail"
 import { SplitPane } from "@/components/console/split-pane"
 import {
   TraceWaterfall,
@@ -18,10 +18,9 @@ import { useSetSearch, validateTrace } from "@/lib/search"
 import type { TraceSearch } from "@/lib/search"
 
 // A raw trace: every span of one trace id, whether or not a weft run is
-// in it. The same waterfall as a run's timeline, with neutral rows for
+// in it. The same waterfall as a session's timeline, with neutral rows for
 // stock spans; a span's detail is its timing and attributes. Reached
-// from the Traces tab of Runs and from a run's Details ("Open whole
-// trace").
+// from the Traces tab of Runs and from the ids of a run.
 export const Route = createFileRoute("/traces/$traceId")({
   validateSearch: validateTrace,
   head: () => ({ meta: [{ title: "Trace · weftbase" }] }),
@@ -111,7 +110,6 @@ function TracePage() {
                     key={node.id}
                     node={node}
                     model={view.model}
-                    onSelect={select}
                     onClose={() => select(undefined)}
                   />
                 )

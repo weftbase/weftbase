@@ -11,8 +11,8 @@
       "asked": "Hi, has order #1042 shipped yet?",
       "answered": null,
       "from": null,
-      "started": "2026-12-24T03:52:12.365181411Z",
-      "finished": "2026-12-24T03:52:38.611472547Z",
+      "started": "2026-12-24T04:26:50.697095531Z",
+      "finished": "2026-12-24T04:27:16.940480213Z",
       "usage": {
         "input_tokens": 9120,
         "output_tokens": 480
@@ -42,8 +42,8 @@
         "step": 0,
         "call_id": "call_loyalty_45"
       },
-      "started": "2026-12-24T03:52:33.000988876Z",
-      "finished": "2026-12-24T03:52:34.403315783Z",
+      "started": "2026-12-24T04:27:11.329618769Z",
+      "finished": "2026-12-24T04:27:12.732267686Z",
       "usage": {
         "input_tokens": 290,
         "output_tokens": 34
@@ -72,8 +72,8 @@
         "step": 0,
         "call_id": "call_price_check_46"
       },
-      "started": "2026-12-24T03:52:35.706857247Z",
-      "finished": "2026-12-24T03:52:37.909766304Z",
+      "started": "2026-12-24T04:27:14.035980589Z",
+      "finished": "2026-12-24T04:27:16.238753099Z",
       "usage": {
         "input_tokens": 370,
         "output_tokens": 46

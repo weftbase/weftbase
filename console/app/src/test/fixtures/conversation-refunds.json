@@ -17,9 +17,9 @@
       "last_run_id": "run_0000000000000000000000000M",
       "steps": 4,
       "issues": 0,
-      "started": "2026-12-24T03:50:41.478285772Z",
-      "finished": "2026-12-24T03:50:51.966255531Z",
-      "last_seen": "2026-12-24T03:50:51.966395627Z",
+      "started": "2026-12-24T04:25:19.802755794Z",
+      "finished": "2026-12-24T04:25:30.292951554Z",
+      "last_seen": "2026-12-24T04:25:30.293116737Z",
       "waits": [
         {
           "approval_id": "appr_0000000000000000000000000C",
@@ -28,8 +28,8 @@
           "run_id": "run_0000000000000000000000000K",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-24T03:50:43.830307098Z",
-          "closed_at": "2026-12-24T03:50:48.861453551Z",
+          "requested_at": "2026-12-24T04:25:22.155438514Z",
+          "closed_at": "2026-12-24T04:25:27.18747903Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
@@ -44,7 +44,7 @@
               "via": "key",
               "applied": true,
               "who": "key_00000000000000000000000001",
-              "at": "2026-12-24T03:50:48.861453551Z"
+              "at": "2026-12-24T04:25:27.18747903Z"
             }
           ],
           "not_recorded": [
@@ -58,8 +58,8 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 5455,
-      "waited_ms": 5032,
+      "duration_ms": 5456,
+      "waited_ms": 5033,
       "usage": {
         "input_tokens": 2730,
         "output_tokens": 192
@@ -93,9 +93,9 @@
       "last_run_id": "run_0000000000000000000000000Z",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T03:50:52.007194069Z",
-      "finished": "2026-12-24T03:50:52.508341476Z",
-      "last_seen": "2026-12-24T03:50:52.508489967Z",
+      "started": "2026-12-24T04:25:30.33085068Z",
+      "finished": "2026-12-24T04:25:30.831669876Z",
+      "last_seen": "2026-12-24T04:25:30.831883741Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -103,7 +103,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 501,
+      "duration_ms": 500,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,

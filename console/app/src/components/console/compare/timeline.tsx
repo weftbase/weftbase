@@ -137,7 +137,7 @@ function Row({
         className="flex min-w-0 flex-col gap-0.5 px-3 py-2 text-xs"
       >
         <span className="flex h-5 items-center font-mono text-muted-foreground tabular-nums">
-          #{row.no}
+          {row.no}
         </span>
         {row.what.map((w) => (
           <span key={w} className="truncate text-warning-foreground">
@@ -233,8 +233,8 @@ function StepCell({
         <Link
           to="/runs/$runId"
           params={{ runId }}
-          search={{ span: step.spanId }}
-          title={`Open step #${step.no} on its run's page`}
+          search={{ step: step.no - 1 }}
+          title={`Open step ${step.no} on its run's page`}
           className={cn(
             "min-w-0 truncate rounded-sm text-sm font-medium outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring",
             step.failed && "text-danger-foreground"
@@ -247,7 +247,7 @@ function StepCell({
             className="flex-none font-mono text-xs text-subtle-foreground tabular-nums"
             title="This step's number in its own run"
           >
-            #{step.no}
+            step {step.no}
           </span>
         )}
         {model && (

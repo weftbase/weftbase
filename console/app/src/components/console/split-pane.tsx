@@ -11,10 +11,10 @@ import { cn } from "@/lib/utils"
 // beside the detail, the detail becomes a sheet, at most 420px wide (it
 // keeps its own close button and Esc; no divider). With `minBeside` the
 // main area stays beside the sheet, narrower, as long as it keeps that
-// much (the run page: the selected row stays readable next to its
+// much (a raw trace: the selected row stays readable next to its
 // detail); otherwise, and under that, the sheet lies over the main area.
 //
-//   <SplitPane id="run" detail={span && <SpanDetail span={span} />}>
+//   <SplitPane id="trace" detail={span && <SpanDetail span={span} />}>
 //     <Waterfall … />
 //   </SplitPane>
 const SHEET_MAX = 420
@@ -41,7 +41,7 @@ export function SplitPane({
   min?: number
   max?: number
   /** The divider is a 12px gap, not a hairline: for two bordered
-   * containers side by side (the run page's waterfall and detail). */
+   * containers side by side (a raw trace and its detail). */
   gutter?: boolean
   /** The least width the main area keeps beside the detail; under it
    * the detail is laid over the main area. */

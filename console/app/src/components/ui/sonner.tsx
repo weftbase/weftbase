@@ -16,7 +16,7 @@ import { useTheme } from "@/lib/theme"
 // rail (chosen, or under 1000px).
 const SIDEBAR = 200
 const SIDEBAR_RAIL = 44
-const NARROW = "(max-width: 1000px)"
+const NARROW = "(width < 1000px)"
 // Above a page's bottom bar (the waterfall's legend: 16px of page padding
 // and 36px of bar).
 const ABOVE_BOTTOM_BAR = 60

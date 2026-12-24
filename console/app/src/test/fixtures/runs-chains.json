@@ -34,9 +34,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:52:58.299230103Z",
-      "finished": "2026-12-24T03:53:01.801630501Z",
-      "last_seen": "2026-12-24T03:53:01.801630501Z",
+      "started": "2026-12-24T04:27:36.62645073Z",
+      "finished": "2026-12-24T04:27:40.128540678Z",
+      "last_seen": "2026-12-24T04:27:40.128540678Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -95,9 +95,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:52:54.743197602Z",
-      "finished": "2026-12-24T03:52:58.245435272Z",
-      "last_seen": "2026-12-24T03:52:58.245435272Z",
+      "started": "2026-12-24T04:27:33.072981159Z",
+      "finished": "2026-12-24T04:27:36.575156509Z",
+      "last_seen": "2026-12-24T04:27:36.575156509Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -146,9 +146,9 @@
       "meta": {
         "weft.session.title": "Order on hold, with a record this version does not know"
       },
-      "started": "2026-12-24T03:52:54.039661358Z",
-      "finished": "2026-12-24T03:52:54.740482172Z",
-      "last_seen": "2026-12-24T03:52:54.740482172Z",
+      "started": "2026-12-24T04:27:32.369601884Z",
+      "finished": "2026-12-24T04:27:33.070813138Z",
+      "last_seen": "2026-12-24T04:27:33.070813138Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -198,9 +198,9 @@
       "meta": {
         "weft.session.title": "Import costs: the tariff lookup failed, three agents down"
       },
-      "started": "2026-12-24T03:52:53.137919601Z",
-      "finished": "2026-12-24T03:52:54.038985035Z",
-      "last_seen": "2026-12-24T03:52:54.038985035Z",
+      "started": "2026-12-24T04:27:31.467517369Z",
+      "finished": "2026-12-24T04:27:32.368822185Z",
+      "last_seen": "2026-12-24T04:27:32.368822185Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -251,9 +251,9 @@
         "weft.session.parent": "s_aaaaaaaaaaaaaaaaaaaaaaaaae",
         "weft.session.parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaaf.call_ask_freight_54"
       },
-      "started": "2026-12-24T03:52:52.436688098Z",
-      "finished": "2026-12-24T03:52:53.137156894Z",
-      "last_seen": "2026-12-24T03:52:53.137156894Z",
+      "started": "2026-12-24T04:27:30.765356814Z",
+      "finished": "2026-12-24T04:27:31.466265374Z",
+      "last_seen": "2026-12-24T04:27:31.466265374Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -303,9 +303,9 @@
         "weft.session.parent": "s_aaaaaaaaaaaaaaaaaaaaaaaaae",
         "weft.session.parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaaf.call_ask_freight_54"
       },
-      "started": "2026-12-24T03:52:48.332296815Z",
-      "finished": "2026-12-24T03:52:49.032995497Z",
-      "last_seen": "2026-12-24T03:52:49.032995497Z",
+      "started": "2026-12-24T04:27:26.660818599Z",
+      "finished": "2026-12-24T04:27:27.361602853Z",
+      "last_seen": "2026-12-24T04:27:27.361602853Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -363,9 +363,9 @@
       "meta": {
         "weft.session.title": "Import costs: the tariff lookup failed, three agents down"
       },
-      "started": "2026-12-24T03:52:47.530819818Z",
-      "finished": "2026-12-24T03:52:48.33140829Z",
-      "last_seen": "2026-12-24T03:52:48.33140829Z",
+      "started": "2026-12-24T04:27:25.858553383Z",
+      "finished": "2026-12-24T04:27:26.659777474Z",
+      "last_seen": "2026-12-24T04:27:26.659777474Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -415,9 +415,9 @@
       "meta": {
         "weft.session.title": "Small orders: two allowed in advance, the third had to ask"
       },
-      "started": "2026-12-24T03:52:46.92908539Z",
-      "finished": "2026-12-24T03:52:47.529957563Z",
-      "last_seen": "2026-12-24T03:52:47.529957563Z",
+      "started": "2026-12-24T04:27:25.257461528Z",
+      "finished": "2026-12-24T04:27:25.857914902Z",
+      "last_seen": "2026-12-24T04:27:25.857914902Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -466,9 +466,9 @@
       "meta": {
         "weft.session.title": "Small orders: two allowed in advance, the third had to ask"
       },
-      "started": "2026-12-24T03:52:43.725589819Z",
-      "finished": "2026-12-24T03:52:44.426180757Z",
-      "last_seen": "2026-12-24T03:52:44.426180757Z",
+      "started": "2026-12-24T04:27:22.055218778Z",
+      "finished": "2026-12-24T04:27:22.755752527Z",
+      "last_seen": "2026-12-24T04:27:22.755752527Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -518,9 +518,9 @@
       "meta": {
         "weft.session.title": "Small orders: two allowed in advance, the third had to ask"
       },
-      "started": "2026-12-24T03:52:43.124057523Z",
-      "finished": "2026-12-24T03:52:43.724790402Z",
-      "last_seen": "2026-12-24T03:52:43.724790402Z",
+      "started": "2026-12-24T04:27:21.453525873Z",
+      "finished": "2026-12-24T04:27:22.054559177Z",
+      "last_seen": "2026-12-24T04:27:22.054559177Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -569,9 +569,9 @@
       "meta": {
         "weft.session.title": "Small orders: two allowed in advance, the third had to ask"
       },
-      "started": "2026-12-24T03:52:41.921446513Z",
-      "finished": "2026-12-24T03:52:42.622340486Z",
-      "last_seen": "2026-12-24T03:52:42.622340486Z",
+      "started": "2026-12-24T04:27:20.251335369Z",
+      "finished": "2026-12-24T04:27:20.951862085Z",
+      "last_seen": "2026-12-24T04:27:20.951862085Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -621,9 +621,9 @@
       "meta": {
         "weft.session.title": "Small orders: two allowed in advance, the third had to ask"
       },
-      "started": "2026-12-24T03:52:41.31994714Z",
-      "finished": "2026-12-24T03:52:41.92085427Z",
-      "last_seen": "2026-12-24T03:52:41.92085427Z",
+      "started": "2026-12-24T04:27:19.649595776Z",
+      "finished": "2026-12-24T04:27:20.250582441Z",
+      "last_seen": "2026-12-24T04:27:20.250582441Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -672,9 +672,9 @@
       "meta": {
         "weft.session.title": "Small orders: two allowed in advance, the third had to ask"
       },
-      "started": "2026-12-24T03:52:40.117544626Z",
-      "finished": "2026-12-24T03:52:40.818313541Z",
-      "last_seen": "2026-12-24T03:52:40.818313541Z",
+      "started": "2026-12-24T04:27:18.447447142Z",
+      "finished": "2026-12-24T04:27:19.148669507Z",
+      "last_seen": "2026-12-24T04:27:19.148669507Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -724,9 +724,9 @@
         "weft.session.forked_from": "s_aaaaaaaaaaaaaaaaaaaaaaaaac#6",
         "weft.session.title": "Returning the kettle: a copy of an earlier chat, waits in the store's app"
       },
-      "started": "2026-12-24T03:52:39.41507269Z",
-      "finished": "2026-12-24T03:52:40.116284706Z",
-      "last_seen": "2026-12-24T03:52:40.116284706Z",
+      "started": "2026-12-24T04:27:17.744920282Z",
+      "finished": "2026-12-24T04:27:18.446247807Z",
+      "last_seen": "2026-12-24T04:27:18.446247807Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -776,9 +776,9 @@
         "weft.session.forked_from": "s_aaaaaaaaaaaaaaaaaaaaaaaaac#6",
         "weft.session.title": "Returning the kettle: a copy of an earlier chat, waits in the store's app"
       },
-      "started": "2026-12-24T03:52:38.613092399Z",
-      "finished": "2026-12-24T03:52:39.414217679Z",
-      "last_seen": "2026-12-24T03:52:39.414217679Z",
+      "started": "2026-12-24T04:27:16.942985514Z",
+      "finished": "2026-12-24T04:27:17.744226707Z",
+      "last_seen": "2026-12-24T04:27:17.744226707Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -828,9 +828,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:37.910733528Z",
-      "finished": "2026-12-24T03:52:38.611472547Z",
-      "last_seen": "2026-12-24T03:52:38.611472547Z",
+      "started": "2026-12-24T04:27:16.239482674Z",
+      "finished": "2026-12-24T04:27:16.940480213Z",
+      "last_seen": "2026-12-24T04:27:16.940480213Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -881,9 +881,9 @@
         "weft.session.parent": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
         "weft.session.parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaae.call_price_check_46"
       },
-      "started": "2026-12-24T03:52:37.208858735Z",
-      "finished": "2026-12-24T03:52:37.909766304Z",
-      "last_seen": "2026-12-24T03:52:37.909766304Z",
+      "started": "2026-12-24T04:27:15.538469004Z",
+      "finished": "2026-12-24T04:27:16.238753099Z",
+      "last_seen": "2026-12-24T04:27:16.238753099Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -933,9 +933,9 @@
         "weft.session.parent": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
         "weft.session.parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaae.call_price_check_46"
       },
-      "started": "2026-12-24T03:52:35.706857247Z",
-      "finished": "2026-12-24T03:52:36.308070727Z",
-      "last_seen": "2026-12-24T03:52:36.308070727Z",
+      "started": "2026-12-24T04:27:14.035980589Z",
+      "finished": "2026-12-24T04:27:14.637060592Z",
+      "last_seen": "2026-12-24T04:27:14.637060592Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -984,9 +984,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:35.005214243Z",
-      "finished": "2026-12-24T03:52:35.705923846Z",
-      "last_seen": "2026-12-24T03:52:35.705923846Z",
+      "started": "2026-12-24T04:27:13.334194194Z",
+      "finished": "2026-12-24T04:27:14.035030928Z",
+      "last_seen": "2026-12-24T04:27:14.035030928Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1036,9 +1036,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:34.403627745Z",
-      "finished": "2026-12-24T03:52:35.004379219Z",
-      "last_seen": "2026-12-24T03:52:35.004379219Z",
+      "started": "2026-12-24T04:27:12.732568857Z",
+      "finished": "2026-12-24T04:27:13.333355764Z",
+      "last_seen": "2026-12-24T04:27:13.333355764Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1087,9 +1087,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:32.399280587Z",
-      "finished": "2026-12-24T03:52:33.00062201Z",
-      "last_seen": "2026-12-24T03:52:33.00062201Z",
+      "started": "2026-12-24T04:27:10.728764454Z",
+      "finished": "2026-12-24T04:27:11.329298271Z",
+      "last_seen": "2026-12-24T04:27:11.329298271Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1148,9 +1148,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:31.498046863Z",
-      "finished": "2026-12-24T03:52:32.398538428Z",
-      "last_seen": "2026-12-24T03:52:32.398538428Z",
+      "started": "2026-12-24T04:27:09.826662265Z",
+      "finished": "2026-12-24T04:27:10.728005795Z",
+      "last_seen": "2026-12-24T04:27:10.728005795Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1199,9 +1199,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:27.093350868Z",
-      "finished": "2026-12-24T03:52:27.994527884Z",
-      "last_seen": "2026-12-24T03:52:27.994527884Z",
+      "started": "2026-12-24T04:27:05.421988415Z",
+      "finished": "2026-12-24T04:27:06.323228759Z",
+      "last_seen": "2026-12-24T04:27:06.323228759Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1250,9 +1250,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:26.591493985Z",
-      "finished": "2026-12-24T03:52:27.092454528Z",
-      "last_seen": "2026-12-24T03:52:27.092454528Z",
+      "started": "2026-12-24T04:27:04.919963934Z",
+      "finished": "2026-12-24T04:27:05.42129508Z",
+      "last_seen": "2026-12-24T04:27:05.42129508Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1301,9 +1301,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:25.288564613Z",
-      "finished": "2026-12-24T03:52:25.98968207Z",
-      "last_seen": "2026-12-24T03:52:25.98968207Z",
+      "started": "2026-12-24T04:27:03.617301743Z",
+      "finished": "2026-12-24T04:27:04.317724502Z",
+      "last_seen": "2026-12-24T04:27:04.317724502Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1352,9 +1352,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:24.787190416Z",
-      "finished": "2026-12-24T03:52:25.287863303Z",
-      "last_seen": "2026-12-24T03:52:25.287863303Z",
+      "started": "2026-12-24T04:27:03.115900113Z",
+      "finished": "2026-12-24T04:27:03.616619059Z",
+      "last_seen": "2026-12-24T04:27:03.616619059Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1403,9 +1403,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:23.484479929Z",
-      "finished": "2026-12-24T03:52:24.185666877Z",
-      "last_seen": "2026-12-24T03:52:24.185666877Z",
+      "started": "2026-12-24T04:27:01.813057481Z",
+      "finished": "2026-12-24T04:27:02.514032096Z",
+      "last_seen": "2026-12-24T04:27:02.514032096Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1454,9 +1454,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:22.081467461Z",
-      "finished": "2026-12-24T03:52:22.582422954Z",
-      "last_seen": "2026-12-24T03:52:22.582422954Z",
+      "started": "2026-12-24T04:27:00.41104466Z",
+      "finished": "2026-12-24T04:27:00.91168167Z",
+      "last_seen": "2026-12-24T04:27:00.91168167Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1506,9 +1506,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:21.179588654Z",
-      "finished": "2026-12-24T03:52:22.08092385Z",
-      "last_seen": "2026-12-24T03:52:22.08092385Z",
+      "started": "2026-12-24T04:26:59.509256406Z",
+      "finished": "2026-12-24T04:27:00.410609384Z",
+      "last_seen": "2026-12-24T04:27:00.410609384Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1557,9 +1557,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:19.877250854Z",
-      "finished": "2026-12-24T03:52:20.577927605Z",
-      "last_seen": "2026-12-24T03:52:20.577927605Z",
+      "started": "2026-12-24T04:26:58.20742403Z",
+      "finished": "2026-12-24T04:26:58.908041738Z",
+      "last_seen": "2026-12-24T04:26:58.908041738Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1609,9 +1609,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:19.07544291Z",
-      "finished": "2026-12-24T03:52:19.876546067Z",
-      "last_seen": "2026-12-24T03:52:19.876546067Z",
+      "started": "2026-12-24T04:26:57.405598258Z",
+      "finished": "2026-12-24T04:26:58.20669621Z",
+      "last_seen": "2026-12-24T04:26:58.20669621Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1660,9 +1660,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:17.972744241Z",
-      "finished": "2026-12-24T03:52:18.673754244Z",
-      "last_seen": "2026-12-24T03:52:18.673754244Z",
+      "started": "2026-12-24T04:26:56.303432013Z",
+      "finished": "2026-12-24T04:26:57.004376291Z",
+      "last_seen": "2026-12-24T04:26:57.004376291Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1712,9 +1712,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:17.170602484Z",
-      "finished": "2026-12-24T03:52:17.971860656Z",
-      "last_seen": "2026-12-24T03:52:17.971860656Z",
+      "started": "2026-12-24T04:26:55.501875923Z",
+      "finished": "2026-12-24T04:26:56.302600376Z",
+      "last_seen": "2026-12-24T04:26:56.302600376Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1763,9 +1763,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:13.066671304Z",
-      "finished": "2026-12-24T03:52:13.767789672Z",
-      "last_seen": "2026-12-24T03:52:13.767789672Z",
+      "started": "2026-12-24T04:26:51.398564353Z",
+      "finished": "2026-12-24T04:26:52.099754227Z",
+      "last_seen": "2026-12-24T04:26:52.099754227Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1814,9 +1814,9 @@
       "meta": {
         "weft.session.title": "Gift wrap and this month's orders: a long chat, summarised on the way"
       },
-      "started": "2026-12-24T03:52:12.365181411Z",
-      "finished": "2026-12-24T03:52:13.066084961Z",
-      "last_seen": "2026-12-24T03:52:13.066084961Z",
+      "started": "2026-12-24T04:26:50.697095531Z",
+      "finished": "2026-12-24T04:26:51.39794033Z",
+      "last_seen": "2026-12-24T04:26:51.39794033Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1876,9 +1876,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002a",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:52:10.336070954Z",
-      "finished": "2026-12-24T03:52:12.338286219Z",
-      "last_seen": "2026-12-24T03:52:12.338286219Z",
+      "started": "2026-12-24T04:26:48.668630187Z",
+      "finished": "2026-12-24T04:26:50.671128283Z",
+      "last_seen": "2026-12-24T04:26:50.671128283Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -1938,9 +1938,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:52:09.625434844Z",
-      "finished": "2026-12-24T03:52:10.326137774Z",
-      "last_seen": "2026-12-24T03:52:10.326137774Z",
+      "started": "2026-12-24T04:26:47.957104782Z",
+      "finished": "2026-12-24T04:26:48.657870351Z",
+      "last_seen": "2026-12-24T04:26:48.657870351Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -1983,14 +1983,14 @@
           {
             "id": "run_0000000000000000000000000D",
             "status": "succeeded",
-            "started": "2026-12-24T03:52:02.287985008Z",
-            "finished": "2026-12-24T03:52:03.389327294Z"
+            "started": "2026-12-24T04:26:40.620622467Z",
+            "finished": "2026-12-24T04:26:41.722042146Z"
           },
           {
             "id": "run_0000000000000000000000000E",
             "status": "succeeded",
-            "started": "2026-12-24T03:52:08.407909857Z",
-            "finished": "2026-12-24T03:52:09.608585276Z"
+            "started": "2026-12-24T04:26:46.739102792Z",
+            "finished": "2026-12-24T04:26:47.940344155Z"
           }
         ],
         "status": "succeeded",
@@ -2000,10 +2000,10 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-24T03:52:02.287985008Z",
-        "finished": "2026-12-24T03:52:09.608585276Z",
-        "duration_ms": 7320,
-        "waiting_ms": 5018,
+        "started": "2026-12-24T04:26:40.620622467Z",
+        "finished": "2026-12-24T04:26:47.940344155Z",
+        "duration_ms": 7319,
+        "waiting_ms": 5017,
         "steps": 2,
         "usage": {
           "input_tokens": 830,
@@ -2017,8 +2017,8 @@
           {
             "run": "run_0000000000000000000000000D",
             "resumed_by": "run_0000000000000000000000000E",
-            "from": "2026-12-24T03:52:03.389327294Z",
-            "to": "2026-12-24T03:52:08.407909857Z",
+            "from": "2026-12-24T04:26:41.722042146Z",
+            "to": "2026-12-24T04:26:46.739102792Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000008",
@@ -2035,10 +2035,10 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000d",
                 "status": "denied",
-                "requested_at": "2026-12-24T03:52:03.389617945Z",
+                "requested_at": "2026-12-24T04:26:41.722283844Z",
                 "outcome": "deny",
                 "reason": "outside the 30-day refund window",
-                "decided_at": "2026-12-24T03:52:08.40533337Z",
+                "decided_at": "2026-12-24T04:26:46.73669746Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -2068,10 +2068,10 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000c",
                 "status": "denied",
-                "requested_at": "2026-12-24T03:52:03.389617945Z",
+                "requested_at": "2026-12-24T04:26:41.722283844Z",
                 "outcome": "deny",
                 "reason": "outside the 30-day refund window",
-                "decided_at": "2026-12-24T03:52:08.405955089Z",
+                "decided_at": "2026-12-24T04:26:46.737322636Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -2101,10 +2101,10 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
                 "status": "denied",
-                "requested_at": "2026-12-24T03:52:03.389617945Z",
+                "requested_at": "2026-12-24T04:26:41.722283844Z",
                 "outcome": "deny",
                 "reason": "outside the 30-day refund window",
-                "decided_at": "2026-12-24T03:52:08.406578622Z",
+                "decided_at": "2026-12-24T04:26:46.737872509Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -2153,9 +2153,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:52:02.287985008Z",
-      "finished": "2026-12-24T03:52:03.389327294Z",
-      "last_seen": "2026-12-24T03:52:03.389327294Z",
+      "started": "2026-12-24T04:26:40.620622467Z",
+      "finished": "2026-12-24T04:26:41.722042146Z",
+      "last_seen": "2026-12-24T04:26:41.722042146Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -2198,8 +2198,8 @@
           {
             "id": "run_0000000000000000000000000C",
             "status": "waiting",
-            "started": "2026-12-24T03:51:59.903847919Z",
-            "finished": "2026-12-24T03:52:02.256310842Z"
+            "started": "2026-12-24T04:26:38.237795889Z",
+            "finished": "2026-12-24T04:26:40.5898102Z"
           }
         ],
         "status": "waiting",
@@ -2209,10 +2209,10 @@
         "approvals_approved": 0,
         "approvals_pending": 2,
         "stopped_by": "parked",
-        "started": "2026-12-24T03:51:59.903847919Z",
+        "started": "2026-12-24T04:26:38.237795889Z",
         "finished": null,
-        "duration_ms": 64215,
-        "waiting_ms": 61863,
+        "duration_ms": 64408,
+        "waiting_ms": 62056,
         "steps": 2,
         "usage": {
           "input_tokens": 1122,
@@ -2225,7 +2225,7 @@
         "waits": [
           {
             "run": "run_0000000000000000000000000C",
-            "from": "2026-12-24T03:52:02.256310842Z",
+            "from": "2026-12-24T04:26:40.5898102Z",
             "to": null,
             "approvals": [
               {
@@ -2243,7 +2243,7 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
                 "status": "pending",
-                "requested_at": "2026-12-24T03:52:02.256733805Z",
+                "requested_at": "2026-12-24T04:26:40.590141489Z",
                 "agent_version": {
                   "id": "agv_00000000000000000000000006",
                   "number": 1,
@@ -2267,7 +2267,7 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
                 "status": "pending",
-                "requested_at": "2026-12-24T03:52:02.256733805Z",
+                "requested_at": "2026-12-24T04:26:40.590141489Z",
                 "agent_version": {
                   "id": "agv_00000000000000000000000006",
                   "number": 1,
@@ -2304,9 +2304,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:59.903847919Z",
-      "finished": "2026-12-24T03:52:02.256310842Z",
-      "last_seen": "2026-12-24T03:52:02.256310842Z",
+      "started": "2026-12-24T04:26:38.237795889Z",
+      "finished": "2026-12-24T04:26:40.5898102Z",
+      "last_seen": "2026-12-24T04:26:40.5898102Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -2364,9 +2364,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000031",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:57.20323136Z",
-      "finished": "2026-12-24T03:51:59.86132672Z",
-      "last_seen": "2026-12-24T03:51:58.90587877Z",
+      "started": "2026-12-24T04:26:35.546020612Z",
+      "finished": "2026-12-24T04:26:38.204440289Z",
+      "last_seen": "2026-12-24T04:26:37.248712248Z",
       "issues": 0,
       "err": "worker_lost: the worker disconnected: the build exited: exit status 1",
       "steps": 1,
@@ -2406,8 +2406,8 @@
           {
             "id": "run_00000000000000000000000007",
             "status": "waiting",
-            "started": "2026-12-24T03:51:56.29016319Z",
-            "finished": "2026-12-24T03:51:57.191192907Z"
+            "started": "2026-12-24T04:26:34.630943316Z",
+            "finished": "2026-12-24T04:26:35.531681207Z"
           }
         ],
         "status": "waiting",
@@ -2417,10 +2417,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-24T03:51:56.29016319Z",
+        "started": "2026-12-24T04:26:34.630943316Z",
         "finished": null,
-        "duration_ms": 67829,
-        "waiting_ms": 66928,
+        "duration_ms": 68014,
+        "waiting_ms": 67114,
         "steps": 1,
         "usage": {
           "input_tokens": 440,
@@ -2433,7 +2433,7 @@
         "waits": [
           {
             "run": "run_00000000000000000000000007",
-            "from": "2026-12-24T03:51:57.191192907Z",
+            "from": "2026-12-24T04:26:35.531681207Z",
             "to": null,
             "approvals": [
               {
@@ -2452,8 +2452,8 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
                 "status": "pending",
-                "requested_at": "2026-12-24T03:51:57.191498977Z",
-                "expires_at": "2026-12-24T04:06:57.191416541Z",
+                "requested_at": "2026-12-24T04:26:35.531990494Z",
+                "expires_at": "2026-12-24T04:41:35.531914059Z",
                 "agent_version": {
                   "id": "agv_0000000000000000000000000A",
                   "number": 1,
@@ -2488,9 +2488,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:56.29016319Z",
-      "finished": "2026-12-24T03:51:57.191192907Z",
-      "last_seen": "2026-12-24T03:51:57.191192907Z",
+      "started": "2026-12-24T04:26:34.630943316Z",
+      "finished": "2026-12-24T04:26:35.531681207Z",
+      "last_seen": "2026-12-24T04:26:35.531681207Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -2548,9 +2548,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:53.953505324Z",
-      "finished": "2026-12-24T03:51:56.257216871Z",
-      "last_seen": "2026-12-24T03:51:56.257216871Z",
+      "started": "2026-12-24T04:26:32.299317942Z",
+      "finished": "2026-12-24T04:26:34.601900065Z",
+      "last_seen": "2026-12-24T04:26:34.601900065Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -2617,9 +2617,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:48.117761386Z",
-      "finished": "2026-12-24T03:51:53.921474021Z",
-      "last_seen": "2026-12-24T03:51:53.921474021Z",
+      "started": "2026-12-24T04:26:26.467289049Z",
+      "finished": "2026-12-24T04:26:32.272659003Z",
+      "last_seen": "2026-12-24T04:26:32.272659003Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -2686,9 +2686,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:44.469192984Z",
-      "finished": "2026-12-24T03:51:48.071428117Z",
-      "last_seen": "2026-12-24T03:51:48.071428117Z",
+      "started": "2026-12-24T04:26:22.818015514Z",
+      "finished": "2026-12-24T04:26:26.420386066Z",
+      "last_seen": "2026-12-24T04:26:26.420386066Z",
       "issues": 1,
       "err": "",
       "steps": 2,
@@ -2747,9 +2747,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:40.463792014Z",
-      "finished": "2026-12-24T03:51:44.467194734Z",
-      "last_seen": "2026-12-24T03:51:44.467194734Z",
+      "started": "2026-12-24T04:26:18.812933849Z",
+      "finished": "2026-12-24T04:26:22.816071335Z",
+      "last_seen": "2026-12-24T04:26:22.816071335Z",
       "issues": 1,
       "err": "weft: run failed at step 2: model stream: 500 openai: the server had an error while processing your request",
       "steps": 2,
@@ -2807,9 +2807,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:34.729106812Z",
-      "finished": "2026-12-24T03:51:40.434975017Z",
-      "last_seen": "2026-12-24T03:51:40.434975017Z",
+      "started": "2026-12-24T04:26:13.085256361Z",
+      "finished": "2026-12-24T04:26:18.79316629Z",
+      "last_seen": "2026-12-24T04:26:18.79316629Z",
       "issues": 1,
       "err": "",
       "steps": 5,
@@ -2856,9 +2856,9 @@
       "turn": 0,
       "forked_from": "",
       "meta": {},
-      "started": "2026-12-24T03:51:30.726486953Z",
-      "finished": "2026-12-24T03:51:33.326486953Z",
-      "last_seen": "2026-12-24T03:51:33.326486953Z",
+      "started": "2026-12-24T04:26:09.082948023Z",
+      "finished": "2026-12-24T04:26:11.682948023Z",
+      "last_seen": "2026-12-24T04:26:11.682948023Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -2897,14 +2897,14 @@
           {
             "id": "run_0000000000000000000000000F",
             "status": "succeeded",
-            "started": "2026-12-24T03:51:27.174470673Z",
-            "finished": "2026-12-24T03:51:27.875637784Z"
+            "started": "2026-12-24T04:26:05.482002978Z",
+            "finished": "2026-12-24T04:26:06.182875349Z"
           },
           {
             "id": "run_00000000000000000000000004",
             "status": "succeeded",
-            "started": "2026-12-24T03:51:33.911204562Z",
-            "finished": "2026-12-24T03:51:34.711902161Z"
+            "started": "2026-12-24T04:26:12.271443175Z",
+            "finished": "2026-12-24T04:26:13.07215285Z"
           }
         ],
         "status": "succeeded",
@@ -2914,10 +2914,10 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-24T03:51:27.174470673Z",
-        "finished": "2026-12-24T03:51:34.711902161Z",
-        "duration_ms": 7537,
-        "waiting_ms": 6035,
+        "started": "2026-12-24T04:26:05.482002978Z",
+        "finished": "2026-12-24T04:26:13.07215285Z",
+        "duration_ms": 7590,
+        "waiting_ms": 6088,
         "steps": 2,
         "usage": {
           "input_tokens": 730,
@@ -2931,8 +2931,8 @@
           {
             "run": "run_0000000000000000000000000F",
             "resumed_by": "run_00000000000000000000000004",
-            "from": "2026-12-24T03:51:27.875637784Z",
-            "to": "2026-12-24T03:51:33.911204562Z",
+            "from": "2026-12-24T04:26:06.182875349Z",
+            "to": "2026-12-24T04:26:12.271443175Z",
             "approvals": [
               {
                 "id": "appr_00000000000000000000000009",
@@ -2948,11 +2948,11 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000e",
                 "status": "expired",
-                "requested_at": "2026-12-24T03:51:27.875985373Z",
-                "expires_at": "2026-12-24T03:51:33.875901093Z",
+                "requested_at": "2026-12-24T04:26:06.183186038Z",
+                "expires_at": "2026-12-24T04:26:12.183110776Z",
                 "outcome": "deny",
                 "reason": "approval expired",
-                "decided_at": "2026-12-24T03:51:33.909981222Z",
+                "decided_at": "2026-12-24T04:26:12.270393694Z",
                 "actor": {
                   "kind": "system"
                 },
@@ -2995,9 +2995,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:27.174470673Z",
-      "finished": "2026-12-24T03:51:27.875637784Z",
-      "last_seen": "2026-12-24T03:51:27.875637784Z",
+      "started": "2026-12-24T04:26:05.482002978Z",
+      "finished": "2026-12-24T04:26:06.182875349Z",
+      "last_seen": "2026-12-24T04:26:06.182875349Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -3054,9 +3054,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:22.75728067Z",
-      "finished": "2026-12-24T03:51:27.15993365Z",
-      "last_seen": "2026-12-24T03:51:27.15993365Z",
+      "started": "2026-12-24T04:26:01.074558042Z",
+      "finished": "2026-12-24T04:26:05.477110619Z",
+      "last_seen": "2026-12-24T04:26:05.477110619Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -3113,9 +3113,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:18.343557874Z",
-      "finished": "2026-12-24T03:51:22.745842486Z",
-      "last_seen": "2026-12-24T03:51:22.745842486Z",
+      "started": "2026-12-24T04:25:56.666173104Z",
+      "finished": "2026-12-24T04:26:01.068726082Z",
+      "last_seen": "2026-12-24T04:26:01.068726082Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -3174,9 +3174,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:10.635576047Z",
-      "finished": "2026-12-24T03:51:18.292004924Z",
-      "last_seen": "2026-12-24T03:51:18.292004924Z",
+      "started": "2026-12-24T04:25:48.962378382Z",
+      "finished": "2026-12-24T04:25:56.620036395Z",
+      "last_seen": "2026-12-24T04:25:56.620036395Z",
       "issues": 8,
       "err": "",
       "steps": 3,
@@ -3223,8 +3223,8 @@
           {
             "id": "run_0000000000000000000000000B",
             "status": "waiting",
-            "started": "2026-12-24T03:51:08.252842771Z",
-            "finished": "2026-12-24T03:51:10.606064072Z"
+            "started": "2026-12-24T04:25:46.57866932Z",
+            "finished": "2026-12-24T04:25:48.931374271Z"
           }
         ],
         "status": "waiting",
@@ -3234,10 +3234,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-24T03:51:08.252842771Z",
+        "started": "2026-12-24T04:25:46.57866932Z",
         "finished": null,
-        "duration_ms": 115866,
-        "waiting_ms": 113513,
+        "duration_ms": 116067,
+        "waiting_ms": 113714,
         "steps": 2,
         "usage": {
           "input_tokens": 1035,
@@ -3250,7 +3250,7 @@
         "waits": [
           {
             "run": "run_0000000000000000000000000B",
-            "from": "2026-12-24T03:51:10.606064072Z",
+            "from": "2026-12-24T04:25:48.931374271Z",
             "to": null,
             "approvals": [
               {
@@ -3268,7 +3268,7 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
                 "status": "pending",
-                "requested_at": "2026-12-24T03:51:10.606391533Z",
+                "requested_at": "2026-12-24T04:25:48.931734495Z",
                 "agent_version": {
                   "id": "agv_00000000000000000000000007",
                   "number": 2,
@@ -3304,9 +3304,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002a",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:51:08.252842771Z",
-      "finished": "2026-12-24T03:51:10.606064072Z",
-      "last_seen": "2026-12-24T03:51:10.606064072Z",
+      "started": "2026-12-24T04:25:46.57866932Z",
+      "finished": "2026-12-24T04:25:48.931374271Z",
+      "last_seen": "2026-12-24T04:25:48.931374271Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -3349,20 +3349,20 @@
           {
             "id": "run_0000000000000000000000000J",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:52.514288395Z",
-            "finished": "2026-12-24T03:50:54.766787579Z"
+            "started": "2026-12-24T04:25:30.840157222Z",
+            "finished": "2026-12-24T04:25:33.092125013Z"
           },
           {
             "id": "run_0000000000000000000000000G",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:59.800558148Z",
-            "finished": "2026-12-24T03:51:01.501947753Z"
+            "started": "2026-12-24T04:25:38.123705757Z",
+            "finished": "2026-12-24T04:25:39.825752019Z"
           },
           {
             "id": "run_0000000000000000000000000H",
             "status": "succeeded",
-            "started": "2026-12-24T03:51:06.525716753Z",
-            "finished": "2026-12-24T03:51:08.22716601Z"
+            "started": "2026-12-24T04:25:44.849970471Z",
+            "finished": "2026-12-24T04:25:46.551402247Z"
           }
         ],
         "status": "succeeded",
@@ -3372,10 +3372,10 @@
         "approvals_approved": 2,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-24T03:50:52.514288395Z",
-        "finished": "2026-12-24T03:51:08.22716601Z",
-        "duration_ms": 15712,
-        "waiting_ms": 10056,
+        "started": "2026-12-24T04:25:30.840157222Z",
+        "finished": "2026-12-24T04:25:46.551402247Z",
+        "duration_ms": 15711,
+        "waiting_ms": 10055,
         "steps": 4,
         "usage": {
           "input_tokens": 2804,
@@ -3389,8 +3389,8 @@
           {
             "run": "run_0000000000000000000000000J",
             "resumed_by": "run_0000000000000000000000000G",
-            "from": "2026-12-24T03:50:54.766787579Z",
-            "to": "2026-12-24T03:50:59.800558148Z",
+            "from": "2026-12-24T04:25:33.092125013Z",
+            "to": "2026-12-24T04:25:38.123705757Z",
             "approvals": [
               {
                 "id": "appr_0000000000000000000000000B",
@@ -3407,9 +3407,9 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000010",
                 "status": "approved",
-                "requested_at": "2026-12-24T03:50:54.767040378Z",
+                "requested_at": "2026-12-24T04:25:33.092379927Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-24T03:50:59.798883542Z",
+                "decided_at": "2026-12-24T04:25:38.122489631Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -3435,8 +3435,8 @@
           {
             "run": "run_0000000000000000000000000G",
             "resumed_by": "run_0000000000000000000000000H",
-            "from": "2026-12-24T03:51:01.501947753Z",
-            "to": "2026-12-24T03:51:06.525716753Z",
+            "from": "2026-12-24T04:25:39.825752019Z",
+            "to": "2026-12-24T04:25:44.849970471Z",
             "approvals": [
               {
                 "id": "appr_0000000000000000000000000A",
@@ -3452,9 +3452,9 @@
                 },
                 "args_sha256": "000000000000000000000000000000000000000000000000000000000000000f",
                 "status": "approved",
-                "requested_at": "2026-12-24T03:51:01.502210852Z",
+                "requested_at": "2026-12-24T04:25:39.826032972Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-24T03:51:06.524482091Z",
+                "decided_at": "2026-12-24T04:25:44.848732182Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -3502,9 +3502,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:52.514288395Z",
-      "finished": "2026-12-24T03:50:54.766787579Z",
-      "last_seen": "2026-12-24T03:50:54.766787579Z",
+      "started": "2026-12-24T04:25:30.840157222Z",
+      "finished": "2026-12-24T04:25:33.092125013Z",
+      "last_seen": "2026-12-24T04:25:33.092125013Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -3563,9 +3563,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:52.007194069Z",
-      "finished": "2026-12-24T03:50:52.508341476Z",
-      "last_seen": "2026-12-24T03:50:52.508341476Z",
+      "started": "2026-12-24T04:25:30.33085068Z",
+      "finished": "2026-12-24T04:25:30.831669876Z",
+      "last_seen": "2026-12-24T04:25:30.831669876Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -3608,14 +3608,14 @@
           {
             "id": "run_0000000000000000000000000K",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:41.478285772Z",
-            "finished": "2026-12-24T03:50:43.830012409Z"
+            "started": "2026-12-24T04:25:19.802755794Z",
+            "finished": "2026-12-24T04:25:22.155165676Z"
           },
           {
             "id": "run_0000000000000000000000000M",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:48.86285552Z",
-            "finished": "2026-12-24T03:50:51.966255531Z"
+            "started": "2026-12-24T04:25:27.188780118Z",
+            "finished": "2026-12-24T04:25:30.292951554Z"
           }
         ],
         "status": "succeeded",
@@ -3625,10 +3625,10 @@
         "approvals_approved": 1,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-24T03:50:41.478285772Z",
-        "finished": "2026-12-24T03:50:51.966255531Z",
-        "duration_ms": 10487,
-        "waiting_ms": 5032,
+        "started": "2026-12-24T04:25:19.802755794Z",
+        "finished": "2026-12-24T04:25:30.292951554Z",
+        "duration_ms": 10490,
+        "waiting_ms": 5033,
         "steps": 4,
         "usage": {
           "input_tokens": 2730,
@@ -3642,8 +3642,8 @@
           {
             "run": "run_0000000000000000000000000K",
             "resumed_by": "run_0000000000000000000000000M",
-            "from": "2026-12-24T03:50:43.830012409Z",
-            "to": "2026-12-24T03:50:48.86285552Z",
+            "from": "2026-12-24T04:25:22.155165676Z",
+            "to": "2026-12-24T04:25:27.188780118Z",
             "approvals": [
               {
                 "id": "appr_0000000000000000000000000C",
@@ -3660,9 +3660,9 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
                 "status": "approved",
-                "requested_at": "2026-12-24T03:50:43.830307098Z",
+                "requested_at": "2026-12-24T04:25:22.155438514Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-24T03:50:48.861453551Z",
+                "decided_at": "2026-12-24T04:25:27.18747903Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -3710,9 +3710,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:41.478285772Z",
-      "finished": "2026-12-24T03:50:43.830012409Z",
-      "last_seen": "2026-12-24T03:50:43.830012409Z",
+      "started": "2026-12-24T04:25:19.802755794Z",
+      "finished": "2026-12-24T04:25:22.155165676Z",
+      "last_seen": "2026-12-24T04:25:22.155165676Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -3755,14 +3755,14 @@
           {
             "id": "run_0000000000000000000000000N",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:33.280104203Z",
-            "finished": "2026-12-24T03:50:35.632650795Z"
+            "started": "2026-12-24T04:25:11.60362739Z",
+            "finished": "2026-12-24T04:25:13.956286224Z"
           },
           {
             "id": "run_0000000000000000000000000P",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:40.66650861Z",
-            "finished": "2026-12-24T03:50:41.46758692Z"
+            "started": "2026-12-24T04:25:18.990145539Z",
+            "finished": "2026-12-24T04:25:19.790782105Z"
           }
         ],
         "status": "succeeded",
@@ -3772,8 +3772,8 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-24T03:50:33.280104203Z",
-        "finished": "2026-12-24T03:50:41.46758692Z",
+        "started": "2026-12-24T04:25:11.60362739Z",
+        "finished": "2026-12-24T04:25:19.790782105Z",
         "duration_ms": 8187,
         "waiting_ms": 5033,
         "steps": 3,
@@ -3789,8 +3789,8 @@
           {
             "run": "run_0000000000000000000000000N",
             "resumed_by": "run_0000000000000000000000000P",
-            "from": "2026-12-24T03:50:35.632650795Z",
-            "to": "2026-12-24T03:50:40.66650861Z",
+            "from": "2026-12-24T04:25:13.956286224Z",
+            "to": "2026-12-24T04:25:18.990145539Z",
             "approvals": [
               {
                 "id": "appr_0000000000000000000000000D",
@@ -3807,10 +3807,10 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
                 "status": "denied",
-                "requested_at": "2026-12-24T03:50:35.632946235Z",
+                "requested_at": "2026-12-24T04:25:13.956579119Z",
                 "outcome": "deny",
                 "reason": "outside the 30-day refund window",
-                "decided_at": "2026-12-24T03:50:40.665066625Z",
+                "decided_at": "2026-12-24T04:25:18.988793185Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -3858,9 +3858,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:33.280104203Z",
-      "finished": "2026-12-24T03:50:35.632650795Z",
-      "last_seen": "2026-12-24T03:50:35.632650795Z",
+      "started": "2026-12-24T04:25:11.60362739Z",
+      "finished": "2026-12-24T04:25:13.956286224Z",
+      "last_seen": "2026-12-24T04:25:13.956286224Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -3903,14 +3903,14 @@
           {
             "id": "run_0000000000000000000000000Q",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:22.751376619Z",
-            "finished": "2026-12-24T03:50:25.10440241Z"
+            "started": "2026-12-24T04:25:01.073104439Z",
+            "finished": "2026-12-24T04:25:03.425269086Z"
           },
           {
             "id": "run_0000000000000000000000000R",
             "status": "succeeded",
-            "started": "2026-12-24T03:50:30.137534829Z",
-            "finished": "2026-12-24T03:50:33.240167315Z"
+            "started": "2026-12-24T04:25:08.459118483Z",
+            "finished": "2026-12-24T04:25:11.562904788Z"
           }
         ],
         "status": "succeeded",
@@ -3920,9 +3920,9 @@
         "approvals_approved": 1,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-24T03:50:22.751376619Z",
-        "finished": "2026-12-24T03:50:33.240167315Z",
-        "duration_ms": 10488,
+        "started": "2026-12-24T04:25:01.073104439Z",
+        "finished": "2026-12-24T04:25:11.562904788Z",
+        "duration_ms": 10489,
         "waiting_ms": 5033,
         "steps": 4,
         "usage": {
@@ -3937,8 +3937,8 @@
           {
             "run": "run_0000000000000000000000000Q",
             "resumed_by": "run_0000000000000000000000000R",
-            "from": "2026-12-24T03:50:25.10440241Z",
-            "to": "2026-12-24T03:50:30.137534829Z",
+            "from": "2026-12-24T04:25:03.425269086Z",
+            "to": "2026-12-24T04:25:08.459118483Z",
             "approvals": [
               {
                 "id": "appr_0000000000000000000000000E",
@@ -3955,9 +3955,9 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
                 "status": "approved",
-                "requested_at": "2026-12-24T03:50:25.104688443Z",
+                "requested_at": "2026-12-24T04:25:03.425532906Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-24T03:50:30.136103625Z",
+                "decided_at": "2026-12-24T04:25:08.457621994Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
@@ -4005,9 +4005,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:22.751376619Z",
-      "finished": "2026-12-24T03:50:25.10440241Z",
-      "last_seen": "2026-12-24T03:50:25.10440241Z",
+      "started": "2026-12-24T04:25:01.073104439Z",
+      "finished": "2026-12-24T04:25:03.425269086Z",
+      "last_seen": "2026-12-24T04:25:03.425269086Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -4066,9 +4066,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:22.241830092Z",
-      "finished": "2026-12-24T03:50:22.742608479Z",
-      "last_seen": "2026-12-24T03:50:22.742608479Z",
+      "started": "2026-12-24T04:25:00.564005531Z",
+      "finished": "2026-12-24T04:25:01.064875022Z",
+      "last_seen": "2026-12-24T04:25:01.064875022Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -4127,9 +4127,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:18.642055345Z",
-      "finished": "2026-12-24T03:50:22.194763461Z",
-      "last_seen": "2026-12-24T03:50:22.194763461Z",
+      "started": "2026-12-24T04:24:56.963237838Z",
+      "finished": "2026-12-24T04:25:00.516209514Z",
+      "last_seen": "2026-12-24T04:25:00.516209514Z",
       "issues": 0,
       "err": "",
       "steps": 3,
@@ -4188,9 +4188,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:18.133459722Z",
-      "finished": "2026-12-24T03:50:18.63397498Z",
-      "last_seen": "2026-12-24T03:50:18.63397498Z",
+      "started": "2026-12-24T04:24:56.45483018Z",
+      "finished": "2026-12-24T04:24:56.955359276Z",
+      "last_seen": "2026-12-24T04:24:56.955359276Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -4249,9 +4249,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:16.053587987Z",
-      "finished": "2026-12-24T03:50:18.106267376Z",
-      "last_seen": "2026-12-24T03:50:18.106267376Z",
+      "started": "2026-12-24T04:24:54.374856009Z",
+      "finished": "2026-12-24T04:24:56.426501915Z",
+      "last_seen": "2026-12-24T04:24:56.426501915Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -4310,9 +4310,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:12.503226151Z",
-      "finished": "2026-12-24T03:50:16.005509528Z",
-      "last_seen": "2026-12-24T03:50:16.005509528Z",
+      "started": "2026-12-24T04:24:50.824640941Z",
+      "finished": "2026-12-24T04:24:54.326642681Z",
+      "last_seen": "2026-12-24T04:24:54.326642681Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -4371,9 +4371,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:09.949814383Z",
-      "finished": "2026-12-24T03:50:12.501826286Z",
-      "last_seen": "2026-12-24T03:50:12.501826286Z",
+      "started": "2026-12-24T04:24:48.270891443Z",
+      "finished": "2026-12-24T04:24:50.823114065Z",
+      "last_seen": "2026-12-24T04:24:50.823114065Z",
       "issues": 0,
       "err": "weft: run failed at step 1: context canceled",
       "steps": 1,
@@ -4434,9 +4434,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:07.719640383Z",
-      "finished": "2026-12-24T03:50:09.92022481Z",
-      "last_seen": "2026-12-24T03:50:09.92022481Z",
+      "started": "2026-12-24T04:24:46.03925977Z",
+      "finished": "2026-12-24T04:24:48.240076592Z",
+      "last_seen": "2026-12-24T04:24:48.240076592Z",
       "issues": 1,
       "err": "weft: run failed at step 0: model stream: openai: 529 the engine is currently overloaded, please try again later",
       "steps": 0,
@@ -4495,9 +4495,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:50:01.270972884Z",
-      "finished": "2026-12-24T03:50:07.678380987Z",
-      "last_seen": "2026-12-24T03:50:07.678380987Z",
+      "started": "2026-12-24T04:24:39.598994662Z",
+      "finished": "2026-12-24T04:24:46.004308013Z",
+      "last_seen": "2026-12-24T04:24:46.004308013Z",
       "issues": 5,
       "err": "weft: run failed at step 4: weft: run exceeded the maximum number of steps",
       "steps": 4,
@@ -4558,9 +4558,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:59.032706886Z",
-      "finished": "2026-12-24T03:50:01.234994645Z",
-      "last_seen": "2026-12-24T03:50:01.234994645Z",
+      "started": "2026-12-24T04:24:37.368032218Z",
+      "finished": "2026-12-24T04:24:39.570141121Z",
+      "last_seen": "2026-12-24T04:24:39.570141121Z",
       "issues": 1,
       "err": "",
       "steps": 2,
@@ -4634,9 +4634,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:53.759039158Z",
-      "finished": "2026-12-24T03:49:59.013416508Z",
-      "last_seen": "2026-12-24T03:49:59.013416508Z",
+      "started": "2026-12-24T04:24:32.096754743Z",
+      "finished": "2026-12-24T04:24:37.352213157Z",
+      "last_seen": "2026-12-24T04:24:37.352213157Z",
       "issues": 0,
       "err": "",
       "steps": 3,
@@ -4708,9 +4708,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000001",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:50.159542569Z",
-      "finished": "2026-12-24T03:49:53.714352522Z",
-      "last_seen": "2026-12-24T03:49:53.714352522Z",
+      "started": "2026-12-24T04:24:28.496545109Z",
+      "finished": "2026-12-24T04:24:32.05076348Z",
+      "last_seen": "2026-12-24T04:24:32.05076348Z",
       "issues": 0,
       "err": "",
       "steps": 3,
@@ -4769,9 +4769,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:46.604128621Z",
-      "finished": "2026-12-24T03:49:50.107137614Z",
-      "last_seen": "2026-12-24T03:49:50.107137614Z",
+      "started": "2026-12-24T04:24:24.945020857Z",
+      "finished": "2026-12-24T04:24:28.447255911Z",
+      "last_seen": "2026-12-24T04:24:28.447255911Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -4828,9 +4828,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:42.19352468Z",
-      "finished": "2026-12-24T03:49:46.596123368Z",
-      "last_seen": "2026-12-24T03:49:46.596123368Z",
+      "started": "2026-12-24T04:24:20.533862339Z",
+      "finished": "2026-12-24T04:24:24.93710785Z",
+      "last_seen": "2026-12-24T04:24:24.93710785Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -4887,9 +4887,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:37.783609936Z",
-      "finished": "2026-12-24T03:49:42.186532127Z",
-      "last_seen": "2026-12-24T03:49:42.186532127Z",
+      "started": "2026-12-24T04:24:16.125257173Z",
+      "finished": "2026-12-24T04:24:20.527876016Z",
+      "last_seen": "2026-12-24T04:24:20.527876016Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -4948,9 +4948,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:37.274657014Z",
-      "finished": "2026-12-24T03:49:37.775644348Z",
-      "last_seen": "2026-12-24T03:49:37.775644348Z",
+      "started": "2026-12-24T04:24:15.616702757Z",
+      "finished": "2026-12-24T04:24:16.117912654Z",
+      "last_seen": "2026-12-24T04:24:16.117912654Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5009,9 +5009,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:36.766845638Z",
-      "finished": "2026-12-24T03:49:37.267855624Z",
-      "last_seen": "2026-12-24T03:49:37.267855624Z",
+      "started": "2026-12-24T04:24:15.108441718Z",
+      "finished": "2026-12-24T04:24:15.60972819Z",
+      "last_seen": "2026-12-24T04:24:15.60972819Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5070,9 +5070,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:36.258301662Z",
-      "finished": "2026-12-24T03:49:36.758761224Z",
-      "last_seen": "2026-12-24T03:49:36.758761224Z",
+      "started": "2026-12-24T04:24:14.599372356Z",
+      "finished": "2026-12-24T04:24:15.100279588Z",
+      "last_seen": "2026-12-24T04:24:15.100279588Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5131,9 +5131,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:35.750853935Z",
-      "finished": "2026-12-24T03:49:36.251582167Z",
-      "last_seen": "2026-12-24T03:49:36.251582167Z",
+      "started": "2026-12-24T04:24:14.091560628Z",
+      "finished": "2026-12-24T04:24:14.59254127Z",
+      "last_seen": "2026-12-24T04:24:14.59254127Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5192,9 +5192,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:35.242551297Z",
-      "finished": "2026-12-24T03:49:35.743594366Z",
-      "last_seen": "2026-12-24T03:49:35.743594366Z",
+      "started": "2026-12-24T04:24:13.582302899Z",
+      "finished": "2026-12-24T04:24:14.083343104Z",
+      "last_seen": "2026-12-24T04:24:14.083343104Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5253,9 +5253,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:34.732718687Z",
-      "finished": "2026-12-24T03:49:35.233896742Z",
-      "last_seen": "2026-12-24T03:49:35.233896742Z",
+      "started": "2026-12-24T04:24:13.073702205Z",
+      "finished": "2026-12-24T04:24:13.574677688Z",
+      "last_seen": "2026-12-24T04:24:13.574677688Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5314,9 +5314,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:34.223290343Z",
-      "finished": "2026-12-24T03:49:34.724692073Z",
-      "last_seen": "2026-12-24T03:49:34.724692073Z",
+      "started": "2026-12-24T04:24:12.564930207Z",
+      "finished": "2026-12-24T04:24:13.065409809Z",
+      "last_seen": "2026-12-24T04:24:13.065409809Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5375,9 +5375,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:33.713451271Z",
-      "finished": "2026-12-24T03:49:34.214203008Z",
-      "last_seen": "2026-12-24T03:49:34.214203008Z",
+      "started": "2026-12-24T04:24:12.056230396Z",
+      "finished": "2026-12-24T04:24:12.557561823Z",
+      "last_seen": "2026-12-24T04:24:12.557561823Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5436,9 +5436,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:33.203241395Z",
-      "finished": "2026-12-24T03:49:33.704847422Z",
-      "last_seen": "2026-12-24T03:49:33.704847422Z",
+      "started": "2026-12-24T04:24:11.548119711Z",
+      "finished": "2026-12-24T04:24:12.049243695Z",
+      "last_seen": "2026-12-24T04:24:12.049243695Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5497,9 +5497,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:32.693779258Z",
-      "finished": "2026-12-24T03:49:33.195273964Z",
-      "last_seen": "2026-12-24T03:49:33.195273964Z",
+      "started": "2026-12-24T04:24:11.038760439Z",
+      "finished": "2026-12-24T04:24:11.53927122Z",
+      "last_seen": "2026-12-24T04:24:11.53927122Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5558,9 +5558,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:32.183447511Z",
-      "finished": "2026-12-24T03:49:32.684405499Z",
-      "last_seen": "2026-12-24T03:49:32.684405499Z",
+      "started": "2026-12-24T04:24:10.529911786Z",
+      "finished": "2026-12-24T04:24:11.030916032Z",
+      "last_seen": "2026-12-24T04:24:11.030916032Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5619,9 +5619,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:31.675482293Z",
-      "finished": "2026-12-24T03:49:32.176291819Z",
-      "last_seen": "2026-12-24T03:49:32.176291819Z",
+      "started": "2026-12-24T04:24:10.02124687Z",
+      "finished": "2026-12-24T04:24:10.52203101Z",
+      "last_seen": "2026-12-24T04:24:10.52203101Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5680,9 +5680,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:31.16665009Z",
-      "finished": "2026-12-24T03:49:31.667753804Z",
-      "last_seen": "2026-12-24T03:49:31.667753804Z",
+      "started": "2026-12-24T04:24:09.51263721Z",
+      "finished": "2026-12-24T04:24:10.013381904Z",
+      "last_seen": "2026-12-24T04:24:10.013381904Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5741,9 +5741,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:30.657947984Z",
-      "finished": "2026-12-24T03:49:31.158759735Z",
-      "last_seen": "2026-12-24T03:49:31.158759735Z",
+      "started": "2026-12-24T04:24:09.004313061Z",
+      "finished": "2026-12-24T04:24:09.505726373Z",
+      "last_seen": "2026-12-24T04:24:09.505726373Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5802,9 +5802,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:30.149238204Z",
-      "finished": "2026-12-24T03:49:30.650420206Z",
-      "last_seen": "2026-12-24T03:49:30.650420206Z",
+      "started": "2026-12-24T04:24:08.495401638Z",
+      "finished": "2026-12-24T04:24:08.996498611Z",
+      "last_seen": "2026-12-24T04:24:08.996498611Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5863,9 +5863,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:29.640169853Z",
-      "finished": "2026-12-24T03:49:30.140559162Z",
-      "last_seen": "2026-12-24T03:49:30.140559162Z",
+      "started": "2026-12-24T04:24:07.986697428Z",
+      "finished": "2026-12-24T04:24:08.487500022Z",
+      "last_seen": "2026-12-24T04:24:08.487500022Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5924,9 +5924,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:29.1323547Z",
-      "finished": "2026-12-24T03:49:29.633311826Z",
-      "last_seen": "2026-12-24T03:49:29.633311826Z",
+      "started": "2026-12-24T04:24:07.478956906Z",
+      "finished": "2026-12-24T04:24:07.979927589Z",
+      "last_seen": "2026-12-24T04:24:07.979927589Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -5985,9 +5985,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:28.621040089Z",
-      "finished": "2026-12-24T03:49:29.122551997Z",
-      "last_seen": "2026-12-24T03:49:29.122551997Z",
+      "started": "2026-12-24T04:24:06.969963237Z",
+      "finished": "2026-12-24T04:24:07.471021376Z",
+      "last_seen": "2026-12-24T04:24:07.471021376Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6046,9 +6046,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:28.110123302Z",
-      "finished": "2026-12-24T03:49:28.611195807Z",
-      "last_seen": "2026-12-24T03:49:28.611195807Z",
+      "started": "2026-12-24T04:24:06.461033981Z",
+      "finished": "2026-12-24T04:24:06.96208722Z",
+      "last_seen": "2026-12-24T04:24:06.96208722Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6107,9 +6107,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:27.598262746Z",
-      "finished": "2026-12-24T03:49:28.099397309Z",
-      "last_seen": "2026-12-24T03:49:28.099397309Z",
+      "started": "2026-12-24T04:24:05.952966268Z",
+      "finished": "2026-12-24T04:24:06.453346601Z",
+      "last_seen": "2026-12-24T04:24:06.453346601Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6168,9 +6168,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:27.088309467Z",
-      "finished": "2026-12-24T03:49:27.589306509Z",
-      "last_seen": "2026-12-24T03:49:27.589306509Z",
+      "started": "2026-12-24T04:24:05.444923272Z",
+      "finished": "2026-12-24T04:24:05.946242416Z",
+      "last_seen": "2026-12-24T04:24:05.946242416Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6229,9 +6229,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:26.579119195Z",
-      "finished": "2026-12-24T03:49:27.079949901Z",
-      "last_seen": "2026-12-24T03:49:27.079949901Z",
+      "started": "2026-12-24T04:24:04.936469928Z",
+      "finished": "2026-12-24T04:24:05.437059739Z",
+      "last_seen": "2026-12-24T04:24:05.437059739Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6290,9 +6290,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:26.070415075Z",
-      "finished": "2026-12-24T03:49:26.571246172Z",
-      "last_seen": "2026-12-24T03:49:26.571246172Z",
+      "started": "2026-12-24T04:24:04.427812708Z",
+      "finished": "2026-12-24T04:24:04.928638526Z",
+      "last_seen": "2026-12-24T04:24:04.928638526Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6351,9 +6351,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:25.562717585Z",
-      "finished": "2026-12-24T03:49:26.063668639Z",
-      "last_seen": "2026-12-24T03:49:26.063668639Z",
+      "started": "2026-12-24T04:24:03.919743863Z",
+      "finished": "2026-12-24T04:24:04.420850944Z",
+      "last_seen": "2026-12-24T04:24:04.420850944Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6412,9 +6412,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:23.009474065Z",
-      "finished": "2026-12-24T03:49:25.56145992Z",
-      "last_seen": "2026-12-24T03:49:25.56145992Z",
+      "started": "2026-12-24T04:24:01.36667171Z",
+      "finished": "2026-12-24T04:24:03.918405615Z",
+      "last_seen": "2026-12-24T04:24:03.918405615Z",
       "issues": 0,
       "err": "weft: run failed at step 1: context canceled",
       "steps": 1,
@@ -6475,9 +6475,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:22.5013578Z",
-      "finished": "2026-12-24T03:49:23.001751798Z",
-      "last_seen": "2026-12-24T03:49:23.001751798Z",
+      "started": "2026-12-24T04:24:00.858449654Z",
+      "finished": "2026-12-24T04:24:01.359878727Z",
+      "last_seen": "2026-12-24T04:24:01.359878727Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6520,8 +6520,8 @@
           {
             "id": "run_0000000000000000000000000A",
             "status": "waiting",
-            "started": "2026-12-24T03:49:20.116787049Z",
-            "finished": "2026-12-24T03:49:22.468611892Z"
+            "started": "2026-12-24T04:23:58.475832483Z",
+            "finished": "2026-12-24T04:24:00.828650208Z"
           }
         ],
         "status": "waiting",
@@ -6531,10 +6531,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-24T03:49:20.116787049Z",
+        "started": "2026-12-24T04:23:58.475832483Z",
         "finished": null,
-        "duration_ms": 224002,
-        "waiting_ms": 221651,
+        "duration_ms": 224170,
+        "waiting_ms": 221817,
         "steps": 2,
         "usage": {
           "input_tokens": 1035,
@@ -6547,7 +6547,7 @@
         "waits": [
           {
             "run": "run_0000000000000000000000000A",
-            "from": "2026-12-24T03:49:22.468611892Z",
+            "from": "2026-12-24T04:24:00.828650208Z",
             "to": null,
             "approvals": [
               {
@@ -6565,7 +6565,7 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
                 "status": "pending",
-                "requested_at": "2026-12-24T03:49:22.468962487Z",
+                "requested_at": "2026-12-24T04:24:00.829072089Z",
                 "agent_version": {
                   "id": "agv_00000000000000000000000006",
                   "number": 1,
@@ -6601,9 +6601,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:20.116787049Z",
-      "finished": "2026-12-24T03:49:22.468611892Z",
-      "last_seen": "2026-12-24T03:49:22.468611892Z",
+      "started": "2026-12-24T04:23:58.475832483Z",
+      "finished": "2026-12-24T04:24:00.828650208Z",
+      "last_seen": "2026-12-24T04:24:00.828650208Z",
       "issues": 0,
       "err": "",
       "steps": 2,
@@ -6662,9 +6662,9 @@
         "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:19.568049679Z",
-      "finished": "2026-12-24T03:49:20.06976359Z",
-      "last_seen": "2026-12-24T03:49:20.06976359Z",
+      "started": "2026-12-24T04:23:57.926266458Z",
+      "finished": "2026-12-24T04:23:58.427990139Z",
+      "last_seen": "2026-12-24T04:23:58.427990139Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6723,9 +6723,9 @@
         "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000004",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-24T03:49:19.049630292Z",
-      "finished": "2026-12-24T03:49:19.550458113Z",
-      "last_seen": "2026-12-24T03:49:19.550458113Z",
+      "started": "2026-12-24T04:23:57.40799299Z",
+      "finished": "2026-12-24T04:23:57.909260416Z",
+      "last_seen": "2026-12-24T04:23:57.909260416Z",
       "issues": 0,
       "err": "",
       "steps": 1,
@@ -6753,6 +6753,6 @@
       "prompt_preview": "Great, thanks!"
     }
   ],
-  "next_before": "2026-12-24T03:49:19.049630292Z",
+  "next_before": "2026-12-24T04:23:57.40799299Z",
   "next_before_id": "run_0000000000000000000000000Y"
 }

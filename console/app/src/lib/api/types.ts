@@ -131,7 +131,7 @@ export interface RunRow extends CostFields {
    * fields are real, everything a trace would say is empty. */
   ledger_only?: boolean
   /** Set when a park and its resume link this run to others (one
-   * logical run). Read it through loadChain (chain.ts). */
+   * logical run). */
   chain?: ChainDoc
   settling?: boolean
   /** Rows of the run's own list of issues. */
