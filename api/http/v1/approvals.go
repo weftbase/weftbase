@@ -90,7 +90,7 @@ func (s *Server) serveApprovals(w http.ResponseWriter, r *http.Request) {
 	if q.Get("include") == "app" && aq.Offset == 0 {
 		open := obsdb.OpenWaitPage{}
 		if aq.RunID == "" && (aq.Status == "" || aq.Status == sessions.ApprovalPending) {
-			open, err = s.db.OpenWaits(s.withLedger(r).Context(), obsdb.OpenWaitQuery{Agent: aq.Agent, Tool: aq.Tool, Limit: appWaitsMax})
+			open, err = s.db.OpenWaits(r.Context(), obsdb.OpenWaitQuery{Agent: aq.Agent, Tool: aq.Tool, Limit: appWaitsMax})
 			if err != nil {
 				dbError(w, r, "app waits", "", err)
 				return

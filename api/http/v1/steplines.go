@@ -950,14 +950,18 @@ func (b *lineBuilder) call(m *madeStep, id string, open bool) callLine {
 		}
 	}
 	if c.Result != nil && !off {
-		out.ResultLine, out.ResultBytes = firstLine(c.Result.Content), &c.Result.Bytes
-		if out.ResultLine == nil {
-			out.ResultLine = new(string) // recorded, and blank
-		}
+		out.ResultLine, out.ResultBytes = resultLine(c.Result), &c.Result.Bytes
 	}
 	out.Child = b.childOf(m.at, c.CallID)
 	out.Status = callStatus(c, sp, ran, open)
 	return out
+}
+
+func resultLine(r *stepToolResult) *string {
+	if line := firstLine(r.Content); line != nil {
+		return line
+	}
+	return new(string) // recorded, and blank
 }
 
 // callStatus is what became of a call; ran says that it has a span, sp,

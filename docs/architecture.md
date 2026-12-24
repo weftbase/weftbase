@@ -89,7 +89,9 @@ runs: only the newest, at most 200,000, were read.
 
 - A weft session's approvals are read here and answered in the app that
   runs the session: `answer.here` is false. Weftbase opens no weft session
-  store.
+  store. `GET /v1/approvals?include=app` lists the open ones of every
+  session, to a project credential only: the trace store does not know
+  tenants. A run of an app that waits outside a session is not among them.
 - `GET /v1/runs?status=waiting` does not list the run of a waiting session
   step (it ended). Ask `GET /v1/sessions?status=waiting`.
 - The search by tool finds a call that never ran (denied or waiting) by
@@ -97,7 +99,9 @@ runs: only the newest, at most 200,000, were read.
   decided about a call is not in the search at all.
 - A call that starts a helper session has no tool name.
 - Sessions started with `Session.Delegate` are shown on no turn of the
-  session that started them.
+  session that started them. In its family their call is null.
+- What a remote caller started is a family of its own: weft does not say
+  which call it came from.
 - A tool that needs more than one approver (`weft.RequireApprovers`) is
   refused on Weftbase: an approval here is one decision.
 - A tenant's key reads every tenant's traces: [CHANGELOG.md](../CHANGELOG.md),
@@ -289,7 +293,9 @@ derives a run's state itself (`api/http/v1/runview.go`):
   returns the whole chain's spans with the waits between them.
 - Approvals are a resource of the ledger (`sessions/approvals.go`):
   each call a run parks on is one record, written in the park's
-  transaction. `GET /v1/approvals` is the inbox,
+  transaction. `GET /v1/approvals` is the inbox, the first to expire
+  first; `GET /v1/approvals/{id}` adds what a person decides by, read in
+  the run's own scope (`api/http/v1/approvalcontext.go`);
   `POST /v1/approvals/{id}/decision` decides one, bound to its
   arguments by `args_sha256` (409 `args_changed`), and records who
   decided. The run resumes when its last approval is decided: weft
@@ -316,6 +322,9 @@ derives a run's state itself (`api/http/v1/runview.go`):
   and messages of the page's steps alone, and one run's input holds the
   results of the calls. What went wrong is listed by
   `api/http/v1/issues.go`, whose rows the `issues` figures count.
+- The agents that worked together are one read (`obsdb.DB.Family`): from
+  any of them up to the topmost stored one, then down, at most 200. A node
+  is a session, or a run that is no turn of one, and its bill is its own.
 
 `GET /v1/events` replays the outbox from its start by default;
 `after=now` starts at the tail.

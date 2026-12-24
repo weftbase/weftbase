@@ -96,7 +96,6 @@ export function SessionRail({
     ? forkOrigin(s.forked_from_session)
     : undefined
   const words = statusWords(s)
-  const { delegated } = s
   // Every session under this one, at any depth; when a part of that has
   // no price, what is known of those right below it is the least it is.
   const apart = apartOf({
@@ -235,10 +234,7 @@ export function SessionRail({
         )}
       </Group>
 
-      {(fork ||
-        s.parent_session ||
-        delegated.length > 0 ||
-        s.delegated_unknown) && (
+      {(fork || s.parent_session) && (
         <Group title="Lineage">
           {fork && (
             <Row
@@ -269,20 +265,6 @@ export function SessionRail({
                 }}
                 turn={s.parent_turn_key}
               />
-            </Row>
-          )}
-          {delegated.map((d) => (
-            <Row key={d.session_id} label="Handed to">
-              <SessionLink session={d} />
-            </Row>
-          ))}
-          {(s.delegated_more || s.delegated_unknown) && (
-            <Row label="">
-              <span className="text-muted-foreground">
-                {s.delegated_unknown
-                  ? "The sessions it started could not be read."
-                  : "It started more sessions than are listed here."}
-              </span>
             </Row>
           )}
         </Group>

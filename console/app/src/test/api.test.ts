@@ -174,14 +174,10 @@ describe("sessions, traces, meta", () => {
     }
     const s = sessionOrders as unknown as SessionDetail
     expect(s.outcomes?.length).toBe(s.turns)
-    expect(s.delegated).toEqual([])
     const desk = sessionDesk as unknown as SessionDetail
     expect(desk.namespace).toBe("storefront")
-    expect(desk.delegated.map((d) => d.parent_session)).toEqual([
-      desk.session_id,
-    ])
     // What the helper sessions spent is apart from the session's own.
-    expect(desk.delegated_sessions_usage).toEqual(desk.delegated[0].usage)
+    expect(desk.delegated_sessions_usage).toEqual(desk.delegated_usage)
   })
 
   it("reads traces and a trace", () => {

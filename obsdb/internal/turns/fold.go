@@ -35,6 +35,7 @@ const (
 	// callsReturned is what ended a session step that asked for calls:
 	// the calls run after the run, and the next step is another run.
 	callsReturned = "calls_returned"
+	finalAnswer   = "final_answer"
 )
 
 // Facts are the rows a set of sessions is folded from.
@@ -302,17 +303,25 @@ func hold(key obsdb.SessionKey, ledger []obsdb.LedgerRun, turnOf map[string]*tur
 			byChain[r.Chain] = t
 			unseen = append(unseen, t)
 		}
-		if turnOf[r.ID] == nil && r.Status != obsdb.TurnQueued {
-			p := obsdb.BillPart{Runs: 1, Unreported: 1}
-			if r.Status == obsdb.TurnRunning {
-				p.Open, p.Unreported = 1, 0
-			}
-			t.Bill = obsdb.SumBill(append(t.Bill, p))
+		if turnOf[r.ID] == nil {
+			t.Bill = obsdb.SumBill(append(t.Bill, unseenPart(r)...))
 		}
 		t.ledger = append(t.ledger, r)
 		t.LedgerRun, t.LastSeen = r.ID, latest(t.LastSeen, r.LastSeen)
 	}
 	return unseen
+}
+
+// unseenPart is what a bill has of a run the ledger holds and nothing is
+// stored of.
+func unseenPart(r obsdb.LedgerRun) []obsdb.BillPart {
+	switch r.Status {
+	case obsdb.TurnQueued:
+		return nil
+	case obsdb.TurnRunning:
+		return []obsdb.BillPart{{Runs: 1, Open: 1}}
+	}
+	return []obsdb.BillPart{{Runs: 1, Unreported: 1}}
 }
 
 // origin is the run that started the turn rows[i] is of: the first of

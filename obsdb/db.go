@@ -114,6 +114,9 @@ type DB interface {
 	Turn(ctx context.Context, session SessionKey, turn string) (TurnDetail, error)
 	// OpenWaits are the calls of every session that wait for a person.
 	OpenWaits(ctx context.Context, q OpenWaitQuery) (OpenWaitPage, error)
+	// Family is the agents that worked together with a session or a run.
+	// ErrNotFound when neither is stored.
+	Family(ctx context.Context, q FamilyQuery) (Family, error)
 	ResolvePublicID(ctx context.Context, publicID string) (SessionKey, error)
 
 	// Deletion and retention. Every one touches the

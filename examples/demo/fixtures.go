@@ -82,6 +82,7 @@ var fixtureTable = map[string]source{
 	"stats-agent-outcomes.json":   route("/v1/stats?by=agent&buckets=4"),
 	"tools.json":                  route("/v1/tools"),
 	"session-desk.json":           {route: func(p *played) string { return p.session("desk", deskHello, 12, "") }},
+	"family-desk.json":            {route: func(p *played) string { return p.session("desk", deskHello, 12, "/family") }},
 	"conversation-desk.json":      {route: func(p *played) string { return p.session("desk", deskHello, 12, "/conversation") }},
 	"conversation-desk-fork.json": {route: func(p *played) string { return p.session("desk", deskReturn, 2, "/conversation") }},
 	"conversation-refunds.json":   {route: func(p *played) string { return p.session("refunds", shop.AskRefund, 2, "/conversation") }},

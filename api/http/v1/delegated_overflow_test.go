@@ -16,12 +16,8 @@ import (
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
-// TestDelegatedOverflow: a session delegating more sessions
-// than a document lists. The rows stop at delegatedCap with
-// delegated_more, but the delegated figures are the whole tree's — the
-// direct level paged whole, a deeper level read once (Parents IN) —
-// so the cost stays known over every one of them, never over the
-// listed hundred alone. The lead turn's caller_linked rows are the
+// TestDelegatedOverflow: the delegated figures are of every session
+// under one, each level read at once (Parents IN). The lead turn's caller_linked rows are the
 // oldest callerLinkedCap, in start order, with caller_linked_more.
 // Past delegatedTreeCap the figures are not known and the reason says
 // why.
@@ -32,7 +28,7 @@ func TestDelegatedOverflow(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	seedRun(t, db, "s_lead-t1", "", "s_lead", "", nil)
-	const n = delegatedCap + 5
+	const n = 105
 	for i := range n {
 		id := fmt.Sprintf("s_c%03d", i)
 		seedRun(t, db, id+"-t1", "", id, "", map[string]any{
@@ -54,18 +50,13 @@ func TestDelegatedOverflow(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	type sessionDocBody struct {
-		Delegated     []struct{ ID string } `json:"delegated"`
-		DelegatedMore bool                  `json:"delegated_more"`
-		TreeUsage     core.Usage            `json:"delegated_sessions_usage"`
-		CostUSD       *float64              `json:"delegated_sessions_cost_usd"`
-		CostKnown     bool                  `json:"delegated_sessions_cost_known"`
-		CostReason    string                `json:"delegated_sessions_cost_reason"`
+		TreeUsage  core.Usage `json:"delegated_sessions_usage"`
+		CostUSD    *float64   `json:"delegated_sessions_cost_usd"`
+		CostKnown  bool       `json:"delegated_sessions_cost_known"`
+		CostReason string     `json:"delegated_sessions_cost_reason"`
 	}
 	var doc sessionDocBody
 	getUntil(t, ts, "/v1/sessions/s_lead", &doc, func() bool { return true })
-	if len(doc.Delegated) != delegatedCap || !doc.DelegatedMore {
-		t.Errorf("delegated rows = %d, more %v; want %d and more", len(doc.Delegated), doc.DelegatedMore, delegatedCap)
-	}
 	if doc.TreeUsage.InputTokens != n+1 || !doc.CostKnown || doc.CostUSD == nil || *doc.CostUSD != 0 || strings.Contains(doc.CostReason, "too many") {
 		t.Errorf("delegated figures: usage %+v, cost %v known %v reason %q; want %d in (every delegated session, the grandchild too), $0 known",
 			doc.TreeUsage, doc.CostUSD, doc.CostKnown, doc.CostReason, n+1)
@@ -175,7 +166,6 @@ func delegatedWide(t *testing.T, sessions, turns int) {
 		CostKnown bool   `json:"cost_known"`
 	}
 	var doc struct {
-		Delegated []row      `json:"delegated"`
 		TreeUsage core.Usage `json:"delegated_sessions_usage"`
 		CostKnown bool       `json:"delegated_sessions_cost_known"`
 	}
@@ -187,14 +177,12 @@ func delegatedWide(t *testing.T, sessions, turns int) {
 		Sessions []row `json:"sessions"`
 	}
 	getUntil(t, ts, "/v1/sessions", &list, func() bool { return true })
-	for _, rows := range [][]row{doc.Delegated, list.Sessions} {
-		if len(rows) < min(sessions, 50) {
-			t.Fatalf("%d rows, want %d", len(rows), min(sessions, 50))
-		}
-		for _, d := range rows {
-			if !d.CostKnown {
-				t.Errorf("session %s: cost unknown", d.ID)
-			}
+	if n := min(sessions, 50); len(list.Sessions) < n {
+		t.Fatalf("%d rows, want %d", len(list.Sessions), n)
+	}
+	for _, d := range list.Sessions {
+		if !d.CostKnown {
+			t.Errorf("session %s: cost unknown", d.ID)
 		}
 	}
 	if got := reads.Load(); got != 0 {
@@ -261,15 +249,14 @@ func TestDelegatedCache(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	type body struct {
-		Delegated []struct{ ID, Cache string } `json:"delegated"`
-		TreeUsage core.Usage                   `json:"delegated_sessions_usage"`
-		Cache     string                       `json:"delegated_sessions_cache"`
+		TreeUsage core.Usage `json:"delegated_sessions_usage"`
+		Cache     string     `json:"delegated_sessions_cache"`
 	}
 	var mixed body
 	getUntil(t, ts, "/v1/sessions/s_mixed", &mixed, func() bool { return true })
-	if len(mixed.Delegated) != 2 || mixed.TreeUsage.CachedInputTokens != 4 || mixed.Cache != cacheNotReported {
-		t.Errorf("one exact, one not_reported: rows %+v, usage %+v, cache %q; want 2 rows, the split summed, %q",
-			mixed.Delegated, mixed.TreeUsage, mixed.Cache, cacheNotReported)
+	if mixed.TreeUsage.CachedInputTokens != 4 || mixed.Cache != cacheNotReported {
+		t.Errorf("one exact, one not_reported: usage %+v, cache %q; want the split summed, %q",
+			mixed.TreeUsage, mixed.Cache, cacheNotReported)
 	}
 	var clean body
 	getUntil(t, ts, "/v1/sessions/s_clean", &clean, func() bool { return true })

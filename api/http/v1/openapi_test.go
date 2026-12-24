@@ -265,6 +265,7 @@ func (c *contract) walk(h http.Handler) {
 			c.get(h, "/v1/public/{id}", "/v1/public/"+esc(s.PublicID), nil)
 		}
 		c.get(h, "/v1/sessions/{id}/issues", path+"/issues"+ns, nil)
+		c.get(h, "/v1/sessions/{id}/family", path+"/family"+ns, nil)
 		var turns turnsDoc
 		c.get(h, "/v1/sessions/{id}/turns", path+"/turns"+ns, &turns)
 		for _, t := range turns.Turns {
@@ -296,7 +297,7 @@ func (c *contract) walk(h http.Handler) {
 		path := "/v1/runs/" + esc(id)
 		var run runRow
 		c.get(h, "/v1/runs/{id}", path, &run)
-		for _, sub := range []string{"/events", "/spans", "/requests", "/tools", "/logs", "/issues"} {
+		for _, sub := range []string{"/events", "/spans", "/requests", "/tools", "/logs", "/issues", "/family"} {
 			c.get(h, "/v1/runs/{id}"+sub, path+sub, nil)
 		}
 		c.get(h, "/v1/runs/{id}/export", path+"/export?format=json", nil)

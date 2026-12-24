@@ -251,17 +251,24 @@ func (t *turn) waits() *obsdb.Waiting {
 type helper struct {
 	child obsdb.SessionKey
 	call  string
+	at    time.Time
 }
 
 // openHelpers are the helper calls among events whose answer is not
 // recorded.
 func openHelpers(events []obsdb.SessionEvent) []helper {
+	made, answered := helpersOf(events)
+	return slices.DeleteFunc(made, func(h helper) bool { return answered[h.child] })
+}
+
+// helpersOf are the helper calls among events, the first that names each
+// session, and the sessions whose answer is recorded.
+func helpersOf(events []obsdb.SessionEvent) (made []helper, answered map[obsdb.SessionKey]bool) {
 	type body struct {
 		Child string `json:"child_session"`
 		Call  string `json:"call_id"`
 	}
-	answered := map[obsdb.SessionKey]bool{}
-	var out []helper
+	answered = map[obsdb.SessionKey]bool{}
 	for _, e := range events {
 		kind := obsdb.SessionEventKind(e)
 		if kind != helperCall && kind != helperResult {
@@ -274,11 +281,11 @@ func openHelpers(events []obsdb.SessionEvent) []helper {
 		k := obsdb.SessionKey{Namespace: e.Session.Namespace, ID: b.Child}
 		if kind == helperResult {
 			answered[k] = true
-		} else if !slices.ContainsFunc(out, func(h helper) bool { return h.child == k }) {
-			out = append(out, helper{k, b.Call})
+		} else if !slices.ContainsFunc(made, func(h helper) bool { return h.child == k }) {
+			made = append(made, helper{k, b.Call, e.Time})
 		}
 	}
-	return slices.DeleteFunc(out, func(h helper) bool { return answered[h.child] })
+	return made, answered
 }
 
 // placeApprovals gives the turns' approvals their steps, and says which

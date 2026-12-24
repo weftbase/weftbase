@@ -2,6 +2,8 @@
   "session_id": "s_orders",
   "public_id": "pub_orders",
   "agent": "orders",
+  "service": "weftbase-test",
+  "here": false,
   "turns": 3,
   "runs": 3,
   "first_seen": "2020-01-01T09:00:00.123Z",
@@ -42,7 +44,6 @@
     "priced": 2,
     "of": 3
   },
-  "delegated": [],
   "delegated_sessions_usage": {
     "input_tokens": 0,
     "output_tokens": 0

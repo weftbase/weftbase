@@ -110,11 +110,12 @@ var demoCases = []demoCase{
 		}
 	}},
 	{"Import costs: the tariff lookup failed, three agents down", "succeeded", 1, func(t *testing.T, s sessionReader) {
-		below := list(getAny(t, s.c, s.path("")), "delegated")
-		if len(below) != 1 || at(below, 0, "agent") != "freight" || at(below, 0, "parent_session") != at(s.session, "session_id") {
+		below := list(getAny(t, s.c, s.path("/family")), "nodes")
+		if len(below) != 4 || at(below, 1, "agent") != "freight" || at(below, 1, "from", "session_id") != at(s.session, "session_id") ||
+			at(below, 3, "agent") != "tariffs" || at(below, 3, "status") != "failed" {
 			t.Fatalf("the buyer started %v", below)
 		}
-		s.session = below[0]
+		s.session = below[1]
 		s.turns = list(getAny(t, s.c, s.path("/conversation")), "turns")
 		customs := at(s.step(0, 0), "tool_calls", 0, "child_run_id")
 		runs := list(getAny(t, s.c, "/v1/runs?parent=*&chains=0&limit=300"), "runs")

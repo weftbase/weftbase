@@ -796,17 +796,10 @@ type sessionsPage struct {
 	NextBeforeID        *string `json:"next_before_id"`
 }
 
-// sessionDoc is GET /v1/sessions/{id}: the row and the sessions it
-// delegated (its turns are /turns). Delegated is the helper sessions its
-// own turns started (SessionQuery.Parents): each a row with its
-// lineage and its own cost, newest first, at most delegatedCap
-// (DelegatedMore past it), [] when none; DelegatedUnknown says the read
-// failed.
+// sessionDoc is GET /v1/sessions/{id}: the row, and what the sessions
+// under it spent (its turns are /turns, those sessions /family).
 type sessionDoc struct {
 	sessionRow
-	Delegated        []sessionRow `json:"delegated"`
-	DelegatedMore    bool         `json:"delegated_more,omitempty"`
-	DelegatedUnknown bool         `json:"delegated_unknown,omitempty"`
 	delegatedSessionsFields
 }
 
@@ -826,12 +819,8 @@ type delegatedSessionsFields struct {
 	Cache string `json:"delegated_sessions_cache,omitempty"`
 }
 
-// delegatedCap bounds a session document's delegated rows, and
-// delegatedTreeCap the sessions its delegated figures walk.
-const (
-	delegatedCap     = 100
-	delegatedTreeCap = 500
-)
+// delegatedTreeCap bounds the sessions a session's delegated figures walk.
+const delegatedTreeCap = 500
 
 // publicResolution is GET /v1/public/{public_id}: the public id is
 // the browser-safe handle; this is where it becomes a session.
@@ -2141,7 +2130,7 @@ var turnStatuses = []obsdb.TurnStatus{obsdb.TurnQueued, obsdb.TurnRunning, obsdb
 	obsdb.TurnCancelled, obsdb.TurnInterrupted, obsdb.TurnEnded, obsdb.TurnUnknown, obsdb.TurnDropped}
 
 // serveSession answers GET /v1/sessions/{id}: the session's row, its
-// cost, and the sessions it delegated.
+// cost, and what the sessions delegated under it spent.
 func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string) {
 	key := sessionOf(r, id)
 	row, ok := s.sessionRow(w, r, key)
@@ -2149,66 +2138,45 @@ func (s *Server) serveSession(w http.ResponseWriter, r *http.Request, id string)
 		return
 	}
 	doc := sessionDoc{sessionRow: s.sessRow(row)}
-	s.delegatedSessions(r.Context(), key, &doc)
+	doc.delegatedSessionsFields = s.delegatedSessions(r.Context(), key)
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// delegatedSessions fills a session document's delegated block:
-// its direct delegated sessions as rows (SessionQuery.Parents), newest first,
-// the first delegatedCap of them, and the usage and cost of every
-// session delegated under it, walked breadth first — one paged
-// Sessions read per tree level (Parents IN the level), never one per
-// session — up to delegatedTreeCap sessions: past it, or when a read fails, the delegated cost is not
-// known and the reason says why (the usage then a floor, said in the
-// same reason). The direct level is paged whole, so a session
-// delegating more than delegatedCap still has every one of them in its
-// figures.
-func (s *Server) delegatedSessions(ctx context.Context, key obsdb.SessionKey, doc *sessionDoc) {
-	doc.Delegated = []sessionRow{}
+// delegatedSessions is the usage and cost of every session delegated
+// under one, walked breadth first, one paged Sessions read per tree level
+// (Parents IN the level), up to delegatedTreeCap sessions: past it, or
+// when a read fails, the cost is not known, the reason says why, and the
+// usage is that of the sessions read.
+func (s *Server) delegatedSessions(ctx context.Context, key obsdb.SessionKey) delegatedSessionsFields {
 	seen := map[obsdb.SessionKey]bool{key: true}
 	level := []obsdb.SessionKey{key}
+	var usage core.Usage
 	var bill []obsdb.BillPart
 	var why string
-	walked := 0
 	allExact := true // every visited session's own cost reported its cache split exact
-	add := func(depth int, sr obsdb.SessionRow) {
-		row := s.sessRow(sr)
-		doc.TreeUsage = doc.TreeUsage.Add(sr.Usage)
-		allExact = allExact && row.Cache == cacheExact
-		bill = append(bill, sr.Bill...)
-		if depth == 0 && len(doc.Delegated) < delegatedCap {
-			doc.Delegated = append(doc.Delegated, row)
-		}
-	}
 walk:
-	for depth := 0; len(level) > 0; depth++ {
+	for depth := 1; len(level) > 0; depth++ {
 		var next []obsdb.SessionKey
 		q := obsdb.SessionQuery{Parents: level, Limit: 500}
 		for {
 			page, err := s.db.Sessions(ctx, q)
 			if err != nil {
 				slog.DebugContext(ctx, "weftbase: a session's delegated sessions could not be read", "session", key.String(), "depth", depth, "err", err)
-				if depth == 0 {
-					doc.DelegatedUnknown = true
-				}
-				why = fmt.Sprintf("the sessions delegated %d level(s) under this one could not be read; delegated_sessions_usage stops at the levels read", depth+1)
+				why = fmt.Sprintf("the sessions delegated %d level(s) under this one could not be read; delegated_sessions_usage stops at the levels read", depth)
 				break walk
-			}
-			if depth == 0 {
-				doc.DelegatedMore = page.Total > delegatedCap
 			}
 			for _, sr := range page.Sessions {
 				if seen[sr.Key()] {
 					continue
 				}
-				seen[sr.Key()] = true
-				if walked == delegatedTreeCap {
+				if len(seen) > delegatedTreeCap {
 					why = fmt.Sprintf("more than %d sessions are delegated under this one: too many to price at read time; delegated_sessions_usage counts the first %d sessions", delegatedTreeCap, delegatedTreeCap)
 					break walk
 				}
-				walked++
-				add(depth, sr)
+				seen[sr.Key()] = true
 				next = append(next, sr.Key())
+				usage, bill = usage.Add(sr.Usage), append(bill, sr.Bill...)
+				allExact = allExact && s.sessRow(sr).Cache == cacheExact
 			}
 			if page.NextBefore == nil || len(page.Sessions) == 0 {
 				break
@@ -2217,10 +2185,9 @@ walk:
 		}
 		level = next
 	}
-	if walked == 0 && why == "" {
+	if len(seen) == 1 && why == "" {
 		zero := 0.0
-		doc.delegatedSessionsFields = delegatedSessionsFields{CostUSD: &zero, CostKnown: true}
-		return
+		return delegatedSessionsFields{CostUSD: &zero, CostKnown: true}
 	}
 	total := s.billCost(obsdb.SumBill(bill))
 	if why != "" {
@@ -2230,7 +2197,7 @@ walk:
 		}
 		total.reason = why
 	}
-	out := delegatedSessionsFields{TreeUsage: doc.TreeUsage, CostKnown: total.known, CostReason: total.reason, Cache: cacheNotReported}
+	out := delegatedSessionsFields{TreeUsage: usage, CostKnown: total.known, CostReason: total.reason, Cache: cacheNotReported}
 	if allExact {
 		out.Cache = cacheExact
 	}
@@ -2241,7 +2208,7 @@ walk:
 		v := round6(total.usd)
 		out.CostUSD = &v
 	}
-	doc.delegatedSessionsFields = out
+	return out
 }
 
 // sessionPublicID is /v1/sessions/{id}/public_id's answer: the public

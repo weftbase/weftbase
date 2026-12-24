@@ -43,6 +43,7 @@ import type { ConversationView } from "@/lib/api/sessions"
 import type {
   Conversation,
   ConversationTurn,
+  Family,
   HeldCall,
   SessionDetail,
   SessionMark,
@@ -56,6 +57,7 @@ import queuedDoc from "./fixtures/conversation-queued.json"
 import refundsDoc from "./fixtures/conversation-refunds.json"
 import waitingDoc from "./fixtures/conversation-waiting.json"
 import deskSessionDoc from "./fixtures/session-desk.json"
+import familyDesk from "./fixtures/family-desk.json"
 import timelineDoc from "./fixtures/session-timeline.json"
 import sessionsDemo from "./fixtures/sessions-demo.json"
 import sessionsGolden from "./fixtures/sessions.json"
@@ -625,7 +627,7 @@ describe("the desk conversation (a capture from the demo)", () => {
   it("a helper session is one line that leads to it", () => {
     expect(lines(12)).toEqual(["Handed to a helper session: it answered"])
     expect(turns[11].markers[0].session).toBe(
-      deskSession.delegated[0].session_id
+      (familyDesk as unknown as Family).nodes[2].session_id
     )
   })
 

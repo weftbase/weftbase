@@ -72,7 +72,9 @@ that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
   `/turns/{turn}/steps`. A session's `status` is its newest turn's and
   has new words (`ended`, `unknown`, `dropped`). `delegated_usage` is the
   helper sessions its turns started; the whole tree is in
-  `delegated_sessions_*`.
+  `delegated_sessions_*`, and the sessions themselves in
+  `/v1/sessions/{id}/family`: the list `delegated` is gone, with
+  `delegated_more` and `delegated_unknown`.
 - **Conversation.** The fields `session` and `delegated` are gone. A turn
   is named by `key`; it lost `index`, `run_id`, `model_calls`, `off_path`,
   `ended_by_turn` and `ended_kind`. In place of `runs` it has `run_count`,
@@ -215,7 +217,12 @@ agents; weftbase stores, places and governs them.**
   approves, denies or answers for the tool, bound to the arguments by
   their hash, with the decider recorded. The run resumes when its last
   approval is decided. An agent's approvals can expire: the call is then
-  denied by the node and the run resumes.
+  denied by the node and the run resumes. The inbox has the approvals that
+  expire first at the top. `GET /v1/approvals/{id}` has what a person
+  decides by: what the user asked, what the agent wrote and called before,
+  where the run stands, and what a decision leads to. To a project
+  credential, `?include=app` adds the calls that wait in the apps' own
+  sessions.
 - **Timers**: a queue time-to-live for runs no worker serves, approval
   expiry, and a maximum age for a parked run's pin.
 
@@ -278,6 +285,10 @@ agents; weftbase stores, places and governs them.**
   marks: approvals, grants, steered and queued messages, compaction,
   forks), the timeline, the entries, export. A weft session is shown from
   what it reports; its approvals are read here and answered in its app.
+- **The family of agents**: `/v1/sessions/{id}/family` and
+  `/v1/runs/{id}/family` list every session and run that worked together,
+  from the topmost one down: which call started each, what it was asked and
+  handed back, its status, its own usage and cost, its issues.
 - **Agents**: the inventory (`/v1/agents?include=summary`, an agent with
   its versions, what changed between two versions, `/v1/tools`).
 - **Statistics**: runs, turns and calls by agent, model, tool, error type

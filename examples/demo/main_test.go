@@ -761,10 +761,11 @@ func TestDemo(t *testing.T) {
 			t.Errorf("the desk's outcomes = %v, want %v", at(doc, "outcomes"), outcomes)
 		}
 		// The helper's session says whose call began it.
-		if d := list(doc, "delegated"); len(d) != 1 || at(d, 0, "session_id") != at(helper, "session_id") ||
+		d := list(getAny(t, c, "/v1/sessions/"+id+"/family?namespace="+deskNamespace), "nodes")
+		if i := slices.IndexFunc(d, func(n any) bool { return at(n, "session_id") == at(helper, "session_id") }); i < 0 || at(d, i, "from", "session_id") != id ||
 			at(helper, "parent_session") != id || at(helper, "parent_turn") != 12.0 || at(helper, "turns") != 1.0 || at(helper, "runs") != 2.0 ||
 			num(helper, "usage", "input_tokens") != 370 {
-			t.Errorf("the helper's session = %v, delegated %v", helper, d)
+			t.Errorf("the helper's session = %v, the family %v", helper, d)
 		}
 		if at(fork, "status") != "waiting" || at(fork, "waiting", "count") != 1.0 || at(fork, "waiting", "oldest") == nil || at(fork, "waiting", "expires") == nil {
 			t.Errorf("the fork's session = %v", fork)

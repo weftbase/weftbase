@@ -116,6 +116,7 @@ func BenchmarkLongSteps(b *testing.B) {
 					{"steps and spans", turn + "/steps?tail=1&limit=100&include=spans"},
 					{"steps of a tool", turn + "/steps?tail=1&limit=100&tool=look"},
 					{"issues", "/v1/sessions/" + s.Session + "/issues"},
+					{"family", "/v1/sessions/" + s.Session + "/family"},
 					{"one step", fmt.Sprintf("%s/steps/%d", turn, last)},
 				} {
 					b.Run(s.Session+"/"+read.name, func(b *testing.B) {

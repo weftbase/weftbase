@@ -3,10 +3,12 @@
   "namespace": "storefront",
   "public_id": "pub_desk_aaaaaaab",
   "agent": "desk",
+  "service": "weftbase-demo",
+  "here": false,
   "turns": 12,
   "runs": 18,
-  "first_seen": "2026-12-24T02:51:08.275624451Z",
-  "last_seen": "2026-12-24T02:51:34.515657932Z",
+  "first_seen": "2026-12-24T03:52:12.365181411Z",
+  "last_seen": "2026-12-24T03:52:38.611472547Z",
   "status": "succeeded",
   "usage": {
     "input_tokens": 9410,
@@ -53,35 +55,6 @@
     "cost_reason": "no cache split reported; a cached prompt may be overstated",
     "cache": "not_reported"
   },
-  "delegated": [
-    {
-      "session_id": "c00000000000000000000000000000001",
-      "namespace": "storefront",
-      "public_id": "",
-      "agent": "price-checker",
-      "turns": 1,
-      "runs": 2,
-      "first_seen": "2026-12-24T02:51:31.611912656Z",
-      "last_seen": "2026-12-24T02:51:33.814526969Z",
-      "status": "succeeded",
-      "usage": {
-        "input_tokens": 370,
-        "output_tokens": 46
-      },
-      "first_prompt": "Find the lowest price for the Red Kettle 1.7 L.",
-      "outcomes": [
-        "succeeded"
-      ],
-      "parent_session": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
-      "parent_call": "maaaaaaaaaaaaaaaaaaaaaaaaae.call_price_check_46",
-      "parent_turn": 12,
-      "parent_turn_key": "00000000000000000000000000000028",
-      "cost_usd": 0.000083,
-      "cost_known": true,
-      "cost_reason": "no cache split reported; a cached prompt may be overstated",
-      "cache": "not_reported"
-    }
-  ],
   "delegated_sessions_usage": {
     "input_tokens": 370,
     "output_tokens": 46

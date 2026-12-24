@@ -903,13 +903,9 @@ export interface SessionsQuery extends Partial<SessionsCursor> {
   limit?: number
 }
 
-/** sessionDoc: GET /v1/sessions/{id}: the row, and the sessions its own
- * turns started. */
+/** sessionDoc: GET /v1/sessions/{id}: the row, and what the sessions
+ * under it spent. The sessions themselves: Family. */
 export interface SessionDetail extends SessionRow {
-  delegated: SessionRow[]
-  delegated_more?: boolean
-  /** The delegated sessions could not be read. */
-  delegated_unknown?: boolean
   /** What every session under this one spent, at any depth. */
   delegated_sessions_usage: Usage
   delegated_sessions_cost_usd: number | null
@@ -942,7 +938,7 @@ export interface FamilyNode extends CostFields {
     turn_key?: string
     run_id: string | null
     step: number | null
-    call_id: string
+    call_id: string | null
   } | null
   started: string
   finished: string | null

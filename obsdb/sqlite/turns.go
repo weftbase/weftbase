@@ -63,6 +63,15 @@ func (d *DB) OpenWaits(ctx context.Context, q obsdb.OpenWaitQuery) (_ obsdb.Open
 	return turns.OpenWaits(ctx, s, q, s.now)
 }
 
+func (d *DB) Family(ctx context.Context, q obsdb.FamilyQuery) (_ obsdb.Family, err error) {
+	if err := d.checkOpen(); err != nil {
+		return obsdb.Family{}, err
+	}
+	defer d.closedErr(&err)
+	s := d.sessions()
+	return turns.ReadFamily(ctx, s, q, s.now)
+}
+
 // queryer is a pool or a transaction.
 type queryer interface {
 	QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error)
@@ -430,6 +439,16 @@ func (s sessions) Prompts(ctx context.Context, runs []string) (map[string]string
 func (s sessions) Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error) {
 	return s.d.Transcripts(ctx, runs, inputs)
 }
+
+func (s sessions) Started(ctx context.Context, ids []string) ([]obsdb.RunRow, error) {
+	list := jsonList(ids)
+	return narrowRuns(ctx, s.d.reads, s.now, startedWhere, list, list, list)
+}
+
+const startedWhere = `runs.rowid IN (
+	SELECT r.rowid FROM json_each(?) AS w CROSS JOIN runs AS r ON r.parent_run_id = w.value
+	UNION ALL SELECT r.rowid FROM json_each(?) AS w CROSS JOIN runs AS r ON r.caller_run_id = w.value AND r.caller_run_id <> ''
+	UNION ALL SELECT r.rowid FROM json_each(?) AS w CROSS JOIN runs AS r ON r.resumed_from = w.value AND r.resumed_from <> '')`
 
 func (s sessions) Rows(ctx context.Context, ids []string) ([]obsdb.RunRow, error) {
 	return s.d.runRowsQuery(ctx, `run_id IN (SELECT value FROM json_each(?))`, []any{jsonList(ids)}, s.now)

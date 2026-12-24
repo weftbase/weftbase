@@ -44,6 +44,7 @@ func (s *Server) Routes() []Route {
 		{"GET", "/v1/runs/{id}/spans", authz.RunsRead, run(s.serveRunSpans)},
 		{"GET", "/v1/runs/{id}/steps", authz.RunsContent, run(s.serveRunSteps)},
 		{"GET", "/v1/runs/{id}/issues", authz.RunsContent, run(s.serveRunIssues)},
+		{"GET", "/v1/runs/{id}/family", authz.RunsContent, run(s.serveRunFamily)},
 		{"GET", "/v1/runs/{id}/steps/{n}", authz.RunsContent, func(w http.ResponseWriter, r *http.Request) {
 			s.serveRunStep(w, r, r.PathValue("id"), r.PathValue("n"))
 		}},
@@ -60,6 +61,7 @@ func (s *Server) Routes() []Route {
 		{"GET", "/v1/sessions/{id}/turns/{turn}", authz.SessionsRead, s.serveSessionTurn},
 		{"GET", "/v1/sessions/{id}/turns/{turn}/steps", authz.RunsContent, s.serveTurnSteps},
 		{"GET", "/v1/sessions/{id}/issues", authz.RunsContent, run(s.serveSessionIssues)},
+		{"GET", "/v1/sessions/{id}/family", authz.RunsContent, run(s.serveSessionFamily)},
 		{"GET", "/v1/sessions/{id}/turns/{turn}/steps/{n}", authz.RunsContent, s.serveTurnStep},
 		{"GET", "/v1/sessions/{id}/public_id", authz.SessionsRead, run(s.serveSessionPublicID)},
 		{"GET", "/v1/sessions/{id}/timeline", authz.SessionsRead, run(s.serveSessionTimeline)},

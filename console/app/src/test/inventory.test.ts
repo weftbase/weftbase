@@ -623,8 +623,8 @@ describe("approvals", () => {
   })
 
   it("puts the arguments on one line", () => {
-    expect(argsSummary(page.approvals[0].args)).toMatch(
-      /^order_id \d+ · amount_usd \d+(\.\d+)? · reason /
+    expect(argsSummary(page.approvals[0].args)).toBe(
+      "supplier Kiln & Co. · sku KET-RED-17 · quantity 40 · total_usd 1520"
     )
     expect(argsSummary(null)).toBe("")
     expect(argsSummary({ a: [1, 2], b: { c: 1 } })).toBe("a [2] · b {…}")

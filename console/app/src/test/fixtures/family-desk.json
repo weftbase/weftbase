@@ -1,0 +1,88 @@
+{
+  "nodes": [
+    {
+      "id": "session:s_aaaaaaaaaaaaaaaaaaaaaaaaac (namespace storefront)",
+      "parent": null,
+      "kind": "session",
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+      "namespace": "storefront",
+      "agent": "desk",
+      "status": "succeeded",
+      "asked": "Hi, has order #1042 shipped yet?",
+      "answered": null,
+      "from": null,
+      "started": "2026-12-24T03:52:12.365181411Z",
+      "finished": "2026-12-24T03:52:38.611472547Z",
+      "usage": {
+        "input_tokens": 9120,
+        "output_tokens": 480
+      },
+      "cost_usd": 0.01152,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "issues": 1
+    },
+    {
+      "id": "run:maaaaaaaaaaaaaaaaaaaaaaaaac.call_loyalty_45/0/call_loyalty_45",
+      "parent": "session:s_aaaaaaaaaaaaaaaaaaaaaaaaac (namespace storefront)",
+      "kind": "run",
+      "run_id": "maaaaaaaaaaaaaaaaaaaaaaaaac.call_loyalty_45/0/call_loyalty_45",
+      "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+      "namespace": "storefront",
+      "agent": "loyalty",
+      "status": "succeeded",
+      "asked": "Points balance of customer cus_8841.",
+      "answered": "cus_8841 has 1,250 points, worth $12.50.",
+      "from": {
+        "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+        "namespace": "storefront",
+        "turn_key": "00000000000000000000000000000025",
+        "run_id": "00000000000000000000000000000026",
+        "step": 0,
+        "call_id": "call_loyalty_45"
+      },
+      "started": "2026-12-24T03:52:33.000988876Z",
+      "finished": "2026-12-24T03:52:34.403315783Z",
+      "usage": {
+        "input_tokens": 290,
+        "output_tokens": 34
+      },
+      "cost_usd": 0.000064,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "issues": 0
+    },
+    {
+      "id": "session:c00000000000000000000000000000001 (namespace storefront)",
+      "parent": "session:s_aaaaaaaaaaaaaaaaaaaaaaaaac (namespace storefront)",
+      "kind": "session",
+      "session_id": "c00000000000000000000000000000001",
+      "namespace": "storefront",
+      "agent": "price-checker",
+      "status": "succeeded",
+      "asked": "Find the lowest price for the Red Kettle 1.7 L.",
+      "answered": "The lowest price is $58.00, at Pots \u0026 Co. We sell it at $64.00.",
+      "from": {
+        "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaac",
+        "namespace": "storefront",
+        "turn_key": "00000000000000000000000000000028",
+        "run_id": "00000000000000000000000000000029",
+        "step": 0,
+        "call_id": "call_price_check_46"
+      },
+      "started": "2026-12-24T03:52:35.706857247Z",
+      "finished": "2026-12-24T03:52:37.909766304Z",
+      "usage": {
+        "input_tokens": 370,
+        "output_tokens": 46
+      },
+      "cost_usd": 0.000083,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "issues": 0
+    }
+  ]
+}

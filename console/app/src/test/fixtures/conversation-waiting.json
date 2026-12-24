@@ -17,9 +17,9 @@
       "last_run_id": "run_00000000000000000000000010",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T02:48:15.488654244Z",
-      "finished": "2026-12-24T02:48:15.989953587Z",
-      "last_seen": "2026-12-24T02:48:15.990089565Z",
+      "started": "2026-12-24T03:49:19.568049679Z",
+      "finished": "2026-12-24T03:49:20.06976359Z",
+      "last_seen": "2026-12-24T03:49:20.069973929Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -61,28 +61,28 @@
       "last_run_id": "run_0000000000000000000000000A",
       "steps": 2,
       "issues": 0,
-      "started": "2026-12-24T02:48:16.036935683Z",
+      "started": "2026-12-24T03:49:20.116787049Z",
       "finished": null,
-      "last_seen": "2026-12-24T02:48:18.39004297Z",
+      "last_seen": "2026-12-24T03:49:22.46890083Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-24T02:48:18.39004297Z"
+        "oldest": "2026-12-24T03:49:22.46890083Z"
       },
       "waits": [
         {
-          "approval_id": "appr_00000000000000000000000001",
+          "approval_id": "appr_00000000000000000000000002",
           "call_id": "call_issue_refund_19",
           "tool": "issue_refund",
           "run_id": "run_0000000000000000000000000A",
           "step": 1,
           "state": "waiting",
-          "requested_at": "2026-12-24T02:48:18.390106821Z",
+          "requested_at": "2026-12-24T03:49:22.468962487Z",
           "args": {
             "order_id": "1077",
             "amount_usd": 129.00,
             "reason": "duplicate charge"
           },
-          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
           "approvers_needed": 1,
           "approvers_counted": 0,
           "decisions": [],

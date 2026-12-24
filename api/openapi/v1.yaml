@@ -787,6 +787,27 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /v1/runs/{id}/family:
+    get:
+      operationId: getRunFamily
+      summary: The agents a run worked together with
+      description: >-
+        The family of getSessionFamily, of a run: every run and session that
+        the topmost one that led to it started.
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/RunID"
+      responses:
+        "200":
+          description: The family.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Family" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/steps/{n}:
     get:
       operationId: getRunStep
@@ -1128,6 +1149,28 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/IssuesPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/sessions/{id}/family:
+    get:
+      operationId: getSessionFamily
+      summary: The agents a session worked together with
+      description: >-
+        From the topmost stored session or run that led to this one, all that
+        it started, at any depth. At most 200, with more.
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+      responses:
+        "200":
+          description: The family.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Family" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
@@ -1973,8 +2016,8 @@ components:
             namespace: { type: string }
             turn_key: { type: string }
             run_id: { type: [string, "null"], description: "Null: the records do not say." }
-            step: { type: [integer, "null"], description: "In the turn when there is one, else in the run. Null: the records do not say." }
-            call_id: { type: string }
+            step: { type: [integer, "null"], description: "The turn's under a turn_key, else the run's own. Null: the records do not say." }
+            call_id: { type: [string, "null"], description: "Null: the records do not say." }
         started: { type: string, format: date-time }
         finished: { type: [string, "null"], format: date-time }
         usage: { $ref: "#/components/schemas/Usage" }
@@ -2732,11 +2775,8 @@ components:
         - $ref: "#/components/schemas/SessionRow"
         - type: object
           additionalProperties: true
-          required: [delegated, delegated_sessions_usage, delegated_sessions_cost_usd, delegated_sessions_cost_known]
+          required: [delegated_sessions_usage, delegated_sessions_cost_usd, delegated_sessions_cost_known]
           properties:
-            delegated: { type: array, items: { $ref: "#/components/schemas/SessionRow" }, description: The sessions its calls started. }
-            delegated_more: { type: boolean, description: There are more than delegated lists. }
-            delegated_unknown: { type: boolean, description: They could not be read. }
             delegated_sessions_usage:
               $ref: "#/components/schemas/Usage"
               description: "What every session under this one spent, at any depth; delegated_usage is the first level's share of it. The delegated_sessions_cost fields are its price."

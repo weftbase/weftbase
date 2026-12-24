@@ -17,9 +17,9 @@ import (
 // a thread.Helper (call d1) to market-analyst. The child session's run carries
 // no link to a run — its lineage is the session's (weft.session.parent, and
 // weft.session.parent_call, the parent's step) — so it is no child run
-// of the lead's; its session is listed with that lineage, and under the
-// lead's session (delegated), whose own usage and cost stay its own
-// turn's and whose delegated figures carry the child's, once.
+// of the lead's; its session is listed with that lineage, and the lead's
+// own usage and cost stay its own turn's, its delegated figures carrying
+// the child's, once.
 func TestHelperChildSession(t *testing.T) {
 	_, ts, p := pricedServer(t,
 		pricing.ModelPrice{Provider: "wefttest", ModelGlob: "lead-m", Input: 1000, Output: 2000},
@@ -98,21 +98,20 @@ func TestHelperChildSession(t *testing.T) {
 		t.Errorf("/v1/sessions = %+v, want the child session %s listed with its lineage", list.Sessions, childSession)
 	}
 
-	// The lead's session: its own turn's bill, the child under delegated.
+	// The lead's session: its own turn's bill, the child's apart.
 	var parent struct {
 		sess
-		Delegated      []sess     `json:"delegated"`
 		DelegatedUsage core.Usage `json:"delegated_usage"`
 		DelegatedCost  *float64   `json:"delegated_sessions_cost_usd"`
 		DelegatedKnown bool       `json:"delegated_sessions_cost_known"`
 	}
-	getUntil(t, ts, "/v1/sessions/s_lead", &parent, func() bool { return len(parent.Delegated) == 1 })
+	getUntil(t, ts, "/v1/sessions/s_lead", &parent, func() bool { return parent.DelegatedUsage.InputTokens > 0 })
 	if parent.Usage.InputTokens != 20 || usd(parent.CostUSD) != "0.04" {
 		t.Errorf("lead session: usage %+v, cost %s; want its own turn alone, 20 in, $0.04", parent.Usage, usd(parent.CostUSD))
 	}
-	d := parent.Delegated[0]
-	if d.ID != childSession || d.Agent != "market-analyst" || usd(d.CostUSD) != "0.002" {
-		t.Errorf("lead session delegated = %+v, want %s (market-analyst, $0.002)", d, childSession)
+	d := list.Sessions[slices.IndexFunc(list.Sessions, func(x sess) bool { return x.ID == childSession })]
+	if usd(d.CostUSD) != "0.002" {
+		t.Errorf("the child session cost %s, want $0.002", usd(d.CostUSD))
 	}
 	if parent.DelegatedUsage.InputTokens != 10 || parent.DelegatedUsage.OutputTokens != 5 || !parent.DelegatedKnown || usd(parent.DelegatedCost) != "0.002" {
 		t.Errorf("lead session delegated figures: usage %+v, cost %s known %v; want 10/5 and $0.002", parent.DelegatedUsage, usd(parent.DelegatedCost), parent.DelegatedKnown)

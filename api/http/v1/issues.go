@@ -94,13 +94,18 @@ const lineMax = 200
 func firstLine(s string) *string {
 	for line := range strings.Lines(s) {
 		if line = strings.TrimSpace(line); line != "" {
-			if utf8.RuneCountInString(line) > lineMax {
-				line = string([]rune(line)[:lineMax])
-			}
+			line = cutRunes(line, lineMax)
 			return &line
 		}
 	}
 	return nil
+}
+
+func cutRunes(s string, most int) string {
+	if utf8.RuneCountInString(s) > most {
+		return string([]rune(s)[:most])
+	}
+	return s
 }
 
 // unknownOutcome is whether a call that ended in an error may have done

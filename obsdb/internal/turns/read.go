@@ -35,6 +35,9 @@ type Source interface {
 	Prompts(ctx context.Context, runs []string) (map[string]string, error)
 	// Transcripts is DB.Transcripts.
 	Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error)
+	// Started are the runs whose recorded parent or caller is one of ids,
+	// or that resumed one, as Facts.Runs come.
+	Started(ctx context.Context, ids []string) ([]obsdb.RunRow, error)
 	// Rows are the runs whole, their links as recorded.
 	Rows(ctx context.Context, ids []string) ([]obsdb.RunRow, error)
 }

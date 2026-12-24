@@ -65,6 +65,15 @@ func (d *DB) OpenWaits(ctx context.Context, q obsdb.OpenWaitQuery) (_ obsdb.Open
 	return turns.OpenWaits(ctx, s, q, s.now)
 }
 
+func (d *DB) Family(ctx context.Context, q obsdb.FamilyQuery) (_ obsdb.Family, err error) {
+	if err := d.checkOpen(); err != nil {
+		return obsdb.Family{}, err
+	}
+	defer d.closedErr(&err)
+	s := d.sessions(ctx)
+	return turns.ReadFamily(ctx, s, q, s.now)
+}
+
 // sessions is turns.Source for one call: statuses read at now, the runs
 // cut keeps.
 func (d *DB) sessions(ctx context.Context) sessions {
@@ -555,6 +564,20 @@ func (s sessions) Prompts(ctx context.Context, runs []string) (map[string]string
 
 func (s sessions) Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error) {
 	return s.d.Transcripts(ctx, runs, inputs)
+}
+
+func (s sessions) Started(ctx context.Context, ids []string) (out []obsdb.RunRow, err error) {
+	for len(ids) > 0 {
+		n := idChunk(ids)
+		of := anys(ids[:n])
+		rows, err := s.d.narrowRuns(ctx, s.now, s.cut, "("+runIDsBy("ParentRunID", n)+" OR "+runIDsBy("CallerRunID", n)+" OR "+runIDsBy("ResumedFrom", n)+")",
+			slices.Concat(of, of, of), "1 = 1", nil)
+		if err != nil {
+			return nil, err
+		}
+		out, ids = append(out, rows...), ids[n:]
+	}
+	return out, nil
 }
 
 func (s sessions) Rows(ctx context.Context, ids []string) (out []obsdb.RunRow, err error) {
