@@ -88,9 +88,10 @@ func olderSchema(name string) error {
 
 // migrate creates obsdb_migrations when missing, refuses a schema ahead
 // of this binary or of an older epoch, and applies pending
-// migrations in order. ClickHouse DDL is idempotent by construction
-// here (every statement is CREATE ... IF NOT EXISTS), so two racing
-// Opens converge without the re-read dance the SQLite runner needs.
+// migrations in order. Every statement changes nothing the second time
+// (CREATE ... IF NOT EXISTS, a view's whole query, a row its table merges
+// with itself), so two racing Opens, and one that starts a migration over,
+// converge without the re-read dance the SQLite runner needs.
 func migrate(ctx context.Context, conn ch.Conn) error {
 	name, epoch, versioned, err := readEpoch(ctx, conn)
 	switch {
