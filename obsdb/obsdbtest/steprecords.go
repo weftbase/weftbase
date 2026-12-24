@@ -120,6 +120,25 @@ func CheckStepRecords(t *testing.T, db obsdb.DB) {
 			}
 		}
 	}
+	issues, err := db.IssueRecords(ctx(), append(ids, "unknown"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range ids {
+		whole := wholeRun(t, db, id)
+		if got, want := obsdb.SpanIssues(issues[id].Spans), obsdb.SpanIssues(whole.Spans); !reflect.DeepEqual(got, want) {
+			t.Errorf("run %s: the issues of IssueRecords = %+v, of the whole run %+v", id, got, want)
+		}
+		var failed []obsdb.PosEvent
+		for _, e := range whole.Events {
+			if strings.Contains(string(e.Event), `"tool_finish"`) && strings.Contains(string(e.Event), `"is_error":true`) {
+				failed = append(failed, e)
+			}
+		}
+		if !reflect.DeepEqual(issues[id].Events, failed) {
+			t.Errorf("run %s: the failed results of IssueRecords = %+v, of the whole run %+v", id, issues[id].Events, failed)
+		}
+	}
 	if got, err := db.Steered(ctx(), append(ids, "unknown")); err != nil || !reflect.DeepEqual(got, steered) {
 		t.Errorf("Steered = %+v, %v, want %+v", got, err, steered)
 	}

@@ -514,6 +514,14 @@ func (d *DB) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (_ map[str
 	return turns.StepRecords(ctx, d.sessions(), steps)
 }
 
+func (d *DB) IssueRecords(ctx context.Context, runs []string) (_ map[string]obsdb.StepRecords, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	return turns.IssueRecords(ctx, d.sessions(), runs)
+}
+
 const steeredSQL = `SELECT run_id, pos, time_ns, body, attrs FROM records INDEXED BY records_steered
 	WHERE run_id IN (SELECT value FROM json_each(?)) AND kind = 'event' AND event_type = 'steered' ORDER BY run_id, pos`
 
@@ -522,13 +530,7 @@ func (d *DB) Steered(ctx context.Context, runs []string) (_ map[string][]obsdb.P
 		return nil, err
 	}
 	defer d.closedErr(&err)
-	rs, err := d.reads.QueryContext(ctx, steeredSQL, jsonList(runs))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rs.Close() }()
-	out := map[string][]obsdb.PosEvent{}
-	return out, scanEvents(rs, func(run string, e obsdb.PosEvent) { out[run] = append(out[run], e) })
+	return d.eventsBy(ctx, steeredSQL, jsonList(runs))
 }
 
 // The reads of StepRecords, each of a JSON list of obsdb.RunSteps, every
@@ -587,7 +589,38 @@ func (s sessions) StepMessages(ctx context.Context, steps []obsdb.RunSteps) (map
 }
 
 func (s sessions) StepEvents(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.PosEvent, error) {
-	rs, err := s.d.reads.QueryContext(ctx, stepEventsSQL, jsonOf(steps))
+	return s.d.eventsBy(ctx, stepEventsSQL, jsonOf(steps))
+}
+
+// issueSpansSQL has the terms of the index spans_issue, failedResultsSQL
+// those of records_failed.
+const (
+	issueSpanOf = `json_each(?) AS w CROSS JOIN spans AS i INDEXED BY spans_issue ON i.run_id = w.value AND i.run_id <> '' AND (i.status_code = 2
+		OR instr(i.attrs, '"weft.tool.denied"') > 0 OR instr(i.attrs, '"weft.tool.truncated_bytes"') > 0 OR instr(i.attrs, '"weft.tool.args_repaired"') > 0
+		OR instr(i.attrs, '"weft.attempt.layer":"fallback"') > 0 OR instr(i.attrs, '"weft.tap.panics"') > 0)`
+	issueSpansSQL = `SELECT ` + spanColumns + ` FROM (SELECT i.trace_id AS of_trace, i.span_id AS of_span FROM ` + issueSpanOf + `
+		UNION SELECT a.trace_id, a.span_id FROM ` + issueSpanOf + ` CROSS JOIN spans AS a INDEXED BY spans_attempt
+			ON a.trace_id = i.trace_id AND a.parent_span_id = i.parent_span_id AND a.name = 'attempt' WHERE i.name = 'attempt')
+		CROSS JOIN spans INDEXED BY spans_key ON trace_id = of_trace AND span_id = of_span`
+	failedResultsSQL = `SELECT run_id, pos, time_ns, body, attrs FROM records INDEXED BY records_failed WHERE run_id IN (SELECT value FROM json_each(?))
+		AND kind = 'event' AND event_type = 'tool_finish' AND instr(body, '"is_error":true') > 0 ORDER BY run_id, pos`
+)
+
+func (s sessions) IssueSpans(ctx context.Context, runs []string) (out []obsdb.Span, err error) {
+	rs, err := s.d.reads.QueryContext(ctx, issueSpansSQL, jsonList(runs), jsonList(runs))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rs.Close() }()
+	return out, scanSpans(rs, nil, func(sp obsdb.Span) { out = append(out, sp) })
+}
+
+func (s sessions) FailedResults(ctx context.Context, runs []string) (map[string][]obsdb.PosEvent, error) {
+	return s.d.eventsBy(ctx, failedResultsSQL, jsonList(runs))
+}
+
+func (d *DB) eventsBy(ctx context.Context, q string, arg string) (map[string][]obsdb.PosEvent, error) {
+	rs, err := d.reads.QueryContext(ctx, q, arg)
 	if err != nil {
 		return nil, err
 	}

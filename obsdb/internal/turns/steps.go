@@ -23,6 +23,11 @@ type StepSource interface {
 	StepMessages(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.TranscriptBatch, error)
 	// StepEvents are read from the run's start where From is negative.
 	StepEvents(ctx context.Context, steps []obsdb.RunSteps) (map[string][]obsdb.PosEvent, error)
+	// IssueSpans are the spans that name one of the runs and may say an
+	// issue, and those of the attempts beside a failed one. FailedResults
+	// are the runs' tool_finish events of an error.
+	IssueSpans(ctx context.Context, runs []string) ([]obsdb.Span, error)
+	FailedResults(ctx context.Context, runs []string) (map[string][]obsdb.PosEvent, error)
 }
 
 // StepRecords is DB.StepRecords.
@@ -89,6 +94,19 @@ func StepRecords(ctx context.Context, src StepSource, steps []obsdb.RunSteps) (m
 	if err := g.Wait(); err != nil {
 		return nil, err
 	}
+	of := spansBy(calls, spans, called)
+	for _, s := range weft {
+		r := obsdb.StepRecords{Spans: of[s.Run], Messages: messages[s.Run], Events: events[s.Run]}
+		if len(r.Spans)+len(r.Messages)+len(r.Events) > 0 {
+			out[s.Run] = r
+		}
+	}
+	return out, nil
+}
+
+// spansBy are the spans by run, each call's under the run that asked for
+// it, in start order.
+func spansBy(calls map[string][]Call, spans, called []obsdb.Span) map[string][]obsdb.Span {
 	by := map[callKey]string{}
 	for run, cs := range calls {
 		for _, c := range cs {
@@ -103,11 +121,65 @@ func StepRecords(ctx context.Context, src StepSource, steps []obsdb.RunSteps) (m
 		}
 		of[id] = append(of[id], sp)
 	}
-	for _, s := range weft {
-		slices.SortFunc(of[s.Run], obsdb.CompareSpans)
-		r := obsdb.StepRecords{Spans: of[s.Run], Messages: messages[s.Run], Events: events[s.Run]}
-		if len(r.Spans)+len(r.Messages)+len(r.Events) > 0 {
-			out[s.Run] = r
+	for _, spans := range of {
+		slices.SortFunc(spans, obsdb.CompareSpans)
+	}
+	return of
+}
+
+// IssueRecords is DB.IssueRecords.
+func IssueRecords(ctx context.Context, src StepSource, ids []string) (map[string]obsdb.StepRecords, error) {
+	out := map[string]obsdb.StepRecords{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := src.Runs(ctx, distinct(ids))
+	if err != nil {
+		return nil, err
+	}
+	var weft []string
+	var asked []obsdb.RunRow
+	for _, r := range rows {
+		if r.Derived { // its spans name no run
+			spans, err := src.StockSpans(ctx, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			out[r.ID] = obsdb.StepRecords{Spans: spans}
+			continue
+		}
+		weft = append(weft, r.ID)
+		if _, ok := keyOf(r); ok {
+			asked = append(asked, r)
+		}
+	}
+	if len(weft) == 0 {
+		return out, nil
+	}
+	var spans, called []obsdb.Span
+	var calls map[string][]Call
+	var events map[string][]obsdb.PosEvent
+	var g errgroup.Group
+	g.Go(func() (err error) { spans, err = src.IssueSpans(ctx, weft); return err })
+	g.Go(func() (err error) { events, err = src.FailedResults(ctx, weft); return err })
+	g.Go(func() (err error) {
+		if calls, err = AskedBy(ctx, src, asked); err != nil {
+			return err
+		}
+		all := slices.Concat(slices.Collect(maps.Values(calls))...)
+		all = slices.DeleteFunc(all, func(c Call) bool { return len(c.Problems) == 0 && !c.Denied })
+		if len(all) > 0 {
+			called, err = src.CallSpans(ctx, all)
+		}
+		return err
+	})
+	if err := g.Wait(); err != nil {
+		return nil, err
+	}
+	of := spansBy(calls, spans, called)
+	for _, id := range weft {
+		if len(of[id])+len(events[id]) > 0 {
+			out[id] = obsdb.StepRecords{Spans: of[id], Events: events[id]}
 		}
 	}
 	return out, nil

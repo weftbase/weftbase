@@ -24,7 +24,7 @@ import (
 // of a run's input among them.
 type readCount struct {
 	obsdb.DB
-	reads, inputs atomic.Int64
+	reads, inputs, records atomic.Int64
 }
 
 func (c *readCount) Run(ctx context.Context, id string) (obsdb.RunDetail, error) {
@@ -51,7 +51,19 @@ func (c *readCount) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (ma
 	if len(steps) > 0 {
 		c.reads.Add(1)
 	}
-	return c.DB.StepRecords(ctx, steps)
+	return c.count(c.DB.StepRecords(ctx, steps))
+}
+
+func (c *readCount) IssueRecords(ctx context.Context, runs []string) (map[string]obsdb.StepRecords, error) {
+	c.reads.Add(1)
+	return c.count(c.DB.IssueRecords(ctx, runs))
+}
+
+func (c *readCount) count(recs map[string]obsdb.StepRecords, err error) (map[string]obsdb.StepRecords, error) {
+	for _, r := range recs {
+		c.records.Add(int64(len(r.Spans) + len(r.Messages) + len(r.Events)))
+	}
+	return recs, err
 }
 
 func (c *readCount) Transcripts(ctx context.Context, runs, inputs []string) (map[string][]obsdb.TranscriptBatch, error) {
@@ -126,6 +138,32 @@ func TestStepPageReads(t *testing.T) {
 					t.Errorf("%s%s has %d spans, want the 200 of its steps", s.Session, q, len(doc.Spans))
 				}
 			}
+		}
+	})
+}
+
+// TestIssuesReadNoOtherStep: one failed call of a run of 2,000 steps is
+// read without the other steps.
+func TestIssuesReadNoOtherStep(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		s := obsdbtest.Steps{Session: "s_run", Turns: 1, Runs: 1, Steps: 2_000}
+		s.Write(t, db)
+		run, err := db.Run(context.Background(), s.Run(0, 0))
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeHand(t, db, run.ID, run.Started, map[string]any{"weft.session.id": "s_run", "weft.turn": 1},
+			[]handRec{ev(1_000_000, `{"type":"tool_finish","call_id":"bad","name":"look","content":"no such order","is_error":true}`)},
+			obsdb.Span{TraceID: run.TraceID, SpanID: "00000000000000f1", Name: "execute_tool look", StatusCode: 2, Start: run.Started, End: run.Started, Attrs: map[string]any{
+				"gen_ai.operation.name": "execute_tool", "gen_ai.tool.call.id": "bad", "error.type": "tool_error", "weft.step.index": 700}})
+		counted := &readCount{DB: db}
+		var doc issuesDoc
+		want200(t, New(DB(counted)).Handler(), "/v1/runs/"+run.ID+"/issues", &doc)
+		if len(doc.Issues) != 1 || doc.Issues[0].line() != "tool_failed bad@700: no such order" {
+			t.Errorf("issues = %+v", doc.Issues)
+		}
+		if n := counted.records.Load(); n == 0 || n > 10 {
+			t.Errorf("read %d records for one issue", n)
 		}
 	})
 }

@@ -166,8 +166,8 @@ func errorResult(events []obsdb.PosEvent, call string) string {
 }
 
 // issuesOfRun are a run's issues, as many as runIssues counts: one whose
-// span is not stored has only what the counters say. recs are the whole
-// run's.
+// span is not stored has only what the counters say. recs are what
+// DB.IssueRecords has of the run.
 func issuesOfRun(rec obsdb.RunRow, recs obsdb.StepRecords) []ownIssue {
 	end := rec.LastSeen
 	if rec.Finished != nil {
@@ -411,17 +411,16 @@ func issuePage(w http.ResponseWriter, r *http.Request) (limit, offset int, ok bo
 }
 
 func (s *Server) issueRows(ctx context.Context, of []issuesAt) ([]issue, error) {
-	var steps []obsdb.RunSteps
-	var failed []string
+	var runs, failed []string
 	for _, a := range of {
 		if runIssues(a.run) > 0 {
-			steps = append(steps, obsdb.RunSteps{Run: a.run.ID, From: -1, To: allSteps})
+			runs = append(runs, a.run.ID)
 		}
 		if runFailed(a.run) {
 			failed = append(failed, a.run.ID)
 		}
 	}
-	recs, err := s.db.StepRecords(ctx, steps)
+	recs, err := s.db.IssueRecords(ctx, runs)
 	if err != nil {
 		return nil, err
 	}

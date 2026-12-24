@@ -1,4 +1,5 @@
--- 0004 — the steps a run began, and the approvals that are open.
+-- 0004 — the steps a run began, the approvals that are open, and what a
+-- run's issues are read from.
 
 -- A run counts the steps it began, one that failed or was cut off
 -- included: step_begun is the index after the last of them. steps stays
@@ -43,3 +44,11 @@ WITH e AS MATERIALIZED (
 UPDATE session_events SET asking_until = o.until FROM o
 WHERE session_events.namespace = o.namespace AND session_events.session_id = o.session_id AND session_events.turn_key = o.turn_key
   AND session_events.event_name = 'weft.thread.approval.request';
+
+-- The spans and the results a run's issues are read from, of a run of
+-- thousands of steps.
+CREATE INDEX spans_issue ON spans(run_id) WHERE run_id <> '' AND (status_code = 2
+  OR instr(attrs, '"weft.tool.denied"') > 0 OR instr(attrs, '"weft.tool.truncated_bytes"') > 0 OR instr(attrs, '"weft.tool.args_repaired"') > 0
+  OR instr(attrs, '"weft.attempt.layer":"fallback"') > 0 OR instr(attrs, '"weft.tap.panics"') > 0);
+CREATE INDEX records_failed ON records(run_id, pos)
+  WHERE kind = 'event' AND event_type = 'tool_finish' AND instr(body, '"is_error":true') > 0;

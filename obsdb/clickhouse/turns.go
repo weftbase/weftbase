@@ -675,6 +675,34 @@ func (d *DB) StepRecords(ctx context.Context, steps []obsdb.RunSteps) (_ map[str
 	return turns.StepRecords(ctx, d.sessions(ctx), steps)
 }
 
+func (d *DB) IssueRecords(ctx context.Context, runs []string) (_ map[string]obsdb.StepRecords, err error) {
+	if err := d.checkOpen(); err != nil {
+		return nil, err
+	}
+	defer d.closedErr(&err)
+	return turns.IssueRecords(ctx, d.sessions(ctx), runs)
+}
+
+func (s sessions) IssueSpans(ctx context.Context, runs []string) (out []obsdb.Span, err error) {
+	const failed = `StatusCode IN ('Error', 'STATUS_CODE_ERROR')`
+	for len(runs) > 0 {
+		n := idChunk(runs)
+		spans, err := s.d.querySpans(ctx, "SELECT "+spanColumns+` FROM otel_traces WHERE RunId IN (?) AND (`+failed+`
+			OR hasAny(mapKeys(SpanAttributes), ['weft.tool.denied', 'weft.tool.truncated_bytes', 'weft.tool.args_repaired', 'weft.tap.panics'])
+			OR SpanAttributes['weft.attempt.layer'] = 'fallback'
+			OR SpanName = 'attempt' AND ParentSpanId IN (SELECT ParentSpanId FROM otel_traces WHERE RunId IN (?) AND SpanName = 'attempt' AND `+failed+`))`+spanDedup, runs[:n], runs[:n])
+		if err != nil {
+			return nil, err
+		}
+		out, runs = append(out, spans...), runs[n:]
+	}
+	return out, nil
+}
+
+func (s sessions) FailedResults(ctx context.Context, runs []string) (map[string][]obsdb.PosEvent, error) {
+	return s.d.eventsBy(ctx, `EventType = 'tool_finish' AND position(Body, '"is_error":true') > 0`, runs)
+}
+
 // ranges are the runs of steps with where each one's range starts and
 // ends, as binds of one statement (idChunk); rest are those left.
 func ranges(steps []obsdb.RunSteps) (ids []string, from, to []int64, rest []obsdb.RunSteps) {
@@ -812,11 +840,16 @@ func (d *DB) Steered(ctx context.Context, runs []string) (_ map[string][]obsdb.P
 		return nil, err
 	}
 	defer d.closedErr(&err)
+	return d.eventsBy(ctx, "EventType = 'steered'", runs)
+}
+
+// eventsBy are the runs' events that where keeps, by run.
+func (d *DB) eventsBy(ctx context.Context, where string, runs []string) (map[string][]obsdb.PosEvent, error) {
 	out := map[string][]obsdb.PosEvent{}
 	for len(runs) > 0 {
 		n := idChunk(runs)
 		rs, err := d.conn.Query(ctx, `SELECT RunId, Pos, Time, Body, Content, TruncatedBytes, Model FROM weft_records FINAL
-			WHERE RunId IN (?) AND Kind = 'event' AND EventType = 'steered' ORDER BY RunId, Pos`, runs[:n])
+			WHERE RunId IN (?) AND Kind = 'event' AND `+where+` ORDER BY RunId, Pos`, runs[:n])
 		if err != nil {
 			return nil, err
 		}

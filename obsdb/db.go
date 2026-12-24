@@ -56,6 +56,11 @@ type DB interface {
 	// range per run; a run with no record of its steps, or unknown, is
 	// absent.
 	StepRecords(ctx context.Context, steps []RunSteps) (map[string]StepRecords, error)
+	// IssueRecords is what the runs' issues are read from, by run: the
+	// spans SpanIssues needs, a session's calls included, and the
+	// tool_finish of each call that answered an error. A run with neither,
+	// or unknown, is absent.
+	IssueRecords(ctx context.Context, runs []string) (map[string]StepRecords, error)
 	// Steered are the steered events of several runs, by run and in
 	// order: the messages a running run was given. A run with none, or
 	// unknown, is absent.

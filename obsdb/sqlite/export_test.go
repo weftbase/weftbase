@@ -4,5 +4,5 @@ package sqlite
 // bumps — every test that pins the version reads it.
 const (
 	WantSchemaVersion = 4
-	WantSchemaThrough = "0004 steps begun open waits"
+	WantSchemaThrough = "0004 begun open issues"
 )
