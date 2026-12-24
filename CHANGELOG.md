@@ -299,7 +299,7 @@ agents; weftbase stores, places and governs them.**
 The operator UI, embedded in the binary and served at `/`: Overview
 (runs by outcome, what needs attention, a breakdown by agent, model,
 tool and error), Runs (one row per logical run, filters, sorting, raw
-traces), the run page (the trace waterfall with playback, the detail of
+traces), the run page (the trace waterfall, the detail of
 a step, transcript, logs, details, the approval to decide), Sessions (a
 conversation with a waterfall per turn), Approvals (the inbox), Agents
 (the inventory, tools, versions, moving a label), Settings, "New run",

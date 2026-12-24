@@ -206,6 +206,7 @@ Colour is the **agent**, not the kind (`src/lib/lanes.ts`, tokens in
 | `--lane-1` … `--lane-6` | agents, in order of first appearance; the root run is lane 1: blue, orange, aqua, violet, green, magenta | `bg-lane-N` (solid: model calls), `bg-lane-N-dim` (tool calls, summary bars), `text-lane-N`, `border-lane-N` |
 | `--lane-0` | neutral: what is not an agent's work (stock OTel spans, the wait on a person), and a run past the sixth | `bg-lane-0`, `bg-lane-0-dim`, `text-lane-0`, `border-lane-0` |
 | `--span-waiting` | waiting on a person: `span-hatch` (diagonal hatch outline on neutral) | `span-hatch` |
+| `span-unknown` | nobody recorded how the call ended: dashed, hatched the other way, on `--lane-0` | `span-unknown` |
 | `--span-failed` | failed: danger pill, `--span-failed-foreground` for the ✕ | `bg-span-failed text-span-failed-foreground` |
 | `--span-slowest` | the "Slowest" badge | `bg-span-slowest-muted text-span-slowest` |
 
@@ -215,13 +216,14 @@ order they first appear. The hue order is fixed and never cycles: it
 passes the colour-blind checks for neighbouring lanes in light and dark
 (the first three for any pair). A run past the sixth is neutral.
 
-Row names (`trace-waterfall/model.ts`): a model call is named by what it
-did ("Call lookup_order, track_shipment +2", "Hand off to billing",
-"Reply"; "Model call" when unknown) with the short model name as the one
-muted word; a tool call by the tool, with its source only when that is
-not the app; a wait reads "Waiting for approval" with the tool muted; a refused call
-(`spanDenial`) has "denied, not run" as its muted word, and is neither a
-failure nor, when it never started, a tool call that is counted.
+Row names (`trace-waterfall/model.ts`): a model call is "Model call" with
+what it did as the one muted word ("asked for 2 calls", "answered", else
+the short model name); the calls it asked for are the rows under it, by
+the tool's name, with its source only when that is not the app. A call
+that waited for a person is one row: hatched while it waited, then its
+own bar. A refused call (`spanDenial`) has "denied" as its muted word, and
+"did not run" for a time when it never started; it is neither a failure
+nor, then, a tool call that is counted.
 
 Kind is carried by icon and bar style (`src/lib/span-kind.ts`,
 `SPAN_KINDS[kind]` → `{label, icon, bar, legend}`):
@@ -234,6 +236,7 @@ Kind is carried by icon and bar style (`src/lib/span-kind.ts`,
 | handoff | `CornerDownRight` | `dim`, plus a connector in the child's hue | `execute_tool` with `weft.tool.origin = subagent` |
 | waiting | `Hourglass` | `hatch` | a tool call the run is parked on (`spanKind(span, true)`) |
 | failed | `OctagonX` | `failed`: danger pill with ✕, name in red | span `status = error`, a denied call excepted |
+| unknown | `CircleHelp` | `unknown`: dashed and hatched, "outcome unknown", never red | `TraceInput.unknown` |
 | other | `Circle` | `thin` neutral bar | no `gen_ai.operation.name` (a stock OTel span) |
 
 `spanKind(span, waiting?)`, `spanLabel(span)` (the name) and
@@ -260,17 +263,18 @@ import { TraceWaterfall, useTraceView } from "@/components/console/trace-waterfa
   maxHeight={360}
 />
 
-// A page that also needs the playhead (the run page's stat strip):
-const view = useTraceView(trace)  // { model, scale, playback, stats, live }
+// A page that also needs the figures (the run page's stat strip):
+const view = useTraceView(trace)  // { model, scale, stats, live, … }
 <TraceWaterfall view={view} selected={…} onSelect={…} autoFocus />
 ```
 
 | Prop | Meaning |
 |---|---|
-| `trace: TraceInput` | The data; the component keeps its own playhead. Or pass `view`. |
-| `view: TraceView` | From `useTraceView(trace)`, when the page reads `view.stats` / `view.playback` too. |
+| `trace: TraceInput` | The data. Or pass `view`. |
+| `view: TraceView` | From `useTraceView(trace)`, when the page reads `view.stats` too. |
+| `measure` | What a bar's length is: `time` (default), `tokens` or `cost`. The last two are a share of the largest bar shown. A tool has an empty row, an agent whose steps are open has its sum written and no bar, and what is not known says "tokens unknown" or "cost unknown" and has no bar. |
 | `selected`, `onSelect(id \| undefined)` | The selected row is URL state (`?span=`). The id is a span id; a folded handoff answers to both its spans' ids. |
-| `compact` | No toolbar, search, strip, footer or legend; height follows the rows (`maxHeight`, default 360). No global keys. |
+| `compact` | No toolbar, search, strip or legend; height follows the rows (`maxHeight`, default 360). No global keys. |
 | `strip` | Full mode: draw a stat strip inside the container (a raw trace). The run page draws its own and leaves it off. |
 | `empty` | What to say when there are no spans yet. |
 | `stream` | The live stream's state, for the pill, while `trace.running`. |
@@ -280,11 +284,15 @@ const view = useTraceView(trace)  // { model, scale, playback, stats, live }
 returns them), `rootRunId` (absent for a raw trace: neutral rows, nothing
 folded), `chain` (the run ids that are one logical run, oldest first),
 `waits` (`{run?, from, to|null, decided?}` in epoch ms: each is drawn as
-a hatched row and, past 2 s, as a compressed gap on the axis), `live`
+hatched and, past 2 s, cut out of the ruler with its true length
+written), `live`
 (calls in flight that have no span yet), `liveRuns` (child runs known by
 their run row and not by an agent span yet: each gets its agent row, and
-its calls hang under it), `compactions`, `costs` (by run
-id: the label after an agent's bar), `root` (stands in until the root
+its calls hang under it), `unknown` (calls nobody recorded the outcome of: their span is marked
+unknown however it ended; with no span they get a row, and with no
+`start` it says that nothing records one), `compactions`, `costs` (by run
+id: the label after an agent's bar), `stepCosts` (a model call's cost by
+`<run id>/<step>`, for `measure="cost"`), `root` (stands in until the root
 span arrives), `running`. `lib/api/chain.ts` (`chainQuery(id)`) returns a
 run's spans, chain and waits ready to map into it (and counts a chain's
 steps through its runs: `chainStep`, `locateStep`; reads the child runs
@@ -293,19 +301,22 @@ in flight: `inFlightQuery`; reads a tree's logs in rounds:
 shows the mapping.
 
 What it does by itself: nests by `parent_span_id`; folds a handoff's tool
-call and child agent into one row with a connector; folds a model call's
-attempt spans into the call's row (↻ in its bar); sizes the name column
+call and child agent into one row; puts the calls a model call asked for
+under it, each with a line from it; draws a model call's attempts as
+pieces of its bar, a failed one red with ✕; marks the slowest call only
+when it stands out (five calls or more, a second or more, twice the next
+one); sizes the name column
 to its names until the divider is dragged (drag, ←/→, Home/End;
 double-click fits the names again; the width is remembered per `id`);
-puts a bar's label after it, before it, or over its end, wherever it
-stays inside the chart; folds a chain into
+puts a bar's label where it stays inside the chart and clear of a cut;
+under 480 px keeps names and short labels only; folds a chain into
 one root; lanes and kinds as above; summary bars; sticky agent rows;
-rows deeper than two levels start folded; search (`/`, ⌘F; full mode);
-legend filter; zoom (ctrl+wheel or pinch, drag on the ruler,
-double-click resets); ↑↓ ←→ Enter Esc Space; playback (never called
-anything else in the UI); windowed rows (1,000+ are fine). The pure
-parts (`model.ts`, `scale.ts`, `clock.ts`) are tested in
-`src/test/waterfall.test.ts`.
+the agents a subagent started begin folded; search (`/`, ⌘F; full mode);
+legend filter, with the agents' colours; zoom (ctrl+wheel or pinch, drag
+on the ruler, + and -; 0 or a double-click resets, ⇧← ⇧→ move along); ↑↓
+←→ Enter Esc; windowed rows (10,000 steps scroll with no task over
+50 ms). The pure parts (`model.ts`, `scale.ts`, `measure.ts`) are tested in
+`src/test/waterfall.test.ts` and `waterfall-render.test.tsx`.
 
 ## Sessions: the conversation
 

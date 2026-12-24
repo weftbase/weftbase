@@ -82,7 +82,7 @@ decision) and Settings are complete and live, as are the command menu
 (⌘K) and the shortcuts sheet (`?`). The run
 page (`src/routes/runs/$runId.tsx`, parts in
 `src/components/console/run/`) is the trace waterfall
-(`src/components/console/trace-waterfall/`) with playback, the detail of
+(`src/components/console/trace-waterfall/`) with the detail of
 a step, Transcript, Logs and Details; a run that parked and was resumed
 is one page (`src/lib/api/chain.ts`). A raw trace
 (`src/routes/traces/$traceId.tsx`) is the same waterfall. A session
