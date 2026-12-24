@@ -1012,6 +1012,8 @@ export interface HeldDecision {
   applied: boolean
   refused?: string
   who?: string
+  /** As an approval's. */
+  actor_name?: string
   key_id?: string
   grant_id?: string
   /** For every later call too. */

@@ -66,6 +66,7 @@ type heldDecision struct {
 	Applied          bool      `json:"applied"`
 	Refused          string    `json:"refused,omitempty"`
 	Who              string    `json:"who,omitempty"`
+	ActorName        string    `json:"actor_name,omitempty"` // as approvalDoc's
 	KeyID            string    `json:"key_id,omitempty"`
 	GrantID          string    `json:"grant_id,omitempty"`
 	Always           bool      `json:"always,omitempty"`
@@ -165,7 +166,7 @@ var ledgerStates = map[string]obsdb.ApprovalState{
 
 // heldInLedger is an approval of a run Weftbase holds; step is the one
 // of its turn that asked, -1 when nothing of the run is stored.
-func heldInLedger(a sessions.Approval, step int) heldCall {
+func heldInLedger(a approvalDoc, step int) heldCall {
 	h := heldCall{ApprovalID: a.ID, CallID: a.CallID, Tool: a.Tool, RunID: a.RunID, State: string(ledgerStates[a.Status]), RequestedAt: a.RequestedAt,
 		Args: a.Args, ArgsSHA256: a.ArgsSHA256, ApproversNeeded: 1, Decisions: []heldDecision{}, NotRecorded: []string{partReason}}
 	if step >= 0 {
@@ -181,7 +182,7 @@ func heldInLedger(a sessions.Approval, step int) heldCall {
 	case h.State == string(obsdb.ApprovalWaiting):
 		h.Answer = &heldAnswer{Here: true}
 	case a.Outcome != "":
-		d := heldDecision{Outcome: a.Outcome, Applied: true, Reason: a.Reason, Result: a.Content, At: h.ClosedAt}
+		d := heldDecision{Outcome: a.Outcome, Applied: true, ActorName: a.ActorName, Reason: a.Reason, Result: a.Content, At: h.ClosedAt}
 		if a.Actor != nil {
 			d.Who, d.Via = a.Actor.ID, a.Actor.Kind
 		}
@@ -284,7 +285,7 @@ func (c *control) redactHeld(h *heldCall) {
 	h.Args = nil
 	for i := range h.Decisions {
 		d := &h.Decisions[i]
-		d.Who, d.Reason, d.Result = "", "", ""
+		d.Who, d.ActorName, d.Reason, d.Result = "", "", "", ""
 	}
 }
 
@@ -307,7 +308,7 @@ func (s *Server) heldCalls(ctl *control, c *coster, t obsdb.Turn, runs []runRow)
 				step = max(t.Runs[i].FirstStep, 0) + max(t.Runs[i].Steps-1, 0)
 			}
 			for _, a := range w.Approvals {
-				out = append(out, heldInLedger(a.Approval, step))
+				out = append(out, heldInLedger(a, step))
 			}
 		}
 		return out, nil
@@ -446,7 +447,7 @@ func (s *Server) heldIn(ctl *control, rec obsdb.RunRow) (held []heldCall, err er
 		return nil, nil
 	}
 	if ctl.controlled() {
-		for _, a := range ctl.approvalsFor(rec.ID)[rec.ID] {
+		for _, a := range ctl.approvalDocs(ctl.approvalsFor(rec.ID)[rec.ID]) {
 			held = append(held, heldInLedger(a, ownFirst(rec)+max(rec.Steps-1, 0)))
 		}
 	}
