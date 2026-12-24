@@ -342,6 +342,29 @@ func statsDeleted(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	}
 }
 
+// statsUnknownCalls: a tool call that was cut off or lost its answer may
+// have done its work: it is counted apart from those that failed.
+func statsUnknownCalls(open func(t *testing.T) obsdb.DB) func(*testing.T) {
+	return func(t *testing.T) {
+		db := open(t)
+		r := statRun{id: "st-unknown", agent: "payer", start: -10 * time.Minute, dur: 5 * time.Second}
+		calls := []obsdb.Span{r.root()}
+		for i, errType := range append([]string{"", "tool_error", "panic", "DENIED", "RETRY"}, obsdb.UnknownOutcomes...) {
+			calls = append(calls, r.tool(fmt.Sprint("t", i), "pay", time.Second, 100*time.Millisecond, errType, nil))
+		}
+		if err := db.Write(ctx(), obsdb.Batch{Spans: calls}); err != nil {
+			t.Fatal(err)
+		}
+		page, err := aggregator(t, db).Stats(ctx(), statsQ(obsdb.StatsByTool))
+		if err != nil || len(page.Groups) != 1 {
+			t.Fatalf("by tool = %+v, %v", page.Groups, err)
+		}
+		if g := page.Groups[0]; g.Calls != 10 || g.FailedCalls != 2 || g.UnknownCalls != 5 || g.Denials != 1 {
+			t.Errorf("pay: %d calls, %d failed, %d unknown, %d denied; want 10, 2, 5, 1", g.Calls, g.FailedCalls, g.UnknownCalls, g.Denials)
+		}
+	}
+}
+
 // errorCounts: the error-class facet's reads — the distinct texts of a
 // search match, folded into classes in Go, and a class's texts back as
 // RunQuery.Errs: the two usage-limit failures are one class.

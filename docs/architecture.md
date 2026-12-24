@@ -97,6 +97,8 @@ runs: only the newest, at most 200,000, were read. A run counts once, as
 without, a chain as one run, under the ledger's status and kind of error.
 Its duration there is the time it worked: that of the chain's runs
 together, also of one that began before the window, without the waits.
+A tool call that timed out, was cut off or lost its answer may have done
+its work: `by=tool` has it in `unknown_calls`, and in no failure rate.
 At most two of these reads run at once; another waits, within the ten
 seconds a read has.
 

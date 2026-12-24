@@ -2652,10 +2652,11 @@ components:
         runs: { type: integer, description: "by=error_type: the failed runs, as the list has them. by=agent: its traced runs, a parked run and its resume two (outcomes counts them as one). For model, tool and step, the runs that made a call in it." }
         failed: { type: integer, description: "The runs that failed, cancelled ones not among them." }
         cancelled: { type: integer }
-        failure_rate: { type: [number, "null"], description: "Of the calls: failed_calls / calls. Null for agent and error_type: an agent's is outcomes.failure_rate." }
+        failure_rate: { type: [number, "null"], description: "Of the calls whose outcome is known: failed_calls / (calls - unknown_calls); null for none. Null for agent and error_type: an agent's is outcomes.failure_rate." }
         turns: { $ref: "#/components/schemas/StatsTurns", description: "by=agent: the turns it answered; null otherwise." }
         calls: { type: integer, description: "Model calls; by=tool, the tool calls that ran." }
-        failed_calls: { type: integer }
+        failed_calls: { type: integer, description: "Without unknown_calls." }
+        unknown_calls: { type: integer, description: "by=tool: the calls that timed out, were cut off or lost their answer, by their kind of error: no record says whether the tool did its work. Absent: none." }
         summaries: { type: integer, description: "Compactions a model summarized: no calls, but in the tokens and the cost." }
         input_tokens: { type: integer }
         output_tokens: { type: integer }
@@ -3365,8 +3366,9 @@ components:
           required: [calls, failed_calls, failure_rate, denied, duration_ms]
           properties:
             calls: { type: integer, description: "The calls that ran." }
-            failed_calls: { type: integer }
-            failure_rate: { type: [number, "null"] }
+            failed_calls: { type: integer, description: "Without unknown_calls." }
+            unknown_calls: { type: integer, description: "As in GET /v1/stats?by=tool. Absent: none." }
+            failure_rate: { type: [number, "null"], description: "failed_calls / (calls - unknown_calls)." }
             denied: { type: integer, description: "The calls refused, those that never ran included." }
             duration_ms: { oneOf: [{ type: "null" }, { $ref: "#/components/schemas/StatsPercentiles" }] }
     Hole:

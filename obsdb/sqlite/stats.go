@@ -304,6 +304,7 @@ func statsWorkSQL(by obsdb.StatsBy) string {
 	}
 	return `CREATE TEMP TABLE work AS SELECT ` + key + ` AS k, r.b, r.run_id, r.failed AS run_failed, r.cancelled AS run_cancelled,
 		s.op, s.step, s.provider, s.model, s.dur_ms, s.ttft_ms, s.attempts, s.failed, s.denied,
+		s.op = 'execute_tool' AND s.error_type IN ('` + strings.Join(obsdb.UnknownOutcomes, "', '") + `') AS unknown,
 		s.input_tokens, s.output_tokens, s.cached_input_tokens, s.cache_write_tokens, s.reasoning_tokens FROM ` + from
 }
 
@@ -409,10 +410,10 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 	} else {
 		if err := query(`SELECT k, b, COUNT(DISTINCT run_id), COUNT(DISTINCT CASE WHEN run_failed THEN run_id END),
-			COUNT(DISTINCT CASE WHEN run_cancelled THEN run_id END), COUNT(*), SUM(failed), SUM(attempts > 1), SUM(denied)
+			COUNT(DISTINCT CASE WHEN run_cancelled THEN run_id END), COUNT(*), SUM(failed AND NOT unknown), SUM(unknown), SUM(attempts > 1), SUM(denied)
 			FROM work GROUP BY 1, 2`, nil, func(rows *sql.Rows) error {
 			var c obsdb.StatsCell
-			if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials); err != nil {
+			if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled, &c.Calls, &c.FailedCalls, &c.UnknownCalls, &c.Retried, &c.Denials); err != nil {
 				return err
 			}
 			cells = append(cells, c)

@@ -67,13 +67,16 @@ import (
 //	runs, failed,       the group's runs — a session's step is one — those
 //	cancelled           that failed and, apart, those canceled
 //	failure_rate        failed / runs for agent and error_type,
-//	                    failed_calls / calls for model, tool and step;
-//	                    null with nothing to divide
+//	                    failed_calls / (calls - unknown_calls) for model,
+//	                    tool and step; null with nothing to divide
 //	turns               by=agent: the sessions' turns by status, their
 //	                    failure_rate and their own duration_ms (without
 //	                    the time a person had them); null when a filter
 //	                    only a run can pass is set (parent, status)
 //	calls, failed_calls model calls (tool calls for by=tool)
+//	unknown_calls       by=tool: calls that were cut off or lost their
+//	                    answer (obsdb.UnknownOutcomes); in calls, not in
+//	                    failed_calls
 //	summaries           the compactions a model summarized, which are no
 //	                    calls; their tokens and cost are in the group's
 //	input_tokens,
@@ -146,6 +149,7 @@ type statsGroup struct {
 	Turns        *statsTurns `json:"turns"`
 	Calls        int64       `json:"calls"`
 	FailedCalls  int64       `json:"failed_calls"`
+	UnknownCalls int64       `json:"unknown_calls,omitempty"`
 	Summaries    int64       `json:"summaries,omitempty"`
 	InputTokens  int64       `json:"input_tokens"`
 	OutputTokens int64       `json:"output_tokens"`
@@ -447,6 +451,10 @@ func tell(g *obsdb.StatsGroup, o *outcomeSeries) {
 	}
 }
 
+// callsFailed is the part of a group's calls that failed, of those whose
+// outcome is known.
+func callsFailed(g obsdb.StatsGroup) *float64 { return ratio(g.FailedCalls, g.Calls-g.UnknownCalls) }
+
 // ratio is n / d, null when d is 0, rounded to 6 decimals.
 func ratio(n, d int64) *float64 {
 	if d == 0 {
@@ -464,13 +472,13 @@ func percentilesOf(p obsdb.Percentiles) *statsPercentiles {
 }
 
 func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
-	out := statsGroup{Key: g.Key, Runs: g.Runs, Failed: g.Failed, Cancelled: g.Cancelled, Calls: g.Calls, FailedCalls: g.FailedCalls, Summaries: g.Summaries,
+	out := statsGroup{Key: g.Key, Runs: g.Runs, Failed: g.Failed, Cancelled: g.Cancelled, Calls: g.Calls, FailedCalls: g.FailedCalls, UnknownCalls: g.UnknownCalls, Summaries: g.Summaries,
 		InputTokens: g.Usage.InputTokens, OutputTokens: g.Usage.OutputTokens,
 		costFields: s.statsCost(by, g).fields(),
 		DurationMS: percentilesOf(g.Duration), TTFTMS: percentilesOf(g.TTFT),
 		Retried: g.Retried, Denials: g.Denials, Series: make([]statsBucket, len(g.Series))}
 	if !by.RunLevel() {
-		out.FailureRate = ratio(g.FailedCalls, g.Calls)
+		out.FailureRate = callsFailed(g)
 	}
 	if by != obsdb.StatsByTool {
 		out.RetryRate = ratio(g.Retried, g.Calls)
