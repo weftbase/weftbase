@@ -67,13 +67,16 @@ import (
 //	runs, failed,       the group's runs — a session's step is one — those
 //	cancelled           that failed and, apart, those canceled
 //	failure_rate        failed / runs for agent and error_type,
-//	                    failed_calls / calls for model, tool and step;
-//	                    null with nothing to divide
+//	                    failed_calls / (calls - unknown_calls) for model,
+//	                    tool and step; null with nothing to divide
 //	turns               by=agent: the sessions' turns by status, their
 //	                    failure_rate and their own duration_ms (without
 //	                    the time a person had them); null when a filter
 //	                    only a run can pass is set (parent, status)
 //	calls, failed_calls model calls (tool calls for by=tool)
+//	unknown_calls       by=tool: calls that were cut off or lost their
+//	                    answer (obsdb.UnknownOutcomes); in calls, not in
+//	                    failed_calls
 //	summaries           the compactions a model summarized, which are no
 //	                    calls; their tokens and cost are in the group's
 //	input_tokens,
@@ -83,8 +86,10 @@ import (
 //	                    usage priced at its model at read time; unknown
 //	                    — never $0 — when a model with usage has no
 //	                    price; null for by=tool (no model usage)
-//	duration_ms         {p50, p95, n}: run durations for agent and
-//	                    error_type, call durations otherwise; null when n=0
+//	duration_ms         {p50, p95, n}: how long the finished runs worked
+//	                    for agent and error_type (outcomes' own: a chain is
+//	                    one run, its waits left out), call durations
+//	                    otherwise; null when n=0
 //	ttft_ms             {p50, p95, n} over the model calls' weft.ttft_ms;
 //	                    null when none
 //	retry_rate          retried / calls (model calls that took more
@@ -144,6 +149,7 @@ type statsGroup struct {
 	Turns        *statsTurns `json:"turns"`
 	Calls        int64       `json:"calls"`
 	FailedCalls  int64       `json:"failed_calls"`
+	UnknownCalls int64       `json:"unknown_calls,omitempty"`
 	Summaries    int64       `json:"summaries,omitempty"`
 	InputTokens  int64       `json:"input_tokens"`
 	OutputTokens int64       `json:"output_tokens"`
@@ -403,10 +409,13 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 		if page.By == obsdb.StatsByAgent && query.CountsTurns() {
 			sg.Turns = turnsOf(g.Turns, g.TurnTime)
 		}
-		if o := runs[g.Key]; o != nil && page.By == obsdb.StatsByAgent {
-			s.spend(o, g, query)
-			sg.Outcomes = &o.total
-			sg.OutcomeSeries = o.series
+		if o := runs[g.Key]; o != nil {
+			sg.DurationMS = o.total.DurationMS
+			if page.By == obsdb.StatsByAgent {
+				s.spend(o, g, query)
+				sg.Outcomes = &o.total
+				sg.OutcomeSeries = o.series
+			}
 		}
 		out.Groups = append(out.Groups, sg)
 	}
@@ -442,6 +451,10 @@ func tell(g *obsdb.StatsGroup, o *outcomeSeries) {
 	}
 }
 
+// callsFailed is the part of a group's calls that failed, of those whose
+// outcome is known.
+func callsFailed(g obsdb.StatsGroup) *float64 { return ratio(g.FailedCalls, g.Calls-g.UnknownCalls) }
+
 // ratio is n / d, null when d is 0, rounded to 6 decimals.
 func ratio(n, d int64) *float64 {
 	if d == 0 {
@@ -459,13 +472,13 @@ func percentilesOf(p obsdb.Percentiles) *statsPercentiles {
 }
 
 func (s *Server) statsGroupOf(by obsdb.StatsBy, g obsdb.StatsGroup) statsGroup {
-	out := statsGroup{Key: g.Key, Runs: g.Runs, Failed: g.Failed, Cancelled: g.Cancelled, Calls: g.Calls, FailedCalls: g.FailedCalls, Summaries: g.Summaries,
+	out := statsGroup{Key: g.Key, Runs: g.Runs, Failed: g.Failed, Cancelled: g.Cancelled, Calls: g.Calls, FailedCalls: g.FailedCalls, UnknownCalls: g.UnknownCalls, Summaries: g.Summaries,
 		InputTokens: g.Usage.InputTokens, OutputTokens: g.Usage.OutputTokens,
 		costFields: s.statsCost(by, g).fields(),
 		DurationMS: percentilesOf(g.Duration), TTFTMS: percentilesOf(g.TTFT),
 		Retried: g.Retried, Denials: g.Denials, Series: make([]statsBucket, len(g.Series))}
 	if !by.RunLevel() {
-		out.FailureRate = ratio(g.FailedCalls, g.Calls)
+		out.FailureRate = callsFailed(g)
 	}
 	if by != obsdb.StatsByTool {
 		out.RetryRate = ratio(g.Retried, g.Calls)
@@ -672,8 +685,9 @@ type statsTotalBucket struct {
 	// Turns are the turns that began; null when a filter only a run can
 	// pass is set (parent).
 	Turns *statsTurns `json:"turns"`
-	// DurationMS is over the bucket's finished runs, start to end; null
-	// when none finished.
+	// DurationMS is how long the bucket's finished runs worked: a chain
+	// is one, without what it waited for a person. Null when none
+	// finished.
 	DurationMS *statsPercentiles `json:"duration_ms"`
 
 	durations []float64
@@ -700,7 +714,11 @@ func (b *statsTotalBucket) add(r, end runRow) {
 		b.Interrupted++
 	}
 	if r.Finished != nil && r.ResumedBy == "" && r.Status != statusWaiting && !r.LedgerOnly {
-		b.durations = append(b.durations, float64(r.Finished.Sub(r.Started).Microseconds())/1000)
+		ended := *r.Finished
+		if r.endedParked != nil && r.parkedAt.Before(ended) {
+			ended = *r.parkedAt // the rest of it was a wait
+		}
+		b.durations = append(b.durations, float64((ended.Sub(r.Started)+r.workedBefore).Microseconds())/1000)
 	}
 }
 

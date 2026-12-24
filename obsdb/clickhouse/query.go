@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"maps"
 	"regexp"
 	"slices"
@@ -236,7 +237,7 @@ func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.T
 	inner, args := runsInner(q, names, cut)
 	conds, condArgs := statusConds(q.Status, now, cut)
 	conds = append(conds, "toUnixTimestamp64Nano(Started) >= ?", "toUnixTimestamp64Nano(Started) < ?")
-	rs, err := d.conn.Query(ctx, `SELECT RunId, ParentRunID, Agent, FinishedOK = 1 OR RootEnded = 1, Failed, ErrorType, Pending, Started, Finished, LastSeen
+	rs, err := d.conn.Query(ctx, `SELECT RunId, ParentRunID, Agent, FinishedOK = 1 OR RootEnded = 1, Failed, ErrorType, Pending, Started, Finished, LastSeen, ResumedFrom
 		FROM (`+inner+`) WHERE `+strings.Join(conds, " AND ")+` ORDER BY Started DESC, RunId DESC LIMIT ?`,
 		slices.Concat(args, condArgs, []any{since.UnixNano(), until.UnixNano(), limit})...)
 	if err != nil {
@@ -244,11 +245,13 @@ func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.T
 	}
 	defer func() { _ = rs.Close() }()
 	var out []obsdb.RunRow
+	chain := map[string]piece{}
 	for rs.Next() {
 		var r obsdb.RunRow
 		var ended, failed bool
 		var pending int32
-		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.Agent, &ended, &failed, &r.ErrorType, &pending, &r.Started, &r.Finished, &r.LastSeen); err != nil {
+		var from string
+		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.Agent, &ended, &failed, &r.ErrorType, &pending, &r.Started, &r.Finished, &r.LastSeen, &from); err != nil {
 			return nil, err
 		}
 		r.Pending, r.Started, r.LastSeen = int(pending), r.Started.UTC(), r.LastSeen.UTC()
@@ -257,9 +260,20 @@ func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.T
 		}
 		r.Status = obsdb.DeriveStatus(failed, ended, r.LastSeen, now)
 		out = append(out, r)
+		chain[r.ID] = pieceOf(from, r.Started, r.Finished)
 	}
 	if err := rs.Err(); err != nil {
 		return nil, err
+	}
+	if err := d.readChain(ctx, chain, cut); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		seen := map[string]bool{out[i].ID: true}
+		for id := chain[out[i].ID].from; id != "" && !seen[id]; id = chain[id].from {
+			seen[id] = true
+			out[i].WorkedBefore += chain[id].took
+		}
 	}
 	waits := map[string]*obsdb.RunRow{} // only a run with calls pending is resumed
 	var ids []string
@@ -276,6 +290,59 @@ func (d *DB) Outcomes(ctx context.Context, q obsdb.RunQuery, since, until time.T
 		ids = ids[n:]
 	}
 	return out, nil
+}
+
+// piece is a run of a chain: the one it resumes and how long it ran.
+type piece struct {
+	from string
+	took time.Duration
+}
+
+func pieceOf(from string, started time.Time, finished *time.Time) piece {
+	p := piece{from: from}
+	if finished != nil {
+		p.took = max(finished.Sub(started), 0)
+	}
+	return p
+}
+
+// readChain adds to chain the runs that its own go on with, however far
+// back.
+func (d *DB) readChain(ctx context.Context, chain map[string]piece, cut runsCut) error {
+	missing := func(ps iter.Seq[piece]) (ids []string) {
+		for p := range ps {
+			if _, ok := chain[p.from]; !ok && p.from != "" {
+				chain[p.from] = piece{} // one that is not stored stays so
+				ids = append(ids, p.from)
+			}
+		}
+		return ids
+	}
+	for ids := missing(maps.Values(maps.Clone(chain))); len(ids) > 0; {
+		n := idChunk(ids)
+		var read []piece
+		rs, err := d.conn.Query(ctx, `SELECT * FROM (SELECT RunId, max(ResumedFrom) AS ResumedFrom, min(Started) AS Started, max(Finished) AS Finished, max(LastSeen) AS LastSeen
+			FROM weft_runs WHERE RunId IN (`+placeholders(n)+`) GROUP BY RunId HAVING max(IsRun) = 1) WHERE 1 = 1`+cut.where(), anys(ids[:n])...)
+		if err != nil {
+			return err
+		}
+		for rs.Next() {
+			var id, from string
+			var started, seen time.Time
+			var finished *time.Time
+			if err := rs.Scan(&id, &from, &started, &finished, &seen); err != nil {
+				_ = rs.Close()
+				return err
+			}
+			chain[id] = pieceOf(from, started, finished)
+			read = append(read, chain[id])
+		}
+		if err := errors.Join(rs.Err(), rs.Close()); err != nil {
+			return err
+		}
+		ids = append(ids[n:], missing(slices.Values(read))...)
+	}
+	return nil
 }
 
 // runsInner builds the filtered run list — one row per run, the whole

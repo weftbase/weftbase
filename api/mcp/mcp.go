@@ -373,7 +373,7 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 	addTool(srv, "stats", `Numbers over a window (GET /v1/stats): by=agent|model|tool|error_type|step, one row per group; by=total, one row. `+
 		`runs, failed and cancelled count runs (a session's turn is several, one per model step); turns counts turns by status, with their `+
 		`own failure_rate and duration_ms, the wait for a person left out (agent, total); calls and failed_calls count model calls, `+
-		`for by=tool tool calls that ran; summaries, compactions a model wrote; denials, tool calls refused, run or not. failure_rate is `+
+		`for by=tool tool calls that ran, unknown_calls those of them that may or may not have done their work, not in failed_calls; summaries, compactions a model wrote; denials, tool calls refused, run or not. failure_rate is `+
 		`of the runs for total, of the calls for model, tool and step; an agent's is its outcomes'. Tokens and cost count each model call once; an unknown cost is left `+
 		`out with its reason, never 0. duration_ms and ttft_ms are {p50, p95, n}. Agent groups: delegated, what their subagents spent, never in `+
 		`their own; runs_query, the search query listing the group's runs. Window: since (RFC 3339 or 90m/24h/7d back, `+

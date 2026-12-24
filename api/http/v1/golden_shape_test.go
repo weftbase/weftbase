@@ -242,7 +242,7 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		{"stats-agent.golden.json", "/v1/stats?by=agent", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>", ".groups[].delegated.cost_", ".groups[].delegated.unpriced_models[]",
 			".groups[].outcome", ".groups[].turns."}}, // the real run delegates nothing; its one run is a turn, the fixture's are none
 		{"stats-model.golden.json", "/v1/stats?by=model", []string{".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>"}},
-		{"stats-tool.golden.json", "/v1/stats?by=tool", nil},
+		{"stats-tool.golden.json", "/v1/stats?by=tool", []string{".groups[].unknown_calls"}}, // the real run lost no answer
 		{"stats-error-type.golden.json", "/v1/stats?by=error_type", []string{".groups[]"}},
 		{"stats-step.golden.json", "/v1/stats?by=step", []string{".groups[].cost_partial", ".groups[].unpriced_models[]", ".groups[].cost_usd=<nil>"}},
 		// This server has no manifest (manifest_check is null).

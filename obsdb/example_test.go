@@ -375,8 +375,8 @@ func ExampleAggregator() {
 		log.Fatal(err)
 	}
 	for _, g := range page.Groups {
-		fmt.Printf("%s: %d runs, %d failed, %d input tokens, p50 %gms, TTFT p50 %gms\n",
-			g.Key, g.Runs, g.Failed, g.Usage.InputTokens, g.Duration.P50, g.TTFT.P50)
+		fmt.Printf("%s: %d runs, %d failed, %d input tokens, TTFT p50 %gms\n",
+			g.Key, g.Runs, g.Failed, g.Usage.InputTokens, g.TTFT.P50)
 	}
 	counts, _, err := agg.ErrorCounts(context.Background(), obsdb.SearchQuery{RunQuery: obsdb.RunQuery{ParentRunID: "*"}})
 	if err != nil {
@@ -386,7 +386,7 @@ func ExampleAggregator() {
 		fmt.Println(c.Count, c.Class)
 	}
 	// Output:
-	// researcher: 3 runs, 2 failed, 91 input tokens, p50 2000ms, TTFT p50 400ms
+	// researcher: 3 runs, 2 failed, 91 input tokens, TTFT p50 400ms
 	// 2 weft: run exceeded its usage limit (input N/N, output N/N)
 }
 

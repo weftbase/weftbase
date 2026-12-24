@@ -260,14 +260,14 @@ func statsTable(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		writeStatsFixture(t, db)
 		a := aggregator(t, db)
 
-		alpha := "alpha runs=2/1 calls=3/0 retried=1 denied=1 tok=180/45 dur=3000/4000/2 ttft=300/500/3 models=[p/m-big 30/15, p/m-small 150/30] series=[1/0 2/0 150/30 | 1/1 1/0 30/15]"
+		alpha := "alpha runs=2/1 calls=3/0 retried=1 denied=1 tok=180/45 dur=0/0/0 ttft=300/500/3 models=[p/m-big 30/15, p/m-small 150/30] series=[1/0 2/0 150/30 | 1/1 1/0 30/15]"
 		wantStats(t, a, statsQ(obsdb.StatsByAgent),
 			alpha,
-			"beta runs=2/1 calls=2/0 retried=0 denied=2 tok=47/12 dur=1000/2000/2 ttft=50/50/1 models=[p/m-small 47/12] series=[0/0 0/0 0/0 | 2/1 2/0 47/12]",
-			"gamma runs=1/1 calls=1/1 retried=1 denied=0 tok=0/0 dur=1600/1600/1 ttft=0/0/0 models=[p/m-big 0/0] series=[0/0 0/0 0/0 | 1/1 1/1 0/0]")
+			"beta runs=2/1 calls=2/0 retried=0 denied=2 tok=47/12 dur=0/0/0 ttft=50/50/1 models=[p/m-small 47/12] series=[0/0 0/0 0/0 | 2/1 2/0 47/12]",
+			"gamma runs=1/1 calls=1/1 retried=1 denied=0 tok=0/0 dur=0/0/0 ttft=0/0/0 models=[p/m-big 0/0] series=[0/0 0/0 0/0 | 1/1 1/1 0/0]")
 		wantStats(t, a, statsQ(obsdb.StatsByErrorType),
-			"usage_limit runs=2/2 calls=2/0 retried=0 denied=2 tok=70/24 dur=2000/3000/2 ttft=500/500/1 models=[p/m-big 30/15, p/m-small 40/9] series=[0/0 0/0 0/0 | 2/2 2/0 70/24]",
-			"model_error runs=1/1 calls=1/1 retried=1 denied=0 tok=0/0 dur=1600/1600/1 ttft=0/0/0 models=[p/m-big 0/0] series=[0/0 0/0 0/0 | 1/1 1/1 0/0]")
+			"usage_limit runs=2/2 calls=2/0 retried=0 denied=2 tok=70/24 dur=0/0/0 ttft=500/500/1 models=[p/m-big 30/15, p/m-small 40/9] series=[0/0 0/0 0/0 | 2/2 2/0 70/24]",
+			"model_error runs=1/1 calls=1/1 retried=1 denied=0 tok=0/0 dur=0/0/0 ttft=0/0/0 models=[p/m-big 0/0] series=[0/0 0/0 0/0 | 1/1 1/1 0/0]")
 		wantStats(t, a, statsQ(obsdb.StatsByModel),
 			"m-small runs=3/1 calls=4/0 retried=1 denied=0 tok=197/42 dur=500/1000/4 ttft=100/300/3 models=[p/m-small 197/42] series=[1/0 2/0 150/30 | 2/1 2/0 47/12]",
 			"m-big runs=2/2 calls=2/1 retried=1 denied=0 tok=30/15 dur=1500/2000/2 ttft=500/500/1 models=[p/m-big 30/15] series=[0/0 0/0 0/0 | 2/2 2/1 30/15]")
@@ -291,7 +291,7 @@ func statsTable(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		q = statsQ(obsdb.StatsByAgent)
 		q.PublicID = "pub_x"
 		wantStats(t, a, q,
-			"beta runs=1/0 calls=1/0 retried=0 denied=0 tok=7/3 dur=1000/1000/1 ttft=50/50/1 models=[p/m-small 7/3] series=[0/0 0/0 0/0 | 1/0 1/0 7/3]")
+			"beta runs=1/0 calls=1/0 retried=0 denied=0 tok=7/3 dur=0/0/0 ttft=50/50/1 models=[p/m-small 7/3] series=[0/0 0/0 0/0 | 1/0 1/0 7/3]")
 		q.PublicID = "pub_nobody"
 		wantStats(t, a, q)
 		// The window is the run's start: st-old alone, its bucket 0.
@@ -332,12 +332,35 @@ func statsDeleted(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 		q := statsQ(obsdb.StatsByAgent)
 		q.Agent = "alpha"
 		wantStats(t, a, q,
-			"alpha runs=1/1 calls=1/0 retried=0 denied=0 tok=30/15 dur=3000/3000/1 ttft=500/500/1 models=[p/m-big 30/15] series=[0/0 0/0 0/0 | 1/1 1/0 30/15]")
+			"alpha runs=1/1 calls=1/0 retried=0 denied=0 tok=30/15 dur=0/0/0 ttft=500/500/1 models=[p/m-big 30/15] series=[0/0 0/0 0/0 | 1/1 1/0 30/15]")
 		if _, err := db.Sweep(ctx(), at(2*time.Hour), nil); err != nil {
 			t.Fatal(err)
 		}
 		for _, by := range []obsdb.StatsBy{obsdb.StatsByAgent, obsdb.StatsByModel, obsdb.StatsByTool, obsdb.StatsByStep, obsdb.StatsByErrorType} {
 			wantStats(t, a, statsQ(by))
+		}
+	}
+}
+
+// statsUnknownCalls: a tool call that was cut off or lost its answer may
+// have done its work: it is counted apart from those that failed.
+func statsUnknownCalls(open func(t *testing.T) obsdb.DB) func(*testing.T) {
+	return func(t *testing.T) {
+		db := open(t)
+		r := statRun{id: "st-unknown", agent: "payer", start: -10 * time.Minute, dur: 5 * time.Second}
+		calls := []obsdb.Span{r.root()}
+		for i, errType := range append([]string{"", "tool_error", "panic", "DENIED", "RETRY"}, obsdb.UnknownOutcomes...) {
+			calls = append(calls, r.tool(fmt.Sprint("t", i), "pay", time.Second, 100*time.Millisecond, errType, nil))
+		}
+		if err := db.Write(ctx(), obsdb.Batch{Spans: calls}); err != nil {
+			t.Fatal(err)
+		}
+		page, err := aggregator(t, db).Stats(ctx(), statsQ(obsdb.StatsByTool))
+		if err != nil || len(page.Groups) != 1 {
+			t.Fatalf("by tool = %+v, %v", page.Groups, err)
+		}
+		if g := page.Groups[0]; g.Calls != 10 || g.FailedCalls != 2 || g.UnknownCalls != 5 || g.Denials != 1 {
+			t.Errorf("pay: %d calls, %d failed, %d unknown, %d denied; want 10, 2, 5, 1", g.Calls, g.FailedCalls, g.UnknownCalls, g.Denials)
 		}
 	}
 }

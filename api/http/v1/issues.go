@@ -112,11 +112,7 @@ func cutRunes(s string, most int) string {
 // its work all the same: it was cut off, or its answer was lost. weft
 // says so of a call that a person must look at.
 func unknownOutcome(errorType, text string) bool {
-	switch errorType {
-	case "timeout", "mcp_transport", "context.Canceled", "context.DeadlineExceeded", core.CodeOutcomeUnknown:
-		return true
-	}
-	return strings.HasPrefix(text, core.CodeOutcomeUnknown+":")
+	return slices.Contains(obsdb.UnknownOutcomes, errorType) || strings.HasPrefix(text, core.CodeOutcomeUnknown+":")
 }
 
 // ownIssue is an issue of a run and where the run has it: step is the

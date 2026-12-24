@@ -231,7 +231,8 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     (weft.tool.denied, never run) is none.
 //     FailedCalls: those that failed — status Error; for a tool call
 //     the record contract's tool_errors rule (DENIED, RETRY and the
-//     context errors are no failure).
+//     context errors are no failure) without the UnknownCalls.
+//     UnknownCalls (tool): those whose error is one of UnknownOutcomes.
 //   - Retried: the model calls that took more than one attempt (their
 //     attempt spans' highest weft.attempt.index above 1); 0 for tool.
 //   - Denials: the record contract's problems.denied rule over the
@@ -255,10 +256,11 @@ func (c *TurnCounts) add(o TurnCounts) {
 //     (RunRow.ChildLost). A tool or step group is of the calls stored.
 //   - ApprovalsDenied, ApprovalsExpired (total): the approvals of
 //     sessions that were closed so in the window.
-//   - Duration: run durations (Finished − Started, the runs that
-//     finished) for agent and error_type; the calls' span durations for
-//     model, tool and step. TTFT: the model calls' weft.ttft_ms (none
-//     for tool). Both in milliseconds, nearest-rank percentiles.
+//   - Duration (model, tool, step): the calls' span durations. How long
+//     a run worked is not here: a run that waited is several here, and
+//     DB.Outcomes has what the ones before it worked. TTFT: the model
+//     calls' weft.ttft_ms (none for tool). Both in milliseconds,
+//     nearest-rank percentiles.
 //   - Delegated, DelegatedModels and DelegatedRuns (by=agent alone):
 //     the model calls of the runs below the group's runs in their
 //     Subagent trees (core child ids: <run id>/<step>/<call>, at any
@@ -282,6 +284,7 @@ type StatsGroup struct {
 	Runs, Failed, Cancelled     int64
 	Turns                       TurnCounts
 	Calls, FailedCalls, Retried int64
+	UnknownCalls                int64
 	Denials, Summaries          int64
 
 	ApprovalsDenied, ApprovalsExpired int64
@@ -347,7 +350,7 @@ type StatsCell struct {
 	Bucket                                               int
 	Runs, Failed, Cancelled, Calls, FailedCalls, Retried int64
 	Turns                                                TurnCounts
-	Denials, Summaries                                   int64
+	UnknownCalls, Denials, Summaries                     int64
 	ApprovalsDenied, ApprovalsExpired                    int64
 	Unknown                                              UnknownRuns
 	// The delegated are summed into the group, never into a bucket.
@@ -444,6 +447,7 @@ func BuildStats(q StatsQuery, cells []StatsCell, models []StatsModelPart, pcts [
 		g.Turns.add(c.Turns)
 		g.Calls += c.Calls
 		g.FailedCalls += c.FailedCalls
+		g.UnknownCalls += c.UnknownCalls
 		g.Retried += c.Retried
 		g.Denials += c.Denials
 		g.Summaries += c.Summaries

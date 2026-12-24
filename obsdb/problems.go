@@ -3,6 +3,8 @@ package obsdb
 import (
 	"strconv"
 	"strings"
+
+	"github.com/weftbase/weft/core"
 )
 
 // Problems are a run's problem counters (weft's record contract §6): what went
@@ -114,6 +116,11 @@ const (
 // attemptLayerFallback is weft.attempt.layer's value on a request a
 // fallback layer sent to a backup (core.AttemptLayerFallback).
 const attemptLayerFallback = "fallback"
+
+// UnknownOutcomes are the kinds of error (error.type) of a tool call that
+// may have done its work all the same: it was cut off, or its answer was
+// lost.
+var UnknownOutcomes = []string{"timeout", "mcp_transport", "context.Canceled", "context.DeadlineExceeded", core.CodeOutcomeUnknown}
 
 // ErrorTypeCancelled is the run row's error_type for a run whose
 // invoke_agent span names a context error (context.Canceled,

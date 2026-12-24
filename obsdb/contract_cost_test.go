@@ -341,6 +341,22 @@ func TestStatsOfFixtures(t *testing.T) {
 func outcomes(t *testing.T, db obsdb.DB, since, until time.Time) {
 	t.Helper()
 	ctx := context.Background()
+	all, err := db.Runs(ctx, obsdb.RunQuery{ParentRunID: "*", Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]obsdb.RunRow{}
+	for _, r := range all.Runs {
+		byID[r.ID] = r
+	}
+	workedBefore := func(r obsdb.RunRow) (sum time.Duration) {
+		for r = byID[r.ResumedFrom]; r.ID != ""; r = byID[r.ResumedFrom] {
+			if r.Finished != nil {
+				sum += r.Finished.Sub(r.Started)
+			}
+		}
+		return sum
+	}
 	for _, q := range []obsdb.RunQuery{{}, {ParentRunID: "*"}, {ParentRunID: "*", Agent: "support"}, {ParentRunID: "*", Status: obsdb.StatusSucceeded}} {
 		got, err := db.Outcomes(ctx, q, since, until, 500)
 		if err != nil {
@@ -357,7 +373,7 @@ func outcomes(t *testing.T, db obsdb.DB, since, until time.Time) {
 				got[i].ParentRunID = "" // as recorded: it may name the call
 			}
 			want = append(want, obsdb.RunRow{ID: r.ID, Agent: r.Agent, Status: r.Status, ErrorType: r.ErrorType, Pending: r.Pending,
-				ResumedBy: r.ResumedBy, Started: r.Started, Finished: r.Finished, LastSeen: r.LastSeen})
+				ResumedBy: r.ResumedBy, Started: r.Started, Finished: r.Finished, LastSeen: r.LastSeen, WorkedBefore: workedBefore(r)})
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("Outcomes of %+v = %+v\nthe rows say %+v", q, got, want)

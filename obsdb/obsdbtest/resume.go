@@ -1,6 +1,7 @@
 package obsdbtest
 
 import (
+	"maps"
 	"testing"
 	"time"
 
@@ -123,6 +124,45 @@ func resumeLink(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 				t.Fatal(err)
 			}
 			check(t, db)
+		})
+		t.Run("WorkedBefore", func(t *testing.T) {
+			// Three runs of 10 s, 2 s and 3 s that wait between: each has
+			// what those before it worked, also of the one that started
+			// before the time asked for. Of a run that is not stored
+			// nothing is known.
+			db := open(t)
+			at := old.Add(-time.Hour)
+			run := func(n byte, id, from string, start, took time.Duration, pending int64) obsdb.Batch {
+				attrs := map[string]any{"weft.run.pending": pending}
+				if from != "" {
+					attrs["weft.resumed_from"] = from
+				}
+				s := root(id, n, attrs)
+				s.Start, s.End = at.Add(start), at.Add(start+took)
+				return obsdb.Batch{Spans: []obsdb.Span{s}}
+			}
+			for _, b := range []obsdb.Batch{
+				run('7', "wb_third", "wb_second", 9*time.Minute, 3*time.Second, 0),
+				run('5', "wb_first", "", -time.Minute, 10*time.Second, 1),
+				run('6', "wb_second", "wb_first", 5*time.Minute, 2*time.Second, 1),
+				run('8', "wb_alone", "wb_gone", 6*time.Minute, time.Second, 0),
+			} {
+				if err := db.Write(ctx(), b); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rows, err := db.Outcomes(ctx(), obsdb.RunQuery{}, at, at.Add(time.Hour), 50)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]time.Duration{}
+			for _, r := range rows {
+				got[r.ID] = r.WorkedBefore
+			}
+			want := map[string]time.Duration{"wb_second": 10 * time.Second, "wb_third": 12 * time.Second, "wb_alone": 0}
+			if !maps.Equal(got, want) {
+				t.Errorf("worked before = %v, want %v", got, want)
+			}
 		})
 		t.Run("TwoResumers", func(t *testing.T) {
 			// The latest resumer by start time wins, never the larger

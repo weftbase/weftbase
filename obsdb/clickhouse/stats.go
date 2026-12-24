@@ -63,7 +63,7 @@ func statsRunsSQL(q obsdb.StatsQuery, names linkNames, buckets int, width time.D
 	args = append(args, innerArgs...)
 	args = append(args, condArgs...)
 	return `CREATE TEMPORARY TABLE sr ENGINE = Memory AS SELECT RunId AS rid, ` + key + ` AS rkey, toInt64(Failed = 1 AND NOT ` + cancelled + `) AS rfailed,
-		toInt64(Failed = 1 AND ` + cancelled + `) AS rcancelled, toUnixTimestamp64Nano(Started) AS rstart, Finished AS rfin,
+		toInt64(Failed = 1 AND ` + cancelled + `) AS rcancelled, Finished AS rfin,
 		TraceID AS rtrace, ifNull(FirstStep, -1) AS rfirst,
 		SessionID != '' AND Turn > 0 AND TraceID != '' AND rfirst >= 0 AND ParentRunID = '' AND CallerRunID = '' AS rstep,
 		Derived AS rderived, Provider AS rprovider, Model AS rmodel,
@@ -141,7 +141,7 @@ func statsSpans(ids, cond string) string {
 	const got = `SpanAttributes['gen_ai.response.model'] != '' AND StatusCode NOT IN ('Error', 'STATUS_CODE_ERROR')`
 	return `SELECT sTrace, sSpan, sRun, sOp, sName, if(sOp = 'chat' AND a.aProvider != '', a.aProvider, sAsked) AS sProvider,
 		multiIf(sOp != 'chat', sRequested, sResponse != '', sResponse, a.aModel != '', a.aModel, sRequested) AS sModel, sStep, sDur, sTTFT,
-		if(sOp = 'chat', greatest(toInt64(1), a.aMax), toInt64(1)) AS sAttempts, sFailed, sDenied,
+		if(sOp = 'chat', greatest(toInt64(1), a.aMax), toInt64(1)) AS sAttempts, sFailed, sUnknown, sDenied,
 		sIn, sOut, sCached, sCacheWrite, sReasoning
 	FROM (SELECT TraceId AS sTrace, SpanId AS sSpan, RunId AS sRun, ` + statsOp + ` AS sOp,
 		multiIf(sOp = 'invoke_agent', SpanAttributes['gen_ai.agent.name'], sOp = 'execute_tool', SpanAttributes['gen_ai.tool.name'],
@@ -152,6 +152,7 @@ func statsSpans(ids, cond string) string {
 		if(sOp = 'chat', toFloat64OrNull(SpanAttributes['weft.ttft_ms']), NULL) AS sTTFT,
 		StatusCode IN ('Error', 'STATUS_CODE_ERROR') AS sIsErr, SpanAttributes['error.type'] AS sEt,
 		toInt64(sIsErr AND NOT (sOp = 'execute_tool' AND sEt IN ('DENIED', 'RETRY', 'context.Canceled', 'context.DeadlineExceeded'))) AS sFailed,
+		toInt64(sOp = 'execute_tool' AND sEt IN ('` + strings.Join(obsdb.UnknownOutcomes, "', '") + `')) AS sUnknown,
 		multiIf(sOp = 'invoke_agent', greatest(toInt64OrZero(SpanAttributes['weft.run.denied']), toInt64(0)),
 			sOp = 'execute_tool', toInt64(sIsErr AND sEt = 'DENIED'), toInt64(0)) AS sDenied,
 		` + statsChatInt("gen_ai.usage.input_tokens") + ` AS sIn,
@@ -378,11 +379,11 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 		}
 	} else {
 		if err := query(`SELECT `+key+`, rb, toInt64(uniqExact(rid)), toInt64(uniqExactIf(rid, rfailed = 1)), toInt64(uniqExactIf(rid, rcancelled = 1)),
-			toInt64(count()), toInt64(sum(sFailed)), toInt64(countIf(sAttempts > 1)), toInt64(sum(sDenied))
+			toInt64(count()), toInt64(countIf(sFailed = 1 AND sUnknown = 0)), toInt64(sum(sUnknown)), toInt64(countIf(sAttempts > 1)), toInt64(sum(sDenied))
 			FROM (`+joined+`) WHERE sOp = ? GROUP BY `+key+`, rb`, append(append([]any{}, jargs...), op),
 			func(rows *sql.Rows) error {
 				var c obsdb.StatsCell
-				if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled, &c.Calls, &c.FailedCalls, &c.Retried, &c.Denials); err != nil {
+				if err := cell(rows, &c, &c.Runs, &c.Failed, &c.Cancelled, &c.Calls, &c.FailedCalls, &c.UnknownCalls, &c.Retried, &c.Denials); err != nil {
 					return err
 				}
 				cells = append(cells, c)
@@ -486,14 +487,11 @@ func (d *DB) Stats(ctx context.Context, q obsdb.StatsQuery) (_ obsdb.StatsPage, 
 			return nil
 		}
 	}
-	durations, dargs := `SELECT `+key+` AS k, (toUnixTimestamp64Nano(assumeNotNull(rfin)) - rstart) / 1e6 AS v
-		FROM sr WHERE rfin IS NOT NULL`, []any(nil)
 	if op != "" {
-		durations = `SELECT ` + key + ` AS k, sDur AS v FROM (` + joined + `) WHERE sOp = ?`
-		dargs = append(append([]any{}, jargs...), op)
-	}
-	if err := query(statsPercentiles(durations), dargs, scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.Duration = p })); err != nil {
-		return obsdb.StatsPage{}, err
+		durations := `SELECT ` + key + ` AS k, sDur AS v FROM (` + joined + `) WHERE sOp = ?`
+		if err := query(statsPercentiles(durations), append(append([]any{}, jargs...), op), scanPct(func(s *obsdb.StatsPercentiles, p obsdb.Percentiles) { s.Duration = p })); err != nil {
+			return obsdb.StatsPage{}, err
+		}
 	}
 	if q.By != obsdb.StatsByTool {
 		ttft := `SELECT ` + key + ` AS k, assumeNotNull(sTTFT) AS v FROM (` + joined + `) WHERE sOp = 'chat' AND sTTFT IS NOT NULL`

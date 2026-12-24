@@ -813,9 +813,16 @@ func (b *lineBuilder) line(m *madeStep) stepLine {
 	}
 	if out.Status == stepError {
 		if out.ErrorType = rec.ErrorType; chat != nil && chat.StatusCode == 2 {
-			out.Error = firstLine(chat.StatusMessage)
-			if t, _ := chat.Attrs["error.type"].(string); t != "" {
+			t, _ := chat.Attrs["error.type"].(string)
+			if t != "" {
 				out.ErrorType = t
+			}
+			// The model call a cancel cut off says only that it was: the
+			// reason is the run's.
+			lr := b.ctl.ledger[rec.ID]
+			reason := lr.Status == sessions.StatusCancelled && lr.Error != "" && rec.ErrorType == obsdb.ErrorTypeCancelled && b.lastOf(m.at)
+			if !reason || obsdb.RunErrorType(t) != obsdb.ErrorTypeCancelled {
+				out.Error = firstLine(chat.StatusMessage)
 			}
 		}
 		if out.Error == nil {

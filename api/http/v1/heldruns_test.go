@@ -416,3 +416,76 @@ func TestLedgerWaitSaysWhenItExpires(t *testing.T) {
 		}
 	}
 }
+
+// TestCancelKeepsItsReason: the reason a person gave stays the run's, its
+// turn's and its last step's once the trace says "context canceled".
+func TestCancelKeepsItsReason(t *testing.T) {
+	const reason = "cancelled from the Console"
+	f := newLedgerFixture(t)
+	ctx := context.Background()
+	cancelled := func(session, reason string) (id, turn string) {
+		f.admit(t, session, "refund", 0)
+		id = f.runWith(t, wire.Ack{Status: wire.StatusCanceled, Cause: wire.CauseUser}, func(id string) {
+			if _, err := f.ledger.Cancel(ctx, f.s, events.System, id, reason); err != nil {
+				t.Fatal(err)
+			}
+		})
+		return id, f.traceTurn(t, id, session, 1, time.Now().Add(-time.Minute))
+	}
+	is := func(session, id, turn, want string) {
+		t.Helper()
+		run := f.ok(t, "/v1/runs/"+id)
+		if run["status"] != "cancelled" || run["err"] != want {
+			t.Errorf("the run = %v: %v, want cancelled: %s", run["status"], run["err"], want)
+		}
+		for path, list := range map[string]string{"/v1/runs?limit=5": "runs", "/v1/sessions/" + session + "/turns": "turns"} {
+			for _, row := range rowsOf(f.ok(t, path), list) {
+				if (row["id"] == nil || row["id"] == id) && row["err"] != want {
+					t.Errorf("GET %s: err %v, want %s", path, row["err"], want)
+				}
+			}
+		}
+		for _, at := range []string{"/v1/runs/" + id, "/v1/sessions/" + session + "/turns/" + turn} {
+			steps := rowsOf(f.ok(t, at+"/steps"), "steps")
+			if len(steps) == 0 {
+				continue // no step is stored yet
+			}
+			if last := steps[len(steps)-1]; last["status"] != "error" || last["error"] != want {
+				t.Errorf("the last step at %s = %v: %v, want %s", at, last["status"], last["error"], want)
+			}
+		}
+	}
+	// The end of the trace: the model call and the run were cut off.
+	ends := func(session, id, turn string) {
+		at := time.Now().Add(-30 * time.Second)
+		span := func(sid, parent, name, op, message string, more map[string]any) obsdb.Span {
+			attrs := map[string]any{"gen_ai.operation.name": op, "weft.record.v": int64(2), "weft.run.id": id, "gen_ai.agent.name": "support",
+				"weft.session.id": session, "weft.turn": int64(1), "error.type": "context.Canceled"}
+			for k, v := range more {
+				attrs[k] = v
+			}
+			return obsdb.Span{TraceID: turn, SpanID: sid, ParentSpanID: parent, Name: name, StatusCode: 2, StatusMessage: message, Start: at, End: at.Add(time.Second), Attrs: attrs, Resource: map[string]any{}}
+		}
+		if err := f.traces.Write(ctx, obsdb.Batch{Spans: []obsdb.Span{
+			span("00000000000000cc", "00000000000000aa", "chat m", "chat", "context canceled", map[string]any{"weft.step.index": int64(0)}),
+			span("00000000000000aa", "", "invoke_agent support", "invoke_agent", "weft: run failed at step 0: context canceled",
+				map[string]any{"weft.run.steps": int64(0), "weft.run.stopped_by": "canceled", "weft.cancel.cause": "user"}),
+		}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id, turn := cancelled("s1", reason)
+	is("s1", id, turn, reason)
+	ends("s1", id, turn)
+	is("s1", id, turn, reason)
+
+	// Nobody gave a reason: what the trace says is all there is.
+	id, turn = cancelled("s2", "")
+	ends("s2", id, turn)
+	if run := f.ok(t, "/v1/runs/"+id); run["err"] != "weft: run failed at step 0: context canceled" {
+		t.Errorf("without a reason: err %v", run["err"])
+	}
+	if steps := rowsOf(f.ok(t, "/v1/runs/"+id+"/steps"), "steps"); len(steps) != 1 || steps[0]["error"] != "context canceled" {
+		t.Errorf("without a reason: %v", steps)
+	}
+}

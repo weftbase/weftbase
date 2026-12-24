@@ -171,6 +171,12 @@ func ledgerOver(t testing.TB, tdb obsdb.DB, opts ...sessions.Option) *ledgerFixt
 // would.
 func (f *ledgerFixture) run(t testing.TB, ack wire.Ack) string {
 	t.Helper()
+	return f.runWith(t, ack, nil)
+}
+
+// runWith is run with what happens before the run's end.
+func (f *ledgerFixture) runWith(t testing.TB, ack wire.Ack, meanwhile func(id string)) string {
+	t.Helper()
 	ctx := context.Background()
 	l, err := f.q.Claim(ctx, queue.ClaimFilter{Owner: "test"})
 	if err != nil {
@@ -184,9 +190,14 @@ func (f *ledgerFixture) run(t testing.TB, ack wire.Ack) string {
 		if _, _, err := f.ledger.Prepare(tx, l.Scope, l.Payload, wire.NewCommandID(), "wk_test"); err != nil {
 			return err
 		}
-		if err := f.ledger.Started(tx, l.Scope, runID); err != nil {
-			return err
-		}
+		return f.ledger.Started(tx, l.Scope, runID)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if meanwhile != nil {
+		meanwhile(runID)
+	}
+	if err := f.control.InTx(ctx, func(tx store.Tx) error {
 		if err := f.ledger.Finished(tx, l.Scope, runID, ack); err != nil {
 			return err
 		}

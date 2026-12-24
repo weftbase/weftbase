@@ -652,11 +652,12 @@ type toolVersion struct {
 }
 
 type toolStats struct {
-	Calls       int64             `json:"calls"`
-	FailedCalls int64             `json:"failed_calls"`
-	FailureRate *float64          `json:"failure_rate"`
-	Denied      int64             `json:"denied"` // the calls refused, those that never ran included
-	DurationMS  *statsPercentiles `json:"duration_ms"`
+	Calls        int64             `json:"calls"`
+	FailedCalls  int64             `json:"failed_calls"`
+	UnknownCalls int64             `json:"unknown_calls,omitempty"`
+	FailureRate  *float64          `json:"failure_rate"`
+	Denied       int64             `json:"denied"` // the calls refused, those that never ran included
+	DurationMS   *statsPercentiles `json:"duration_ms"`
 }
 
 // serveTools is GET /v1/tools: every tool once, by name, with the
@@ -715,7 +716,7 @@ func (s *Server) serveTools(w http.ResponseWriter, r *http.Request) {
 			if td == nil || g.Calls+g.Denials == 0 {
 				continue
 			}
-			td.Stats = &toolStats{Calls: g.Calls, FailedCalls: g.FailedCalls, FailureRate: ratio(g.FailedCalls, g.Calls), Denied: g.Denials}
+			td.Stats = &toolStats{Calls: g.Calls, FailedCalls: g.FailedCalls, UnknownCalls: g.UnknownCalls, FailureRate: callsFailed(g), Denied: g.Denials}
 			td.Stats.DurationMS = percentilesOf(g.Duration)
 		}
 	}
