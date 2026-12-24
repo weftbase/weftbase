@@ -40,8 +40,8 @@ import (
 //   - a session row's outcomes strip is counted (outcome_counts), its
 //     first_prompt cut to 80 runes;
 //   - in a session answer, a turn's agent is omitted when it is the
-//     session's, its runs are their ids (a run that did not succeed as
-//     "id status"), its prompt_preview is cut to 80 runes, and its
+//     session's, its position when it is its turn, and its first_run_id
+//     (last_run_id leads to the others); its prompt_preview is cut to 80 runes, and its
 //     model, cost_badge and stopped_by are omitted when equal to turn_defaults (said once at
 //     the top: per key the value most turns share, a tie to the
 //     earlier turn's, and only a value two turns or more share — a key
@@ -100,6 +100,10 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 			if session {
 				if p, ok := c["prompt_preview"].(string); ok {
 					c["prompt_preview"] = cutRunes(p, promptRunes)
+				}
+				delete(c, "first_run_id")
+				if fmt.Sprint(c["position"]) == fmt.Sprint(c["turn"]) {
+					delete(c, "position")
 				}
 				turns = append(turns, c)
 			}

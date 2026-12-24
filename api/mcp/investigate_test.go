@@ -193,7 +193,7 @@ func TestMCPCompactRows(t *testing.T) {
 // none.
 func TestMCPCompactSession(t *testing.T) {
 	turn := func(key, stop string) string {
-		return `{"key":"` + key + `","turn":1,"agent":"support","model":{"provider":"p","name":"m"},"run_count":2,"first_run_id":"r1","last_run_id":"r2",` +
+		return `{"key":"` + key + `","turn":1,"position":1,"agent":"support","model":{"provider":"p","name":"m"},"run_count":2,"first_run_id":"r1","last_run_id":"r2",` +
 			`"status":"succeeded","stopped_by":"` + stop + `","cost_badge":"scripted","cost_reason":"nothing bills it","cost_known":true,` +
 			`"started":"2026-10-01T09:00:00Z","finished":"2026-10-01T09:00:02Z","prompt_preview":"` + strings.Repeat("p", 200) + `"}`
 	}
@@ -213,7 +213,7 @@ func TestMCPCompactSession(t *testing.T) {
 		t.Errorf("turn_defaults %v", doc.TurnDefaults)
 	}
 	for i, r := range doc.Turns {
-		for _, k := range []string{"agent", "model", "cost_badge", "cost_reason", "finished"} {
+		for _, k := range []string{"agent", "model", "cost_badge", "cost_reason", "finished", "position", "first_run_id"} {
 			if _, ok := r[k]; ok {
 				t.Errorf("turn %d keeps %s: %v", i, k, r)
 			}
@@ -221,8 +221,8 @@ func TestMCPCompactSession(t *testing.T) {
 		if n := len([]rune(r["prompt_preview"].(string))); n != promptRunes+1 || r["duration_ms"] != float64(2000) {
 			t.Errorf("turn %d: prompt_preview %d runes, %v ms", i, n, r["duration_ms"])
 		}
-		if r["run_count"] != float64(2) || r["first_run_id"] != "r1" || r["last_run_id"] != "r2" {
-			t.Errorf("turn %d names its runs %v, %v, %v", i, r["run_count"], r["first_run_id"], r["last_run_id"])
+		if r["run_count"] != float64(2) || r["last_run_id"] != "r2" {
+			t.Errorf("turn %d names its runs %v, %v", i, r["run_count"], r["last_run_id"])
 		}
 	}
 	if _, ok := doc.Turns[1]["stopped_by"]; ok || doc.Turns[2]["stopped_by"] != "none" {
