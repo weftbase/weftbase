@@ -273,7 +273,7 @@ func TestParkResumeAndLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.reg.PromoteIn(ctx, f.s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: vs[0].ID}); err != nil {
+	if _, err := f.reg.PromoteIn(ctx, f.s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: vs[0].ID}); err != nil {
 		t.Fatal(err)
 	}
 	res := f.decide(t, events.System, run.ID, "approve")

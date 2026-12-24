@@ -453,7 +453,7 @@ func (n *node) registerVictim(t *testing.T) {
 	}
 	n.victim.ids["va"] = n.register(t, tenant.Default(), "sha256:v1", first, agentSpec("support", "VICTIM support"))[0].ID
 	n.victim.ids["vb"] = n.register(t, tenant.Default(), "sha256:v2", agentSpec("victim_agent", "VICTIM instructions, changed"))[0].ID
-	if err := n.app.Registry().PromoteIn(context.Background(), tenant.Default(), registry.PromoteRequest{Agent: "victim_agent",
+	if _, err := n.app.Registry().PromoteIn(context.Background(), tenant.Default(), registry.PromoteRequest{Agent: "victim_agent",
 		Label: "prod", Version: n.victim.ids["va"], Actor: events.System}); err != nil {
 		t.Fatal(err)
 	}

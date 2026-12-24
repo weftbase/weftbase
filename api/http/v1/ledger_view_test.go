@@ -36,8 +36,9 @@ import (
 // and fails every one of them while fail is set.
 type countingRunner struct {
 	store.Runner
-	calls atomic.Int64
-	fail  atomic.Bool
+	calls    atomic.Int64
+	fail     atomic.Bool
+	failRead atomic.Bool // the reads alone: what is written is kept
 }
 
 var errControlDown = errors.New("control store down (test)")
@@ -52,7 +53,7 @@ func (c *countingRunner) InTx(ctx context.Context, fn func(store.Tx) error) erro
 
 func (c *countingRunner) Read(ctx context.Context, fn func(store.Tx) error) error {
 	c.calls.Add(1)
-	if c.fail.Load() {
+	if c.fail.Load() || c.failRead.Load() {
 		return errControlDown
 	}
 	return c.Runner.Read(ctx, fn)
@@ -325,6 +326,46 @@ func TestControlStoreDownIsUnavailable(t *testing.T) {
 	f.control.fail.Store(false)
 	if code, doc := f.get(t, "/v1/runs/"+head); code != 200 || doc["chain"] == nil {
 		t.Errorf("after the store is back: %d %v", code, doc)
+	}
+}
+
+// What was written is answered as written, though the names and labels
+// around it cannot be read after it.
+func TestAWriteIsAnsweredWithoutItsReads(t *testing.T) {
+	f := newLedgerFixture(t)
+	post := func(path, body string, want int) map[string]any {
+		t.Helper()
+		f.control.failRead.Store(true)
+		defer f.control.failRead.Store(false)
+		rec := httptest.NewRecorder()
+		f.h.ServeHTTP(rec, httptest.NewRequest("POST", path, strings.NewReader(body)))
+		var doc map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || rec.Code != want {
+			t.Errorf("POST %s = %d %s, want %d", path, rec.Code, rec.Body, want)
+		}
+		return doc
+	}
+	vs, err := f.reg.Versions(context.Background(), f.s, "support")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if doc := post("/v1/agents/support/labels/prod", `{"version":"`+vs[0].ID+`"}`, http.StatusOK); doc["id"] != vs[0].ID || fmt.Sprint(doc["labels"]) != "[prod]" {
+		t.Errorf("the labelled version = %v", doc)
+	}
+	if doc := post("/v1/runs", `{"agent":"support","input":{"prompt":"hi"}}`, http.StatusAccepted); doc["status"] != "queued" {
+		t.Errorf("the admitted run = %v", doc)
+	}
+	head := f.run(t, wire.Ack{Status: wire.StatusParked, Checkpoint: json.RawMessage(`{}`),
+		Pending: []wire.PendingCall{{CallID: "c1", Tool: "refund", Args: json.RawMessage(`{}`)}}})
+	as, err := f.ledger.RunApprovals(context.Background(), f.s, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := as[head][0]
+	if doc := post("/v1/approvals/"+a.ID+"/decision", `{"decision":"approve","args_sha256":"`+a.ArgsSHA256+`"}`, http.StatusOK); doc["status"] != "approved" || doc["resumed_by"] == "" {
+		t.Errorf("the decided approval = %v", doc)
+	} else if doc := post("/v1/runs/"+fmt.Sprint(doc["resumed_by"])+"/cancel", `{}`, http.StatusAccepted); doc["status"] != "cancelled" {
+		t.Errorf("the cancelled run = %v", doc)
 	}
 }
 

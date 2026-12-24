@@ -193,11 +193,7 @@ func (s *Server) servePromote(w http.ResponseWriter, r *http.Request) {
 	_, sc, _ := authz.From(r.Context())
 	p := registry.PromoteRequest{Agent: r.PathValue("name"), Label: r.PathValue("label"), Version: body.Version,
 		Expected: body.Expected, Reason: body.Reason, Actor: actor(r)}
-	if err := s.registry.PromoteIn(r.Context(), sc, p); err != nil {
-		controlError(w, r, err)
-		return
-	}
-	v, err := s.registry.Version(r.Context(), sc, body.Version)
+	v, err := s.registry.PromoteIn(r.Context(), sc, p)
 	if err != nil {
 		controlError(w, r, err)
 		return

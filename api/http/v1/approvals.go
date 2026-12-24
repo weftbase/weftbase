@@ -240,10 +240,7 @@ func (s *Server) serveApprovalDecision(w http.ResponseWriter, r *http.Request, i
 		approvalError(w, r, err)
 		return
 	}
-	ctl := s.control(r)
-	doc := ctl.approval(a)
-	if ctl.unavailable(w, r) {
-		return
-	}
-	writeJSON(w, r, http.StatusOK, doc)
+	// The decision counts, so it is a 200 with what can be read of the
+	// names and labels around it.
+	writeJSON(w, r, http.StatusOK, s.control(r).approval(a))
 }

@@ -75,7 +75,7 @@ func TestRegisterVersionsAndLabels(t *testing.T) {
 	}
 	// Promote prod to v1: "" and label:prod resolve it; the event is audited.
 	p := registry.PromoteRequest{Agent: "support", Label: "prod", Version: v1[0].ID, Reason: "ship", Actor: events.Actor{Kind: "key", ID: "k1"}}
-	if err := reg.PromoteIn(ctx, s, p); err != nil {
+	if _, err := reg.PromoteIn(ctx, s, p); err != nil {
 		t.Fatal(err)
 	}
 	if v, via, err := resolve(""); err != nil || v.ID != v1[0].ID || via != "label:prod" {
@@ -92,11 +92,11 @@ func TestRegisterVersionsAndLabels(t *testing.T) {
 	}
 	// A stale expected is a conflict; the right one moves it.
 	p.Version, p.Expected = v2[0].ID, ""
-	if err := reg.PromoteIn(ctx, s, p); !errors.Is(err, store.ErrConflict) {
+	if _, err := reg.PromoteIn(ctx, s, p); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("stale expected = %v", err)
 	}
 	p.Expected = v1[0].ID
-	if err := reg.PromoteIn(ctx, s, p); err != nil {
+	if _, err := reg.PromoteIn(ctx, s, p); err != nil {
 		t.Fatal(err)
 	}
 	evs, err := log.List(ctx, events.Selector{Project: s.Project(), Env: s.Env(), Tenant: s.Tenant()}, 0, 100)

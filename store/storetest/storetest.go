@@ -195,10 +195,10 @@ func testRegistry(t *testing.T, db store.Runner) {
 	if v.ID != b1[0].ID || via != registry.ViaLatest {
 		t.Errorf("no prod label: %s via %s", v.ID, via)
 	}
-	if err := reg.PromoteIn(ctx, s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: a1[0].ID, Actor: events.System}); err != nil {
+	if _, err := reg.PromoteIn(ctx, s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: a1[0].ID, Actor: events.System}); err != nil {
 		t.Fatal(err)
 	}
-	if err := reg.PromoteIn(ctx, s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: b1[0].ID, Expected: "agv_stale", Actor: events.System}); !errors.Is(err, store.ErrConflict) {
+	if _, err := reg.PromoteIn(ctx, s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: b1[0].ID, Expected: "agv_stale", Actor: events.System}); !errors.Is(err, store.ErrConflict) {
 		t.Errorf("a stale expected = %v, want store.ErrConflict", err)
 	}
 	inTx(t, db, func(tx store.Tx) error { v, via, err = reg.Resolve(tx, s, "support", ""); return err })

@@ -322,9 +322,17 @@ func (r *Registry) Promote(tx store.Tx, s tenant.Scope, p PromoteRequest) error 
 	return err
 }
 
-// PromoteIn is Promote in its own transaction.
-func (r *Registry) PromoteIn(ctx context.Context, s tenant.Scope, p PromoteRequest) error {
-	return r.db.InTx(ctx, func(tx store.Tx) error { return r.Promote(tx, s, p) })
+// PromoteIn is Promote in its own transaction; it returns the version with
+// the labels it then has.
+func (r *Registry) PromoteIn(ctx context.Context, s tenant.Scope, p PromoteRequest) (v Version, err error) {
+	err = r.db.InTx(ctx, func(tx store.Tx) error {
+		if err := r.Promote(tx, s, p); err != nil {
+			return err
+		}
+		v, err = r.LookupLabeled(tx, s, p.Version)
+		return err
+	})
+	return v, err
 }
 
 // How a run's version was chosen (run.resolved_via).

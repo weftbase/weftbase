@@ -192,7 +192,7 @@ func TestMaxPinAgeMigrates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.reg.PromoteIn(ctx, f.s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: vs[0].ID, Actor: events.System}); err != nil {
+	if _, err := f.reg.PromoteIn(ctx, f.s, registry.PromoteRequest{Agent: "support", Label: "prod", Version: vs[0].ID, Actor: events.System}); err != nil {
 		t.Fatal(err)
 	}
 	c.add(25 * time.Hour)
