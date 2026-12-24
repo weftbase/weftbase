@@ -287,8 +287,11 @@ agents; weftbase stores, places and governs them.**
   result, and on request the spans. 100 of 10,000 steps take about 0.3 s
   at most, whether they are one run or 10,000.
   A session's turns and the session's own row come of one read, not two.
-- **A run whose process died** counts the steps that ended: `steps` was 0,
-  and the turn's step routes had no more than its first.
+- **`steps` counts the steps that were begun**, of a run and of a turn,
+  everywhere: one that failed or was cut off is counted, so the number is
+  the total of `/steps`. It was the steps a model answered, and 0 for a
+  run whose process died. Of runs already stored, migration 0004 counts
+  them.
 - **Issues**: `/v1/sessions/{id}/issues` and `/v1/runs/{id}/issues` list
   what went wrong, one row each; `issues` on a run, a turn and a step is
   the number of its rows.

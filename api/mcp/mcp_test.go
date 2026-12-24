@@ -469,7 +469,7 @@ func TestMCPStdio(t *testing.T) {
 	if ex.Status != "failed" || !strings.Contains(ex.Error, "maximum number of steps") || ex.StepRole != "last" || ex.Step == nil || *ex.Step != 0 ||
 		len(calls) != 1 || calls[0].Name != "lookup_order" || calls[0].Result.Content != "order 42 shipped" ||
 		!strings.Contains(line, "failed before step 1 started (step 0, its last recorded step, finished): weft: run failed at step 1") ||
-		ex.StepNote != "" || strings.Contains(line, "in-flight") || !strings.Contains(line, "lookup_order ok") {
+		ex.StepNote != "" || strings.Contains(line, "showing") || !strings.Contains(line, "lookup_order ok") {
 		t.Errorf("explain_failure r_max = %q\n%+v\ncalls %+v", line, ex, calls)
 	}
 	line, ex = explain("r_park")
@@ -483,7 +483,7 @@ func TestMCPStdio(t *testing.T) {
 	}
 	line, ex = explain("r_ok")
 	if ex.Status != "succeeded" || ex.Step == nil || *ex.Step != 1 || ex.LastAssistantText == nil ||
-		ex.StepNote != "" || strings.Contains(line, "in-flight") ||
+		ex.StepNote != "" || strings.Contains(line, "showing") ||
 		*ex.LastAssistantText != "Order 42 shipped." || !strings.Contains(line, "last step 1") {
 		t.Errorf("explain_failure r_ok = %q\n%+v", line, ex)
 	}
@@ -804,7 +804,7 @@ func TestMCPExplainTailSurvivesCut(t *testing.T) {
 		calls = append(calls, fmt.Sprintf(`{"call_id":"c%d","name":"lookup","result":{"content":%q}}`, i, big))
 	}
 	m := &mcpReader{s: fakeServer{
-		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"failed","err":"boom","steps":1,"holes":[]}`},
+		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"failed","err":"boom","steps":2,"holes":[]}`},
 		"/v1/runs/r/steps/1":    {200, `{"status":"error","tool_calls":[` + strings.Join(calls, ",") + `],"attempts":[],"children":[],"holes":[]}`},
 		"/v1/runs/r/transcript": {200, `{"batches":[{"messages":[{"role":"assistant","content":[{"type":"text","text":"looking it up"}]}]}]}`},
 	}}
@@ -842,16 +842,16 @@ func (f fakeServer) get(_ context.Context, path string, _ url.Values) (int, []by
 func (fakeServer) runLink(id string) string { return "http://s/runs/" + id }
 func (fakeServer) redacted() string         { return "http://s" }
 
-// TestMCPExplainInFlightHidden pins the fallback's honesty: an
-// in-flight step that answers 403 or 5xx is said, never a silent
-// switch to the last recorded step.
-func TestMCPExplainInFlightHidden(t *testing.T) {
+// TestMCPExplainLastStepHidden pins the fallback's honesty: a last
+// step that answers 403 or 5xx is said, never a silent switch to the
+// one before.
+func TestMCPExplainLastStepHidden(t *testing.T) {
 	for _, c := range []struct {
 		status int
 		word   string
 	}{{http.StatusForbidden, "hidden (403)"}, {http.StatusBadGateway, "unavailable (502)"}} {
 		m := &mcpReader{s: fakeServer{
-			"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"failed","err":"boom","steps":1,"holes":[]}`},
+			"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"failed","err":"boom","steps":2,"holes":[]}`},
 			"/v1/runs/r/steps/1":    {c.status, `{"error":{"code":"x","message":"y"},"badge":"hidden"}`},
 			"/v1/runs/r/steps/0":    {200, `{"status":"ok","tool_calls":[],"holes":[]}`},
 			"/v1/runs/r/transcript": {200, `{"batches":[]}`},
@@ -861,7 +861,7 @@ func TestMCPExplainInFlightHidden(t *testing.T) {
 			t.Fatal(err)
 		}
 		got := texts(t, res)
-		want := fmt.Sprintf("the in-flight step 1 is %s; showing the last recorded step", c.word)
+		want := fmt.Sprintf("the last step, 1, is %s; showing the one before", c.word)
 		if !strings.Contains(got[0], want) || !strings.Contains(got[1], want) {
 			t.Errorf("%d: %q, want %q in the line and the step_note", c.status, got, want)
 		}
@@ -883,11 +883,11 @@ func (f failingServer) get(ctx context.Context, path string, q url.Values) (int,
 }
 
 // TestMCPExplainBothStepsFail pins the note when the fallback fails
-// too: the in-flight note kept, the fallback's failure appended, and a
+// too: the first note kept, the fallback's failure appended, and a
 // transport failure read "unreachable", never "(0)".
 func TestMCPExplainBothStepsFail(t *testing.T) {
 	m := &mcpReader{s: failingServer{fakeServer{
-		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"failed","err":"boom","steps":1,"holes":[]}`},
+		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"failed","err":"boom","steps":2,"holes":[]}`},
 		"/v1/runs/r/steps/1":    {http.StatusForbidden, `{"error":{"code":"forbidden","message":"no"}}`},
 		"/v1/runs/r/transcript": {200, `{"batches":[]}`},
 	}, map[string]bool{"/v1/runs/r/steps/0": true}}}
@@ -896,7 +896,7 @@ func TestMCPExplainBothStepsFail(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := texts(t, res)
-	want := "the in-flight step 1 is hidden (403); showing the last recorded step; step 0 is unreachable"
+	want := "the last step, 1, is hidden (403); showing the one before; step 0 is unreachable"
 	if !strings.Contains(got[0], want) || strings.Contains(got[0], "(0)") {
 		t.Errorf("%q, want %q", got[0], want)
 	}

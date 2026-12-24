@@ -27,7 +27,7 @@ const runColumns = `run_id, parent_run_id, parent_call_id, trace_id, agent, prov
 	manifest_hash, weft_version, service, namespace, session_id, public_id, turn,
 	forked_from, resumed_from, caller_run_id, caller_call_id, meta,
 	started_ns, finished_ns, last_seen_ns, finished_ok, failed, err,
-	first_step, steps, pending, stop_reason,
+	first_step, steps, step_begun, pending, stop_reason,
 	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 	event_count, delta_count, message_count,
 	instructions_hash, catalog_hash, request_count, derived, root_ended,
@@ -416,7 +416,7 @@ func (d *DB) runRowsQuery(ctx context.Context, where string, args []any, now tim
 			&r.Model, &r.ManifestHash, &r.WeftVersion, &r.Service, &r.Namespace, &r.SessionID, &r.PublicID, &r.Turn,
 			&r.ForkedFrom, &r.ResumedFrom, &r.CallerRunID, &r.CallerCallID, &r.Meta,
 			&r.Started, &r.Finished, &r.LastSeen, &r.FinishedOK, &r.Failed, &r.Err,
-			&r.FirstStep, &r.Steps, &r.Pending, &r.StopReason,
+			&r.FirstStep, &r.Answered, &r.StepBegun, &r.Pending, &r.StopReason,
 			&r.InTok, &r.OutTok, &r.CachedTok, &r.CacheWrite, &r.ReasonTok,
 			&r.EventCount, &r.DeltaCount, &r.MessageCount,
 			&r.InstructionsHash, &r.CatalogHash, &r.RequestCount, &r.Derived, &r.RootEnded,
@@ -445,7 +445,7 @@ type runRowScan struct {
 	Finished                                          sql.NullInt64
 	FinishedOK, Failed                                bool
 	Err, StopReason                                   string
-	FirstStep, Steps, Pending                         int
+	FirstStep, Answered, StepBegun, Pending           int
 	InTok, OutTok, CachedTok, CacheWrite, ReasonTok   int64
 	EventCount, DeltaCount, MessageCount              int64
 	InstructionsHash, CatalogHash                     string
@@ -468,7 +468,7 @@ func scanRunRow(r runRowScan, now time.Time) (obsdb.RunRow, error) {
 		CallerRunID: r.CallerRunID, CallerCallID: r.CallerCallID,
 		Started:  time.Unix(0, r.Started).UTC(),
 		LastSeen: time.Unix(0, r.LastSeen).UTC(),
-		Err:      r.Err, FirstStep: r.FirstStep, Steps: r.Steps, Pending: r.Pending, StopReason: r.StopReason,
+		Err:      r.Err, FirstStep: r.FirstStep, Steps: turns.CountSteps(r.Answered, r.StepBegun, r.FirstStep), AnsweredSteps: r.Answered, Pending: r.Pending, StopReason: r.StopReason,
 		Usage: core.Usage{
 			InputTokens: r.InTok, OutputTokens: r.OutTok,
 			CachedInputTokens: r.CachedTok, CacheWriteTokens: r.CacheWrite,

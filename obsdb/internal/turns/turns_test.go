@@ -25,7 +25,7 @@ func at(sec int) time.Time { return t0.Add(time.Duration(sec) * time.Second) }
 // step is a run of a session's turn: one model step that began at sec.
 func step(id string, turn, index, sec int, stopped string) obsdb.RunRow {
 	return obsdb.RunRow{ID: id, TraceID: fmt.Sprint("trace", turn), Namespace: key.Namespace, SessionID: key.ID, Turn: turn,
-		FirstStep: index, Steps: 1, StoppedBy: stopped, Status: obsdb.StatusSucceeded, Started: at(sec), LastSeen: at(sec),
+		FirstStep: index, Steps: 1, AnsweredSteps: 1, StoppedBy: stopped, Status: obsdb.StatusSucceeded, Started: at(sec), LastSeen: at(sec),
 		Usage: core.Usage{InputTokens: 1}}
 }
 
@@ -80,7 +80,7 @@ func TestFoldTurns(t *testing.T) {
 		{"its approval expired", []obsdb.RunRow{step("a", 1, 0, 1, called)}, []obsdb.SessionEvent{event("1", "approval.request", request, 2)}, 7200, "1 unknown a@0"},
 		{"a parked run", []obsdb.RunRow{parked}, nil, 100, "1 waiting r1@0"},
 		{"canceled, then answered",
-			[]obsdb.RunRow{with(step("a", 1, 0, 1, "canceled"), func(r *obsdb.RunRow) { r.Status, r.ErrorType, r.Steps = obsdb.StatusFailed, "cancelled", 0 }),
+			[]obsdb.RunRow{with(step("a", 1, 0, 1, "canceled"), func(r *obsdb.RunRow) { r.Status, r.ErrorType, r.AnsweredSteps = obsdb.StatusFailed, "cancelled", 0 }),
 				step("b", 1, 0, 2, "final_answer")}, nil, 100, "1 succeeded a@0 b@0"},
 		{"failed", []obsdb.RunRow{with(step("a", 1, 0, 1, ""), func(r *obsdb.RunRow) { r.Status = obsdb.StatusFailed })}, nil, 100, "1 failed a@0"},
 		{"resumed twice", []obsdb.RunRow{parked, with(resume("r2", "r1", 1, 5), func(r *obsdb.RunRow) { r.Pending = 1 }), resume("r3", "r2", 1, 9)},
@@ -341,7 +341,7 @@ func (s source) Held(context.Context, []string) (map[string]core.Usage, error) {
 // and a call of the same id in another trace is no one's here.
 func TestAsked(t *testing.T) {
 	cut := step("cut", 1, 0, 1, "canceled")
-	cut.Steps = 0
+	cut.AnsweredSteps = 0
 	src := source{[]obsdb.RunRow{cut, step("a", 1, 0, 2, "calls_returned"), step("b", 1, 1, 3, "final_answer")},
 		[]Call{{ID: "m.q", TraceID: "trace1"}, {ID: "m.q", TraceID: "trace1"}, {ID: "m.q", TraceID: "trace2"}}}
 	for run, want := range map[string]int{"cut": 0, "a": 1, "b": 0, "": 0, "*": 0} {

@@ -510,40 +510,6 @@ func (s *Server) serveSessionTurn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// triedSteps takes out of the turn's steps those a run that did not
-// succeed never began (a step limit, a cancel between steps): the store
-// lists the index after the run's last answer, and only the run's own
-// records say whether anything was tried there.
-func (s *Server) triedSteps(ctx context.Context, det *obsdb.TurnDetail) error {
-	var after []obsdb.RunSteps
-	never := map[string]int{}
-	for _, r := range det.Runs {
-		if r.Status != obsdb.StatusSucceeded {
-			n := max(r.FirstStep, 0) + r.Steps
-			after = append(after, obsdb.RunSteps{Run: r.ID, From: ownStep(r, n), To: ownStep(r, n) + 1})
-			never[r.ID] = n
-		}
-	}
-	recs, err := s.db.StepRecords(ctx, after)
-	if err != nil {
-		return err
-	}
-	for _, a := range after {
-		if triedStep(recs[a.Run], a.From) {
-			delete(never, a.Run)
-		}
-	}
-	steps := det.Steps[:0]
-	for _, st := range det.Steps {
-		st.Runs = slices.DeleteFunc(st.Runs, func(id string) bool { n, ok := never[id]; return ok && n == st.Index })
-		if len(st.Runs) > 0 {
-			steps = append(steps, st)
-		}
-	}
-	det.Steps = steps
-	return nil
-}
-
 // serveTurnStep answers GET /v1/sessions/{id}/turns/{turn}/steps/{n}:
 // step n of the turn, whichever run holds it. ?attempt= is one of the
 // runs that tried it, from 1; the last, the step's own, by default.
@@ -554,9 +520,6 @@ func (s *Server) serveTurnStep(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	det, err := s.db.Turn(r.Context(), key, turnKey)
-	if err == nil {
-		err = s.triedSteps(r.Context(), &det)
-	}
 	if err != nil {
 		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
 		return
@@ -607,18 +570,6 @@ func ownFirst(rec obsdb.RunRow) int {
 		return 0
 	}
 	return max(rec.FirstStep, 0)
-}
-
-// triedStep is whether anything was recorded of a run's step n.
-func triedStep(recs obsdb.StepRecords, n int) bool {
-	if slices.ContainsFunc(recs.Spans, func(sp obsdb.Span) bool { return spanStep(sp) == n }) ||
-		slices.ContainsFunc(recs.Messages, func(b obsdb.TranscriptBatch) bool { return b.Step == n }) {
-		return true
-	}
-	return slices.ContainsFunc(recs.Events, func(pe obsdb.PosEvent) bool {
-		h := headOf(pe)
-		return h.Type == "step_start" && h.Index == n
-	})
 }
 
 // turnOf is the turn a stored run is of, nested runs included; nil when

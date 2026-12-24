@@ -147,8 +147,8 @@ func newLinker(stored map[string]bool, calls []Call, runs []obsdb.RunRow) linker
 		if !ok {
 			continue
 		}
-		if best := l.runs[k]; best == nil || r.Steps > 0 && best.Steps == 0 ||
-			(r.Steps > 0) == (best.Steps > 0) && byStart(*r, *best) > 0 {
+		if best := l.runs[k]; best == nil || r.AnsweredSteps > 0 && best.AnsweredSteps == 0 ||
+			(r.AnsweredSteps > 0) == (best.AnsweredSteps > 0) && byStart(*r, *best) > 0 {
 			l.runs[k] = r
 		}
 	}

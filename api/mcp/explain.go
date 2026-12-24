@@ -69,15 +69,13 @@ type explanation struct {
 	Pending    int             `json:"pending"`
 	Steps      int             `json:"steps"`
 	RunHoles   json.RawMessage `json:"run_holes"`
-	// Step is the step explained: the one in flight when the run
-	// ended, else its last; null when the run has no step.
+	// Step is the step explained, the run's last; null when it has none.
 	Step *int `json:"step"`
-	// StepRole says which: "in_flight" (the step the run was in when
-	// it ended — a model or tool failure inside it) or "last" (the
-	// run's last recorded step: it ended between steps — a budget at
-	// the continuation point, a success).
+	// StepRole says how the run ended: "in_flight" (in the step — a
+	// model or tool failure inside it) or "last" (after it, between
+	// steps — a budget at the continuation point, a success).
 	StepRole string `json:"step_role,omitempty"`
-	// StepNote says why the in-flight step is not the one shown: it
+	// StepNote says why the step before the last is shown: the last
 	// answered 403 (hidden) or 5xx (unavailable).
 	StepNote   string          `json:"step_note,omitempty"`
 	StepStatus string          `json:"step_status,omitempty"`
@@ -390,18 +388,19 @@ func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string
 	}
 	var recovered *firstError
 	ord := 0
-	for i := 0; i <= min(r.Steps, explainStepCap-1); i++ {
+	var in *int // the step the run ended in
+	for i := range min(r.Steps, explainStepCap) {
 		n := r.OwnFirstStep + i
 		sr := w.step(ctx, id, n)
-		if sr.status == http.StatusNotFound {
-			break // the in-flight step that never started
-		}
 		if sr.err != nil {
 			lines = append(lines, fmt.Sprintf("step %d: %s", n, readable(sr)))
 			continue
 		}
 		var st stepBrief
 		_ = json.Unmarshal(sr.body, &st)
+		if i == r.Steps-1 && st.Status == "error" {
+			in = &n
+		}
 		head := fmt.Sprintf("step %d: %s", n, orDash(st.Status))
 		if st.Reason != "" {
 			head += " (" + st.Reason + ")"
@@ -476,13 +475,12 @@ func (w *walker) walkRun(ctx context.Context, id string, r *runBrief, via string
 		}
 		lines = append(lines, digestLine(head, parts))
 	}
-	if r.Steps+1 > explainStepCap {
+	if r.Steps > explainStepCap {
 		w.notes = append(w.notes, fmt.Sprintf("run %s: steps %d–%d not walked (at most %d per run): step {id:%q, n:…} or events {id:%q}",
-			id, r.OwnFirstStep+explainStepCap, r.OwnFirstStep+r.Steps, explainStepCap, id, id))
+			id, r.OwnFirstStep+explainStepCap, r.OwnFirstStep+r.Steps-1, explainStepCap, id, id))
 	}
 	if first == nil && badEnd(r.Status) && r.Err != "" {
-		n := r.OwnFirstStep + r.Steps
-		first = &firstError{Run: id, Agent: r.Agent, Step: &n, Error: r.Err, Via: via}
+		first = &firstError{Run: id, Agent: r.Agent, Step: in, Error: r.Err, Via: via}
 	}
 	if first == nil {
 		first = recovered
@@ -580,38 +578,25 @@ func (m *mcpReader) explainFailure(ctx context.Context, _ *sdk.CallToolRequest, 
 		StopReason: h.StopReason, Pending: h.Pending, Steps: h.Steps, RunHoles: h.Holes,
 		ResumedBy: h.ResumedBy, ResumedFrom: h.ResumedFrom,
 	}
-	// The step: the one in flight when the run ended (ordinal = the
-	// count of finished steps) when it started, else the last finished
-	// one. A succeeded run's in-flight step does not exist.
+	// The run's last step, or the one before when it cannot be read.
 	var sb []byte
-	tryStep := func(n int, role string) bool {
-		if n < 0 {
-			return false
-		}
+	last := h.OwnFirstStep + h.Steps - 1
+	for n := last; n >= max(h.OwnFirstStep, last-1); n-- {
 		r := w.step(ctx, in.ID, n)
-		if r.status == http.StatusNotFound {
-			return false
+		if r.err == nil {
+			sb, ex.Step, ex.StepRole = r.body, &n, "last"
+			break
 		}
-		if r.err != nil {
-			what := readable(r)
-			note := fmt.Sprintf("step %d is %s", n, what)
-			if role == "in_flight" {
-				note = fmt.Sprintf("the in-flight step %d is %s; showing the last recorded step", n, what)
-			}
-			// A failing fallback adds to the in-flight note, never replaces it.
-			if ex.StepNote != "" {
-				note = ex.StepNote + "; " + note
-			}
-			ex.StepNote = note
-			ex.Next = append(ex.Next, fmt.Sprintf("step %d not readable: %v", n, r.err))
-			return false
+		note := fmt.Sprintf("step %d is %s", n, readable(r))
+		if n == last && h.Steps > 1 {
+			note = fmt.Sprintf("the last step, %d, is %s; showing the one before", n, readable(r))
 		}
-		sb, ex.Step, ex.StepRole = r.body, &n, role
-		return true
-	}
-	inFlight := h.OwnFirstStep + h.Steps
-	if !tryStep(inFlight, "in_flight") && h.Steps > 0 {
-		tryStep(inFlight-1, "last")
+		// A failing fallback adds to the note, never replaces it.
+		if ex.StepNote != "" {
+			note = ex.StepNote + "; " + note
+		}
+		ex.StepNote = note
+		ex.Next = append(ex.Next, fmt.Sprintf("step %d not readable: %v", n, r.err))
 	}
 	var sh stepHead
 	requestHidden := false
@@ -633,6 +618,9 @@ func (m *mcpReader) explainFailure(ctx context.Context, _ *sdk.CallToolRequest, 
 		ex.StepStatus, ex.StepReason, ex.Model, ex.Attempts = sd.Status, sd.Reason, sd.Model, sd.Attempts
 		ex.ToolCalls, ex.Children, ex.StepHoles = sd.ToolCalls, sd.Children, sd.Holes
 		requestHidden = sd.Request.Badge == "hidden"
+		if *ex.Step == last && (sd.Status == "error" || sd.Status == "running") {
+			ex.StepRole = "in_flight"
+		}
 	}
 
 	// The decisions: a parked run's (decided), a resume's (resumes).
@@ -707,18 +695,17 @@ func (m *mcpReader) explainFailure(ctx context.Context, _ *sdk.CallToolRequest, 
 	if err != nil {
 		return nil, nil, err
 	}
-	return out(in.MaxBytes, explainLine(ex, sh, decided, inFlight), b)
+	return out(in.MaxBytes, explainLine(ex, sh, decided), b)
 }
 
-// explainLine is the answer in one sentence an agent can quote;
-// inFlight is the index of the step after the run's last.
-func explainLine(ex explanation, sh stepHead, decided map[string]string, inFlight int) string {
+// explainLine is the answer in one sentence an agent can quote.
+func explainLine(ex explanation, sh stepHead, decided map[string]string) string {
 	s := fmt.Sprintf("run %s (%s): %s", ex.RunID, agentLabel(ex.Agent), ex.Status)
 	if ex.Step != nil {
 		switch {
-		case ex.StepRole == "in_flight" || ex.StepStatus == "error":
+		case ex.StepRole == "in_flight":
 			s += fmt.Sprintf(" at step %d", *ex.Step)
-		case badEnd(ex.Status):
+		case badEnd(ex.Status) && ex.StepNote == "":
 			s += fmt.Sprintf(" before step %d started (step %d, its last recorded step, finished)", *ex.Step+1, *ex.Step)
 		default:
 			s += fmt.Sprintf(", last step %d", *ex.Step)
@@ -752,9 +739,10 @@ func explainLine(ex explanation, sh stepHead, decided map[string]string, inFligh
 			s += "; " + d[strings.Index(d, "; ")+2:]
 		}
 	}
-	// The first error, unless it is the run's own failure in the step
-	// it failed in (the line already says that).
-	if f := ex.FirstError; f != nil && (f.Run != ex.RunID || ex.Error == "" || f.Step == nil || *f.Step != inFlight) {
+	// The first error, unless it is the run's own failure, which the line
+	// already says.
+	if f := ex.FirstError; f != nil && (f.Run != ex.RunID || ex.Error == "" ||
+		f.Step != nil && (ex.StepRole != "in_flight" || *f.Step != *ex.Step)) {
 		s += "; first error: " + cutRunes(f.words(ex.RunID), 300)
 	}
 	if n := problemLines(ex.Digest); n > 0 {

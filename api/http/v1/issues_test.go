@@ -18,9 +18,10 @@ import (
 	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 )
 
-// TestIssueCounts: for every contract fixture, the figure on a run, a
-// turn, a session's list and a turn's steps is the number of rows listed.
-func TestIssueCounts(t *testing.T) {
+// TestCounts: for every contract fixture, the issues on a run, a turn, a
+// session's list and a turn's steps, and the steps on a run and a turn,
+// are the number of rows listed.
+func TestCounts(t *testing.T) {
 	const contract = "../../../obsdb/testdata/contract"
 	fixtures, err := os.ReadDir(contract)
 	if err != nil {
@@ -42,9 +43,17 @@ func TestIssueCounts(t *testing.T) {
 					}
 					return doc
 				}
+				steps := func(at string, says int) {
+					var doc stepLines
+					want200(t, h, at+"/steps", &doc)
+					if doc.Total != says {
+						t.Errorf("%s says %d steps, its list has %d", at, says, doc.Total)
+					}
+				}
 				var page struct{ Runs []runRow }
 				want200(t, h, "/v1/runs?limit=200&all=1&chains=0", &page)
 				for _, r := range page.Runs {
+					steps("/v1/runs/"+esc(r.ID), r.Steps)
 					doc := list("/v1/runs/" + esc(r.ID) + "/issues")
 					if all += doc.Total; doc.Total != r.Issues {
 						t.Errorf("run %s says %d issues, its list has %d: %+v", r.ID, r.Issues, doc.Total, doc.Issues)
@@ -52,6 +61,7 @@ func TestIssueCounts(t *testing.T) {
 				}
 				bySession := map[string]int{}
 				eachTurn(t, h, func(at string, turn turnRow) {
+					steps(at, turn.Steps)
 					session, _, _ := strings.Cut(at, "/turns/")
 					bySession[session] += turn.Issues
 					doc := list(session + "/issues?turn=" + esc(turn.Key))

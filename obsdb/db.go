@@ -493,9 +493,13 @@ type RunRow struct {
 	// FirstStep is the lowest weft.step.index the run's own spans and
 	// records name, -1 for none: in a weft session the run's step of its
 	// turn, elsewhere the run's own count (Turn.Runs places a resume).
-	FirstStep      int
-	Steps, Pending int
-	StopReason     string
+	FirstStep int
+	// Steps counts the steps that were begun, AnsweredSteps those a model
+	// answered: one less when a run ended, or stopped being heard of, in a
+	// step.
+	Steps, AnsweredSteps int
+	Pending              int
+	StopReason           string
 	// Usage is the run's as it reported it when it ended; before that, and
 	// of a run whose end never arrived (UsagePending), what its steps that
 	// ended used. Answered is what its own steps used by the model that

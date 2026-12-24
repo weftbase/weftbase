@@ -61,7 +61,7 @@ var demoCases = []demoCase{
 		if got := calls(s.step(0, 2)); len(got) != 1 || !strings.Contains(got[0], "DOCK_FULL") {
 			t.Errorf("its third step = %q", got)
 		}
-		if at(second, "status") != "failed" || num(second, "steps") != 2 || !strings.Contains(str(second, "err"), "500") {
+		if at(second, "status") != "failed" || num(second, "steps") != 3 || !strings.Contains(str(second, "err"), "500") {
 			t.Errorf("the second turn = %v", second)
 		}
 	}},

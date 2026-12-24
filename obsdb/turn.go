@@ -67,8 +67,8 @@ type Turn struct {
 	// LedgerRun is the turn's newest run in the ledger, "" when it holds
 	// none: Status and Waiting are then that run's.
 	LedgerRun string
-	// Steps counts the steps that were answered: one per index, however
-	// many attempts it took.
+	// Steps counts the steps that were begun: one per index, however many
+	// attempts it took.
 	Steps             int
 	Started, LastSeen time.Time
 	// Waiting is what the turn waits for, nil unless Status is

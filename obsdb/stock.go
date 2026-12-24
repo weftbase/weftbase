@@ -480,7 +480,7 @@ func deriveRun(w *stockWalker, root *Span, members []*Span) StockRun {
 		}
 		spans = append(spans, c)
 	}
-	row.Steps = len(chats)
+	row.Steps, row.AnsweredSteps = len(chats), len(chats)
 	if u, ok := usageOf(root.Attrs); ok {
 		row.Usage = u
 	} else {

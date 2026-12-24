@@ -111,12 +111,12 @@ func TestMCPExplainDecided(t *testing.T) {
 func TestMCPExplainWalksStepsAndChildren(t *testing.T) {
 	line, ex := explainOn(t, fakeServer{
 		"/v1/runs/r": {200, `{"id":"r","agent":"lead","status":"succeeded","steps":2,"holes":[],` +
-			`"children":[{"id":"r/0/w1","parent_call_id":"w1","agent":"worker","status":"failed","err":"weft: run failed at step 0: worker crashed","steps":0}]}`},
+			`"children":[{"id":"r/0/w1","parent_call_id":"w1","agent":"worker","status":"failed","err":"weft: run failed at step 0: worker crashed","steps":1}]}`},
 		"/v1/runs/r/steps/0": {200, `{"status":"ok","reason":"tool_calls","attempts":[{"attempt":1,"outcome":"ok"}],` +
 			`"tool_calls":[{"call_id":"w1","name":"work","child_run_id":"r/0/w1","result":{"content":"SUBAGENT_FAILED: worker crashed","is_error":true}}],"holes":[]}`},
 		"/v1/runs/r/steps/1":             {200, `{"status":"ok","reason":"stop","holes":[]}`},
 		"/v1/runs/r/transcript":          {200, `{"batches":[{"input":false,"messages":[{"role":"assistant","content":[{"type":"text","text":"worker failed, handling it myself"}]}]}]}`},
-		"/v1/runs/r%2F0%2Fw1":            {200, `{"id":"r/0/w1","agent":"worker","status":"failed","err":"weft: run failed at step 0: worker crashed","steps":0,"holes":[]}`},
+		"/v1/runs/r%2F0%2Fw1":            {200, `{"id":"r/0/w1","agent":"worker","status":"failed","err":"weft: run failed at step 0: worker crashed","steps":1,"holes":[]}`},
 		"/v1/runs/r%2F0%2Fw1/steps/0":    {200, `{"status":"error","attempts":[{"attempt":1,"outcome":"error","error":"worker crashed"}],"holes":[]}`},
 		"/v1/runs/r%2F0%2Fw1/transcript": {200, `{"batches":[]}`},
 	}, "r")
@@ -320,7 +320,7 @@ func TestMCPExplainReusedCallIDs(t *testing.T) {
 		"/v1/runs/r/steps/1":              {200, `{"status":"ok","tool_calls":[{"call_id":"call_1","name":"audit","result":{"content":"SUBAGENT_FAILED: ledger locked","is_error":true}}],"holes":[]}`},
 		"/v1/runs/r/steps/2":              {200, `{"status":"ok","reason":"stop","holes":[]}`},
 		"/v1/runs/r/transcript":           {200, `{"batches":[]}`},
-		"/v1/runs/r%2F1%2Fcall_1":         {200, `{"id":"r/1/call_1","agent":"auditor","status":"failed","err":"weft: run failed at step 0: ledger locked","steps":0,"holes":[]}`},
+		"/v1/runs/r%2F1%2Fcall_1":         {200, `{"id":"r/1/call_1","agent":"auditor","status":"failed","err":"weft: run failed at step 0: ledger locked","steps":1,"holes":[]}`},
 		"/v1/runs/r%2F1%2Fcall_1/steps/0": {200, `{"status":"error","attempts":[{"attempt":1,"outcome":"error","error":"ledger locked"}],"holes":[]}`},
 	}, "r")
 	if f := ex.FirstError; f == nil || f.Run != "r/1/call_1" || f.Via != "step 1 audit" {
@@ -445,7 +445,7 @@ func TestMCPExplainCaps(t *testing.T) {
 		}
 	}
 	tail := strings.Join(d[len(d)-3:], "\n")
-	if steps != explainStepCap || !strings.Contains(tail, "run r: steps 25–30 not walked") ||
+	if steps != explainStepCap || !strings.Contains(tail, "run r: steps 25–29 not walked") ||
 		!strings.Contains(tail, "3 more children not listed (at most 12): r/0/c12, r/0/c13, r/0/c14") ||
 		!strings.Contains(tail, "the walk stopped at this answer's 60 reads") {
 		t.Errorf("%d step lines; digest tail:\n%s", steps, tail)
@@ -460,7 +460,7 @@ func TestMCPExplainCaps(t *testing.T) {
 // at 0, and names the step by it.
 func TestMCPExplainCountsFromTheRunsFirstStep(t *testing.T) {
 	line, ex := explainOn(t, fakeServer{
-		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"cancelled","err":"context canceled","own_first_step":3,"steps":0,"holes":[]}`},
+		"/v1/runs/r":            {200, `{"id":"r","agent":"a","status":"cancelled","err":"context canceled","own_first_step":3,"steps":1,"holes":[]}`},
 		"/v1/runs/r/steps/3":    {200, `{"status":"error","attempts":[{"attempt":1,"outcome":"error","error":"cut off"}],"holes":[]}`},
 		"/v1/runs/r/transcript": {200, `{"batches":[]}`},
 	}, "r")

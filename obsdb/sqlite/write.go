@@ -13,6 +13,7 @@ import (
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/internal/turns"
 )
 
 // Write stores one batch in a single transaction: spans and the
@@ -608,6 +609,7 @@ type runUpdate struct {
 	// run_finish say.
 	steps, pending int
 	stepEnd        int // the index after the last step that ended
+	stepBegun      int // and after the last one that was begun
 	stopReason     string
 	// stoppedBy and cancelCause (weft's record contract §6): what ended the run,
 	// from the invoke_agent span or run_finish — the larger when they
@@ -662,6 +664,7 @@ func (u *runUpdate) applyRequest(r obsdb.Record, w obsdb.Weft) {
 	if hw := w.Pos + 1; hw > u.requestCount {
 		u.requestCount = hw
 	}
+	u.stepBegun = max(u.stepBegun, w.Step+1)
 	if w.Pos == 0 {
 		if v, ok := r.Attrs["weft.catalog.hash"].(string); ok && v != "" {
 			u.catalogHash = v
@@ -717,6 +720,7 @@ func (u *runUpdate) markDelta(pos int64) {
 // failed and err.
 func (u *runUpdate) applySpan(s obsdb.Span, w obsdb.Weft) {
 	u.applyIdentity(w, obsdb.Record{})
+	u.stepBegun = max(u.stepBegun, w.Step+1)
 	u.seeStart(s.Start)
 	u.seeTime(s.End)
 	for k, v := range obsdb.MetaOf(s.Attrs) {
@@ -893,6 +897,9 @@ func (u *runUpdate) setFinishedAt(t time.Time) {
 // time, the earliest winning, plus provider/model from the body) and
 // run_finish (the terminal fields from the body).
 func (u *runUpdate) applyDurable(r obsdb.Record, w obsdb.Weft) {
+	if w.EventType == "step_start" || w.EventType == "step_finish" || w.Record == "messages" && !w.Input {
+		u.stepBegun = max(u.stepBegun, w.Step+1)
+	}
 	switch w.EventType {
 	case "run_start":
 		u.seeInstructions(r.Attrs)
@@ -946,10 +953,6 @@ func minStep(a, b int) int {
 	}
 	return a
 }
-
-// stepsOf is how many steps a run answered: what its end says, or for one
-// whose end is not stored, those that ended.
-func stepsOf(steps, end, first int) int { return max(steps, end-max(first, 0)) }
 
 // attrString is m[k] when it is a non-empty string, else "".
 func attrString(m map[string]any, k string) string {
@@ -1020,7 +1023,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		stoppedBy, cancelCause      string
 		errorType, problems         string
 		firstStep, steps, pending   int
-		stepEnd                     int
+		stepEnd, stepBegun          int
 		inTok, outTok               int64
 		cachedTok, cacheWrite       int64
 		reasoningTok                int64
@@ -1028,14 +1031,14 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 	err := tx.QueryRowContext(ctx, `SELECT started_ns, last_seen_ns, finished_ns, finished_ok, failed, root_ended,
 		parent_run_id, parent_call_id, trace_id, agent, provider, model, manifest_hash, weft_version,
 		service, namespace, session_id, public_id, turn, forked_from, resumed_from, caller_run_id, caller_call_id, meta, err,
-		first_step, steps, step_end, pending, stop_reason, stopped_by, cancel_cause, error_type, problems,
+		first_step, steps, step_end, step_begun, pending, stop_reason, stopped_by, cancel_cause, error_type, problems,
 		input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens
 		FROM runs WHERE run_id = ?`, runID).
 		Scan(&ex.started, &ex.lastSeen, &ex.finished, &ex.finishedOK, &ex.failed, &ex.rootEnded,
 			&ex.parentRun, &ex.parentC, &ex.traceID, &ex.agent, &ex.provider, &ex.model,
 			&ex.manifest, &ex.version, &ex.service, &ex.namespace, &ex.sessionID, &ex.publicID, &ex.turn,
 			&ex.forked, &ex.resumedFrom, &ex.callerRun, &ex.callerC, &ex.meta, &ex.err,
-			&ex.firstStep, &ex.steps, &ex.stepEnd, &ex.pending, &ex.stopReason, &ex.stoppedBy, &ex.cancelCause,
+			&ex.firstStep, &ex.steps, &ex.stepEnd, &ex.stepBegun, &ex.pending, &ex.stopReason, &ex.stoppedBy, &ex.cancelCause,
 			&ex.errorType, &ex.problems,
 			&ex.inTok, &ex.outTok, &ex.cachedTok, &ex.cacheWrite, &ex.reasoningTok)
 	switch {
@@ -1073,17 +1076,17 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 			 manifest_hash, weft_version, service, namespace, session_id, public_id, turn,
 			 forked_from, resumed_from, caller_run_id, caller_call_id, meta,
 			 started_ns, finished_ns, last_seen_ns, finished_ok, failed, root_ended, err,
-			 first_step, steps, step_end, pending, stop_reason, stopped_by, cancel_cause,
+			 first_step, steps, step_end, step_begun, pending, stop_reason, stopped_by, cancel_cause,
 			 input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens,
 			 event_count, delta_count, message_count,
 			 instructions_hash, catalog_hash, request_count, events_emitted, messages_emitted,
 			 error_type, problems, called_subagent)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			runID, u.parentRunID, u.parentCallID, u.traceID, u.agent, u.provider, u.model,
 			u.manifestHash, u.weftVersion, u.service, u.namespace, u.sessionID, u.publicID, u.turn,
 			u.forkedFrom, u.resumedFrom, u.callerRunID, u.callerCallID, meta,
 			started, finished, lastSeen, boolInt(u.finishedOK), boolInt(u.failed), boolInt(u.rootEnded), u.errText,
-			u.firstStep, stepsOf(u.steps, u.stepEnd, u.firstStep), u.stepEnd, u.pending, u.stopReason, u.stoppedBy, u.cancelCause,
+			u.firstStep, turns.CountSteps(u.steps, u.stepEnd, u.firstStep), u.stepEnd, u.stepBegun, u.pending, u.stopReason, u.stoppedBy, u.cancelCause,
 			u.usage.InputTokens, u.usage.OutputTokens, u.usage.CachedInputTokens,
 			u.usage.CacheWriteTokens, u.usage.ReasoningTokens,
 			u.eventCount, u.deltaCount, u.messageCount,
@@ -1117,7 +1120,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		ReasoningTokens: ex.reasoningTok,
 	})
 	firstStep, stepEnd := minStep(ex.firstStep, u.firstStep), max(ex.stepEnd, u.stepEnd)
-	steps, pending, stopReason := stepsOf(max(ex.steps, u.steps), stepEnd, firstStep), max(ex.pending, u.pending), ex.stopReason
+	steps, pending, stopReason := turns.CountSteps(max(ex.steps, u.steps), stepEnd, firstStep), max(ex.pending, u.pending), ex.stopReason
 	if u.stopReason != "" {
 		stopReason = u.stopReason
 	}
@@ -1127,7 +1130,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		forked_from = ?, resumed_from = ?,
 		caller_run_id = ?, caller_call_id = ?, meta = ?,
 		started_ns = ?, finished_ns = ?, last_seen_ns = ?, finished_ok = ?, failed = ?, root_ended = ?, err = ?,
-		first_step = ?, steps = ?, step_end = ?, pending = ?, stop_reason = ?, stopped_by = ?, cancel_cause = ?,
+		first_step = ?, steps = ?, step_end = ?, step_begun = ?, pending = ?, stop_reason = ?, stopped_by = ?, cancel_cause = ?,
 		input_tokens = ?, output_tokens = ?, cached_input_tokens = ?, cache_write_tokens = ?, reasoning_tokens = ?,
 		event_count = event_count + ?, delta_count = MAX(delta_count, ?), message_count = message_count + ?,
 		instructions_hash = MAX(instructions_hash, ?),
@@ -1147,7 +1150,7 @@ func upsertRun(ctx context.Context, tx *sql.Tx, runID string, u *runUpdate) erro
 		coalesce(ex.callerRun, u.callerRunID), coalesce(ex.callerC, u.callerCallID),
 		mergeMetaJSON(ex.meta, u.meta),
 		started, finished, lastSeen, boolInt(finishedOK), boolInt(failed), boolInt(rootEnded), coalesce(ex.err, u.errText),
-		firstStep, steps, stepEnd, pending, stopReason, maxString(ex.stoppedBy, u.stoppedBy), maxString(ex.cancelCause, u.cancelCause),
+		firstStep, steps, stepEnd, max(ex.stepBegun, u.stepBegun), pending, stopReason, maxString(ex.stoppedBy, u.stoppedBy), maxString(ex.cancelCause, u.cancelCause),
 		usage.InputTokens, usage.OutputTokens, usage.CachedInputTokens,
 		usage.CacheWriteTokens, usage.ReasoningTokens,
 		u.eventCount, u.deltaCount, u.messageCount,

@@ -454,13 +454,7 @@ func (s *Server) loadStepRun(ctx context.Context, id string, from, to int) (*ste
 		return nil, err
 	}
 	sr.hold(recs[id])
-	sr.turnOf = func() (*obsdb.TurnDetail, error) {
-		turn, err := s.turnOf(ctx, sr.det.RunRow)
-		if err != nil || turn == nil {
-			return nil, err
-		}
-		return turn, s.triedSteps(ctx, turn)
-	}
+	sr.turnOf = func() (*obsdb.TurnDetail, error) { return s.turnOf(ctx, sr.det.RunRow) }
 	return sr, nil
 }
 

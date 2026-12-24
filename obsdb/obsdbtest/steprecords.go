@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
 )
@@ -210,30 +211,45 @@ func dump(r obsdb.StepRecords) string {
 	return out
 }
 
-// endedSteps: a run whose end is not stored has the steps that ended,
-// counted from its first, in whatever order the records come.
-func endedSteps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
+// begunSteps: a run has the steps that were begun, counted from its
+// first, in whatever order the records come and whichever of them says so.
+func begunSteps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
 	return func(t *testing.T) {
 		db := open(t)
 		step := func(run string, pos int64, typ string, index int) obsdb.Record {
 			return record(run, "event", typ, pos, fmt.Sprintf(`{"type":%q,"index":%d}`, typ, index), map[string]any{"weft.step.index": int64(index)})
 		}
-		for _, recs := range [][]obsdb.Record{
-			{step("lost", 4, "step_finish", 5), step("done", 2, "step_finish", 0)},
-			{step("lost", 5, "step_start", 6), step("lost", 1, "step_start", 4), record("tried", "event", "run_start", 0, `{"type":"run_start","id":"tried"}`, nil)},
-			{step("lost", 2, "step_finish", 4), step("tried", 1, "step_start", 3), record("done", "event", "run_finish", 9, `{"type":"run_finish","steps":3}`, nil)},
+		start := func(run string) obsdb.Record {
+			return record(run, "event", "run_start", 0, fmt.Sprintf(`{"type":"run_start","id":%q}`, run), nil)
+		}
+		messages := func(run string, pos int64, index int, more map[string]any) obsdb.Record {
+			more["weft.step.index"] = int64(index)
+			return record(run, "messages", "", pos, `[{"role":"user","content":[{"type":"text","text":"hi"}]}]`, more)
+		}
+		for _, b := range []obsdb.Batch{
+			{Records: []obsdb.Record{step("lost", 4, "step_finish", 5), step("done", 2, "step_finish", 0), start("said"),
+				messages("said", 0, 0, map[string]any{"weft.messages.input": true})}},
+			{Records: []obsdb.Record{step("lost", 5, "step_start", 6), step("lost", 1, "step_start", 4), start("tried"), start("asked"), start("named"), start("none")}},
+			{Records: []obsdb.Record{step("lost", 2, "step_finish", 4), step("tried", 1, "step_start", 3), step("done", 1, "step_start", 0),
+				record("done", "event", "run_finish", 9, `{"type":"run_finish","steps":3}`, nil),
+				record("asked", "request", "", 0, `{}`, map[string]any{"weft.request.index": int64(0), "weft.step.index": int64(0)}),
+				messages("said", 1, 1, map[string]any{}),
+				messages("none", 0, 0, map[string]any{"weft.messages.input": true})},
+				Spans: []obsdb.Span{{TraceID: hex16("begun/1") + hex16("begun/2"), SpanID: hex16("begun/3"), Name: "chat m", Start: at(0), End: at(time.Second),
+					Attrs: map[string]any{"gen_ai.operation.name": "chat", "weft.run.id": "named", "weft.step.index": int64(1)}}}},
 		} {
-			if err := db.Write(ctx(), obsdb.Batch{Records: recs}); err != nil {
+			if err := db.Write(ctx(), b); err != nil {
 				t.Fatal(err)
 			}
 		}
-		for run, want := range map[string]int{"lost": 2, "tried": 0, "done": 3} {
+		// A run whose end came says how many steps were answered.
+		for run, want := range map[string][2]int{"lost": {3, 2}, "tried": {1, 0}, "done": {3, 3}, "asked": {1, 0}, "said": {2, 0}, "named": {1, 0}, "none": {0, 0}} {
 			got, err := db.Run(ctx(), run)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got.Steps != want {
-				t.Errorf("run %s has %d steps, want %d", run, got.Steps, want)
+			if got.Steps != want[0] || got.AnsweredSteps != want[1] {
+				t.Errorf("run %s has %d steps, %d answered; want %d, %d", run, got.Steps, got.AnsweredSteps, want[0], want[1])
 			}
 		}
 	}

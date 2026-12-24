@@ -35,7 +35,7 @@ import (
 const runColumns = `RunId, ParentRunID, ParentCallID, TraceID, Agent, Provider, Model,
 	ManifestHash, WeftVersion, Service, Namespace, SessionID, PublicID, Turn,
 	ForkedFrom, Meta, Started, Finished, LastSeen, FinishedOK,
-	Failed, Err, FirstStep, Steps, Pending, StopReason, InputTokens, OutputTokens,
+	Failed, Err, FirstStep, Steps, StepBegun, Pending, StopReason, InputTokens, OutputTokens,
 	CachedInputTokens, CacheWriteTokens, ReasoningTokens, DeltaCount,
 	InstructionsHash, CatalogHash, RequestCount, Derived, RootEnded,
 	StoppedBy, CancelCause, EventsEmitted, MessagesEmitted, ErrorType, Problems,
@@ -84,7 +84,7 @@ const runAggregates = `RunId, max(ParentRunID) AS ParentRunID, max(ParentCallID)
 	max(ForkedFrom) AS ForkedFrom,
 	` + metaUnion + ` AS Meta, min(Started) AS Started, max(Finished) AS Finished, max(LastSeen) AS LastSeen,
 	max(FinishedOK) AS FinishedOK, max(Failed) AS Failed, max(Err) AS Err,
-	min(FirstStep) AS FirstStep, ` + runSteps + ` AS Steps, max(Pending) AS Pending, max(StopReason) AS StopReason,
+	min(FirstStep) AS FirstStep, ` + runSteps + ` AS Steps, max(StepBegun) AS StepBegun, max(Pending) AS Pending, max(StopReason) AS StopReason,
 	max(InputTokens) AS InputTokens, max(OutputTokens) AS OutputTokens,
 	max(CachedInputTokens) AS CachedInputTokens, max(CacheWriteTokens) AS CacheWriteTokens,
 	max(ReasoningTokens) AS ReasoningTokens, max(DeltaCount) AS DeltaCount,
@@ -557,7 +557,7 @@ func (s *runScan) dest() []any {
 		&s.Provider, &s.Model, &s.ManifestHash, &s.WeftVersion, &s.Service,
 		&s.Namespace, &s.SessionID, &s.PublicID, &s.Turn, &s.ForkedFrom,
 		&s.Meta, &s.Started, &s.Finished, &s.LastSeen, &s.FinishedOK, &s.Failed, &s.Err,
-		&s.FirstStep, &s.Steps, &s.Pending, &s.StopReason,
+		&s.FirstStep, &s.Answered, &s.StepBegun, &s.Pending, &s.StopReason,
 		&s.InTok, &s.OutTok, &s.CachedTok, &s.CacheWriteTok, &s.ReasonTok, &s.DeltaCount,
 		&s.InstructionsHash, &s.CatalogHash, &s.RequestCount, &s.Derived, &s.RootEnded,
 		&s.StoppedBy, &s.CancelCause, &s.EventsEmitted, &s.MessagesEmitted,
@@ -576,7 +576,7 @@ type runScan struct {
 	Finished                                           *time.Time
 	Err, StopReason                                    string
 	FirstStep                                          *int32
-	Steps, Pending                                     int32
+	Answered, StepBegun, Pending                       int32
 	InTok, OutTok, CachedTok, CacheWriteTok, ReasonTok int64
 	DeltaCount                                         int64
 	InstructionsHash, CatalogHash                      string
@@ -602,7 +602,7 @@ func (s *runScan) row(now time.Time) (obsdb.RunRow, error) {
 		ForkedFrom:  s.ForkedFrom,
 		ResumedFrom: s.ResumedFrom, CallerRunID: s.CallerRunID, CallerCallID: s.CallerCallID,
 		Started: s.Started.UTC(), LastSeen: s.LastSeen.UTC(),
-		Err: s.Err, FirstStep: stepOrNone(s.FirstStep), Steps: int(s.Steps), Pending: int(s.Pending), StopReason: s.StopReason,
+		Err: s.Err, FirstStep: stepOrNone(s.FirstStep), AnsweredSteps: int(s.Answered), Pending: int(s.Pending), StopReason: s.StopReason,
 		Usage: core.Usage{
 			InputTokens: s.InTok, OutputTokens: s.OutTok,
 			CachedInputTokens: s.CachedTok, CacheWriteTokens: s.CacheWriteTok,
@@ -616,6 +616,7 @@ func (s *runScan) row(now time.Time) (obsdb.RunRow, error) {
 		ErrorType: s.ErrorType, Problems: obsdb.CountProblems(s.Problems),
 		CalledSubagent: s.CalledSubagent,
 	}
+	row.Steps = turns.CountSteps(row.AnsweredSteps, int(s.StepBegun), row.FirstStep)
 	if s.Derived {
 		row.MessageCount = s.DerivedMessages
 	}

@@ -249,7 +249,7 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 		for _, n := range t.nested {
 			t.LastSeen = latest(t.LastSeen, n.LastSeen)
 		}
-		t.Steps = t.answeredSteps()
+		t.Steps = t.countSteps()
 		t.answered = f.Answered[t.Runs[len(t.Runs)-1].ID]
 		out = append(out, t)
 	}
@@ -367,7 +367,7 @@ func place(t *turn) {
 		r := &t.Runs[i]
 		if p, ok := at[r.ResumedFrom]; ok && p != i {
 			add(p)
-			r.FirstStep = max(t.Runs[p].FirstStep, 0) + t.Runs[p].Steps
+			r.FirstStep = max(t.Runs[p].FirstStep, 0) + t.Runs[p].AnsweredSteps
 		}
 		order[r.ID] = r.FirstStep
 		if r.FirstStep < 0 {
@@ -383,11 +383,15 @@ func place(t *turn) {
 	t.Runs = runs
 }
 
-// answeredSteps is how many step indices a model answered in the turn.
-func (t *turn) answeredSteps() int {
+// CountSteps is how many steps a run of first step first has: what its end
+// said, or those up to the index end, whichever is more.
+func CountSteps(said, end, first int) int { return max(said, end-max(first, 0)) }
+
+// countSteps is how many step indices were begun in the turn.
+func (t *turn) countSteps() int {
 	runs := slices.Clone(t.Runs)
 	slices.SortFunc(runs, func(a, b obsdb.RunRow) int { return cmp.Compare(a.FirstStep, b.FirstStep) })
-	n, next := 0, 0 // next is the first index no run before answered
+	n, next := 0, 0 // next is the first index no run before began
 	for _, r := range runs {
 		first := max(r.FirstStep, 0)
 		if end := first + r.Steps; end > next {
@@ -398,8 +402,7 @@ func (t *turn) answeredSteps() int {
 	return n
 }
 
-// steps is the turn's steps: the answered ones, and the one a run tried
-// and got no answer to. It reads at most obsdb.MaxSteps of its runs'
+// steps is the turn's steps. It reads at most obsdb.MaxSteps of its runs'
 // steps, more than a session of weft can hold.
 func (t *turn) steps() []obsdb.TurnStep {
 	runs := map[int][]string{}
@@ -411,9 +414,6 @@ func (t *turn) steps() []obsdb.TurnStep {
 		}
 		if left -= n; left == 0 {
 			break
-		}
-		if r.Status != obsdb.StatusSucceeded && (r.FirstStep >= 0 || r.Steps > 0) {
-			runs[first+r.Steps] = append(runs[first+r.Steps], r.ID)
 		}
 	}
 	out := make([]obsdb.TurnStep, 0, len(runs))

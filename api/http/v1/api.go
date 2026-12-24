@@ -1758,7 +1758,7 @@ func (s *Server) serveRunTranscript(w http.ResponseWriter, r *http.Request, id s
 		conflict(w, r, err.Error(), badgeOf(se.Hole))
 		return
 	case errors.Is(err, obsdb.ErrNotFound):
-		notFound(w, r, fmt.Sprintf("no step %d of run %s", step, id))
+		notFound(w, r, fmt.Sprintf("run %s has no model request of step %d", id, step))
 		return
 	case err != nil:
 		dbError(w, r, "transcript of run", id, err)

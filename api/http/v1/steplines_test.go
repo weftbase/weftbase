@@ -409,7 +409,7 @@ func TestTakeResults(t *testing.T) {
 }
 
 // TestStepsOfLostRun: a run whose process died while a tool worked has
-// the steps that ended, and nothing says what became of the call.
+// the step it was in, and nothing says what became of the call.
 func TestStepsOfLostRun(t *testing.T) {
 	eachStore(t, func(t *testing.T, db obsdb.DB) {
 		writeHand(t, db, "r", time.Now().UTC().Add(-2*time.Hour), map[string]any{"weft.session.id": "s", "weft.turn": 1}, []handRec{
@@ -423,8 +423,8 @@ func TestStepsOfLostRun(t *testing.T) {
 		want200(t, h, "/v1/runs/r", &run)
 		var turns turnsDoc
 		want200(t, h, "/v1/sessions/s/turns", &turns)
-		if run.Steps != 1 || turns.Turns[0].Steps != 1 {
-			t.Errorf("the run says %d steps, its turn %d; one ended", run.Steps, turns.Turns[0].Steps)
+		if run.Steps != 2 || turns.Turns[0].Steps != 2 {
+			t.Errorf("the run says %d steps, its turn %d; two were begun", run.Steps, turns.Turns[0].Steps)
 		}
 		turn := "/v1/sessions/s/turns/" + turns.Turns[0].Key + "/steps"
 		for _, at := range []string{turn, "/v1/runs/r/steps"} {

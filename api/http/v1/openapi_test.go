@@ -310,7 +310,7 @@ func (c *contract) walk(h http.Handler) {
 		c.get(h, "/v1/runs/{id}/requests", path+"/requests?refs=1", nil)
 		var tr transcript
 		c.get(h, "/v1/runs/{id}/transcript", path+"/transcript", &tr)
-		if len(tr.Batches) > 0 && run.Steps > 0 {
+		if len(tr.Batches) > 0 && run.RequestCount > 0 {
 			c.get(h, "/v1/runs/{id}/transcript", path+"/transcript?step="+fmt.Sprint(run.OwnFirstStep), nil)
 		}
 		c.get(h, "/v1/runs/{id}/logs", path+"/logs?chain=1&tree=1&limit=1", nil)

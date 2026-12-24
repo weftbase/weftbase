@@ -120,7 +120,7 @@
       "last_seen": "2026-10-01T09:15:00.029Z",
       "status": "failed",
       "error": "weft: run failed at step 0: model stream: mw: giving up after 2 retries: weft: model stream idle timeout",
-      "steps": 0,
+      "steps": 1,
       "usage": {
         "input_tokens": 0,
         "output_tokens": 0

@@ -319,7 +319,7 @@ func (d *DB) linkNames(ctx context.Context, q obsdb.RunQuery, cut runsCut) (n li
 // as recorded.
 const narrowColumns = `RunId, max(ParentRunID) AS ParentRunID, max(CallerRunID) AS CallerRunID, max(ResumedFrom) AS ResumedFrom,
 	max(TraceID) AS TraceID, max(Agent) AS Agent, max(Namespace) AS Namespace, max(SessionID) AS SessionID, max(PublicID) AS PublicID,
-	max(Turn) AS Turn, min(FirstStep) AS FirstStep, ` + runSteps + ` AS Steps, max(Pending) AS Pending,
+	max(Turn) AS Turn, min(FirstStep) AS FirstStep, ` + runSteps + ` AS Steps, max(StepBegun) AS StepBegun, max(Pending) AS Pending,
 	max(StoppedBy) AS StoppedBy, max(ErrorType) AS ErrorType, min(Started) AS Started, max(LastSeen) AS LastSeen,
 	max(Finished) AS Finished, max(greatest(FinishedOK, RootEnded)) AS Ended, max(Failed) AS Failed,
 	max(Provider) AS Provider, max(Model) AS Model, max(Derived) AS Derived,
@@ -354,13 +354,13 @@ func (d *DB) narrowRuns(ctx context.Context, now time.Time, cut runsCut, narrow 
 	var out []obsdb.RunRow
 	for rs.Next() {
 		var r obsdb.RunRow
-		var turn, steps, pending int32
+		var turn, steps, begun, pending int32
 		var first *int32
 		var ended, failed bool
 		var problems []string
 		var meta string
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.CallerRunID, &r.ResumedFrom, &r.TraceID, &r.Agent,
-			&r.Namespace, &r.SessionID, &r.PublicID, &turn, &first, &steps, &pending,
+			&r.Namespace, &r.SessionID, &r.PublicID, &turn, &first, &steps, &begun, &pending,
 			&r.StoppedBy, &r.ErrorType, &r.Started, &r.LastSeen, &r.Finished, &ended, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
 			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &r.ManifestHash, &r.InstructionsHash, &problems, &meta); err != nil {
@@ -370,7 +370,8 @@ func (d *DB) narrowRuns(ctx context.Context, now time.Time, cut runsCut, narrow 
 			return nil, fmt.Errorf("clickhouse: run %s: %w", r.ID, err)
 		}
 		r.Problems = obsdb.CountProblems(problems)
-		r.Turn, r.FirstStep, r.Steps, r.Pending = int(turn), stepOrNone(first), int(steps), int(pending)
+		r.Turn, r.FirstStep, r.AnsweredSteps, r.Pending = int(turn), stepOrNone(first), int(steps), int(pending)
+		r.Steps = turns.CountSteps(r.AnsweredSteps, int(begun), r.FirstStep)
 		r.Started, r.LastSeen = r.Started.UTC(), r.LastSeen.UTC()
 		if r.Finished != nil {
 			*r.Finished = r.Finished.UTC()

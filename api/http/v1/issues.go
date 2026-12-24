@@ -204,7 +204,7 @@ func issuesOfRun(rec obsdb.RunRow, recs obsdb.StepRecords) []ownIssue {
 	}
 	if runFailed(rec) {
 		i := bare(issueRunFailed)
-		i.step, i.Text = failedAt(rec, recs), firstLine(rec.Err)
+		i.step, i.Text = lastStep(rec), firstLine(rec.Err)
 		out = append(out, i)
 	}
 	slices.SortStableFunc(out, func(a, b ownIssue) int { return a.At.Compare(b.At) })
@@ -217,15 +217,9 @@ func oneStep(rec obsdb.RunRow) bool {
 	return rec.StoppedBy == stoppedCallsReturned && rec.FirstStep >= 0
 }
 
-// failedAt is the run's own step it failed in: the one it tried after its
-// last answer, else the last. -1 for a run that tried none.
-func failedAt(rec obsdb.RunRow, recs obsdb.StepRecords) int {
-	next := ownFirst(rec) + rec.Steps
-	if triedStep(recs, next) {
-		return next
-	}
-	return next - 1
-}
+// lastStep is the last step the run began, by its own numbers, -1 for
+// none: the one a failed run failed in.
+func lastStep(rec obsdb.RunRow) int { return ownFirst(rec) + rec.Steps - 1 }
 
 // serveSessionIssues answers GET /v1/sessions/{id}/issues: those of the
 // whole session, or of ?turn=.

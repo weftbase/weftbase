@@ -413,7 +413,7 @@ func (m *member) startedBy(r obsdb.RunRow, step int) *obsdb.FamilyCall {
 	case err == nil:
 	case at == "resume" && before >= 0: // the last step of the run before asked for the call
 		out.Run = runs[before]
-		n = max(out.Run.Steps-1, 0)
+		n = max(out.Run.AnsweredSteps-1, 0)
 	default:
 		return out
 	}

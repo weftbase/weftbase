@@ -141,9 +141,6 @@ func (s *Server) serveTurnSteps(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	det, err := s.db.Turn(r.Context(), key, turnKey)
-	if err == nil {
-		err = s.triedSteps(r.Context(), &det)
-	}
 	if err != nil {
 		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
 		return
@@ -187,9 +184,7 @@ func (s *Server) runInTurn(ctx context.Context, id string) (det obsdb.RunDetail,
 	if det, err = s.db.Run(ctx, id); err != nil {
 		return det, nil, err
 	}
-	if turn, err = s.turnOf(ctx, det.RunRow); err == nil && turn != nil {
-		err = s.triedSteps(ctx, turn)
-	}
+	turn, err = s.turnOf(ctx, det.RunRow)
 	return det, turn, err
 }
 
@@ -207,19 +202,9 @@ func (s *Server) ofRun(ctx context.Context, det obsdb.RunDetail, turn *obsdb.Tur
 			return of, nil
 		}
 	}
-	// A run no turn has as its own: the steps it answered, and the one it
-	// tried after them.
-	first, n := ownFirst(det.RunRow), det.Steps
-	if det.Status != obsdb.StatusSucceeded {
-		recs, err := s.db.StepRecords(ctx, []obsdb.RunSteps{{Run: det.ID, From: first + n, To: first + n + 1}})
-		if err != nil {
-			return of, err
-		}
-		if triedStep(recs[det.ID], first+n) {
-			n++
-		}
-	}
-	for i := range min(n, obsdb.MaxSteps) {
+	// A run no turn has as its own.
+	first := ownFirst(det.RunRow)
+	for i := range min(det.Steps, obsdb.MaxSteps) {
 		of.steps = append(of.steps, lineAt{run: det.ID, restarts: []string{}, own: first + i, inTurn: -1})
 	}
 	return of, nil
@@ -891,7 +876,7 @@ func (b *lineBuilder) issues(at lineAt) int {
 				}
 			}
 		}
-		if runFailed(rec) && b.failedIn(rec, own) {
+		if runFailed(rec) && own == lastStep(rec) {
 			n++
 		}
 		if by := b.of.runs[id].ResumedBy; by != "" && at.inTurn >= 0 {
@@ -912,26 +897,6 @@ func (b *lineBuilder) issues(at lineAt) int {
 		}
 	}
 	return n
-}
-
-// failedIn is whether the run failed in its step own (failedAt).
-func (b *lineBuilder) failedIn(rec obsdb.RunRow, own int) bool {
-	next := ownFirst(rec) + rec.Steps
-	if own == next {
-		return triedStep(b.recs[rec.ID], next)
-	}
-	if own != next-1 {
-		return false
-	}
-	if t := b.of.turn; t != nil {
-		for _, st := range t.Steps {
-			if ownStep(rec, st.Index) == next && slices.Contains(st.Runs, rec.ID) {
-				return false
-			}
-		}
-		return true
-	}
-	return b.of.steps[len(b.of.steps)-1].own == own
 }
 
 // call is the line of a call of the step; open says that it may still

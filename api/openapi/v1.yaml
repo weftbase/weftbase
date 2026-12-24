@@ -2375,7 +2375,7 @@ components:
         children_count: { type: integer }
         children_failed: { type: integer }
         err: { type: string }
-        steps: { type: integer, description: "The steps a model answered. The one the run tried and got no answer to has a line in /v1/runs/{id}/steps and is not counted." }
+        steps: { type: integer, description: "The steps the run began: the total of /v1/runs/{id}/steps." }
         pending: { type: integer }
         stop_reason: { type: string }
         usage: { $ref: "#/components/schemas/Usage" }
@@ -2812,7 +2812,7 @@ components:
         run_count: { type: integer, description: "Its own runs, every attempt of a step included; 0 for a dropped message, and for a turn only the run ledger holds yet." }
         first_run_id: { type: [string, "null"] }
         last_run_id: { type: [string, "null"], description: "The first and the last of them, by step; null when none ran. Every step's: /v1/sessions/{id}/turns/{turn}/steps." }
-        steps: { type: integer, description: "The turn's steps a model answered. One that was tried and got no answer has a line in the turn's steps and is not counted." }
+        steps: { type: integer, description: "The steps its runs began: the total of the turn's steps." }
         issues: { type: integer, description: "Rows of /v1/sessions/{id}/issues?turn=." }
         started: { type: string, format: date-time, description: "When it began (a dropped message's: when it was dropped)." }
         finished: { type: [string, "null"], format: date-time, description: "Null until it is over, and when no end is stored." }

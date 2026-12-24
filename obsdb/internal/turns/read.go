@@ -327,7 +327,7 @@ const outputTool = "submit_output"
 func answered(ctx context.Context, src Source, runs []obsdb.RunRow) (map[string]bool, error) {
 	last := map[string]obsdb.RunRow{} // by trace
 	for _, r := range runs {
-		if _, ok := keyOf(r); !ok || r.Steps == 0 {
+		if _, ok := keyOf(r); !ok || r.AnsweredSteps == 0 {
 			continue
 		}
 		if by, ok := last[r.TraceID]; !ok || r.FirstStep > by.FirstStep || r.FirstStep == by.FirstStep && byStart(r, by) > 0 {

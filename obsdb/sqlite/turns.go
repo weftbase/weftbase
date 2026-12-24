@@ -237,12 +237,13 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 	for rs.Next() {
 		var r obsdb.RunRow
 		var started, seen int64
+		var begun int
 		var ended sql.NullInt64
 		var finished, failed bool
 		var problems string
 		var meta []byte
 		if err := rs.Scan(&r.ID, &r.ParentRunID, &r.CallerRunID, &r.ResumedFrom, &r.TraceID, &r.Agent,
-			&r.Namespace, &r.SessionID, &r.PublicID, &r.Turn, &r.FirstStep, &r.Steps, &r.Pending,
+			&r.Namespace, &r.SessionID, &r.PublicID, &r.Turn, &r.FirstStep, &r.AnsweredSteps, &begun, &r.Pending,
 			&r.StoppedBy, &r.ErrorType, &started, &seen, &ended, &finished, &failed, &r.Provider, &r.Model, &r.Derived,
 			&r.Usage.InputTokens, &r.Usage.OutputTokens, &r.Usage.CachedInputTokens,
 			&r.Usage.CacheWriteTokens, &r.Usage.ReasoningTokens, &r.CalledSubagent, &r.ManifestHash, &r.InstructionsHash, &problems, &meta); err != nil {
@@ -253,6 +254,7 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 				return nil, fmt.Errorf("sqlite: run %s: meta column: %w", r.ID, err)
 			}
 		}
+		r.Steps = turns.CountSteps(r.AnsweredSteps, begun, r.FirstStep)
 		r.Problems = problemsOf(problems)
 		r.Started, r.LastSeen = time.Unix(0, started).UTC(), time.Unix(0, seen).UTC()
 		if ended.Valid {
@@ -266,7 +268,7 @@ func narrowRuns(ctx context.Context, q queryer, now time.Time, where string, arg
 }
 
 const narrowColumns = `run_id, parent_run_id, caller_run_id, resumed_from, trace_id, agent,
-	namespace, session_id, public_id, turn, first_step, steps, pending, stopped_by, error_type,
+	namespace, session_id, public_id, turn, first_step, steps, step_begun, pending, stopped_by, error_type,
 	started_ns, last_seen_ns, finished_ns, finished_ok OR root_ended, failed, provider, model, derived,
 	input_tokens, output_tokens, cached_input_tokens, cache_write_tokens, reasoning_tokens, called_subagent,
 	manifest_hash, instructions_hash, problems, meta`

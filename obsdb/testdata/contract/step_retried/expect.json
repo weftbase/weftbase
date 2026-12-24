@@ -18,7 +18,7 @@
       "last_seen": "2026-10-01T09:34:00.005Z",
       "status": "failed",
       "error": "weft: run failed at step 0: model stream: context canceled",
-      "steps": 0,
+      "steps": 1,
       "stopped_by": "canceled",
       "usage": {
         "input_tokens": 0,
@@ -118,7 +118,7 @@
         {
           "id": "a1100000000000000000000000000001",
           "first_step": 0,
-          "steps": 0,
+          "steps": 1,
           "stopped_by": "canceled"
         },
         {
