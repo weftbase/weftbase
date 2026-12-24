@@ -2,11 +2,13 @@ import { CheckIcon, ChevronRightIcon, CopyIcon } from "lucide-react"
 import * as React from "react"
 
 import { useCopy } from "@/components/console/copy-id"
+import { visible } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // JsonView: any value as a collapsible tree, with a copy button for the
 // whole document. Objects and arrays past `depth` start collapsed; long
-// strings wrap. Plain text, no syntax colours beyond muted keys: it has
+// strings wrap, and what nobody can see in one is marked (the copy has it
+// as it is). Plain text, no syntax colours beyond muted keys: it has
 // to stay readable in both themes and at 12px.
 //
 //   <JsonView value={span.attrs} depth={2} />
@@ -62,7 +64,9 @@ function Node({
   last?: boolean
 }) {
   const key = name !== undefined && (
-    <span className="text-muted-foreground">{JSON.stringify(name)}: </span>
+    <span className="text-muted-foreground">
+      {visible(JSON.stringify(name))}:{" "}
+    </span>
   )
   const comma = last ? "" : ","
   if (value === null || typeof value !== "object") {
@@ -74,7 +78,7 @@ function Node({
             value === null ? "text-subtle-foreground" : "text-foreground"
           )}
         >
-          {value === undefined ? "undefined" : JSON.stringify(value)}
+          {value === undefined ? "undefined" : visible(JSON.stringify(value))}
         </span>
         {comma}
       </div>
@@ -101,7 +105,9 @@ function Branch({
   const [expanded, setExpanded] = React.useState(open > 0)
   const [l, r] = isArray ? ["[", "]"] : ["{", "}"]
   const key = name !== undefined && (
-    <span className="text-muted-foreground">{JSON.stringify(name)}: </span>
+    <span className="text-muted-foreground">
+      {visible(JSON.stringify(name))}:{" "}
+    </span>
   )
   if (entries.length === 0)
     return (

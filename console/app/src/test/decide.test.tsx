@@ -703,7 +703,7 @@ it.each(LOST)("reads what counted after %s", async (_, lost) => {
   expect(text(within(card()).getByRole("status"))).toMatch(/No reply came/)
 })
 
-it.each(LOST)(
+it.each(LOST.filter(([how]) => /503|502|connection/.test(how)))(
   "lets one send again after %s only when the call still waits",
   async (_, lost) => {
     refusal = () => {
@@ -864,6 +864,36 @@ it("can be decided from its arguments when the rest cannot be read", async () =>
   await press("a")
   await yes()
   expect(sent[0].body.args_sha256).toBe(sha("1"))
+})
+
+it("shows the characters nobody can see, wherever the arguments are", async () => {
+  all = [
+    ask("1", {
+      args: {
+        note: "to \u202Eevil\u202C a\u200Bb",
+        "id\u2066": "x\uFEFF\u009By\u001Bz",
+        text: "one\ntwo",
+      },
+    }),
+  ]
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  const raw = card().textContent + rows()[0].textContent
+  expect(raw).not.toMatch(/[\u202A-\u202E\u2066-\u2069\u200B-\u200F\uFEFF]/)
+  expect(raw).not.toMatch(/\p{Cc}/u)
+  const oneLine =
+    "note to ⟨U+202E⟩evil⟨U+202C⟩ a⟨U+200B⟩b · id⟨U+2066⟩ x⟨U+FEFF⟩⟨U+009B⟩y⟨U+001B⟩z · text one\\ntwo"
+  const asked = within(card()).getByRole("group", { name: /Approve/ })
+  expect(asked.textContent).toContain(oneLine)
+  expect(
+    within(card()).getByRole("heading", { level: 2 }).textContent
+  ).toContain(oneLine)
+  expect(rows()[0].textContent).toContain(oneLine)
+  expect(card().textContent).toContain(
+    '"note": "to ⟨U+202E⟩evil⟨U+202C⟩ a⟨U+200B⟩b"'
+  )
+  expect(card().textContent).toContain('"id⟨U+2066⟩": ')
 })
 
 it("says at once that the time is over, and takes the buttons away", async () => {

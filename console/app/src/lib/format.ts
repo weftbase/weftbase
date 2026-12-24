@@ -139,3 +139,20 @@ export function offset(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || Number.isNaN(ms)) return DASH
   return ms < 1 ? "+0ms" : `+${duration(ms)}`
 }
+
+const ESCAPED: Record<string, string> = {
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+}
+
+/** visible marks the characters that nobody can see, or that turn the
+ * text around them, with their code: "⟨U+202E⟩". What a person decides
+ * by must read as what runs. */
+export const visible = (s: string): string =>
+  s.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (c) =>
+      ESCAPED[c] ??
+      `⟨U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}⟩`
+  )

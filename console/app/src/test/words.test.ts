@@ -316,6 +316,11 @@ describe("what went wrong", () => {
   })
 })
 
+it("shows what nobody can see in the arguments of a call, cut or not", () => {
+  expect(argsLine({ args: '{"to":"a\u202Eb"}' })).toBe("to a⟨U+202E⟩b")
+  expect(argsLine({ args: '{"to":"a\u202Eb' })).toBe('{"to":"a⟨U+202E⟩b')
+})
+
 describe("the next one", () => {
   const items = [item(1, {}), item(2, {})]
   const places = [
