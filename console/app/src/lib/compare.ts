@@ -191,10 +191,7 @@ const list = (names: string[]) =>
   `${names.slice(0, 2).join(", ")}${names.length > 2 ? ` +${names.length - 2}` : ""}`
 
 /** stepName names a step by what the model did. */
-export function stepName(
-  calls: readonly CompareCall[],
-  side: DiffSide
-): string {
+function stepName(calls: readonly CompareCall[], side: DiffSide): string {
   if (calls.length > 0) {
     const names = calls.map((c) => c.name)
     return calls.every((c) => c.handoff)

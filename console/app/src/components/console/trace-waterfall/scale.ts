@@ -9,7 +9,7 @@
 // printed on rows and ticks are always real.
 
 /** A wait shorter than this is drawn to scale. */
-export const GAP_MIN_MS = 2000
+const GAP_MIN_MS = 2000
 /** The width of a gap, as a fraction of the active time: wide enough for
  * its hatch to show on both sides of the cut. */
 const GAP_SHARE = 0.2

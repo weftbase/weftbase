@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 // (tokens that differ are said in the gutter only: they nearly always do).
 
 /** gutter | A | B; on a phone B is under A. */
-export const COMPARE_GRID =
+const COMPARE_GRID =
   "grid grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,1fr)] max-sm:grid-cols-[5.5rem_minmax(0,1fr)] max-sm:[&>:first-child]:row-span-2"
 
 const DIFFERS = "bg-warning-muted"

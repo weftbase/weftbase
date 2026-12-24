@@ -1028,7 +1028,7 @@ export function forkOrigin(v: string): { session: string; entry?: string } {
 
 /** skippedText is the one muted line for turn numbers no turn has, with
  * the server's sentence for why. */
-export const skippedText = (s: SkippedTurn): string =>
+const skippedText = (s: SkippedTurn): string =>
   `${plural(s.to - s.turn + 1, "turn")} not shown here: ${s.note}.`
 
 /** buildItems lays the conversation out top to bottom: a "load older"

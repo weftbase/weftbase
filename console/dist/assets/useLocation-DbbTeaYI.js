@@ -1,1 +1,0 @@
-import{a as e}from"./dist-BNl133-x.js";import{gn as t,hn as n}from"./index-D-pwCUva.js";function r(r){let i=e();return t(i.stores.location,n(r,i))}export{r as t};

@@ -26,10 +26,7 @@ export const str = (v: unknown): string | undefined =>
       ? String(v)
       : undefined
 
-export function oneOf<T extends string>(
-  v: unknown,
-  xs: readonly T[]
-): T | undefined {
+function oneOf<T extends string>(v: unknown, xs: readonly T[]): T | undefined {
   return typeof v === "string" && (xs as readonly string[]).includes(v)
     ? (v as T)
     : undefined
@@ -92,7 +89,6 @@ export const validateOverview = (s: Raw): OverviewSearch => ({
 })
 
 // ── Runs ────────────────────────────────────────────────────────────
-export const RUNS_TABS = ["runs", "traces"] as const
 export interface RunsSearch {
   tab?: "traces"
   q?: string
@@ -117,7 +113,7 @@ export interface RunsSearch {
   sort?: RunsSort
 }
 /** The columns the server can order by; "started" is the default. */
-export const RUNS_SORTS = ["duration", "tokens", "cost"] as const
+const RUNS_SORTS = ["duration", "tokens", "cost"] as const
 export type RunsSort = (typeof RUNS_SORTS)[number]
 const amount = (v: unknown): number | undefined => {
   const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN
@@ -147,7 +143,7 @@ export const validateRuns = (s: Raw): RunsSearch => ({
 
 // ── A session or a run, open ─────────────────────────────────────────
 /** What the workspace shows in its middle; absent: the conversation. */
-export const VIEWS = ["timeline", "agents", "records"] as const
+const VIEWS = ["timeline", "agents", "records"] as const
 /** What is chosen in it. Steps are counted from 0 here and in the API;
  * the page shows them from 1. */
 export interface Selection {

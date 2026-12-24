@@ -471,7 +471,7 @@ function liveIds(n: TraceNode): string[] {
 }
 
 /** compactionLabel: "Context compacted: 41k → 9k tokens". */
-export function compactionLabel(c: RunCompaction): string {
+function compactionLabel(c: RunCompaction): string {
   if (c.tokens_before !== undefined && c.tokens_after !== undefined)
     return `Context compacted: ${tokens(c.tokens_before)} → ${tokens(c.tokens_after)} tokens`
   return `Context compacted: ${c.replaced} messages replaced`
@@ -1002,7 +1002,7 @@ export function buildStructure(input: TraceInput): TraceStructure {
 export type LegendKind = Exclude<SpanKind, "agent" | "other">
 
 /** isKind: does the row count as `kind` for the legend filter? */
-export function isKind(n: TraceNode, kind: LegendKind): boolean {
+function isKind(n: TraceNode, kind: LegendKind): boolean {
   switch (kind) {
     case "failed":
       return n.failed
@@ -1018,7 +1018,7 @@ export function isKind(n: TraceNode, kind: LegendKind): boolean {
 }
 
 /** searchText is what the search field matches against, lower-cased. */
-export function searchText(n: TraceNode): string {
+function searchText(n: TraceNode): string {
   const parts = [
     n.label,
     n.secondary,

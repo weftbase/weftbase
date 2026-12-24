@@ -183,7 +183,6 @@ describe("no token in URLs: the /v1 client and the streams", () => {
       api.events(child, 10),
       api.transcript(child, 2),
       api.step(child, 1),
-      api.requests(child, 1),
       api.cancel(child, "operator"),
       api.steer(child, "stop"),
       api.runTimeline(child),

@@ -28,7 +28,7 @@ import { callStories, heldMarker } from "./model"
 /** turnWaits: the times the turn stood still for a decision. Calls of
  * one step wait together: one row, until the last is closed. A call no
  * record says when it was asked, or when it was closed, has no row. */
-export function turnWaits(
+function turnWaits(
   turn: Pick<ConversationTurn, "waits" | "started">
 ): TraceWait[] {
   const out = new Map<string, TraceWait>()

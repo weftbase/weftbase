@@ -31,7 +31,6 @@ import type {
   LogsPage,
   Meta,
   PricingTable,
-  RequestsPage,
   RunDetail,
   RunsCursor,
   RunsList,
@@ -269,8 +268,6 @@ export const api = {
     get<StepLines>(`${run(id)}/steps`, stepsParams(page)),
   runIssues: (id: string, page: { limit?: number; offset?: number }) =>
     get<IssuesPage>(`${run(id)}/issues`, page),
-  requests: (id: string, step?: number) =>
-    get<RequestsPage>(`${run(id)}/requests`, { step }),
   /** One page of a run's logs from index `from` (a page's `next_from`
    * feeds back in); `severity` keeps the lines at or above a level. */
   logsFrom: (

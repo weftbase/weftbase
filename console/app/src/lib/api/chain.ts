@@ -132,7 +132,7 @@ export function viewOf(
 }
 
 /** loadChain reads the run at `id` with the rest of its chain. */
-export async function loadChain(id: string): Promise<ChainView> {
+async function loadChain(id: string): Promise<ChainView> {
   const run = await api.run(id)
   const ids = run.chain?.runs.map((r) => r.id) ?? [id]
   const [doc, ...runs] = await Promise.all([
