@@ -136,7 +136,11 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
         }
         open={false}
       >
-        {d ? <Seen of={of} line={line} doc={d} /> : <Muted>Loading…</Muted>}
+        {d ? (
+          <Seen of={of} line={line} doc={d} />
+        ) : (
+          <Muted>{doc.error ? "This could not be read." : "Loading…"}</Muted>
+        )}
       </Fold>
       <Fold
         id="inspect.usage"

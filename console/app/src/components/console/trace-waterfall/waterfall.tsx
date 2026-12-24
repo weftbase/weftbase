@@ -647,7 +647,7 @@ function Waterfall({
       )}
 
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* "Steps" over the names, the ruler over the chart. */}
+        {/* "Rows" over the names, the ruler over the chart. */}
         <div
           className="flex h-7 flex-none border-b text-xs text-muted-foreground"
           style={{ paddingRight: size.bar }}
@@ -657,7 +657,7 @@ function Waterfall({
             style={{ width: nameW }}
           >
             <ListTreeIcon className="size-3.5 text-subtle-foreground" />
-            <span className="font-medium">Steps</span>
+            <span className="font-medium">Rows</span>
             {!none && (
               <span className="font-mono text-subtle-foreground">
                 {filtering

@@ -160,7 +160,11 @@ async function request<T>(
     came = Date.now()
     text = await res.text()
   } catch (e) {
-    if (!timedOut) throw e
+    if (!timedOut) {
+      if (!(e instanceof TypeError)) throw e
+      // The browser's own words for it say less ("Failed to fetch").
+      throw new ApiError(0, "unreachable", "The server cannot be reached.")
+    }
     throw new ApiError(
       0,
       "timeout",

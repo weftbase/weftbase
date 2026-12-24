@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingRows,
+  StaleLine,
 } from "@/components/console/empty-state"
 import {
   FilterBar,
@@ -135,9 +136,9 @@ function Title({ session: s }: { session: SessionRow }) {
       {origin && (
         <span
           className="max-w-40 min-w-[52px] shrink-[9999] truncate text-xs text-muted-foreground"
-          title={origin.session}
+          title={`Fork of ${origin.session}`}
         >
-          fork of {origin.session}
+          fork
         </span>
       )}
       {s.namespace && (
@@ -210,7 +211,8 @@ function SessionsPage() {
         </FilterBar>
       }
     >
-      {sessions.error ? (
+      <StaleLine read={sessions} what="The sessions" />
+      {sessions.error && !sessions.data ? (
         <ErrorState
           error={sessions.error}
           what="Sessions"
@@ -234,6 +236,12 @@ function SessionsPage() {
               </Button>
             }
           >
+            {search.q !== undefined && (
+              <p>
+                Sessions are searched by title, first message and id. For a
+                later message, search the runs.
+              </p>
+            )}
             <RunWithPublicId word={search.q} />
           </EmptyState>
         ) : (

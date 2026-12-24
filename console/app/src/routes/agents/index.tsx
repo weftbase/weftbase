@@ -12,6 +12,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingRows,
+  StaleLine,
 } from "@/components/console/empty-state"
 import { LinkTabs, Page, PageHeader } from "@/components/console/page-header"
 import { RelativeTime } from "@/components/console/relative-time"
@@ -232,8 +233,12 @@ function AgentsPage() {
         />
       }
     >
+      <StaleLine
+        read={onTools ? tools : agents}
+        what={onTools ? "The tools" : "The agents"}
+      />
       {onTools ? (
-        tools.error ? (
+        tools.error && !tools.data ? (
           <ErrorState error={tools.error} what="The tool inventory" />
         ) : !tools.data ? (
           <LoadingRows />
@@ -244,7 +249,7 @@ function AgentsPage() {
         ) : (
           <ToolsTable tools={tools.data.tools} range={range} />
         )
-      ) : agents.error ? (
+      ) : agents.error && !agents.data ? (
         <ErrorState error={agents.error} what="The agent registry" />
       ) : !agents.data ? (
         <LoadingRows />

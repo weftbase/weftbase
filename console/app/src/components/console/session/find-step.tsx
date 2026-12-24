@@ -63,7 +63,7 @@ export function FindStep({
           : !found.data
             ? "Searching…"
             : found.data.total === 0
-              ? "No step called such a tool."
+              ? `No step of ${session ? `turn ${position}` : "this run"} called such a tool.`
               : `${count(found.data.total)} ${found.data.total === 1 ? "step" : "steps"} called it${found.data.next_from === null ? "" : `, the first ${count(found.data.steps.length)} here`}:`
   return (
     <form

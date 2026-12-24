@@ -20,7 +20,7 @@ import type { FamilyRead, Issues } from "./issue-list"
 import { useRoving } from "@/components/console/roving"
 import type { TurnItem } from "./turn"
 import type { Problem } from "./walk"
-import { CALL_STATE, stepTitle, tookOf } from "./words"
+import { callState, stepTitle, tookOf } from "./words"
 import { stepLabel, useWorkspace } from "./workspace-context"
 
 /** Outline: what went wrong, a way to find a step, and every turn with
@@ -294,7 +294,7 @@ function CallRow({
               c.status === "waiting" && "text-warning-foreground"
             )}
           >
-            {CALL_STATE[c.status]}
+            {callState(c)}
           </span>
         )}
         <Took>{tookOf(c)}</Took>

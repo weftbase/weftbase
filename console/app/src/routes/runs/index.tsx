@@ -10,6 +10,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingRows,
+  StaleLine,
 } from "@/components/console/empty-state"
 import {
   FilterBar,
@@ -198,7 +199,7 @@ function RunsTable() {
     [search.sort]
   )
 
-  if (runs.error)
+  if (runs.error && !runs.data)
     return (
       <ErrorState
         error={runs.error}
@@ -227,6 +228,7 @@ function RunsTable() {
   const unpriced = unpricedLine(rows)
   return (
     <>
+      <StaleLine read={runs} what="The runs" />
       <DataTable
         label="Runs"
         columns={columns}
@@ -328,7 +330,8 @@ const TRACE_COLUMNS: Column<TraceRow>[] = [
 /** Traces that belong to no weft run (plain OTel traces sent here). */
 function RawTraces() {
   const traces = useQuery(q.traces({ notRun: true, limit: 50 }))
-  if (traces.error) return <ErrorState error={traces.error} what="Traces" />
+  if (traces.error && !traces.data)
+    return <ErrorState error={traces.error} what="Traces" />
   if (!traces.data) return <LoadingRows rows={8} />
   if (traces.data.traces.length === 0)
     return (
@@ -338,24 +341,27 @@ function RawTraces() {
       </EmptyState>
     )
   return (
-    <DataTable
-      label="Traces"
-      columns={TRACE_COLUMNS}
-      rows={traces.data.traces}
-      rowKey={(t) => t.trace_id}
-      rowLink={(t) => ({
-        to: "/traces/$traceId",
-        params: { traceId: t.trace_id },
-      })}
-      footer={
-        // The tab counts them; only a list cut short says so.
-        traces.data.traces.length < traces.data.total ? (
-          <span>
-            {count(traces.data.traces.length)} of {count(traces.data.total)}{" "}
-            traces
-          </span>
-        ) : undefined
-      }
-    />
+    <>
+      <StaleLine read={traces} what="The traces" />
+      <DataTable
+        label="Traces"
+        columns={TRACE_COLUMNS}
+        rows={traces.data.traces}
+        rowKey={(t) => t.trace_id}
+        rowLink={(t) => ({
+          to: "/traces/$traceId",
+          params: { traceId: t.trace_id },
+        })}
+        footer={
+          // The tab counts them; only a list cut short says so.
+          traces.data.traces.length < traces.data.total ? (
+            <span>
+              {count(traces.data.traces.length)} of {count(traces.data.total)}{" "}
+              traces
+            </span>
+          ) : undefined
+        }
+      />
+    </>
   )
 }

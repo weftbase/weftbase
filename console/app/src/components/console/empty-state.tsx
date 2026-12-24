@@ -1,3 +1,4 @@
+import type { UseQueryResult } from "@tanstack/react-query"
 import { useRouter } from "@tanstack/react-router"
 import { InboxIcon, TriangleAlertIcon } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
@@ -92,6 +93,44 @@ export function ErrorState({
         </span>
       )}
     </EmptyState>
+  )
+}
+
+/** StaleLine: what is shown was read before, and reading it again
+ * failed. Nothing while that is not so. */
+export function StaleLine({
+  read,
+  what,
+  className,
+}: {
+  read: Pick<UseQueryResult, "data" | "error" | "refetch" | "isFetching">
+  /** What is shown: "The runs". */
+  what: string
+  className?: string
+}) {
+  if (!read.error || read.data === undefined) return null
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-warning-muted px-3 py-1.5 text-xs text-warning-foreground",
+        className
+      )}
+    >
+      <TriangleAlertIcon aria-hidden className="size-3.5 flex-none" />
+      <span className="min-w-0 break-words">
+        {what} may be out of date: they could not be read again.{" "}
+        {read.error.message}
+      </span>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={read.isFetching}
+        onClick={() => void read.refetch()}
+      >
+        Try again
+      </Button>
+    </div>
   )
 }
 

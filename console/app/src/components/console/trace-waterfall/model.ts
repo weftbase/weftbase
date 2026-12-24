@@ -97,6 +97,8 @@ export interface TraceInput {
   costs?: ReadonlyMap<string, CostLike>
   /** Cost of a model call by `<run id>/<step>`, for `measure="cost"`. */
   stepCosts?: ReadonlyMap<string, CostLike>
+  /** The steps are some of the run's: what its row says is of them. */
+  part?: boolean
   /** Stands in for the root row while the run has no root span yet. */
   root?: { label: string; secondary?: string; started: number }
   /** The run is still going: the root and the calls in flight end at
@@ -161,6 +163,8 @@ export interface TraceNode {
   callId?: string
   tokensIn?: number
   tokensOut?: number
+  /** The rows under it are some of its steps (TraceInput.part). */
+  part?: boolean
   /** On an agent row or a model call whose cost was given. */
   cost?: CostLike
   /** The wait this row draws. */
@@ -954,6 +958,7 @@ export function buildStructure(input: TraceInput): TraceStructure {
   if (primary && head !== undefined) {
     const c = input.costs?.get(head)
     if (c) primary.cost = c
+    primary.part = input.part
   }
 
   // 8. Order, depth, index.

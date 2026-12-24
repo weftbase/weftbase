@@ -145,18 +145,22 @@ export function serve(answer: (url: URL) => object | undefined): string[] {
 }
 
 export async function open(path: string, shows = "tree") {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
   const router = createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [path] }),
-    context: {
-      queryClient: new QueryClient({
-        defaultOptions: { queries: { retry: false } },
-      }),
-    },
+    context: { queryClient },
   })
   render(<RouterProvider router={router as never} />)
   await screen.findByRole(shows)
-  return { router, search: () => router.state.location.search as object }
+  return {
+    router,
+    search: () => router.state.location.search as object,
+    /** Everything on the page is read again. */
+    again: () => act(() => queryClient.refetchQueries({ type: "active" })),
+  }
 }
 export const key = (k: string) =>
   act(async () => {

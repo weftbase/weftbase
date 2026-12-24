@@ -88,9 +88,9 @@ function AgentPage() {
           <span className="font-medium text-foreground">
             {name} is not registered with this server.
           </span>{" "}
-          It was seen in runs only (as a subagent of another agent, or in traces
-          an app sent), so it has no versions, labels or manifest here. Its runs
-          are below.
+          {seenOnly
+            ? "It was seen in runs only (as a subagent of another agent, or in traces an app sent), so it has no versions, labels or manifest here. Its runs are below."
+            : "If the name is right, no build that serves it has registered yet. Runs of it, if there are any, are below."}
         </p>
       ) : !a ? (
         <div className="rounded-alert border">

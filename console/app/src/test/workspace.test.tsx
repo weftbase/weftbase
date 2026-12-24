@@ -726,7 +726,8 @@ it("lists the sessions with where they run and what they are of", async () => {
   expect(dot).toHaveLength(3)
   expect(rows[0][1]).toMatch(/Returning the kettle.*My kettle leaks\./)
   expect(rows[2][1].match(/Same/g)).toHaveLength(1)
-  expect(rows[3][1]).toMatch(/fork of ses_a/)
+  expect(rows[3][1]).toMatch(/fork$/)
+  expect(within(table).getByTitle("Fork of ses_a")).toBeTruthy()
   const pick = screen.getByRole("combobox", { name: /status/i })
   fireEvent.keyDown(pick, { key: "Enter" })
   const words = (await screen.findAllByRole("option")).map((o) => text(o))
@@ -794,4 +795,78 @@ it("opens a run whose records are gone, though the link names a step", async () 
   ).toBeTruthy()
   await inspected("This run")
   expect(document.body.textContent).not.toMatch(/not found|no such step/i)
+})
+
+it("keeps the list when it cannot be read again, and says so", async () => {
+  sessions = [
+    {
+      session_id: "a",
+      agent: "support",
+      turns: 1,
+      status: "succeeded",
+      outcomes: ["succeeded"],
+      title: "Returning the kettle",
+      first_seen: at(0),
+      last_seen: at(1),
+      cost_usd: 0.01,
+      cost_known: true,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+  ] as Partial<SessionRow>[]
+  const { again } = await open("/sessions", "grid")
+  await screen.findByText("Returning the kettle")
+  const works = fetch
+  vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")))
+  await again()
+  await screen.findByText(
+    /The sessions may be out of date: .* The server cannot be reached\./
+  )
+  expect(screen.getByText("Returning the kettle")).toBeTruthy()
+  vi.stubGlobal("fetch", works)
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+  await waitFor(() => expect(screen.queryByText(/out of date/)).toBeNull())
+})
+
+it("does not call unrecorded what it could not read", async () => {
+  turns = [turn({ key: "k1", steps: 1 })]
+  steps = {
+    k1: [
+      step(0, { calls: [call("c1", { status: "error", result_line: null })] }),
+    ],
+  }
+  const { search } = await (async () => {
+    const works = fetch
+    vi.stubGlobal("fetch", (u: string, init: RequestInit) =>
+      /steps\/0(\?|$)/.test(u)
+        ? Promise.reject(new TypeError("Failed to fetch"))
+        : works(u, init)
+    )
+    return open("/sessions/s?turn=k1&step=0&call=c1")
+  })()
+  await inspected(/Error.*This could not be read\./)
+  expect(text(inspector())).not.toMatch(/No result was recorded/)
+  expect(search()).toMatchObject({ call: "c1" })
+})
+
+it("tells a call nobody decided in time from a refused one", async () => {
+  turns = [turn({ key: "k1", steps: 1 })]
+  steps = {
+    k1: [
+      step(0, {
+        calls: [
+          call("c1", {
+            status: "denied",
+            result_line: "DENIED: approval expired",
+          }),
+          call("c2", { status: "denied", result_line: "DENIED: too much" }),
+        ],
+      }),
+    ],
+  }
+  await open("/sessions/s?turn=k1&step=0&call=c1")
+  await inspected(/Not decided in time/)
+  expect(text(inspector())).not.toMatch(/Refused/)
+  cleanup()
+  await open("/sessions/s?turn=k1&step=0&call=c2")
+  await inspected(/Refused: too much/)
 })

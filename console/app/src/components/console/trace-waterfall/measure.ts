@@ -31,7 +31,7 @@ export function amountOf(
     n.base === "agent"
       ? {
           value: expanded ? undefined : value,
-          text: `${text} in all`,
+          text: `${text} ${n.part ? "in these steps" : "in all"}`,
           short: text,
         }
       : { value, text, short: text }

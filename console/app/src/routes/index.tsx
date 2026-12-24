@@ -11,6 +11,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingRows,
+  StaleLine,
 } from "@/components/console/empty-state"
 import { Page, PageHeader, Section } from "@/components/console/page-header"
 import { RelativeTime } from "@/components/console/relative-time"
@@ -94,7 +95,12 @@ function Overview() {
       }
       className="flex flex-col gap-4"
     >
-      {total.error ? (
+      <StaleLine
+        read={total}
+        what="The figures"
+        className="rounded-alert border"
+      />
+      {total.error && !total.data ? (
         <div className="rounded-alert border">
           <ErrorState error={total.error} what="The figures" />
         </div>
@@ -379,7 +385,7 @@ function BreakdownTable({ by, range }: { by: Breakdown; range: Window }) {
   )
   const columns = React.useMemo(() => breakdownColumns(by, range), [by, range])
 
-  if (stats.error)
+  if (stats.error && !stats.data)
     return (
       <div className="rounded-alert border">
         <ErrorState error={stats.error} what="The breakdown" />
@@ -633,7 +639,12 @@ function Latest() {
         </Link>
       }
     >
-      {latest.error ? (
+      <StaleLine
+        read={latest}
+        what="The latest runs"
+        className="rounded-alert border"
+      />
+      {latest.error && !latest.data ? (
         <div className="rounded-alert border">
           <ErrorState error={latest.error} what="The latest runs" />
         </div>

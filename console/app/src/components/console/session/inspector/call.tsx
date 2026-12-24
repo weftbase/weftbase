@@ -24,7 +24,7 @@ import { CallIcon } from "../call-icon"
 import { SessionLink } from "../marker"
 import { callStories, heldMarker, openCalls } from "../model"
 import type { OpenCall } from "../model"
-import { CALL_STATE, outcomeOf, tookOf } from "../words"
+import { callState, outcomeOf, tookOf } from "../words"
 import { useWorkspace } from "../workspace-context"
 import { Frame } from "./frame"
 import { Logs } from "./logs"
@@ -94,7 +94,7 @@ export function InspectCall({
       title={c.name}
       mono
       hint={agent ? `${agent} ${label}` : label}
-      state={<Badge variant={TONE[c.status]}>{CALL_STATE[c.status]}</Badge>}
+      state={<Badge variant={TONE[c.status]}>{callState(c)}</Badge>}
     >
       {card?.decide ? (
         <DecisionCard
@@ -147,13 +147,17 @@ export function InspectCall({
           )
         ) : (
           <Muted>
-            {c.status === "waiting"
-              ? "None yet: it runs once it is approved."
-              : c.status === "running"
-                ? "None yet: it is still running."
-                : doc.isLoading
-                  ? "Loading…"
-                  : "No result was recorded."}
+            {c.status === "waiting" ? (
+              "None yet: it runs once it is approved."
+            ) : c.status === "running" ? (
+              "None yet: it is still running."
+            ) : doc.data ? (
+              "No result was recorded."
+            ) : doc.error ? (
+              <Unread again={() => void doc.refetch()} />
+            ) : (
+              "Loading…"
+            )}
           </Muted>
         )}
         {result?.truncated && (
@@ -194,7 +198,11 @@ export function InspectCall({
         </Fold>
       )}
       <Fold id="inspect.tool" title="What the tool says it does" open={false}>
-        <AboutTool tool={tool} doc={doc.data} loading={doc.isLoading} />
+        <AboutTool
+          tool={tool}
+          doc={doc.data}
+          again={doc.error ? () => void doc.refetch() : undefined}
+        />
       </Fold>
       <Fold id="inspect.time" title="Time" hint={tookOf(c)} open={false}>
         <Facts
@@ -262,26 +270,46 @@ function WaitsElsewhere({ open }: { open: OpenCall[] }) {
   ))
 }
 
+/** Unread is said where the step's own read failed: not that nothing was
+ * recorded, which nobody knows then. */
+function Unread({ again }: { again: () => void }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      This could not be read.
+      <Button size="sm" variant="secondary" onClick={again}>
+        Try again
+      </Button>
+    </span>
+  )
+}
+
 const toolEntry = (doc: StepDoc | undefined, name: string) =>
   toolsOf(doc)?.find((t) => t.name === name)
 
 function AboutTool({
   tool,
   doc,
-  loading,
+  again,
 }: {
   tool: ToolEntry | undefined
   doc: StepDoc | undefined
-  loading: boolean
+  /** Reads it again; absent while it is read or was. */
+  again?: () => void
 }) {
   if (!tool)
     return (
       <Muted>
-        {loading
-          ? "Loading…"
-          : doc && toolsOf(doc)
-            ? "It was not among the tools the model was given at this step."
-            : "The tools the model was given were not recorded."}
+        {!doc ? (
+          again ? (
+            <Unread again={again} />
+          ) : (
+            "Loading…"
+          )
+        ) : toolsOf(doc) ? (
+          "It was not among the tools the model was given at this step."
+        ) : (
+          "The tools the model was given were not recorded."
+        )}
       </Muted>
     )
   return (

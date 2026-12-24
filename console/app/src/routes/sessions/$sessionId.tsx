@@ -9,7 +9,9 @@ import { validateSession } from "@/lib/search"
 // chosen on the page is in the address too (lib/search.ts).
 export const Route = createFileRoute("/sessions/$sessionId")({
   validateSearch: validateSession,
-  head: () => ({ meta: [{ title: "Session · weftbase" }] }),
+  head: ({ params }) => ({
+    meta: [{ title: `${params.sessionId.slice(-8)} · Sessions · weftbase` }],
+  }),
   component: SessionPage,
 })
 

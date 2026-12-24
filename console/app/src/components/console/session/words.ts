@@ -60,6 +60,7 @@ export function outcomeOf(c: CallLine): string {
         ? "No record that it started. It may have."
         : "No record of how it ended. It may have happened."
     case "denied":
+      if (lapsed(c.result_line)) return "Nobody decided in time: it did not run"
       return refusalOf(c) ? `Refused: ${refusalOf(c)}` : "Refused"
     case "error":
       return firstLine(c.result_line) ?? "failed; no reason is recorded"
@@ -74,7 +75,16 @@ export function outcomeOf(c: CallLine): string {
 export const refusalOf = (c: Pick<CallLine, "result_line">) =>
   firstLine(c.result_line)?.replace(/^DENIED: /, "")
 
-export const CALL_STATE: Record<CallLine["status"], string> = {
+/** lapsed: a refusal that is no person's: the time to decide ran out. */
+const lapsed = (reason: string | null) =>
+  /^(DENIED: )?approval expired/.test(reason ?? "")
+
+export const callState = (c: Pick<CallLine, "status" | "result_line">) =>
+  c.status === "denied" && lapsed(c.result_line)
+    ? "Not decided in time"
+    : CALL_STATE[c.status]
+
+const CALL_STATE: Record<CallLine["status"], string> = {
   ok: "Done",
   error: "Failed",
   denied: "Refused",
@@ -140,9 +150,11 @@ const ISSUE: Record<IssueKind, (tool: string) => string> = {
 export const issueTitle = (i: Issue): string =>
   i.kind === "run_failed" && i.text && LOST.test(i.text)
     ? WORKER_LOST
-    : // A kind a newer server knows is shown by its name.
-      ((ISSUE as Partial<typeof ISSUE>)[i.kind]?.(i.tool ?? "a call") ??
-      i.kind.replace(/_/g, " "))
+    : i.kind === "denied" && lapsed(i.text)
+      ? `${i.tool ?? "A call"} was not decided in time`
+      : // A kind a newer server knows is shown by its name.
+        ((ISSUE as Partial<typeof ISSUE>)[i.kind]?.(i.tool ?? "a call") ??
+        i.kind.replace(/_/g, " "))
 
 // ── The head of the page ────────────────────────────────────────────
 

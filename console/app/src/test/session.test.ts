@@ -30,6 +30,8 @@ import {
 import type { Item } from "@/components/console/session/model"
 import { deleteError } from "@/components/console/session/menu"
 import { timelineOf } from "@/components/console/session/timeline-input"
+import { amountOf } from "@/components/console/trace-waterfall/measure"
+import type { TraceNode } from "@/components/console/trace-waterfall/model"
 import { ApiError, NO_CODE } from "@/lib/api/errors"
 import {
   loadSessions,
@@ -233,6 +235,46 @@ describe("a turn of several runs", () => {
     ])
     expect(input.costs?.get(head)?.cost_usd).toBe(t.cost_usd)
     expect(input.running).toBe(false)
+  })
+
+  it("sums on a page of a long turn what that page has, and says so", () => {
+    const t = { ...refunds.turns[0], cost_usd: 9 }
+    const run = t.first_run_id!
+    const step = (n: number, cost_usd: number | null) =>
+      ({
+        step: n,
+        run_id: run,
+        restarts: [],
+        calls: [],
+        model: {},
+        cost_usd,
+        cost_known: cost_usd !== null,
+      }) as never
+    const page = (...of: (number | null)[]) =>
+      timelineOf({
+        turn: t,
+        page: {
+          total: 500,
+          prev_from: 0,
+          next_from: null,
+          steps: of.map((c, i) => step(100 + i, c)),
+        },
+        nested: [],
+        compactions: [],
+      }).trace
+    expect(page(0.25, 0.5).part).toBe(true)
+    expect(page(0.25, 0.5).costs?.get(run)).toEqual({
+      cost_usd: 0.75,
+      cost_known: true,
+    })
+    expect(page(0.25, null).costs?.get(run)?.cost_partial?.usd).toBe(0.25)
+    const root = {
+      base: "agent",
+      children: [],
+      cost: page(0.25, 0.5).costs?.get(run),
+      part: true,
+    } as unknown as TraceNode
+    expect(amountOf(root, "cost", true)?.text).toBe("$0.75 in these steps")
   })
 })
 
@@ -784,8 +826,8 @@ describe("the list", () => {
   it("draws one dot per turn, whatever its runs", () => {
     expect(deskSession.runs).toBe(18)
     const strip = outcomeStrip(deskSession)
-    expect(strip.dots.length).toBe(12)
-    expect(strip.earlier).toBe(0)
+    expect(strip.dots.length).toBe(8)
+    expect(strip.earlier).toBe(4)
     expect(strip.title).toBe("12 turns: 10 answered, 2 ended early")
   })
 
@@ -819,7 +861,7 @@ describe("the list", () => {
   it("reads the golden's rows too", () => {
     for (const s of golden.sessions) {
       const strip = outcomeStrip(s)
-      expect(strip.dots.length).toBe(s.turns)
+      expect(strip.dots.length).toBe(Math.min(s.turns, 8))
       expect(strip.dots.at(-1)).toBe(s.status)
     }
   })

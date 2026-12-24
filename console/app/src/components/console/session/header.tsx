@@ -143,7 +143,7 @@ export function WorkspaceHeader({
         turn={turn}
         turns={turns}
         facts={facts}
-        place={facts ? runsIn(facts) : runs.at(-1)?.service}
+        place={facts ? runsIn(facts) : placeOf(runs.at(-1))}
         now={now}
       />
       <Missing runs={runs} />
@@ -157,6 +157,11 @@ const plural = (n: number, one: string) =>
 /** runsIn: Weftbase, or the app by the name it gives itself. */
 export const runsIn = (s: Pick<SessionDetail, "here" | "service">) =>
   s.here ? "Weftbase" : s.service
+
+/** placeOf: the same for a run: one with a registered version was sent to
+ * a build by Weftbase. */
+const placeOf = (r: RunDetail | undefined) =>
+  r && runsIn({ here: !!r.agent_version, service: r.service })
 
 /** withoutHelpers: that the sessions under this one spent more, which its
  * own figures leave out. */

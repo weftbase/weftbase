@@ -1139,7 +1139,7 @@ export interface OutcomeStrip {
   title: string
 }
 
-const STRIP_MAX = 12
+const STRIP_MAX = 8
 
 /** outcomeStrip reads a session row's `outcomes` (the newest turns'
  * statuses, oldest first) as one dot per turn. */

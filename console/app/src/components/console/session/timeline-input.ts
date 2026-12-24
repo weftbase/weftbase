@@ -17,6 +17,7 @@ import type {
   RunCompaction,
   RunRow,
   Span,
+  StepLine,
   StepLines,
 } from "@/lib/api/types"
 import type { CostLike } from "@/lib/format"
@@ -151,7 +152,7 @@ export function timelineOf({
     page.next_from === null
       ? Infinity
       : Date.parse(steps.at(-1)?.finished ?? "")
-  if (whole && runs.length > 0) costs.set(runs[0], turn)
+  if (runs.length > 0) costs.set(runs[0], whole ? turn : costOf(steps))
   const inPage = (t: number) => whole || (t >= from && t <= to)
 
   return {
@@ -167,6 +168,7 @@ export function timelineOf({
         .map(liveRunOf),
       compactions: whole ? compactions : [],
       costs,
+      part: !whole,
       stepCosts: new Map<string, CostLike>(
         steps.map((s) => [`${s.run_id}/${own(s.run_id, s.step)}`, s])
       ),
@@ -190,6 +192,19 @@ export function timelineOf({
         : { run: by, step: n.step, call }
     },
   }
+}
+
+/** costOf: what some steps cost together, as far as it is known. */
+function costOf(steps: readonly StepLine[]): CostLike {
+  const priced = steps.filter((s) => s.cost_known)
+  const usd = priced.reduce((n, s) => n + (s.cost_usd ?? 0), 0)
+  return priced.length === steps.length
+    ? { cost_usd: usd, cost_known: true }
+    : {
+        cost_usd: null,
+        cost_known: false,
+        cost_partial: { usd, priced: priced.length, of: steps.length },
+      }
 }
 
 /** stepsAhead: how far the turn's number of a step is from the number
