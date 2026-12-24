@@ -629,9 +629,17 @@ type RunRow struct {
 // Session is the session the run belongs to, zero for none.
 func (r RunRow) Session() SessionKey { return SessionKey{Namespace: r.Namespace, ID: r.SessionID} }
 
-// BegunBy is whether the run had begun at the time of a session's event,
-// which has milliseconds only.
-func (r RunRow) BegunBy(at time.Time) bool { return !r.Started.Truncate(time.Millisecond).After(at) }
+// EndedBy is whether the run had ended at the time of a session's event,
+// which has milliseconds only: what a step asked for is recorded after it,
+// often once the next has begun. A run without an end counts from its
+// start.
+func (r RunRow) EndedBy(at time.Time) bool {
+	end := r.Started
+	if r.Finished != nil {
+		end = *r.Finished
+	}
+	return !end.Truncate(time.Millisecond).After(at)
+}
 
 // RunPage is one Runs result, newest Started first (ties by ID,
 // descending). NextBefore and NextBeforeID are the next page's

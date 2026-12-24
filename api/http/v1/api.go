@@ -1144,7 +1144,7 @@ func (s *Server) markRuns(ctx context.Context, rows []runRow) *treeHole {
 }
 
 // askedBy is which of a turn's runs asked for a helper.call: the last
-// one begun before the record whose messages hold the call; -1 when none
+// one ended before the record whose messages hold the call; -1 when none
 // of the page's does.
 func (s *Server) askedBy(ctx context.Context, rows []runRow, runs []int, ev obsdb.SessionEvent) int {
 	var b struct {
@@ -1154,7 +1154,7 @@ func (s *Server) askedBy(ctx context.Context, rows []runRow, runs []int, ev obsd
 		return -1
 	}
 	for _, i := range slices.Backward(runs) {
-		if rows[i].StoppedBy != stoppedCallsReturned || rows[i].Started.After(ev.Time) {
+		if rows[i].StoppedBy != stoppedCallsReturned || !(obsdb.RunRow{Started: rows[i].Started, Finished: rows[i].Finished}).EndedBy(ev.Time) {
 			continue
 		}
 		batches, err := s.db.TranscriptBatches(ctx, rows[i].ID)

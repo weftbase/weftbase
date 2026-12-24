@@ -394,7 +394,7 @@ func (t *turn) placeCalls(said map[string][]obsdb.TranscriptBatch, ran map[trace
 					at = a.Closed
 				}
 				for _, u := range use {
-					if name := tools[u.ID+"\x00"+id]; u.BegunBy(at) && (a.Tool == "" || name == "" || name == a.Tool) {
+					if name := tools[u.ID+"\x00"+id]; u.EndedBy(at) && (a.Tool == "" || name == "" || name == a.Tool) {
 						r = u
 					}
 				}

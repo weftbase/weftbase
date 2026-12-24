@@ -557,7 +557,7 @@ func (b *lineBuilder) readHelpers() error {
 		if json.Unmarshal(e.Body, &h) == nil && h.CallID != "" && h.Child != "" {
 			step := -1 // the last that had asked for calls by then
 			for _, r := range b.of.turn.Runs {
-				if r.StoppedBy == stoppedCallsReturned && r.BegunBy(e.Time) {
+				if r.StoppedBy == stoppedCallsReturned && r.EndedBy(e.Time) {
 					step = r.FirstStep
 				}
 			}

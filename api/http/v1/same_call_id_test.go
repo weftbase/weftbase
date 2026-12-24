@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weft/core/wefttest"
@@ -51,7 +52,13 @@ func linesText(doc stepLines) string {
 func TestSameCallIDInASession(t *testing.T) {
 	eachStore(t, func(t *testing.T, db obsdb.DB) {
 		r := newRealSessions(t, db, &otel.ContentConfig{})
-		child := obsdbtest.Define(t, "clerk", r.agent("clerk", []wefttest.Step{wefttest.Say("asked")}))
+		// The clerk takes its time, as a model does: the record of the call
+		// may be sent once the clerk is at work.
+		child := obsdbtest.Define(t, "clerk", r.agent("clerk", []wefttest.Step{call1("look", `{}`), wefttest.Say("asked")},
+			core.Tool("look", "Looks.", func(context.Context, struct{}) (string, error) {
+				time.Sleep(50 * time.Millisecond)
+				return "", nil
+			})))
 		lead := obsdbtest.Define(t, "lead", r.agent("lead", []wefttest.Step{
 			call1("email", `{"order_id":"A-1"}`), call1("clerk", `{"prompt":"ask"}`), call1("refund", `{"order_id":"A-1"}`),
 			call1("email", `{"order_id":"A-2"}`), wefttest.Say("done")},
