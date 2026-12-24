@@ -21,6 +21,7 @@ import (
 	"github.com/weftbase/weftbase/observe/ingest"
 	"github.com/weftbase/weftbase/registry"
 	"github.com/weftbase/weftbase/sessions"
+	"github.com/weftbase/weftbase/tenant/keys"
 )
 
 // Option configures New.
@@ -37,6 +38,7 @@ type config struct {
 	ingestCounts func() reqlog.IngestCounts
 	registry     *registry.Registry
 	ledger       *sessions.Ledger
+	keys         *keys.Service
 }
 
 // DB serves over db: the trace store.
@@ -56,6 +58,9 @@ func Live(h obsdb.Hub) Option {
 func Events(l *events.Log) Option {
 	return func(c *config) { c.events = l }
 }
+
+// Keys names the keys that decided approvals.
+func Keys(k *keys.Service) Option { return func(c *config) { c.keys = k } }
 
 // Manifest supplies core.Manifest bytes (weft.json): GET /v1/manifest,
 // meta's manifest_check, and the manifest store's file agents. Without

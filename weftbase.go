@@ -218,7 +218,7 @@ func New(opts ...Option) (_ *App, err error) {
 	v1opts := []v1.Option{
 		v1.DB(a.traces), v1.Events(a.events), v1.Capabilities(caps...),
 		v1.Retain(c.retain), v1.IngestCounts(reqs.Ingest),
-		v1.Registry(a.registry), v1.Ledger(a.ledger),
+		v1.Registry(a.registry), v1.Ledger(a.ledger), v1.Keys(a.keys),
 	}
 	if c.pricing != nil {
 		v1opts = append(v1opts, v1.Pricing(*c.pricing))

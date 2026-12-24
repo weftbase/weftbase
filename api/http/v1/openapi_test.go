@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/weftbase/weft/core/wefttest"
+	"github.com/weftbase/weft/otel"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/weftbase/weftbase/api/openapi"
@@ -367,7 +369,13 @@ func TestAnswersMatchTheContract(t *testing.T) {
 	c.walk(led.h)
 	c.agents(led.h)
 	c.get(led.h, "/v1/runs/{id}/status", "/v1/runs/"+resume+"/status", nil)
-	c.get(led.h, "/v1/approvals", "/v1/approvals", nil)
+	var approvals approvalsPage
+	c.get(led.h, "/v1/approvals", "/v1/approvals", &approvals)
+	c.get(led.h, "/v1/approvals/{id}", "/v1/approvals/"+approvals.Approvals[0].ID, nil)
+	held := newHeldAgent(t, sqliteDB(t), &otel.ContentConfig{}, wefttest.ToolCalls(wefttest.Call{Name: "look", ID: "l1", Args: `{}`}), refundAndEmail, wefttest.Say("Done."))
+	run := held.ask(held.s, "s1", "Refund it.")
+	held.decide(run, events.System)
+	c.get(held.h, "/v1/approvals/{id}", "/v1/approvals/"+held.pending(run)["c1"].ID, nil)
 
 	for _, k := range slices.Sorted(maps.Keys(c.found)) {
 		t.Errorf("%s (%s)", k, c.found[k])

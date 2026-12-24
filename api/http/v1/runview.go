@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -197,6 +198,9 @@ type control struct {
 	// approvals are the approval records read so far, by run id.
 	approvalsOf map[string][]sessions.Approval
 	approvalsAt map[string]bool
+	// keyNames are the names of the keys that decided (nameKeys), "" for
+	// one that has none for this caller.
+	keyNames map[string]string
 	// content is whether the caller may read run content (runs.content):
 	// without it a row's prompt_preview and its title are redacted.
 	content bool
@@ -224,6 +228,7 @@ func (c *control) reset() {
 	c.ledger, c.asked = map[string]sessions.Run{}, map[string]bool{}
 	c.rows, c.missing, c.chains = map[string]runRow{}, map[string]bool{}, map[string]*chainDoc{}
 	c.approvalsOf, c.approvalsAt = map[string][]sessions.Approval{}, map[string]bool{}
+	c.keyNames = map[string]string{}
 	c.err, c.readAt = nil, c.s.now()
 }
 
@@ -679,6 +684,7 @@ func (c *control) chainsOf(cost *coster, rows []runRow) map[string]*chainDoc {
 		}
 	}
 	approvals := c.approvalsFor(all...)
+	c.nameKeys(slices.Concat(slices.Collect(maps.Values(approvals))...))
 	for _, r := range todo {
 		doc := c.build(members[r.ID], approvals)
 		c.chains[r.ID] = doc
@@ -720,9 +726,6 @@ func (c *control) build(runs []runRow, approvals map[string][]sessions.Approval)
 			continue
 		}
 		w := waitDoc{Run: r.ID, ResumedBy: r.ResumedBy, From: *from, Approvals: c.approvalDocs(approvals[r.ID]), DecidedBy: []events.Actor{}}
-		if w.Approvals == nil {
-			w.Approvals = []approvalDoc{}
-		}
 		for _, a := range w.Approvals {
 			if a.Actor != nil && !slices.Contains(w.DecidedBy, *a.Actor) {
 				w.DecidedBy = append(w.DecidedBy, *a.Actor)

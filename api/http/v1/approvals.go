@@ -2,6 +2,7 @@ package v1
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"strconv"
 
@@ -36,8 +37,8 @@ func approvalError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// serveApprovals is GET /v1/approvals: pending first (oldest request
-// first), then decided (newest decision first). status is pending,
+// serveApprovals is GET /v1/approvals: pending first (what expires first,
+// then the oldest request), then decided (newest decision first). status is pending,
 // decided, or one status (approved, denied, resolved, expired,
 // cancelled); agent, tool and run narrow; limit (100, at most 500) and
 // offset page.
@@ -71,10 +72,7 @@ func (s *Server) serveApprovals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctl := s.control(r)
-	out := approvalsPage{Approvals: make([]approvalDoc, 0, len(page.Approvals)), Total: page.Total, Pending: page.Pending, NextOffset: page.NextOffset}
-	for _, a := range page.Approvals {
-		out.Approvals = append(out.Approvals, ctl.approval(a))
-	}
+	out := approvalsPage{Approvals: ctl.approvalDocs(page.Approvals), Total: page.Total, Pending: page.Pending, NextOffset: page.NextOffset}
 	if ctl.unavailable(w, r) {
 		return
 	}
@@ -87,6 +85,9 @@ func (s *Server) serveApprovals(w http.ResponseWriter, r *http.Request) {
 type approvalDoc struct {
 	sessions.Approval
 	AgentVersion versionRef `json:"agent_version"`
+	// ActorName is the name of the key that decided, when the caller's
+	// scope covers that key.
+	ActorName string `json:"actor_name,omitempty"`
 }
 
 type approvalsPage struct {
@@ -97,21 +98,43 @@ type approvalsPage struct {
 }
 
 func (c *control) approval(a sessions.Approval) approvalDoc {
-	return approvalDoc{Approval: a, AgentVersion: *c.versionRef(a.Agent, a.AgentVersion)}
+	return c.approvalDocs([]sessions.Approval{a})[0]
 }
 
 func (c *control) approvalDocs(as []sessions.Approval) []approvalDoc {
-	if as == nil {
-		return nil
-	}
+	c.nameKeys(as)
 	out := make([]approvalDoc, len(as))
 	for i, a := range as {
-		out[i] = c.approval(a)
+		out[i] = approvalDoc{Approval: a, AgentVersion: *c.versionRef(a.Agent, a.AgentVersion)}
+		if a.Actor != nil && a.Actor.Kind == string(authz.Key) {
+			out[i].ActorName = c.keyNames[a.Actor.ID]
+		}
 	}
 	return out
 }
 
-// serveApproval is GET /v1/approvals/{id}.
+// nameKeys reads the names of the keys that decided the approvals, those
+// not asked for yet, in one read.
+func (c *control) nameKeys(as []sessions.Approval) {
+	var ask []string
+	for _, a := range as {
+		if a.Actor == nil || a.Actor.Kind != string(authz.Key) {
+			continue
+		}
+		if _, ok := c.keyNames[a.Actor.ID]; !ok {
+			c.keyNames[a.Actor.ID] = ""
+			ask = append(ask, a.Actor.ID)
+		}
+	}
+	if len(ask) == 0 || c.s.keys == nil || !c.controlled() || c.err != nil {
+		return
+	}
+	names, err := c.s.keys.Names(c.ctx, c.sc, ask)
+	c.fail(err)
+	maps.Copy(c.keyNames, names)
+}
+
+// serveApproval is GET /v1/approvals/{id}: the approval and its context.
 func (s *Server) serveApproval(w http.ResponseWriter, r *http.Request, id string) {
 	if !s.needLedger(w, r) {
 		return
@@ -122,7 +145,25 @@ func (s *Server) serveApproval(w http.ResponseWriter, r *http.Request, id string
 		approvalError(w, r, err)
 		return
 	}
-	writeJSON(w, r, http.StatusOK, s.control(r).approval(a))
+	ctl := s.control(r)
+	out := approvalDetail{approvalDoc: ctl.approval(a)}
+	if ctl.unavailable(w, r) {
+		return
+	}
+	within, err := s.withinApproval(r, a)
+	if err != nil {
+		approvalError(w, r, err)
+		return
+	}
+	ctl = s.control(within)
+	if out.Context, err = s.approvalContext(ctl, a, sc.ProjectLevel()); err != nil {
+		dbError(w, r, "context of approval", id, err)
+		return
+	}
+	if ctl.unavailable(w, r) {
+		return
+	}
+	writeJSON(w, r, http.StatusOK, out)
 }
 
 // serveApprovalDecision is POST /v1/approvals/{id}/decision: approve,
@@ -151,5 +192,10 @@ func (s *Server) serveApprovalDecision(w http.ResponseWriter, r *http.Request, i
 		approvalError(w, r, err)
 		return
 	}
-	writeJSON(w, r, http.StatusOK, s.control(r).approval(a))
+	ctl := s.control(r)
+	doc := ctl.approval(a)
+	if ctl.unavailable(w, r) {
+		return
+	}
+	writeJSON(w, r, http.StatusOK, doc)
 }

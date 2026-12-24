@@ -1523,7 +1523,7 @@ paths:
   /v1/approvals:
     get:
       operationId: listApprovals
-      summary: The calls runs parked on, pending first, then decided (newest decision first)
+      summary: The calls runs parked on, pending first (what expires first, then the oldest), then decided (newest decision first)
       description: >-
         A project-level credential (an operator, the Local principal, a
         project key) reads every tenant's approvals, as it reads their
@@ -1560,19 +1560,23 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string } }
     get:
       operationId: getApproval
-      summary: One approval
+      summary: One approval, with what a person reads to decide it
+      description: >-
+        approvals.read is enough for all of context: who may decide a call
+        reads the user's message, the steps before it and what it returned.
       x-weftbase-action: approvals.read
       responses:
         "200":
           description: The approval.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Approval" }
+              schema: { $ref: "#/components/schemas/ApprovalDetail" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/approvals/{id}/decision:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }

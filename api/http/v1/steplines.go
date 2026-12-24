@@ -148,11 +148,16 @@ func (s *Server) serveTurnSteps(w http.ResponseWriter, r *http.Request) {
 		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
 		return
 	}
-	of := linesOf{turn: &det, runs: turnRuns(det.Turn)}
+	s.serveLines(w, r, q, ofTurn(&det), stepLines{SessionID: key.ID, Namespace: key.Namespace, TurnKey: det.Key})
+}
+
+// ofTurn are the steps of a turn, each as the run that answered it.
+func ofTurn(det *obsdb.TurnDetail) linesOf {
+	of := linesOf{turn: det, runs: turnRuns(det.Turn)}
 	for _, st := range det.Steps {
 		of.steps = append(of.steps, of.stepAt(st, st.Runs[len(st.Runs)-1]))
 	}
-	s.serveLines(w, r, q, of, stepLines{SessionID: key.ID, Namespace: key.Namespace, TurnKey: det.Key})
+	return of
 }
 
 // serveRunSteps answers GET /v1/runs/{id}/steps.
@@ -161,51 +166,63 @@ func (s *Server) serveRunSteps(w http.ResponseWriter, r *http.Request, id string
 	if !ok {
 		return
 	}
-	det, err := s.db.Run(r.Context(), id)
+	det, turn, err := s.runInTurn(r.Context(), id)
+	var of linesOf
+	if err == nil {
+		of, err = s.ofRun(r.Context(), det, turn)
+	}
 	if err != nil {
 		dbError(w, r, "run", id, err)
 		return
 	}
-	turn, err := s.turnOf(r.Context(), det.RunRow)
-	if err == nil && turn != nil {
-		err = s.triedSteps(r.Context(), turn)
-	}
-	if err != nil {
-		dbError(w, r, "turn of run", id, err)
-		return
-	}
-	of := linesOf{turn: turn, alone: &det, runs: map[string]obsdb.RunRow{id: det.RunRow}}
 	doc := stepLines{RunID: id, SessionID: det.SessionID, Namespace: det.Namespace}
 	if turn != nil {
 		doc.TurnKey = turn.Key
-		if rows := turnRuns(turn.Turn); rows[id].ID != "" {
+	}
+	s.serveLines(w, r, q, of, doc)
+}
+
+// runInTurn is a run with the turn it is of, nil for none (turnOf).
+func (s *Server) runInTurn(ctx context.Context, id string) (det obsdb.RunDetail, turn *obsdb.TurnDetail, err error) {
+	if det, err = s.db.Run(ctx, id); err != nil {
+		return det, nil, err
+	}
+	if turn, err = s.turnOf(ctx, det.RunRow); err == nil && turn != nil {
+		err = s.triedSteps(ctx, turn)
+	}
+	return det, turn, err
+}
+
+// ofRun are the steps of one run, by its own numbers.
+func (s *Server) ofRun(ctx context.Context, det obsdb.RunDetail, turn *obsdb.TurnDetail) (linesOf, error) {
+	of := linesOf{turn: turn, alone: &det, runs: map[string]obsdb.RunRow{det.ID: det.RunRow}}
+	if turn != nil {
+		if rows := turnRuns(turn.Turn); rows[det.ID].ID != "" {
 			of.runs = rows
 			for _, st := range turn.Steps {
-				if slices.Contains(st.Runs, id) {
-					of.steps = append(of.steps, of.stepAt(st, id))
+				if slices.Contains(st.Runs, det.ID) {
+					of.steps = append(of.steps, of.stepAt(st, det.ID))
 				}
 			}
-			s.serveLines(w, r, q, of, doc)
-			return
+			return of, nil
 		}
 	}
 	// A run no turn has as its own: the steps it answered, and the one it
 	// tried after them.
 	first, n := ownFirst(det.RunRow), det.Steps
 	if det.Status != obsdb.StatusSucceeded {
-		recs, err := s.db.StepRecords(r.Context(), []obsdb.RunSteps{{Run: id, From: first + n, To: first + n + 1}})
+		recs, err := s.db.StepRecords(ctx, []obsdb.RunSteps{{Run: det.ID, From: first + n, To: first + n + 1}})
 		if err != nil {
-			dbError(w, r, "steps of run", id, err)
-			return
+			return of, err
 		}
-		if triedStep(recs[id], first+n) {
+		if triedStep(recs[det.ID], first+n) {
 			n++
 		}
 	}
 	for i := range min(n, obsdb.MaxSteps) {
-		of.steps = append(of.steps, lineAt{run: id, restarts: []string{}, own: first + i, inTurn: -1})
+		of.steps = append(of.steps, lineAt{run: det.ID, restarts: []string{}, own: first + i, inTurn: -1})
 	}
-	s.serveLines(w, r, q, of, doc)
+	return of, nil
 }
 
 // turnRuns are the turn's own runs by id, each with the one that resumed
@@ -808,8 +825,12 @@ func (b *lineBuilder) goesOn(m *madeStep) bool {
 		}
 		return false
 	}
-	_, lost := b.lost(m)
-	return m.sr.det.Status == obsdb.StatusRunning && b.lastOf(m.at) && !lost
+	if _, lost := b.lost(m); lost || !b.lastOf(m.at) {
+		return false
+	}
+	// The run that goes on from it runs the calls that were approved.
+	next, held := b.ctl.ledger[b.ctl.ledger[m.at.run].ResumedBy]
+	return m.sr.det.Status == obsdb.StatusRunning || held && !sessions.Terminal(next.Status)
 }
 
 // lost is the ledger's word for the step's run when its worker was lost
@@ -916,12 +937,14 @@ func (b *lineBuilder) call(m *madeStep, id string, open bool) callLine {
 		out.Args, out.ArgsBytes = cutText(args, callArgsMax), len(args)
 	}
 	sp, ran := m.spans.tools[id]
-	if ran {
+	if out.Name == "" {
+		out.Name, _ = sp.Attrs["gen_ai.tool.name"].(string)
+	}
+	// The span of a call the run stopped to wait for is of the wait: the
+	// tool has not run.
+	if ran = ran && !obsdb.AttrTrue(sp.Attrs, "weft.tool.pending"); ran {
 		out.Started, out.Finished = &sp.Start, &sp.End
 		out.ErrorType, _ = sp.Attrs["error.type"].(string)
-		if out.Name == "" {
-			out.Name, _ = sp.Attrs["gen_ai.tool.name"].(string)
-		}
 		if n, ok := attrInt64(sp.Attrs["weft.tool.result_bytes"]); ok {
 			out.ResultBytes = &n
 		}

@@ -26,6 +26,7 @@ import (
 	"github.com/weftbase/weftbase/store"
 	"github.com/weftbase/weftbase/store/sqlite"
 	"github.com/weftbase/weftbase/tenant"
+	"github.com/weftbase/weftbase/tenant/keys"
 )
 
 // The run views over a real ledger: how many times a page asks each
@@ -114,6 +115,8 @@ func (c *runCountingDB) SessionEvents(ctx context.Context, q obsdb.SessionEventQ
 
 type ledgerFixture struct {
 	reg     *registry.Registry
+	keys    *keys.Service
+	srv     *Server
 	control *countingRunner
 	traces  *runCountingDB
 	ledger  *sessions.Ledger
@@ -153,7 +156,9 @@ func ledgerOver(t testing.TB, tdb obsdb.DB, opts ...sessions.Option) *ledgerFixt
 	if _, err := reg.RegisterIn(ctx, f.s, "sha256:aaa", "binary", []registry.AgentSpec{{Name: "support", Manifest: body, ManifestHash: registry.ManifestHash(body)}}); err != nil {
 		t.Fatal(err)
 	}
-	f.h = New(DB(f.traces), Ledger(f.ledger), Registry(reg)).Handler()
+	f.keys = keys.New(f.control, log)
+	f.srv = New(DB(f.traces), Ledger(f.ledger), Registry(reg), Keys(f.keys))
+	f.h = f.srv.Handler()
 	return f
 }
 
