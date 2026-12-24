@@ -15,6 +15,7 @@
 //   (lib/span-kind.ts).
 
 import type { RunCompaction, Span } from "@/lib/api/types"
+import { serverNow } from "@/lib/clock"
 import { tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { LANES, assignLanes } from "@/lib/lanes"
@@ -479,7 +480,7 @@ export function compactionLabel(c: RunCompaction): string {
 /** buildTrace turns spans (and what the run page knows beside them)
  * into the tree the waterfall draws, at `input.now`. */
 export function buildTrace(input: TraceInput): TraceModel {
-  return withNow(buildStructure(input), input.now ?? Date.now())
+  return withNow(buildStructure(input), input.now ?? serverNow())
 }
 
 /** withNow ends every open row at `now` (never before its floor),

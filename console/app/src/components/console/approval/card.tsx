@@ -19,6 +19,7 @@ import {
   approvalVersion,
   argsSummary,
 } from "@/lib/approval-view"
+import { useAhead } from "@/lib/clock"
 import { count, dateTime } from "@/lib/format"
 import { sessionLink } from "@/lib/search"
 
@@ -35,6 +36,12 @@ import { cameOf, verdictOf } from "./words"
 
 /** How much of a text the server sends. */
 const TEXT_SENT = 4096
+
+/** How often the server is asked about a call whose time seems over. */
+const ASK_MS = 2000
+/** A call that the server says waits this long after its time does wait:
+ * then the clock here is wrong. The server closes one in a second or two. */
+const STILL_MS = 5000
 
 export interface DecisionCardProps {
   id: string
@@ -79,7 +86,13 @@ export function DecisionCard({
   const context = read?.context
   const gone = isNotFound(one.error)
   const left = useLeft(newest?.expires_at)
-  const over = status === "pending" && left !== undefined && left <= 0
+  const readAt = one.dataUpdatedAt + useAhead()
+  const past = status === "pending" && left !== undefined && left <= 0
+  const still =
+    past &&
+    read !== undefined &&
+    readAt > Date.parse(newest?.expires_at ?? "") + STILL_MS
+  const over = past && !still
   const settled = read !== undefined || one.error !== null
   const open = settled && status === "pending" && !over && !gone
   const decision = useDecision(
@@ -91,10 +104,15 @@ export function DecisionCard({
     status === "pending" ? undefined : (newest?.resumed_by ?? undefined)
   )
 
-  // It may have been decided in the same second: ask once more.
+  // Whether it is over, the server says: it may have been decided in the
+  // same second.
   const { refetch } = one
   React.useEffect(() => {
-    if (over) void refetch()
+    if (!over) return
+    const ask = () => void refetch({ cancelRefetch: false })
+    ask()
+    const timer = setInterval(ask, ASK_MS)
+    return () => clearInterval(timer)
   }, [over, refetch])
 
   const shown = drawn !== undefined
@@ -184,7 +202,7 @@ export function DecisionCard({
         asks={closed ? "asked to run" : "asks to run"}
         tool={tool}
         args={argsSummary(drawn.args)}
-        expires={closed ? undefined : newest.expires_at}
+        expires={closed || still ? undefined : newest.expires_at}
         state={
           closed &&
           !over && (

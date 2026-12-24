@@ -1,6 +1,7 @@
 import { ClockIcon } from "lucide-react"
 import * as React from "react"
 
+import { serverNow, useAhead } from "@/lib/clock"
 import { dateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -8,11 +9,12 @@ const MINUTE = 60_000
 
 /** useLeft: the milliseconds until `expires`; undefined when it never
  * does. It moves each minute, each second of the last one, and at the
- * end itself. */
+ * end itself, by the server's clock. */
 export function useLeft(expires: string | undefined): number | undefined {
   const [, tick] = React.useReducer((n: number) => n + 1, 0)
+  useAhead()
   const left =
-    expires === undefined ? undefined : Date.parse(expires) - Date.now()
+    expires === undefined ? undefined : Date.parse(expires) - serverNow()
   React.useEffect(() => {
     if (left === undefined || !(left > 0)) return
     const unit = left <= MINUTE ? 1000 : MINUTE

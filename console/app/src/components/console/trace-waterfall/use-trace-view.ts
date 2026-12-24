@@ -4,6 +4,8 @@
 
 import * as React from "react"
 
+import { serverNow } from "@/lib/clock"
+
 import { buildStructure, statsOf, withNow } from "./model"
 import type { TraceInput, TraceModel, TraceStats } from "./model"
 import { makeScale } from "./scale"
@@ -25,11 +27,11 @@ const TICK_MS = 200
 
 /** useNowWhile ticks while `on`, and keeps the last value after. */
 function useNowWhile(on: boolean, start?: number): number {
-  const [now, setNow] = React.useState(() => start ?? Date.now())
+  const [now, setNow] = React.useState(() => start ?? serverNow())
   React.useEffect(() => {
     if (!on) return
-    setNow(Date.now())
-    const t = setInterval(() => setNow(Date.now()), TICK_MS)
+    setNow(serverNow())
+    const t = setInterval(() => setNow(serverNow()), TICK_MS)
     return () => clearInterval(t)
   }, [on])
   return now
@@ -66,7 +68,7 @@ export function useTraceView(input: TraceInput): TraceView {
   const clock = useNowWhile(ticking, input.now)
   const now = ticking ? clock : input.now
   const model = React.useMemo(
-    () => withNow(structure, now ?? Date.now()),
+    () => withNow(structure, now ?? serverNow()),
     [structure, now]
   )
   const scale = React.useMemo(

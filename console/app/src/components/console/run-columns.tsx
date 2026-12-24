@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import type { RunRow } from "@/lib/api/types"
+import { serverNow } from "@/lib/clock"
 import { count, duration, tokens } from "@/lib/format"
 import {
   rowCause,
@@ -31,13 +32,13 @@ import { cn } from "@/lib/utils"
 /** A clock that ticks every second, only while something on screen is
  * still going (the shared 10 s clock is too coarse for "elapsed"). */
 function useSecond(on: boolean): number {
-  const [now, setNow] = React.useState(() => Date.now())
+  const [now, setNow] = React.useState(() => serverNow())
   React.useEffect(() => {
     if (!on) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
+    const t = setInterval(() => setNow(serverNow()), 1000)
     return () => clearInterval(t)
   }, [on])
-  return on ? Math.max(now, Date.now()) : now
+  return on ? Math.max(now, serverNow()) : now
 }
 
 const elapsed = (from: string, now: number) => {

@@ -11,6 +11,7 @@
 // - Ids are percent-encoded once per path segment: a child run id
 //   contains "/" (<parent>/<step>/<call>).
 
+import { hearDate } from "../clock"
 import { ApiError } from "./errors"
 import type {
   AdmitRequest,
@@ -119,6 +120,7 @@ async function request<T>(
   }, TIMEOUT_MS)
   const cancel = () => ctl.abort()
   signal?.addEventListener("abort", cancel)
+  const sent = Date.now()
   let res: Response
   try {
     res = await fetch(buildUrl(path, query), {
@@ -157,6 +159,8 @@ async function request<T>(
     }
     throw new ApiError(res.status, code, message, requestId)
   }
+  // Not of an error: a proxy may have written it, by its own clock.
+  hearDate(res.headers.get("Date"), sent, Date.now())
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }

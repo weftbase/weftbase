@@ -149,6 +149,9 @@ let broken: Set<string>
 let refusal: (() => Promise<Response>) | undefined
 let read: string[]
 let sent: { path: string; body: Record<string, unknown> }[]
+/** How far the server's clock is from this computer's; undefined: its
+ * answers do not say what time it is. */
+let ahead: number | undefined
 
 const meta = () => ({
   principal: {
@@ -159,7 +162,15 @@ const meta = () => ({
   },
 })
 const json = (body: unknown, status = 200) =>
-  Promise.resolve(new Response(JSON.stringify(body), { status }))
+  Promise.resolve(
+    new Response(JSON.stringify(body), {
+      status,
+      headers:
+        ahead === undefined
+          ? undefined
+          : { Date: new Date(Date.now() + ahead).toUTCString() },
+    })
+  )
 const error = (status: number, code: string) =>
   json({ error: { code, message: code } }, status)
 const OUTCOME = {
@@ -239,6 +250,7 @@ beforeEach(() => {
   refusal = undefined
   read = []
   sent = []
+  ahead = 0
   width(1400)
   vi.stubGlobal(
     "ResizeObserver",
@@ -668,6 +680,49 @@ it("says at once that the time is over, and takes the buttons away", async () =>
   const heard = within(card()).getByRole("status")
   expect(text(heard)).toMatch(/time is over/i)
 })
+
+const MIN = 60_000
+it.each([
+  ["ahead of", -20 * MIN],
+  ["behind", 20 * MIN],
+])(
+  "counts the time left by the server's clock: this one is %s it",
+  async (_, by) => {
+    ahead = by
+    const at = (ms: number) => new Date(Date.now() + by + ms).toISOString()
+    all = [ask("1", { expires_at: at(14.5 * MIN), requested_at: at(-6 * MIN) })]
+    await open("/approvals?id=1")
+    await ready()
+    await says(/14 min left/)
+    expect(text(rows()[0])).toMatch(/14 min left.*asked 6m ago/)
+  }
+)
+
+it("goes by the server when the time only seems to be over", async () => {
+  // Nothing says what time it is there, and there the call still waits.
+  ahead = undefined
+  all = [ask("1", { expires_at: new Date(Date.now() - 6 * MIN).toISOString() })]
+  await open("/approvals?id=1")
+  await ready()
+  expect(text(card())).not.toMatch(/time is over/i)
+})
+
+it("asks the server again until it says that the time is over", async () => {
+  all = [ask("1", { expires_at: new Date(Date.now() + 2500).toISOString() })]
+  await open("/approvals?id=1")
+  await ready()
+  await waitFor(() => expect(text(card())).toMatch(/Its time is over/), {
+    timeout: 5000,
+  })
+  Object.assign(all[0], {
+    status: "expired",
+    decided_at: new Date().toISOString(),
+    actor: { kind: "system" },
+  })
+  await waitFor(() => expect(text(card())).toMatch(/Nobody decided in time/), {
+    timeout: 5000,
+  })
+}, 10_000)
 
 it("names who decided, and never only a key", async () => {
   operatorDecides("1", { status: "approved" })

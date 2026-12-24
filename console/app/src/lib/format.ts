@@ -3,6 +3,7 @@
 // never a made-up zero.
 
 import type { CostFields } from "./api/types"
+import { serverNow } from "./clock"
 
 export const DASH = "—"
 
@@ -39,7 +40,7 @@ export function duration(ms: number | null | undefined): string {
 export function between(
   start: string | null | undefined,
   end: string | null | undefined,
-  now = Date.now()
+  now = serverNow()
 ): number | undefined {
   if (!start) return undefined
   const a = Date.parse(start)
@@ -95,7 +96,7 @@ export function percent(r: number | null | undefined): string {
 }
 
 /** ago is "now", "42s ago", "5m ago", "3h ago", "4d ago". */
-export function ago(isoTime: string, now = Date.now()): string {
+export function ago(isoTime: string, now = serverNow()): string {
   const s = Math.max(0, Math.round((now - Date.parse(isoTime)) / 1000))
   if (s < 5) return "now"
   if (s < 60) return `${s}s ago`

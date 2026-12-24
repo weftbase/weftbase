@@ -5,6 +5,7 @@ import { useNow } from "@/components/console/relative-time"
 import { StatusDot } from "@/components/console/status"
 import { useSteps } from "@/lib/api/steps"
 import { STATUS_LABEL } from "@/lib/api/status"
+import { serverNow } from "@/lib/clock"
 import { dateTime } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -210,7 +211,7 @@ export function TurnBlock({
         <span className="font-mono tabular-nums">
           {summaryParts(
             { ...turn, steps: steps?.total ?? turn.steps },
-            Math.max(now, Date.now())
+            Math.max(now, serverNow())
           ).join(" · ")}
         </span>
       </p>

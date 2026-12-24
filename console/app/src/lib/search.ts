@@ -12,6 +12,7 @@ import { useNavigate } from "@tanstack/react-router"
 
 import { FILTERABLE } from "./api/status"
 import type { SessionRef, TurnStatus } from "./api/types"
+import { serverNow } from "./clock"
 
 /** A status the runs list can filter on. */
 export type RunFilterStatus = (typeof FILTERABLE)[number]
@@ -57,7 +58,7 @@ const RANGE_MS: Record<Range, number> = {
 }
 /** sinceOf is the RFC 3339 start of a window, rounded down to the minute
  * so the query key (and the cache entry) is stable while a page is open. */
-export function sinceOf(range: Range, now = Date.now()): string {
+export function sinceOf(range: Range, now = serverNow()): string {
   const t = Math.floor((now - RANGE_MS[range]) / 60_000) * 60_000
   return new Date(t).toISOString()
 }

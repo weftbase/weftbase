@@ -3,6 +3,7 @@ import * as React from "react"
 import { useNow } from "@/components/console/relative-time"
 import { StatusBadge } from "@/components/console/status"
 import type { FamilyNode } from "@/lib/api/types"
+import { serverNow } from "@/lib/clock"
 import { cost, costNote, count, duration, tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -29,7 +30,7 @@ export function Agents({
   current?: FamilyNode
 }) {
   const { chosen, choose } = useWorkspace()
-  const now = Math.max(useNow(), Date.now())
+  const now = Math.max(useNow(), serverNow())
   const roving = useRoving<HTMLDivElement>("[role=treeitem]")
   const rows = React.useMemo(() => rowsOf(nodes), [nodes])
   const spans = React.useMemo(() => spansOf(nodes, now), [nodes, now])

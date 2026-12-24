@@ -13,6 +13,7 @@ import type {
   RunDetail,
   SessionDetail,
 } from "@/lib/api/types"
+import { serverNow } from "@/lib/clock"
 import { cost, costNote, count, duration, tokens } from "@/lib/format"
 import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -72,7 +73,7 @@ export function WorkspaceHeader({
   actions: React.ReactNode
 }) {
   const { session } = useWorkspace()
-  const now = Math.max(useNow(), Date.now())
+  const now = Math.max(useNow(), serverNow())
   const link = appUrl(runs.at(0)?.meta["weft.page_url"])
   return (
     <header className="flex flex-none flex-col gap-1 px-4 pt-2 pb-2.5">
