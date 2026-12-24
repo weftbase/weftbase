@@ -66,7 +66,7 @@ func TestReadsUseTheMetaUnion(t *testing.T) {
 	if !strings.Contains(inner, rowMetaJSON("t.")+` LIKE ?`) {
 		t.Errorf("runsInner's tag narrowing is not the idx_meta_kv expression:\n%s", inner)
 	}
-	if strings.Replace(runFinalColumns, rowMetaJSON("")+" AS Meta,", "Meta,", 1) != runColumns {
-		t.Errorf("runFinalColumns is not runColumns with Meta read from MetaKV:\n%s", runFinalColumns)
+	if strings.NewReplacer(rowMetaJSON("")+" AS Meta,", "Meta,", finalSteps, "Steps").Replace(runFinalColumns) != runColumns {
+		t.Errorf("runFinalColumns is not runColumns with Meta and Steps computed:\n%s", runFinalColumns)
 	}
 }

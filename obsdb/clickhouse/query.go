@@ -43,8 +43,9 @@ const runColumns = `RunId, ParentRunID, ParentCallID, TraceID, Agent, Provider, 
 
 // runFinalColumns is runColumns as a FINAL read selects them: Meta
 // read from the row's MetaKV (rowMetaJSON) — the union FINAL's merge
-// keeps — never the Meta column, one row's map (migration 0034).
-var runFinalColumns = strings.Replace(runColumns, "ForkedFrom, Meta,", "ForkedFrom, "+rowMetaJSON("")+" AS Meta,", 1)
+// keeps — never the Meta column, one row's map (migration 0034) — and
+// Steps as runSteps has them.
+var runFinalColumns = strings.NewReplacer("ForkedFrom, Meta,", "ForkedFrom, "+rowMetaJSON("")+" AS Meta,", "FirstStep, Steps,", "FirstStep, "+finalSteps+",").Replace(runColumns)
 
 // A run's metadata (migration 0034): the union of its rows' pairs,
 // MetaKV under maxMap — on a key two rows carry with different values
@@ -83,7 +84,7 @@ const runAggregates = `RunId, max(ParentRunID) AS ParentRunID, max(ParentCallID)
 	max(ForkedFrom) AS ForkedFrom,
 	` + metaUnion + ` AS Meta, min(Started) AS Started, max(Finished) AS Finished, max(LastSeen) AS LastSeen,
 	max(FinishedOK) AS FinishedOK, max(Failed) AS Failed, max(Err) AS Err,
-	min(FirstStep) AS FirstStep, max(Steps) AS Steps, max(Pending) AS Pending, max(StopReason) AS StopReason,
+	min(FirstStep) AS FirstStep, ` + runSteps + ` AS Steps, max(Pending) AS Pending, max(StopReason) AS StopReason,
 	max(InputTokens) AS InputTokens, max(OutputTokens) AS OutputTokens,
 	max(CachedInputTokens) AS CachedInputTokens, max(CacheWriteTokens) AS CacheWriteTokens,
 	max(ReasoningTokens) AS ReasoningTokens, max(DeltaCount) AS DeltaCount,
@@ -94,6 +95,13 @@ const runAggregates = `RunId, max(ParentRunID) AS ParentRunID, max(ParentCallID)
 	max(ErrorType) AS ErrorType, groupUniqArrayArray(Problems) AS Problems,
 	max(ResumedFrom) AS ResumedFrom, max(CallerRunID) AS CallerRunID, max(CallerCallID) AS CallerCallID,
 	max(DerivedMessages) AS DerivedMessages, max(CalledSubagent) AS CalledSubagent`
+
+// runSteps is how many steps a run answered: what its end says, or for
+// one whose end is not stored, those that ended; finalSteps is it of a
+// merged row.
+const finalSteps = `greatest(weft_runs.Steps, toInt32(weft_runs.StepEnd - ifNull(weft_runs.FirstStep, 0))) AS Steps`
+
+const runSteps = `toInt32(greatest(max(weft_runs.Steps), max(weft_runs.StepEnd) - ifNull(min(weft_runs.FirstStep), 0)))`
 
 // statusCase is the four-row table in SQL over weft_runs' columns: it
 // must agree with obsdb.DeriveStatus, whose test pins the boundaries —

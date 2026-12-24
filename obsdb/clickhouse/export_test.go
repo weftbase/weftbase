@@ -4,8 +4,8 @@ package clickhouse
 // rows it holds (one per embedded migration): the one place a new
 // migration bumps — every test that pins them reads these.
 const (
-	WantSchemaVersion = 1
-	WantSchemaThrough = "0001 the whole schema (the rebuild's squash)"
+	WantSchemaVersion = 2
+	WantSchemaThrough = "0002 where a run's ended steps end"
 )
 
 // WantMigrationRows is one obsdb_migrations row per embedded migration.

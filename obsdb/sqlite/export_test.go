@@ -4,5 +4,5 @@ package sqlite
 // bumps — every test that pins the version reads it.
 const (
 	WantSchemaVersion = 2
-	WantSchemaThrough = "0002 the indexes a step is read by"
+	WantSchemaThrough = "0002 the indexes a step is read by, and where the ended steps end"
 )

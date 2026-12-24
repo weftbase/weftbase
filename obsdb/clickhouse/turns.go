@@ -259,7 +259,7 @@ func (d *DB) linkNames(ctx context.Context, q obsdb.RunQuery, cut runsCut) (n li
 // as recorded.
 const narrowColumns = `RunId, max(ParentRunID) AS ParentRunID, max(CallerRunID) AS CallerRunID, max(ResumedFrom) AS ResumedFrom,
 	max(TraceID) AS TraceID, max(Agent) AS Agent, max(Namespace) AS Namespace, max(SessionID) AS SessionID, max(PublicID) AS PublicID,
-	max(Turn) AS Turn, min(FirstStep) AS FirstStep, max(Steps) AS Steps, max(Pending) AS Pending,
+	max(Turn) AS Turn, min(FirstStep) AS FirstStep, ` + runSteps + ` AS Steps, max(Pending) AS Pending,
 	max(StoppedBy) AS StoppedBy, max(ErrorType) AS ErrorType, min(Started) AS Started, max(LastSeen) AS LastSeen,
 	max(Finished) AS Finished, max(greatest(FinishedOK, RootEnded)) AS Ended, max(Failed) AS Failed,
 	max(Provider) AS Provider, max(Model) AS Model, max(Derived) AS Derived,

@@ -602,10 +602,7 @@ func (c *coster) row(rec obsdb.RunRow) runRow {
 	// marked usage_partial, and is priced like any usage.
 	partial := false
 	if rec.Status == obsdb.StatusRunning && rec.Usage == (core.Usage{}) && rec.ParentRunID == "" {
-		if steps, used := progress(c.ctx, c.db, rec.ID); steps > 0 {
-			rec.Usage, partial = used, true
-			rec.Steps = max(rec.Steps, steps)
-		}
+		rec.Usage, partial = progress(c.ctx, c.db, rec.ID)
 	}
 	out := row(rec)
 	out.UsagePartial = partial
@@ -622,12 +619,12 @@ func (c *coster) row(rec obsdb.RunRow) runRow {
 	return out
 }
 
-// progress is what a running run has done so far, from its step_finish
-// events: the steps that ended, and their usage.
-func progress(ctx context.Context, db obsdb.DB, id string) (steps int, used core.Usage) {
+// progress is the usage a running run has reported so far, in the
+// step_finish events of the steps that ended; false when none did.
+func progress(ctx context.Context, db obsdb.DB, id string) (used core.Usage, some bool) {
 	page, err := db.Events(ctx, id, -1, 5000)
 	if err != nil {
-		return 0, core.Usage{}
+		return core.Usage{}, false
 	}
 	for _, e := range page.Events {
 		var ev struct {
@@ -635,11 +632,10 @@ func progress(ctx context.Context, db obsdb.DB, id string) (steps int, used core
 			Usage core.Usage `json:"usage"`
 		}
 		if json.Unmarshal(e.Event, &ev) == nil && ev.Type == "step_finish" {
-			steps++
-			used = used.Add(ev.Usage)
+			used, some = used.Add(ev.Usage), true
 		}
 	}
-	return steps, used
+	return used, some
 }
 
 // fill sets a run row's cost blocks.

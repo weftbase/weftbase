@@ -407,3 +407,35 @@ func TestTakeResults(t *testing.T) {
 		}
 	}
 }
+
+// TestStepsOfLostRun: a run whose process died while a tool worked has
+// the steps that ended, and nothing says what became of the call.
+func TestStepsOfLostRun(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		writeHand(t, db, "r", time.Now().UTC().Add(-2*time.Hour), map[string]any{"weft.session.id": "s", "weft.turn": 1}, []handRec{
+			ev(0, `{"type":"run_start","id":"r"}`),
+			ev(1, `{"type":"step_start","index":0}`), ev(2, `{"type":"tool_start","call_id":"c0","name":"look","args":{}}`),
+			ev(3, `{"type":"tool_finish","call_id":"c0","name":"look","content":"found"}`),
+			ev(4, `{"type":"step_finish","index":0,"reason":"tool_calls","usage":{"input_tokens":10,"output_tokens":5}}`),
+			ev(5, `{"type":"step_start","index":1}`), ev(6, `{"type":"tool_start","call_id":"c1","name":"print","args":{}}`)})
+		h := New(DB(db)).Handler()
+		var run runRow
+		want200(t, h, "/v1/runs/r", &run)
+		var turns turnsDoc
+		want200(t, h, "/v1/sessions/s/turns", &turns)
+		if run.Steps != 1 || turns.Turns[0].Steps != 1 {
+			t.Errorf("the run says %d steps, its turn %d; one ended", run.Steps, turns.Turns[0].Steps)
+		}
+		turn := "/v1/sessions/s/turns/" + turns.Turns[0].Key + "/steps"
+		for _, at := range []string{turn, "/v1/runs/r/steps"} {
+			var one struct{ Step int }
+			want200(t, h, at+"/1", &one)
+			var doc stepLines
+			body := want200(t, h, at, &doc)
+			if doc.Total != 2 || len(doc.Steps) != 2 || doc.Steps[0].Status != stepOK || doc.Steps[0].Usage.InputTokens != 10 || doc.Steps[1].Status != stepUnknown ||
+				len(doc.Steps[1].Calls) != 1 || doc.Steps[1].Calls[0].Status != stepUnknown || doc.Steps[0].Calls[0].Status != stepOK {
+				t.Errorf("%s = %s", at, body)
+			}
+		}
+	})
+}

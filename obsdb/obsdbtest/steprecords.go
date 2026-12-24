@@ -2,6 +2,7 @@ package obsdbtest
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"reflect"
 	"slices"
@@ -182,4 +183,33 @@ func dump(r obsdb.StepRecords) string {
 		out += "event " + string(e.Event) + "\n"
 	}
 	return out
+}
+
+// endedSteps: a run whose end is not stored has the steps that ended,
+// counted from its first, in whatever order the records come.
+func endedSteps(open func(t *testing.T) obsdb.DB) func(*testing.T) {
+	return func(t *testing.T) {
+		db := open(t)
+		step := func(run string, pos int64, typ string, index int) obsdb.Record {
+			return record(run, "event", typ, pos, fmt.Sprintf(`{"type":%q,"index":%d}`, typ, index), map[string]any{"weft.step.index": int64(index)})
+		}
+		for _, recs := range [][]obsdb.Record{
+			{step("lost", 4, "step_finish", 5), step("done", 2, "step_finish", 0)},
+			{step("lost", 5, "step_start", 6), step("lost", 1, "step_start", 4), record("tried", "event", "run_start", 0, `{"type":"run_start","id":"tried"}`, nil)},
+			{step("lost", 2, "step_finish", 4), step("tried", 1, "step_start", 3), record("done", "event", "run_finish", 9, `{"type":"run_finish","steps":3}`, nil)},
+		} {
+			if err := db.Write(ctx(), obsdb.Batch{Records: recs}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for run, want := range map[string]int{"lost": 2, "tried": 0, "done": 3} {
+			got, err := db.Run(ctx(), run)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Steps != want {
+				t.Errorf("run %s has %d steps, want %d", run, got.Steps, want)
+			}
+		}
+	}
 }

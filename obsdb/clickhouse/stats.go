@@ -105,7 +105,7 @@ const statsAsked = `CREATE TEMPORARY TABLE asked ENGINE = Memory AS SELECT rid, 
 			FROM otel_traces WHERE TraceId IN (SELECT rtrace FROM sr WHERE rstep) AND RunId != '' AND (` + statsOp + `) = 'execute_tool' AND cStep >= 0
 			AND RunId NOT IN (SELECT n.RunId FROM weft_runs AS n WHERE n.IsRun = 1)) AS c
 		INNER JOIN (SELECT o.RunId AS oid, max(o.TraceID) AS otrace, toInt64(ifNull(min(o.FirstStep), -1)) AS ofirst, max(o.Namespace) AS ons, max(o.SessionID) AS osession,
-				min(o.Started) AS ostart, max(o.Steps) AS osteps, max(o.Turn) AS oturn, max(o.ParentRunID) AS oparent, max(o.CallerRunID) AS ocaller
+				min(o.Started) AS ostart, greatest(max(o.Steps), max(o.StepEnd) - ifNull(min(o.FirstStep), 0)) AS osteps, max(o.Turn) AS oturn, max(o.ParentRunID) AS oparent, max(o.CallerRunID) AS ocaller
 				FROM weft_runs AS o WHERE o.RunId IN (SELECT p.RunId FROM weft_runs AS p WHERE p.TraceID IN (SELECT rtrace FROM sr WHERE rstep))
 				GROUP BY o.RunId HAVING max(o.IsRun) = 1 AND osession != '' AND oturn > 0 AND oparent = '' AND ocaller = '') AS s ON s.otrace = c.cTrace
 		WHERE ofirst >= cStep GROUP BY cRun, cTrace, cStep, ons, osession) AS a

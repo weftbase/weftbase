@@ -746,7 +746,8 @@ func (d *DB) rebuildRuns(ctx context.Context, gone []obsdb.RunPart) error {
 		return nil
 	}
 	type view struct{ name, part, sel, cols string }
-	views := []view{{name: "weft_runs_traces_mv", part: spanPart}, {name: "weft_runs_logs_mv", part: logPart}}
+	views := []view{{name: "weft_runs_traces_mv", part: spanPart}, {name: "weft_runs_logs_mv", part: logPart},
+		{name: "weft_runs_steps_mv", part: `(RunId, TraceId, Namespace, SessionId)`}}
 	for i := range views {
 		v := &views[i]
 		if err := d.conn.QueryRow(ctx, `SELECT as_select, (SELECT arrayStringConcat(groupArray(name), ', ') FROM (SELECT name FROM system.columns
@@ -771,7 +772,7 @@ func (d *DB) rebuildRuns(ctx context.Context, gone []obsdb.RunPart) error {
 		if err := d.deleteByID(ctx, ids, `DELETE FROM weft_runs WHERE RunId IN (%s)`); err != nil {
 			return err
 		}
-		for _, v := range views { // both end in their WHERE
+		for _, v := range views { // each ends in its WHERE
 			if err := d.conn.Exec(ctx, `INSERT INTO weft_runs (`+v.cols+`) `+v.sel+` AND tupleElement(`+v.part+`, 1) IN (`+placeholders(len(ids))+`)
 				AND `+v.part+` NOT IN (`+tuples+`)`, append(anys(ids), args...)...); err != nil {
 				return fmt.Errorf("clickhouse: rebuild runs: %w", err)
