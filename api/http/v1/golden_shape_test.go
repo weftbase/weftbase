@@ -222,7 +222,7 @@ func TestGoldensMatchARealRun(t *testing.T) {
 		{"sessions.golden.json", "/v1/sessions", []string{".sessions[].cost_usd=<nil>", ".sessions[].summarizer_usage", ".sessions[].summarizer_cost", ".sessions[].failed_turns", ".sessions[].cost_partial"}},
 		{"session-orders.golden.json", "/v1/sessions/s_x", []string{".cost_usd=<nil>", ".summarizer_usage", ".summarizer_cost", ".failed_turns", ".cost_partial"}},
 		// The real session's one turn answered.
-		{"session-turns.golden.json", "/v1/sessions/s_x/turns", []string{".turns[].finished=<nil>", ".turns[].runs[].finished=<nil>", ".turns[].cost_usd=<nil>", ".turns[].duration_ms=<nil>", ".turns[].err"}},
+		{"session-turns.golden.json", "/v1/sessions/s_x/turns", []string{".turns[].finished=<nil>", ".turns[].cost_usd=<nil>", ".turns[].duration_ms=<nil>", ".turns[].err"}},
 		{"public.golden.json", "/v1/public/pub_x", nil},
 		{"session-public-id.golden.json", "/v1/sessions/s_x/public_id", nil},
 		// The step goldens are recorded from TestStepRoute's real run;

@@ -45,11 +45,11 @@ export function turnWaits(
 
 /** turnTraceInput: what the waterfall draws for a turn. */
 export function turnTraceInput(
-  { doc, spans, events }: TurnTrace,
+  { doc, runs, spans, events }: TurnTrace,
   me?: ActorLike
 ): TraceInput {
   const { turn, nested, compactions } = doc
-  const head = turn.runs[0]?.id
+  const head = turn.first_run_id ?? undefined
   const costs = new Map<string, CostLike>(
     nested.map((r) => [r.id, billOf([r])])
   )
@@ -65,7 +65,7 @@ export function turnTraceInput(
   return {
     spans,
     rootRunId: head,
-    chain: turn.runs.map((r) => r.id),
+    chain: runs,
     waits: turnWaits(turn, me),
     live: Object.entries(events).flatMap(([id, page]) =>
       liveCalls(id, models.get(id) ?? turn.model?.name, page, spans)

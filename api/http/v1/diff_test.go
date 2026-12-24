@@ -484,37 +484,25 @@ func TestDiffUnreadableTranscript(t *testing.T) {
 	}
 }
 
-// TestDiffWalkResumes: assembling a run's steps in order
-// starts each step's event walk where the last one stopped — never at
-// page 0 — and yields exactly what assembling each step alone does.
-func TestDiffWalkResumes(t *testing.T) {
+// TestStepAlone: a step assembled from its own records alone is the step
+// assembled from the whole run's.
+func TestStepAlone(t *testing.T) {
 	ts, srv := requestsServer(t)
 	recordStepsRun(t, ts.URL, "r_walk", nil)
 	fetchJSON(t, ts, "/v1/runs/r_walk", func(b string) bool {
 		return strings.Contains(b, `"request_count":6`) && strings.Contains(b, `"id":"r_walk/1/c_sub"`)
 	})
 	ctx := context.Background()
-	seq, err := srv.loadStepRun(ctx, "r_walk")
+	seq, err := srv.loadStepRun(ctx, "r_walk", 0, allSteps)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for n := range 3 {
-		if n > 0 {
-			r := seq.resume
-			if r == nil || r.n != n {
-				t.Fatalf("before step %d resume = %+v, want a point for step %d", n, r, n)
-			}
-			var h eventHead
-			_ = json.Unmarshal(seq.pages[r.pi].Events[r.i].Event, &h)
-			if h.Type != "step_start" || h.Index != n {
-				t.Errorf("step %d resumes at a %s of step %d, want its step_start", n, h.Type, h.Index)
-			}
-		}
 		got, err := seq.assembleStep(n)
 		if err != nil {
 			t.Fatal(err)
 		}
-		alone, err := srv.loadStepRun(ctx, "r_walk")
+		alone, err := srv.loadStepRun(ctx, "r_walk", n-1, n+1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -560,11 +548,9 @@ func TestCanonicalJSON(t *testing.T) {
 	}
 }
 
-// TestDiffWalkResumesPastLostStepStart: step 1's step_start was
-// dropped from a 3-step run. Assembled in sequence (each walk resuming
-// where the last stopped), every step equals the same step assembled
-// alone, and step 2 is still found by its step_start.
-func TestDiffWalkResumesPastLostStepStart(t *testing.T) {
+// TestStepAloneBesideLostStepStart: the same with step 1's step_start
+// dropped from a 3-step run; step 2 is still found by its step_start.
+func TestStepAloneBesideLostStepStart(t *testing.T) {
 	_, srv := requestsServer(t)
 	const id = "r_lost3"
 	writeHand(t, srv.db, id, time.Now().UTC(), map[string]any{}, []handRec{
@@ -582,7 +568,7 @@ func TestDiffWalkResumesPastLostStepStart(t *testing.T) {
 		ev(11, `{"type":"run_finish","run_id":"r_lost3","usage":{"input_tokens":3,"output_tokens":3},"steps":3}`),
 	})
 	ctx := context.Background()
-	seq, err := srv.loadStepRun(ctx, id)
+	seq, err := srv.loadStepRun(ctx, id, 0, allSteps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -591,7 +577,7 @@ func TestDiffWalkResumesPastLostStepStart(t *testing.T) {
 		if err != nil {
 			t.Fatalf("step %d in sequence: %v", n, err)
 		}
-		alone, err := srv.loadStepRun(ctx, id)
+		alone, err := srv.loadStepRun(ctx, id, n-1, n+1)
 		if err != nil {
 			t.Fatal(err)
 		}

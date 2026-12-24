@@ -306,10 +306,16 @@ derives a run's state itself (`api/http/v1/runview.go`):
   `GET /v1/agents/{name}`, `GET /v1/agents/{name}/versions/{a}/diff/{b}`
   and `GET /v1/tools`.
 - Every session route and the statistics read a session's turns from one
-  fold (`obsdb/internal/turns`), with their status, their runs and their
-  bill (`obsdb.Bill`). `GET /v1/sessions/{id}/turns` has the turns with
-  their runs, `/turns/{turn}` one of them, `/conversation` what was said
-  and done in each.
+  fold (`obsdb/internal/turns`), with their status and their bill
+  (`obsdb.Bill`). It reads narrow rows of every run of the session, and
+  whole ones only of a turn's first and last run and of those that wait.
+  `GET /v1/sessions/{id}/turns` has the turns, `/turns/{turn}` one of
+  them, `/conversation` what was said in each.
+- Steps are read in pages (`api/http/v1/steplines.go`), at a turn's
+  address and at a run's: `obsdb.DB.StepRecords` reads the spans, events
+  and messages of the page's steps alone, and one run's input holds the
+  results of the calls. What went wrong is listed by
+  `api/http/v1/issues.go`, whose rows the `issues` figures count.
 
 `GET /v1/events` replays the outbox from its start by default;
 `after=now` starts at the tail.

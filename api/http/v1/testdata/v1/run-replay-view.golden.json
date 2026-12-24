@@ -24,6 +24,7 @@
   "started": "2020-01-01T09:00:00.123Z",
   "finished": "2020-01-01T09:00:02.123Z",
   "last_seen": "(norm)",
+  "issues": 0,
   "err": "",
   "steps": 1,
   "pending": 0,

@@ -228,11 +228,7 @@ func (s *Server) heldByRun(ctx context.Context, rec obsdb.RunRow, first int) ([]
 		}
 		return out, nil
 	}
-	sr, err := s.loadStepRun(ctx, rec.ID)
-	if err != nil {
-		return nil, err
-	}
-	calls, err := sr.waitingCalls()
+	calls, err := s.waitingCalls(ctx, rec)
 	if err != nil {
 		return nil, err
 	}
@@ -252,28 +248,23 @@ func (s *Server) heldByRun(ctx context.Context, rec obsdb.RunRow, first int) ([]
 }
 
 // waitingCalls are the calls the run ended waiting for, by its
-// run_finish.
-func (sr *stepRun) waitingCalls() ([]core.ToolCallPart, error) {
-	for i := 0; ; i++ {
-		page, err := sr.eventPage(i)
-		if err != nil {
-			return nil, err
-		}
-		for _, pe := range page.Events {
-			var h eventHead
-			if json.Unmarshal(pe.Event, &h) != nil || h.Type != "run_finish" {
-				continue
-			}
-			var out []core.ToolCallPart
+// run_finish; rec is a row of a turn.
+func (s *Server) waitingCalls(ctx context.Context, rec obsdb.RunRow) ([]core.ToolCallPart, error) {
+	last := ownStep(rec, max(rec.FirstStep, 0)+max(rec.Steps-1, 0))
+	recs, err := s.db.StepRecords(ctx, []obsdb.RunSteps{{Run: rec.ID, From: last, To: allSteps}})
+	if err != nil {
+		return nil, err
+	}
+	var out []core.ToolCallPart
+	for _, pe := range recs[rec.ID].Events {
+		var h eventHead
+		if json.Unmarshal(pe.Event, &h) == nil && h.Type == "run_finish" {
 			for _, a := range h.Approvals {
 				out = append(out, a.Call)
 			}
-			return out, nil
-		}
-		if page.NextAfter == nil {
-			return nil, nil
 		}
 	}
+	return out, nil
 }
 
 // turnWaits are the turn's held calls, in the order they were asked
@@ -425,20 +416,12 @@ func sessionDecisions(rec obsdb.RunRow, approvals []obsdb.Approval) *decisionDoc
 // what the run's own records and its resume tell. A session's step has
 // them from its turn already (assembleStep).
 func (s *Server) stepHolds(ctl *control, rec obsdb.RunRow, n int, doc *stepDoc) error {
-	if rec.Pending == 0 || n != ownFirstStep(rec)+max(rec.Steps-1, 0) {
+	if n != ownFirst(rec)+max(rec.Steps-1, 0) {
 		return nil
 	}
-	var held []heldCall
-	if ctl.controlled() {
-		for _, a := range ctl.approvalsFor(rec.ID)[rec.ID] {
-			held = append(held, heldInLedger(a, n))
-		}
-	}
-	if len(held) == 0 {
-		var err error
-		if held, err = s.heldByRun(ctl.ctx, rec, ownFirstStep(rec)); err != nil {
-			return err
-		}
+	held, err := s.heldIn(ctl, rec)
+	if err != nil {
+		return err
 	}
 	for i := range doc.ToolCalls {
 		c := &doc.ToolCalls[i]
@@ -449,6 +432,23 @@ func (s *Server) stepHolds(ctl *control, rec obsdb.RunRow, n int, doc *stepDoc) 
 		}
 	}
 	return nil
+}
+
+// heldIn are the calls a run stopped to wait for, in its last step, by
+// its own numbers.
+func (s *Server) heldIn(ctl *control, rec obsdb.RunRow) (held []heldCall, err error) {
+	if rec.Pending == 0 {
+		return nil, nil
+	}
+	if ctl.controlled() {
+		for _, a := range ctl.approvalsFor(rec.ID)[rec.ID] {
+			held = append(held, heldInLedger(a, ownFirst(rec)+max(rec.Steps-1, 0)))
+		}
+	}
+	if len(held) == 0 {
+		return s.heldByRun(ctl.ctx, rec, ownFirst(rec))
+	}
+	return held, nil
 }
 
 // hold adds one approval to a step's call, whose arguments it has.

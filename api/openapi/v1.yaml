@@ -738,6 +738,55 @@ paths:
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
         "501": { $ref: "#/components/responses/Error" }
+  /v1/runs/{id}/steps:
+    get:
+      operationId: listRunSteps
+      summary: A run's steps, one line each, paged
+      description: >-
+        The lines of GET /v1/sessions/{id}/turns/{turn}/steps for one run, by
+        the run's own numbers (own_first_step).
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/RunID"
+        - $ref: "#/components/parameters/StepFrom"
+        - $ref: "#/components/parameters/StepLimit"
+        - $ref: "#/components/parameters/StepTail"
+        - $ref: "#/components/parameters/StepTool"
+        - $ref: "#/components/parameters/StepInclude"
+      responses:
+        "200":
+          description: A page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StepLines" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/runs/{id}/issues:
+    get:
+      operationId: listRunIssues
+      summary: What went wrong in a run, paged
+      description: >-
+        The rows a run's issues figure counts. A call that its session denied
+        is an issue of its turn: GET /v1/sessions/{id}/issues.
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/RunID"
+        - $ref: "#/components/parameters/IssueLimit"
+        - $ref: "#/components/parameters/IssueOffset"
+      responses:
+        "200":
+          description: A page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuesPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/runs/{id}/steps/{n}:
     get:
       operationId: getRunStep
@@ -971,6 +1020,7 @@ paths:
         - $ref: "#/components/parameters/TurnOffset"
         - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 500, default: 50 } }
         - $ref: "#/components/parameters/Tail"
+        - $ref: "#/components/parameters/AtTurn"
       responses:
         "200":
           description: A page of turns.
@@ -985,7 +1035,7 @@ paths:
   /v1/sessions/{id}/turns/{turn}:
     get:
       operationId: getSessionTurn
-      summary: One turn, its steps and the runs its tools started
+      summary: One turn and the runs its tools started
       x-weftbase-action: sessions.read
       parameters:
         - $ref: "#/components/parameters/SessionID"
@@ -997,6 +1047,35 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TurnDoc" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/sessions/{id}/turns/{turn}/steps:
+    get:
+      operationId: listTurnSteps
+      summary: A turn's steps, one line each, paged
+      description: >-
+        Each model step with its calls: what became of it, the start of what
+        was written and asked, the first line of each result. One step whole
+        is /steps/{n}.
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - $ref: "#/components/parameters/TurnKey"
+        - $ref: "#/components/parameters/StepFrom"
+        - $ref: "#/components/parameters/StepLimit"
+        - $ref: "#/components/parameters/StepTail"
+        - $ref: "#/components/parameters/StepTool"
+        - $ref: "#/components/parameters/StepInclude"
+      responses:
+        "200":
+          description: A page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StepLines" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
@@ -1027,6 +1106,33 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
+  /v1/sessions/{id}/issues:
+    get:
+      operationId: listSessionIssues
+      summary: What went wrong in a session, paged
+      description: >-
+        One row for each thing that went wrong in the turns, in their order:
+        a run's, a turn's and a step's issues figure counts these rows. What
+        the runs that tools started ran into is on their own lists. The app's
+        own log lines are no issues: a run has log_warn and log_error.
+      x-weftbase-action: runs.content
+      parameters:
+        - $ref: "#/components/parameters/SessionID"
+        - $ref: "#/components/parameters/Namespace"
+        - { name: turn, in: query, description: "Only this turn (its key)'s; 404 when the session has no such turn.", schema: { type: string } }
+        - $ref: "#/components/parameters/IssueLimit"
+        - $ref: "#/components/parameters/IssueOffset"
+      responses:
+        "200":
+          description: A page.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuesPage" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /v1/sessions/{id}/public_id:
     get:
       operationId: getSessionPublicID
@@ -1056,6 +1162,7 @@ paths:
         - $ref: "#/components/parameters/TurnOffset"
         - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 500, default: 50 } }
         - $ref: "#/components/parameters/Tail"
+        - $ref: "#/components/parameters/AtTurn"
       responses:
         "200":
           description: A page of the timeline.
@@ -1524,6 +1631,7 @@ paths:
         - $ref: "#/components/parameters/TurnOffset"
         - { name: limit, in: query, schema: { type: integer, minimum: 0, maximum: 100, default: 20 } }
         - $ref: "#/components/parameters/Tail"
+        - $ref: "#/components/parameters/AtTurn"
       responses:
         "200":
           description: The conversation.
@@ -1583,6 +1691,43 @@ components:
       name: offset
       in: query
       description: How many turns to skip, from the session's first.
+      schema: { type: integer, minimum: 0, default: 0 }
+    AtTurn:
+      name: at
+      in: query
+      description: "The page that holds this turn (its key); offset in the answer says where. Not with offset or tail; 404 when the session has no such turn."
+      schema: { type: string }
+    StepFrom:
+      name: from
+      in: query
+      description: "The step the page begins at, or the next one listed. Not with tail."
+      schema: { type: integer, minimum: 0, default: 0 }
+    StepLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 100 }
+    StepTail:
+      name: tail
+      in: query
+      description: "True: the newest page (the last limit steps)."
+      schema: { type: boolean }
+    StepTool:
+      name: tool
+      in: query
+      description: Only the steps that called a tool with this in its name, in any case.
+      schema: { type: string }
+    StepInclude:
+      name: include
+      in: query
+      description: "spans: the spans of the page's steps and of the runs their calls started, at any depth."
+      schema: { type: string, enum: [spans] }
+    IssueLimit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+    IssueOffset:
+      name: offset
+      in: query
       schema: { type: integer, minimum: 0, default: 0 }
     Tail:
       name: tail
@@ -2001,7 +2146,7 @@ components:
         trace store's. Under a caller without
         runs.content (restricted keys, later) prompt_preview and the
         meta key weft.session.title are left out.
-      required: [status, id, parent_run_id, agent, started, steps, usage, cost_known]
+      required: [status, id, parent_run_id, agent, started, steps, issues, usage, cost_known]
       properties:
         agent_version: { $ref: "#/components/schemas/VersionRef" }
         resolved_via: { type: string, description: "label:<name> | latest | pin | migrate (a run the ledger admitted)" }
@@ -2017,6 +2162,7 @@ components:
         cancel_cause: { type: string }
         error_type: { type: string }
         settling: { type: boolean }
+        issues: { type: integer, description: "Rows of /v1/runs/{id}/issues." }
         id: { type: string }
         parent_run_id: { type: string }
         parent_call_id: { type: string }
@@ -2480,28 +2626,20 @@ components:
         badge: { type: string }
         reason: { type: string }
         fix: { type: string }
-    TurnRun:
-      type: object
-      required: [id, status, steps, started, finished]
-      properties:
-        id: { type: string }
-        status: { $ref: "#/components/schemas/RunStatus" }
-        first_step: { type: integer, description: "The place of its first step in the turn; absent for a run that named no step." }
-        steps: { type: integer }
-        stopped_by: { type: string }
-        resumed_from: { type: string }
-        started: { type: string, format: date-time }
-        finished: { type: [string, "null"], format: date-time }
     TurnRow:
       type: object
-      required: [key, turn, status, runs, steps, started, finished, last_seen, waits, duration_ms, waited_ms, usage, cost_usd, cost_known, cache]
+      required: [key, turn, position, status, run_count, first_run_id, last_run_id, steps, issues, started, finished, last_seen, waits, duration_ms, waited_ms, usage, cost_usd, cost_known, cache]
       properties:
         key: { type: string, description: "The turn's stable name: what every route takes as {turn}." }
         turn: { type: integer, description: "Its number, which can repeat; 0: the session numbers none." }
+        position: { type: integer, minimum: 1, description: "Its place in the session, from 1." }
         status: { $ref: "#/components/schemas/TurnStatus" }
         agent: { type: string }
-        runs: { type: array, items: { $ref: "#/components/schemas/TurnRun" }, description: "The turn's own runs in step order, every attempt of a step included; none for a dropped message, and for a turn only the run ledger holds yet." }
+        run_count: { type: integer, description: "Its own runs, every attempt of a step included; 0 for a dropped message, and for a turn only the run ledger holds yet." }
+        first_run_id: { type: [string, "null"] }
+        last_run_id: { type: [string, "null"], description: "The first and the last of them, by step; null when none ran. Every step's: /v1/sessions/{id}/turns/{turn}/steps." }
         steps: { type: integer, description: "The turn's model steps." }
+        issues: { type: integer, description: "Rows of /v1/sessions/{id}/issues?turn=." }
         started: { type: string, format: date-time, description: "When it began (a dropped message's: when it was dropped)." }
         finished: { type: [string, "null"], format: date-time, description: "Null until it is over, and when no end is stored." }
         last_seen: { type: string, format: date-time }
@@ -2563,24 +2701,109 @@ components:
         marks_unknown: { type: boolean, description: "The session's records could not be read: no turn says its session_compactions, delegated_sessions or ended_by." }
     TurnDoc:
       type: object
-      required: [session_id, turn, steps, nested, compactions]
+      required: [session_id, turn, nested, compactions]
       properties:
         session_id: { type: string }
         namespace: { type: string, description: Absent for the empty one. }
         turn: { $ref: "#/components/schemas/TurnRow" }
-        steps:
-          type: array
-          description: The turn's model steps in order. An index that is not here is not stored.
-          items:
-            type: object
-            required: [step, run_id, attempts]
-            properties:
-              step: { type: integer }
-              run_id: { type: string, description: The run of its last attempt. }
-              attempts: { type: array, items: { type: string }, description: "Every run that tried the step, oldest first." }
         nested: { type: array, items: { $ref: "#/components/schemas/RunRow" }, description: "The runs its tools started, at any depth, by start (at most 200); parent_step says under which step." }
         nested_more: { type: boolean }
         compactions: { type: array, items: { $ref: "#/components/schemas/RunCompaction" } }
+    StepLines:
+      type: object
+      required: [total, prev_from, next_from, steps]
+      properties:
+        session_id: { type: string, description: Absent for a run of no session. }
+        namespace: { type: string, description: Absent for the empty one. }
+        turn_key: { type: string }
+        run_id: { type: string, description: "At a run's address only." }
+        total: { type: integer, description: The stored steps that match. }
+        prev_from: { type: [integer, "null"], description: "from of the page before this one; null: none." }
+        next_from: { type: [integer, "null"] }
+        steps: { type: array, items: { $ref: "#/components/schemas/StepLine" }, description: "In order. A step that is not here is not stored." }
+        spans: { type: array, items: { $ref: "#/components/schemas/Span" }, description: "With include=spans." }
+        spans_more: { type: boolean, description: "There are more spans than one answer has (5,000)." }
+    StepLine:
+      type: object
+      required: [step, run_id, restarts, status, started, finished, latency_ms, model, usage, cost_usd, cost_known, cache, tries, issues, text, text_bytes, calls]
+      properties:
+        step: { type: integer, description: "Its index: the turn's at the turn's address, the run's own at the run's." }
+        run_id: { type: string }
+        restarts: { type: array, items: { type: string }, description: "The other runs that tried the step, oldest first." }
+        status: { type: string, enum: [ok, error, waiting, running, unknown], description: "unknown: the records stop inside the step." }
+        error: { type: string, description: "The first line of the recorded error, at most 200 characters." }
+        error_type: { type: string }
+        started: { type: [string, "null"], format: date-time }
+        finished: { type: [string, "null"], format: date-time, description: "Null: no end of it is recorded." }
+        latency_ms: { type: [integer, "null"], description: "Null: not measured." }
+        model: { $ref: "#/components/schemas/StepModel" }
+        usage: { $ref: "#/components/schemas/Usage" }
+        cost_usd: { type: [number, "null"] }
+        cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        tries: { type: integer, minimum: 1, description: How often the model was called for it. }
+        issues: { type: integer, description: "The rows of the issues list that are of the step." }
+        text: { type: [string, "null"], description: "What the agent wrote, the first 4 KiB; null: not recorded." }
+        text_bytes: { type: integer }
+        manifest_hash: { type: string }
+        instructions_hash: { type: string }
+        agent_version: { $ref: "#/components/schemas/VersionRef" }
+        calls: { type: array, items: { $ref: "#/components/schemas/CallLine" } }
+    CallLine:
+      type: object
+      required: [call_id, name, status, args, args_bytes, result_line, result_bytes, started, finished, child, waits]
+      properties:
+        call_id: { type: string }
+        name: { type: string }
+        status: { type: string, enum: [ok, error, denied, waiting, running, unknown], description: "unknown: no record says whether the tool did its work." }
+        args: { type: [string, "null"], description: "As recorded, the first 2 KiB; null: not recorded." }
+        args_bytes: { type: integer }
+        result_line: { type: [string, "null"], description: "The first line of the result that is not blank, at most 200 characters; null: no result is recorded." }
+        result_bytes: { type: [integer, "null"] }
+        error_type: { type: string }
+        started: { type: [string, "null"], format: date-time, description: "Null: no record says that it started." }
+        finished: { type: [string, "null"], format: date-time }
+        child:
+          type: [object, "null"]
+          description: The run or the helper session it started.
+          properties:
+            run_id: { type: string }
+            session_id: { type: string }
+            namespace: { type: string }
+            agent: { type: string }
+        waits: { type: array, items: { $ref: "#/components/schemas/HeldCall" }, description: What was asked about it and decided. }
+    IssuesPage:
+      type: object
+      required: [total, next_offset, issues]
+      properties:
+        total: { type: integer }
+        next_offset: { type: [integer, "null"] }
+        issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+    Issue:
+      type: object
+      required: [kind, step, run_id, agent, at, text]
+      properties:
+        kind:
+          type: string
+          enum: [run_failed, tool_failed, unknown, denied, retried, fallback, truncated, repaired, observer_failed]
+          description: >-
+            unknown: a call was cut off, and no record says whether the tool
+            did its work. retried: a try of a model call that failed and was
+            followed by another. observer_failed: code that watched the run
+            panicked; the run went on. A cancelled run is no issue.
+        turn_key: { type: string }
+        position: { type: integer, description: "The turn's place in the session, from 1." }
+        step: { type: [integer, "null"], description: "In the turn; the run's own for a run of no turn. Null for what no step did, or when the records do not say." }
+        run_id: { type: [string, "null"] }
+        call_id: { type: string }
+        tool: { type: string }
+        agent: { type: string }
+        at: { type: string, format: date-time }
+        text: { type: [string, "null"], description: "The first line of the recorded error or reason, at most 200 characters; null: none recorded." }
     Step:
       type: object
       additionalProperties: true

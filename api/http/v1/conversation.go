@@ -12,7 +12,7 @@ import (
 
 // conversationDoc is GET /v1/sessions/{id}/conversation: the session as
 // a person reads it, one entry per turn in the order they began. Paged
-// by turn: limit (20, at most 100), offset and tail.
+// by turn: limit (20, at most 100), offset, tail and at.
 type conversationDoc struct {
 	sessionHead
 	turnCursor
@@ -126,7 +126,7 @@ func (s *Server) serveSessionConversation(w http.ResponseWriter, r *http.Request
 // conversationTurn is the page's turn i; said are its runs' transcripts,
 // the first's with its input.
 func (s *Server) conversationTurn(p *turnPage, i int, said map[string][]obsdb.TranscriptBatch) conversationTurn {
-	runs := p.runs[i]
+	runs := p.turns[i].Runs
 	t := conversationTurn{turnRow: p.rows[i], Input: p.rows[i].PromptPreview, Marks: []sessionEntry{}}
 	if len(runs) == 0 {
 		if in := p.ctl.ledger[p.turns[i].Key].Input; in != nil {

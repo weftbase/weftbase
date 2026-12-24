@@ -398,7 +398,7 @@ func lineageOffsets(a, b []forkLink) (source string, offA, offB int, ok bool) {
 // reduces each to its compared columns. The steps are the ordinals
 // assembleStep answers, from the run's first until one it does not.
 func (s *Server) diffSteps(r *http.Request, id string) (diffRunSteps, error) {
-	sr, err := s.loadStepRun(r.Context(), id)
+	sr, err := s.loadStepRun(r.Context(), id, 0, allSteps)
 	if err != nil {
 		return diffRunSteps{}, err
 	}
@@ -423,9 +423,7 @@ func (s *Server) diffSteps(r *http.Request, id string) (diffRunSteps, error) {
 			return diffRunSteps{}, err
 		}
 		if texts == nil {
-			if texts, readable, err = stepTexts(sr); err != nil {
-				return diffRunSteps{}, err
-			}
+			texts, readable = stepTexts(sr.recs.Messages)
 		}
 		side := diffSideOf(doc, texts[n], readable)
 		if sr.det.Derived {
@@ -443,19 +441,15 @@ func (s *Server) diffSteps(r *http.Request, id string) (diffRunSteps, error) {
 func isNoStep(err error) bool { return errors.Is(err, errNoStep) }
 
 // stepTexts is each step's assistant text from the run's transcript
-// (the transcript route's records, read once): the text parts of the
+// (the transcript route's records): the text parts of the
 // step's assistant messages, joined by a newline. A step with no
 // assistant message stored is absent. readable is false when a
 // messages body does not parse: then no step's text is known.
-func stepTexts(sr *stepRun) (texts map[int]*string, readable bool, err error) {
-	batches, err := sr.transcript()
-	if err != nil {
-		return nil, false, err
-	}
+func stepTexts(batches []obsdb.TranscriptBatch) (texts map[int]*string, readable bool) {
 	out := map[int]*string{}
 	msgs, err := runSteps(batches)
 	if err != nil {
-		return out, false, nil
+		return out, false
 	}
 	for _, m := range msgs {
 		if m.msg.Role != core.RoleAssistant {
@@ -475,7 +469,7 @@ func stepTexts(sr *stepRun) (texts map[int]*string, readable bool, err error) {
 		}
 		out[m.step] = &t
 	}
-	return out, true, nil
+	return out, true
 }
 
 // diffSideOf reduces one assembled step. readable is stepTexts'.

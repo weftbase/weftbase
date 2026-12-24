@@ -10,18 +10,14 @@
     {
       "key": "3c28f84d65e78e1ef0eb3908ad7fe824",
       "turn": 1,
+      "position": 1,
       "status": "succeeded",
       "agent": "acme-support",
-      "runs": [
-        {
-          "id": "s_acme-t1",
-          "status": "succeeded",
-          "steps": 1,
-          "started": "2020-01-01T09:00:10.123Z",
-          "finished": "2020-01-01T09:00:12.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "s_acme-t1",
+      "last_run_id": "s_acme-t1",
       "steps": 1,
+      "issues": 1,
       "started": "2020-01-01T09:00:10.123Z",
       "finished": "2020-01-01T09:00:12.123Z",
       "last_seen": "2020-01-01T09:00:12.123Z",
@@ -71,18 +67,14 @@
     {
       "key": "b5df99ec9f3820e395208396f38dd0ec",
       "turn": 2,
+      "position": 2,
       "status": "succeeded",
       "agent": "acme-support",
-      "runs": [
-        {
-          "id": "s_acme-t2",
-          "status": "succeeded",
-          "steps": 1,
-          "started": "2020-01-01T09:00:20.123Z",
-          "finished": "2020-01-01T09:00:22.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "s_acme-t2",
+      "last_run_id": "s_acme-t2",
       "steps": 1,
+      "issues": 0,
       "started": "2020-01-01T09:00:20.123Z",
       "finished": "2020-01-01T09:00:22.123Z",
       "last_seen": "2020-01-01T09:00:22.123Z",
@@ -104,18 +96,14 @@
     {
       "key": "7ec385458c3793351a32836a4e43dd89",
       "turn": 3,
+      "position": 3,
       "status": "succeeded",
       "agent": "acme-support",
-      "runs": [
-        {
-          "id": "s_acme-t3",
-          "status": "succeeded",
-          "steps": 1,
-          "started": "2020-01-01T09:00:30.123Z",
-          "finished": "2020-01-01T09:00:32.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "s_acme-t3",
+      "last_run_id": "s_acme-t3",
       "steps": 1,
+      "issues": 0,
       "started": "2020-01-01T09:00:30.123Z",
       "finished": "2020-01-01T09:00:32.123Z",
       "last_seen": "2020-01-01T09:00:32.123Z",
@@ -163,18 +151,14 @@
     {
       "key": "800b42e4f06aa7e8a9ef6f69fdc430d8",
       "turn": 4,
+      "position": 4,
       "status": "succeeded",
       "agent": "acme-support",
-      "runs": [
-        {
-          "id": "s_acme-t4",
-          "status": "succeeded",
-          "steps": 1,
-          "started": "2020-01-01T09:00:40.123Z",
-          "finished": "2020-01-01T09:00:42.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "s_acme-t4",
+      "last_run_id": "s_acme-t4",
       "steps": 1,
+      "issues": 0,
       "started": "2020-01-01T09:00:40.123Z",
       "finished": "2020-01-01T09:00:42.123Z",
       "last_seen": "2020-01-01T09:00:42.123Z",
@@ -207,18 +191,14 @@
     {
       "key": "d3b2987f3eed7dfb320cff6350de45b2",
       "turn": 5,
+      "position": 5,
       "status": "succeeded",
       "agent": "acme-support",
-      "runs": [
-        {
-          "id": "s_acme-t5",
-          "status": "succeeded",
-          "steps": 1,
-          "started": "2020-01-01T09:00:50.123Z",
-          "finished": "2020-01-01T09:00:52.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "s_acme-t5",
+      "last_run_id": "s_acme-t5",
       "steps": 1,
+      "issues": 0,
       "started": "2020-01-01T09:00:50.123Z",
       "finished": "2020-01-01T09:00:52.123Z",
       "last_seen": "2020-01-01T09:00:52.123Z",
@@ -267,18 +247,14 @@
     {
       "key": "922d8d05e9ff1c50f2e5b21983477db7",
       "turn": 6,
+      "position": 6,
       "status": "succeeded",
       "agent": "acme-support",
-      "runs": [
-        {
-          "id": "s_acme-t6",
-          "status": "succeeded",
-          "steps": 1,
-          "started": "2020-01-01T09:01:00.123Z",
-          "finished": "2020-01-01T09:01:02.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "s_acme-t6",
+      "last_run_id": "s_acme-t6",
       "steps": 1,
+      "issues": 0,
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",
       "last_seen": "2020-01-01T09:01:02.123Z",

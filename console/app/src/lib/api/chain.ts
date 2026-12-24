@@ -28,6 +28,7 @@ import type {
   SessionRef,
   Span,
   SpansDoc,
+  StepLines,
   TurnDoc,
   Usage,
   WaitDoc,
@@ -333,6 +334,8 @@ export const inFlightQuery = (id: string, children: RunRow[]) =>
 
 export interface TurnTrace {
   doc: TurnDoc
+  /** The turn's own runs in step order, every attempt included. */
+  runs: string[]
   /** The spans of every run of the turn and of what they started. */
   spans: Span[]
   /** The run of the turn whose page holds a span, by span id. */
@@ -343,6 +346,26 @@ export interface TurnTrace {
 
 const SPANS_AT_ONCE = 4
 
+/** turnRuns: the runs that made the turn's steps, in step order. */
+async function turnRuns(
+  session: SessionRef,
+  { key, first_run_id, last_run_id }: TurnDoc["turn"]
+): Promise<string[]> {
+  const runs = new Set<string>()
+  if (first_run_id) runs.add(first_run_id)
+  for (let from: number | null = 0; from !== null;) {
+    const page: StepLines = await api.turnSteps(session, key, {
+      from,
+      limit: 200,
+    })
+    for (const s of page.steps)
+      for (const id of [...s.restarts, s.run_id]) runs.add(id)
+    from = page.next_from
+  }
+  if (last_run_id) runs.add(last_run_id)
+  return [...runs]
+}
+
 /** loadTurnTrace reads one turn, by its key, with the spans of its runs.
  * A resume's spans come with those of the run it continues. */
 export async function loadTurnTrace(
@@ -350,24 +373,27 @@ export async function loadTurnTrace(
   key: string
 ): Promise<TurnTrace> {
   const doc = await api.turn(session, key)
-  const runs = doc.turn.runs
-  const own = new Set(runs.map((r) => r.id))
-  const heads = runs.filter((r) => !r.resumed_from || !own.has(r.resumed_from))
-  const open = [...runs, ...doc.nested].filter(going).slice(0, MAX_IN_FLIGHT)
+  const runs = await turnRuns(session, doc.turn)
+  const { status, last_run_id } = doc.turn
+  const open = [
+    ...(status === "running" && last_run_id ? [last_run_id] : []),
+    ...doc.nested.filter(going).map((r) => r.id),
+  ].slice(0, MAX_IN_FLIGHT)
   const [trees, events] = await Promise.all([
-    inBatches(heads, SPANS_AT_ONCE, async (r) => ({
-      run: r.id,
-      spans: (await api.runTimeline(r.id)).spans,
+    inBatches(runs, SPANS_AT_ONCE, async (run) => ({
+      run,
+      spans: (await api.runTimeline(run)).spans,
     })),
-    inBatches(open, SPANS_AT_ONCE, async (r) => {
+    inBatches(open, SPANS_AT_ONCE, async (id) => {
       const page = await api
-        .events(r.id, undefined, EVENTS_LIMIT)
+        .events(id, undefined, EVENTS_LIMIT)
         .catch(() => undefined)
-      return [r.id, page?.events ?? []] as const
+      return [id, page?.events ?? []] as const
     }),
   ])
   const out: TurnTrace = {
     doc,
+    runs,
     spans: [],
     pageOf: new Map(),
     events: Object.fromEntries(events),

@@ -91,7 +91,7 @@ export function SessionRail({
 }) {
   const s = session
   const v = newest?.agent_version
-  const lastRun = newest?.runs.at(-1)?.id
+  const lastRun = newest?.last_run_id
   const fork = s.forked_from_session
     ? forkOrigin(s.forked_from_session)
     : undefined

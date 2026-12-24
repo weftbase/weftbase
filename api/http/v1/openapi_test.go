@@ -262,13 +262,17 @@ func (c *contract) walk(h http.Handler) {
 		if s.PublicID != "" {
 			c.get(h, "/v1/public/{id}", "/v1/public/"+esc(s.PublicID), nil)
 		}
+		c.get(h, "/v1/sessions/{id}/issues", path+"/issues"+ns, nil)
 		var turns turnsDoc
 		c.get(h, "/v1/sessions/{id}/turns", path+"/turns"+ns, &turns)
 		for _, t := range turns.Turns {
 			var turn turnDoc
 			c.get(h, "/v1/sessions/{id}/turns/{turn}", path+"/turns/"+esc(t.Key)+ns, &turn)
-			for _, st := range turn.Steps {
-				for k := range st.Attempts {
+			c.get(h, "/v1/sessions/{id}/issues", path+"/issues"+ns+"&turn="+esc(t.Key), nil)
+			var lines stepLines
+			c.get(h, "/v1/sessions/{id}/turns/{turn}/steps", path+"/turns/"+esc(t.Key)+"/steps"+ns+"&include=spans", &lines)
+			for _, st := range lines.Steps {
+				for k := range len(st.Restarts) + 1 {
 					c.get(h, "/v1/sessions/{id}/turns/{turn}/steps/{n}", fmt.Sprintf("%s/turns/%s/steps/%d%s&attempt=%d", path, esc(t.Key), st.Step, ns, k+1), nil)
 				}
 			}
@@ -290,11 +294,12 @@ func (c *contract) walk(h http.Handler) {
 		path := "/v1/runs/" + esc(id)
 		var run runRow
 		c.get(h, "/v1/runs/{id}", path, &run)
-		for _, sub := range []string{"/events", "/spans", "/requests", "/tools", "/logs"} {
+		for _, sub := range []string{"/events", "/spans", "/requests", "/tools", "/logs", "/issues"} {
 			c.get(h, "/v1/runs/{id}"+sub, path+sub, nil)
 		}
 		c.get(h, "/v1/runs/{id}/export", path+"/export?format=json", nil)
 		c.get(h, "/v1/runs/{id}/spans", path+"/spans?tree=1&chain=1", nil)
+		c.get(h, "/v1/runs/{id}/steps", path+"/steps?include=spans", nil)
 		for n := range run.Steps {
 			c.get(h, "/v1/runs/{id}/steps/{n}", fmt.Sprintf("%s/steps/%d", path, run.OwnFirstStep+n), nil)
 		}

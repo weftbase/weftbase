@@ -540,11 +540,12 @@ func writeHand(t *testing.T, db obsdb.DB, runID string, t0 time.Time, attrs map[
 		a := map[string]any{"weft.record": r.kind, "weft.run.id": runID, "gen_ai.agent.name": "hand"}
 		switch r.kind {
 		case "event":
-			var h struct {
-				Type string `json:"type"`
-			}
+			var h eventHead
 			_ = json.Unmarshal([]byte(r.body), &h)
 			a["weft.event.type"], a["weft.event.pos"] = h.Type, r.pos
+			if h.Type == "step_start" || h.Type == "step_finish" {
+				a["weft.step.index"] = h.Index
+			}
 		case "request":
 			a["weft.request.index"] = r.pos
 		}

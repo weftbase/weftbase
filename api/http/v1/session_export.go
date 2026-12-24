@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -207,14 +209,14 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 			Count:  left})
 	}
 	c, ctl := s.coster(ctx), s.control(r)
-	var runs []obsdb.RunRow
-	for _, t := range page.Turns {
-		runs = append(runs, t.Runs...)
+	runs, err := wholeRuns(ctx, s.db, runIDs(page.Turns))
+	if err != nil {
+		holes = append(holes, readFailedHole("runs", err))
 	}
 	kids, batched := exportTurnChildren(ctx, s.db, c, runs)
 	exported, failed := 0, false
 	for i, t := range page.Turns {
-		b, err := s.exportTurn(ctx, ctl, c, t, kids, batched)
+		b, err := s.exportTurn(ctx, ctl, c, t, runs, kids, batched)
 		if st.err != nil {
 			return // the client went away
 		}
@@ -309,7 +311,7 @@ func (s *Server) serveSessionExport(w http.ResponseWriter, r *http.Request, id s
 }
 
 // exportTurn is one turn's lines: its own, then its runs' exports.
-func (s *Server) exportTurn(ctx context.Context, ctl *control, c *coster, t obsdb.Turn, kids map[string][]obsdb.RunRow, batched bool) ([]byte, error) {
+func (s *Server) exportTurn(ctx context.Context, ctl *control, c *coster, t obsdb.Turn, runs map[string]obsdb.RunRow, kids map[string][]obsdb.RunRow, batched bool) ([]byte, error) {
 	ids := make([]string, len(t.Runs))
 	for i, rr := range t.Runs {
 		ids[i] = rr.ID
@@ -330,8 +332,8 @@ func (s *Server) exportTurn(ctx context.Context, ctl *control, c *coster, t obsd
 	}
 	for i, rr := range t.Runs {
 		var x *runExport
-		if batched {
-			x, err = s.collectExportOf(ctx, c, obsdb.RunDetail{RunRow: rr, Children: kids[rr.ID]}, i == len(t.Runs)-1)
+		if whole, ok := runs[rr.ID]; ok && batched {
+			x, err = s.collectExportOf(ctx, c, obsdb.RunDetail{RunRow: whole, Children: kids[rr.ID]}, i == len(t.Runs)-1)
 		} else {
 			x, err = s.collectExport(ctx, rr.ID)
 		}
@@ -350,14 +352,40 @@ func (s *Server) exportTurn(ctx context.Context, ctl *control, c *coster, t obsd
 	return out, nil
 }
 
+// runIDs are the turns' own runs.
+func runIDs(turns []obsdb.Turn) (ids []string) {
+	for _, t := range turns {
+		for _, r := range t.Runs {
+			ids = append(ids, r.ID)
+		}
+	}
+	return ids
+}
+
+// wholeRuns are the rows of the stored runs among ids, by id: a turn has
+// most of its own in part (obsdb.Turn.Runs).
+func wholeRuns(ctx context.Context, db obsdb.DB, ids []string) (map[string]obsdb.RunRow, error) {
+	out := make(map[string]obsdb.RunRow, len(ids))
+	for batch := range slices.Chunk(ids, 500) {
+		page, err := db.Runs(ctx, obsdb.RunQuery{IDs: batch, ParentRunID: "*", Limit: len(batch)})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range page.Runs {
+			out[r.ID] = r
+		}
+	}
+	return out, nil
+}
+
 // exportedWaits are the turn's held calls, as a page of turns has them.
 func (s *Server) exportedWaits(ctl *control, c *coster, t obsdb.Turn) ([]heldCall, error) {
 	if t.LedgerRun != "" {
 		ctl.lookup([]string{t.LedgerRun})
 	}
-	rows := make([]runRow, len(t.Runs))
-	for i, rec := range t.Runs {
-		rows[i] = c.row(rec)
+	rows := make([]runRow, 0, 2)
+	for _, rec := range t.Ends() {
+		rows = append(rows, c.row(rec))
 	}
 	ctl.decorate(rows)
 	waits, err := s.turnWaits(ctl, c, t, rows)
@@ -370,15 +398,12 @@ func (s *Server) exportedWaits(ctl *control, c *coster, t obsdb.Turn) ([]heldCal
 // export reads no row and no cost tree of its own. ok false — no
 // TreeReader, or the read failed or passed its cap — leaves each turn
 // to collectExport's own Run read.
-func exportTurnChildren(ctx context.Context, db obsdb.DB, c *coster, turns []obsdb.RunRow) (map[string][]obsdb.RunRow, bool) {
+func exportTurnChildren(ctx context.Context, db obsdb.DB, c *coster, runs map[string]obsdb.RunRow) (map[string][]obsdb.RunRow, bool) {
 	tr, ok := db.(obsdb.TreeReader)
-	if !ok || len(turns) == 0 {
+	if !ok || len(runs) == 0 {
 		return nil, false
 	}
-	ids := make([]string, len(turns))
-	for i, t := range turns {
-		ids[i] = t.ID
-	}
+	ids := slices.Sorted(maps.Keys(runs))
 	kids, err := tr.ChildRuns(ctx, ids)
 	if err != nil {
 		slog.DebugContext(ctx, "weftbase: a session export's turn children could not be read at once; reading each turn", "err", err)

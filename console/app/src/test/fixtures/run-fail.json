@@ -24,6 +24,7 @@
   "started": "2020-01-01T09:01:00.123Z",
   "finished": "2020-01-01T09:01:02.123Z",
   "last_seen": "2020-01-01T09:01:02.123Z",
+  "issues": 1,
   "err": "wefttest: injected provider 500",
   "steps": 1,
   "pending": 0,

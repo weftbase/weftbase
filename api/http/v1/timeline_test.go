@@ -111,9 +111,9 @@ func timelineDB(t *testing.T) obsdb.DB {
 type timelineView struct {
 	Turns []struct {
 		Key   string `json:"key"`
-		Runs  []struct{ ID string }
-		Turn  int `json:"turn"`
-		Marks int `json:"marks"`
+		Run   string `json:"first_run_id"`
+		Turn  int    `json:"turn"`
+		Marks int    `json:"marks"`
 	} `json:"turns"`
 	Marks []struct {
 		Kind          string         `json:"kind"`
@@ -181,7 +181,7 @@ func TestSessionTimeline(t *testing.T) {
 	v := decodeTimeline(t, body)
 	var turns []string
 	for _, tr := range v.Turns {
-		turns = append(turns, fmt.Sprintf("%s:%d", tr.Runs[0].ID, tr.Marks))
+		turns = append(turns, fmt.Sprintf("%s:%d", tr.Run, tr.Marks))
 	}
 	if want := []string{"s_acme-t1:2", "s_acme-t2:1", "s_acme-t3:2", "s_acme-t4:1", "s_acme-t5:3", "s_acme-t6:1"}; !slices.Equal(turns, want) {
 		t.Errorf("turns = %v, want %v", turns, want)

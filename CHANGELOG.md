@@ -67,15 +67,16 @@ that tag: `POST /v1/runs/{id}/resume` is gone, a waiting call is decided at
   session's row `id` is `session_id`, and `namespace` is new. Pages go on
   with `before_namespace` beside `before_id`.
 - **Sessions are counted and priced by turn.** `GET /v1/sessions/{id}`
-  gives `runs` as a number; the turns with their runs are at the new
-  `/v1/sessions/{id}/turns`. A session's `status` is its newest turn's and
+  gives `runs` as a number; the turns are at the new
+  `/v1/sessions/{id}/turns`, a turn's steps, each with its run, at
+  `/turns/{turn}/steps`. A session's `status` is its newest turn's and
   has new words (`ended`, `unknown`, `dropped`). `delegated_usage` is the
   helper sessions its turns started; the whole tree is in
   `delegated_sessions_*`.
 - **Conversation.** The fields `session` and `delegated` are gone. A turn
   is named by `key`; it lost `index`, `run_id`, `model_calls`, `off_path`,
-  `ended_by_turn` and `ended_kind`. Its `runs` are objects, `ended_by` is
-  an object, and `skipped_turns` are ranges with a reason. `waits` has one
+  `ended_by_turn` and `ended_kind`. In place of `runs` it has `run_count`,
+  `first_run_id` and `last_run_id`. `ended_by` is an object, and `skipped_turns` are ranges with a reason. `waits` has one
   entry per call that asked for a decision: how it stands, who decided
   what, when it expires (`expires_at`), and `answer.here`, whether Weftbase takes the
   decision.
@@ -262,8 +263,16 @@ agents; weftbase stores, places and governs them.**
 - **A run**: steps, spans (with every subagent's, `tree=1`), events,
   transcript (as of any step), the model requests, the tool catalog, app
   logs, export (JSON, JSONL, OTLP), a two-run diff.
-- **Sessions**: the list, a session's turns with their runs, a session as
-  a conversation (one entry per turn, with its waits and the session's own
+- **Steps in pages**: `/v1/sessions/{id}/turns/{turn}/steps` and
+  `/v1/runs/{id}/steps` answer up to 200 steps, one line each: what the
+  agent wrote, each call with what became of it and the first line of its
+  result, and on request the spans. 100 of 10,000 steps take about 0.3 s
+  at most, whether they are one run or 10,000.
+- **Issues**: `/v1/sessions/{id}/issues` and `/v1/runs/{id}/issues` list
+  what went wrong, one row each; `issues` on a run, a turn and a step is
+  the number of its rows.
+- **Sessions**: the list, a session's turns (`at=` answers the page that
+  holds one), a session as a conversation (one entry per turn, with its waits and the session's own
   marks: approvals, grants, steered and queued messages, compaction,
   forks), the timeline, the entries, export. A weft session is shown from
   what it reports; its approvals are read here and answered in its app.

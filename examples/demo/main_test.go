@@ -703,24 +703,24 @@ func TestDemo(t *testing.T) {
 			at(conv, "turns", 1, "turn") != 2.0 || at(conv, "turns", 1, "reply") != "You're welcome." || len(list(conv, "turns", 1, "waits")) != 0 {
 			t.Errorf("the refund conversation = %v", conv)
 		}
-		// The parked run took two steps; its resume goes on with the third.
-		if runs := list(first, "runs"); len(runs) != 2 || at(runs, 0, "stopped_by") != "parked" || at(runs, 1, "resumed_from") != at(runs, 0, "id") ||
-			at(runs, 0, "first_step") != 0.0 || at(runs, 1, "first_step") != 2.0 {
-			t.Errorf("the waiting turn's runs = %v", runs)
+		parked, resumed := str(first, "first_run_id"), str(first, "last_run_id")
+		if at(first, "run_count") != 2.0 || at(getAny(t, c, "/v1/runs/"+parked), "stopped_by") != "parked" ||
+			at(getAny(t, c, "/v1/runs/"+resumed), "resumed_from") != parked {
+			t.Errorf("the waiting turn's runs = %v of %v", []string{parked, resumed}, at(first, "run_count"))
 		}
 		// Its wait: which call, at which step, and who let it go on.
 		wait := at(first, "waits", 0)
 		if len(list(first, "waits")) != 1 || at(wait, "state") != "approved" || at(wait, "tool") != "issue_refund" || at(wait, "step") != 1.0 ||
-			at(wait, "run_id") != at(first, "runs", 0, "id") || at(wait, "args", "order_id") != "1042" || at(wait, "answer") != nil ||
+			at(wait, "run_id") != parked || at(wait, "args", "order_id") != "1042" || at(wait, "answer") != nil ||
 			len(list(wait, "decisions")) != 1 || at(wait, "decisions", 0, "outcome") != "approve" || at(wait, "decisions", 0, "via") != "key" {
 			t.Errorf("the refund's wait = %v", wait)
 		}
 		if a := getAny(t, c, "/v1/approvals/"+str(wait, "approval_id")); at(a, "status") != "approved" || at(a, "run_id") != at(wait, "run_id") {
 			t.Errorf("the wait's approval = %v", a)
 		}
-		// The turn by its key: each step, and the run it is in.
-		turn := getAny(t, c, path+"/turns/"+str(first, "key"))
-		if steps := list(turn, "steps"); len(steps) != 4 || at(steps, 1, "run_id") != at(first, "runs", 0, "id") || at(steps, 2, "run_id") != at(first, "runs", 1, "id") {
+		// The parked run took two steps; its resume goes on with the third.
+		lines := getAny(t, c, path+"/turns/"+str(first, "key")+"/steps")
+		if steps := list(lines, "steps"); len(steps) != 4 || at(steps, 1, "run_id") != parked || at(steps, 2, "run_id") != resumed {
 			t.Errorf("the waiting turn's steps = %v", steps)
 		}
 	})
@@ -841,7 +841,7 @@ func TestDemo(t *testing.T) {
 		// The approved turn is one turn of two steps, each its run, with
 		// the call it waited on and the person who let it go on.
 		wrap := byInput(deskWrap)
-		if len(list(wrap, "runs")) != 2 || at(wrap, "steps") != 2.0 || at(wrap, "runs", 1, "first_step") != 1.0 || at(wrap, "status") != "succeeded" || !strings.HasPrefix(str(wrap, "reply"), "Gift wrap is added") {
+		if at(wrap, "run_count") != 2.0 || at(wrap, "steps") != 2.0 || at(wrap, "status") != "succeeded" || !strings.HasPrefix(str(wrap, "reply"), "Gift wrap is added") {
 			t.Errorf("the approved turn = %v", wrap)
 		}
 		if w := at(wrap, "waits", 0); len(list(wrap, "waits")) != 1 || at(w, "state") != "approved" || at(w, "tool") != "add_gift_wrap" || at(w, "step") != 0.0 ||

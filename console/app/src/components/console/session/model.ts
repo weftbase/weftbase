@@ -63,7 +63,7 @@ export function turnTimes(
  * waited for a worker, a dropped message nothing. */
 export function summaryParts(t: ConversationTurn, now: number): string[] {
   const { own, waited } = turnTimes(t, now)
-  if (t.runs.length === 0) return isOpen(t) ? [shortDuration(own)] : []
+  if (t.run_count === 0) return isOpen(t) ? [shortDuration(own)] : []
   // A turn still going has no finished step and no cost yet: say what is
   // known so far, not "0 steps · cost unknown".
   const open = isOpen(t)
@@ -114,7 +114,7 @@ export function apartOf(
 
 /** summaryTitle: the figures the line leaves out, for its tooltip. */
 export function summaryTitle(t: ConversationTurn): string | undefined {
-  if (t.runs.length === 0) return undefined
+  if (t.run_count === 0) return undefined
   const lines = [
     `${tokens(t.usage.input_tokens)} tokens in, ${tokens(t.usage.output_tokens)} out`,
   ]
@@ -126,7 +126,7 @@ export function summaryTitle(t: ConversationTurn): string | undefined {
     lines.push(
       `${a.label}, not in these figures: ${tokens(a.usage.input_tokens)} tokens in, ${tokens(a.usage.output_tokens)} out, ${a.cost ? costWords(a.cost) : "cost unknown"}`
     )
-  if (t.runs.length > 1) lines.push(`${t.runs.length} runs`)
+  if (t.run_count > 1) lines.push(`${t.run_count} runs`)
   return lines.join("\n")
 }
 

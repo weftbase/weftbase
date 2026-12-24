@@ -102,17 +102,17 @@ func TestSessionNamespaces(t *testing.T) {
 		}
 		var doc struct {
 			Namespace string
-			Turns     []struct{ Runs []struct{ ID string } }
+			Turns     []struct {
+				Run string `json:"first_run_id"`
+			}
 		}
 		if code != http.StatusOK || json.Unmarshal([]byte(body), &doc) != nil {
 			t.Fatalf("GET session in %q: %d %s", ns, code, body)
 		}
 		var ids []string
 		for _, turn := range doc.Turns {
-			for _, r := range turn.Runs {
-				if r.ID != queued.ID {
-					ids = append(ids, doc.Namespace+"/"+r.ID)
-				}
+			if turn.Run != "" && turn.Run != queued.ID {
+				ids = append(ids, doc.Namespace+"/"+turn.Run)
 			}
 		}
 		return strings.Join(ids, " ")

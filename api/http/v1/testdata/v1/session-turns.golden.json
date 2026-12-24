@@ -10,19 +10,14 @@
     {
       "key": "r_ok",
       "turn": 1,
+      "position": 1,
       "status": "succeeded",
       "agent": "orders",
-      "runs": [
-        {
-          "id": "r_ok",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "started": "2020-01-01T09:00:00.123Z",
-          "finished": "2020-01-01T09:00:02.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "r_ok",
+      "last_run_id": "r_ok",
       "steps": 1,
+      "issues": 0,
       "started": "2020-01-01T09:00:00.123Z",
       "finished": "2020-01-01T09:00:02.123Z",
       "last_seen": "2020-01-01T09:00:02.123Z",
@@ -47,19 +42,14 @@
     {
       "key": "r_fail",
       "turn": 2,
+      "position": 2,
       "status": "failed",
       "agent": "orders",
-      "runs": [
-        {
-          "id": "r_fail",
-          "status": "failed",
-          "first_step": 0,
-          "steps": 1,
-          "started": "2020-01-01T09:01:00.123Z",
-          "finished": "2020-01-01T09:01:02.123Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "r_fail",
+      "last_run_id": "r_fail",
       "steps": 1,
+      "issues": 1,
       "started": "2020-01-01T09:01:00.123Z",
       "finished": "2020-01-01T09:01:02.123Z",
       "last_seen": "2020-01-01T09:01:02.123Z",
@@ -85,18 +75,14 @@
     {
       "key": "r_stale",
       "turn": 3,
+      "position": 3,
       "status": "interrupted",
       "agent": "orders",
-      "runs": [
-        {
-          "id": "r_stale",
-          "status": "interrupted",
-          "steps": 0,
-          "started": "2020-01-01T09:03:00.123Z",
-          "finished": null
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "r_stale",
+      "last_run_id": "r_stale",
       "steps": 0,
+      "issues": 0,
       "started": "2020-01-01T09:03:00.123Z",
       "finished": null,
       "last_seen": "2020-01-01T09:03:00.323Z",

@@ -740,7 +740,7 @@ func TestDerivedSessionTurns(t *testing.T) {
 	var turns turnsDoc
 	_, _, body = get(t, h, "/weftbase/v1/sessions/conv_7f3a/turns")
 	decode(t, body, &turns)
-	if len(turns.Turns) != 2 || turns.Turns[0].Runs[0].ID != derivedOK || turns.Turns[1].Runs[0].ID != derivedFail ||
+	if len(turns.Turns) != 2 || *turns.Turns[0].FirstRunID != derivedOK || *turns.Turns[1].FirstRunID != derivedFail ||
 		turns.Turns[0].Turn != 0 || turns.Turns[1].Turn != 0 || turns.Turns[0].Key == turns.Turns[1].Key {
 		t.Errorf("turns = %s, want %s (10:00) then %s (10:01), unnumbered, each with its key", body, derivedOK, derivedFail)
 	}

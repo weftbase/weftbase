@@ -147,22 +147,12 @@ func (s *Server) serveDeleteSession(w http.ResponseWriter, r *http.Request, id s
 	key := sessionOf(r, id)
 	ctl := s.control(r)
 	// The turns' own runs: what their tools started goes with them.
-	var ids []string
-	for q := (obsdb.TurnQuery{Session: key, Limit: 500}); ; {
-		page, err := s.db.Turns(r.Context(), q)
-		if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
-			deleteError(w, r, "session", id, err)
-			return
-		}
-		for _, t := range page.Turns {
-			for _, rr := range t.Runs {
-				ids = append(ids, rr.ID)
-			}
-		}
-		if q.Offset += len(page.Turns); len(page.Turns) == 0 || q.Offset >= page.Total {
-			break
-		}
+	page, err := s.db.Turns(r.Context(), obsdb.TurnQuery{Session: key, All: true})
+	if err != nil && !errors.Is(err, obsdb.ErrNotFound) {
+		deleteError(w, r, "session", id, err)
+		return
 	}
+	ids := runIDs(page.Turns)
 	owned := ctl.owns(ids)
 	if ctl.unavailable(w, r) {
 		return

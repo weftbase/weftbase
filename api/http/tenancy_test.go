@@ -139,6 +139,8 @@ var tenancyCases = map[string]tenancyCase{
 	"GET /v1/runs/{id}/transcript":       calls("/v1/runs/{run}/transcript"),
 	"GET /v1/runs/{id}/spans":            calls("/v1/runs/{run}/spans", "/v1/runs/{run}/spans?tree=1", "/v1/runs/{resume}/spans?chain=1"),
 	"GET /v1/runs/{id}/steps/{n}":        calls("/v1/runs/{run}/steps/0"),
+	"GET /v1/runs/{id}/steps":            calls("/v1/runs/{run}/steps?include=spans"),
+	"GET /v1/runs/{id}/issues":           calls("/v1/runs/{run}/issues"),
 	"GET /v1/runs/{id}/requests":         calls("/v1/runs/{run}/requests"),
 	"GET /v1/runs/{id}/tools":            calls("/v1/runs/{run}/tools"),
 	"GET /v1/runs/{id}/logs":             calls("/v1/runs/{run}/logs"),
@@ -151,6 +153,7 @@ var tenancyCases = map[string]tenancyCase{
 	"GET /v1/sessions/{id}":              calls("/v1/sessions/{session}", "/v1/sessions/{appsession}?namespace={ns}").scoped("/v1/sessions/{queuedsession}", ""),
 	"GET /v1/sessions/{id}/turns":        calls("/v1/sessions/{session}/turns", "/v1/sessions/{appsession}/turns?namespace={ns}").scoped("/v1/sessions/{queuedsession}/turns", ""),
 	"GET /v1/sessions/{id}/turns/{turn}": calls("/v1/sessions/{session}/turns/{turn}").scoped("/v1/sessions/{queuedsession}/turns/{queued}", ""),
+	"GET /v1/sessions/{id}/issues":       calls("/v1/sessions/{session}/issues", "/v1/sessions/{session}/issues?turn={turn}").scoped("/v1/sessions/{queuedsession}/issues", ""),
 	"GET /v1/sessions/{id}/public_id":    calls("/v1/sessions/{session}/public_id").scoped("/v1/sessions/{queuedsession}/public_id", ""),
 	"GET /v1/sessions/{id}/timeline":     calls("/v1/sessions/{session}/timeline").scoped("/v1/sessions/{queuedsession}/timeline", ""),
 	"GET /v1/sessions/{id}/entries":      calls("/v1/sessions/{session}/entries").scoped("/v1/sessions/{queuedsession}/entries", ""),
@@ -168,6 +171,7 @@ var tenancyCases = map[string]tenancyCase{
 	"POST /v1/agents/{name}/labels/{label}": with("/v1/agents/{agent}/labels/prod", `{"version":"{vb}","expected":"{va}"}`).
 		and("/v1/agents/{agent}/labels/new", `{"version":"{vb}"}`),
 	"GET /v1/agents/{name}/versions/{a}/diff/{b}":  calls("/v1/agents/{agent}/versions/{va}/diff/{vb}"),
+	"GET /v1/sessions/{id}/turns/{turn}/steps":     calls("/v1/sessions/{session}/turns/{turn}/steps?include=spans"),
 	"GET /v1/sessions/{id}/turns/{turn}/steps/{n}": calls("/v1/sessions/{session}/turns/{turn}/steps/0"),
 	// The second session is only in the ledger, its one run queued.
 	"POST /v1/runs": with("/v1/runs", `{"agent":"support","input":{"prompt":"what was said?"},"session_id":"{session}"}`).
@@ -200,6 +204,8 @@ var knownTenantGap = map[string]string{
 	"GET /v1/runs/{id}/transcript":                 "the run's messages",
 	"GET /v1/runs/{id}/spans":                      "the run's spans",
 	"GET /v1/runs/{id}/steps/{n}":                  "a step: request, calls, results",
+	"GET /v1/runs/{id}/steps":                      "the steps: text, calls, results",
+	"GET /v1/runs/{id}/issues":                     "the recorded errors",
 	"GET /v1/runs/{id}/requests":                   "the exact model input",
 	"GET /v1/runs/{id}/tools":                      "the tools offered",
 	"GET /v1/runs/{id}/logs":                       "the app's log lines",
@@ -209,6 +215,8 @@ var knownTenantGap = map[string]string{
 	"GET /v1/sessions/{id}":                        "the session's row",
 	"GET /v1/sessions/{id}/turns":                  "the session's turns",
 	"GET /v1/sessions/{id}/turns/{turn}":           "a turn",
+	"GET /v1/sessions/{id}/turns/{turn}/steps":     "a turn's steps: text, calls, results",
+	"GET /v1/sessions/{id}/issues":                 "the recorded errors",
 	"GET /v1/sessions/{id}/turns/{turn}/steps/{n}": "a turn's step",
 	"GET /v1/sessions/{id}/public_id":              "the session's public id",
 	"GET /v1/sessions/{id}/timeline":               "the session's state log",

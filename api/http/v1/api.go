@@ -138,6 +138,7 @@ type runRow struct {
 	// client keeps following it as it follows a running one. Absent
 	// otherwise. Derived at read time, never stored.
 	Settling   bool   `json:"settling,omitempty"`
+	Issues     int    `json:"issues"` // rows of GET /v1/runs/{id}/issues
 	Err        string `json:"err"`
 	Steps      int    `json:"steps"`
 	Pending    int    `json:"pending"`
@@ -254,7 +255,7 @@ func row(rec obsdb.RunRow) runRow {
 		Namespace:     rec.Namespace,
 		PublicID:      rec.PublicID,
 		Turn:          rec.Turn,
-		OwnFirstStep:  ownFirstStep(rec),
+		OwnFirstStep:  ownFirst(rec),
 		ForkedFrom:    rec.ForkedFrom,
 		ResumedFrom:   rec.ResumedFrom,
 		ResumedBy:     rec.ResumedBy,
@@ -283,6 +284,7 @@ func row(rec obsdb.RunRow) runRow {
 		RequestCount:     rec.RequestCount,
 		RequestsBadge:    string(rec.RequestsHole()),
 		PromptPreview:    rec.PromptPreview,
+		Issues:           runIssues(rec),
 		Derived:          rec.Derived,
 	}
 	if out.Meta == nil {

@@ -8,13 +8,13 @@
       "agent": "desk",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-23T23:15:12.979268376Z",
-      "last_seen": "2026-12-23T23:15:14.481354525Z",
+      "first_seen": "2026-12-24T00:55:08.118183915Z",
+      "last_seen": "2026-12-24T00:55:09.620538236Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T23:15:14.481Z",
-        "expires": "2026-12-24T23:15:14.481Z"
+        "oldest": "2026-12-24T00:55:09.62Z",
+        "expires": "2026-12-25T00:55:09.62Z"
       },
       "usage": {
         "input_tokens": 1010,
@@ -39,8 +39,8 @@
       "agent": "desk",
       "turns": 12,
       "runs": 18,
-      "first_seen": "2026-12-23T23:14:46.697018034Z",
-      "last_seen": "2026-12-23T23:15:12.976964707Z",
+      "first_seen": "2026-12-24T00:54:41.870569005Z",
+      "last_seen": "2026-12-24T00:55:08.115812968Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 9410,
@@ -95,8 +95,8 @@
       "agent": "price-checker",
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-23T23:15:10.070485452Z",
-      "last_seen": "2026-12-23T23:15:12.274746403Z",
+      "first_seen": "2026-12-24T00:55:05.211459326Z",
+      "last_seen": "2026-12-24T00:55:07.414403245Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 370,
@@ -121,8 +121,8 @@
       "agent": "refunds",
       "turns": 2,
       "runs": 3,
-      "first_seen": "2026-12-23T23:13:55.117279048Z",
-      "last_seen": "2026-12-23T23:14:06.125599624Z",
+      "first_seen": "2026-12-24T00:53:50.438426112Z",
+      "last_seen": "2026-12-24T00:54:01.476769423Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 3770,
@@ -144,8 +144,8 @@
       "agent": "support",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-23T23:13:32.24499765Z",
-      "last_seen": "2026-12-23T23:13:36.330072926Z",
+      "first_seen": "2026-12-24T00:53:27.586172905Z",
+      "last_seen": "2026-12-24T00:53:31.687266539Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 2921,
@@ -167,8 +167,8 @@
       "agent": "support",
       "turns": 3,
       "runs": 3,
-      "first_seen": "2026-12-23T23:13:26.095200595Z",
-      "last_seen": "2026-12-23T23:13:32.235242227Z",
+      "first_seen": "2026-12-24T00:53:21.445734687Z",
+      "last_seen": "2026-12-24T00:53:27.58044416Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 4364,
@@ -191,8 +191,8 @@
       "agent": "reports",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-23T23:12:51.32146963Z",
-      "last_seen": "2026-12-23T23:13:00.151369856Z",
+      "first_seen": "2026-12-24T00:52:46.71671691Z",
+      "last_seen": "2026-12-24T00:52:55.541577263Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 1300,
@@ -214,8 +214,8 @@
       "agent": "support",
       "turns": 24,
       "runs": 24,
-      "first_seen": "2026-12-23T23:12:38.91408221Z",
-      "last_seen": "2026-12-23T23:12:51.313514381Z",
+      "first_seen": "2026-12-24T00:52:34.492070893Z",
+      "last_seen": "2026-12-24T00:52:46.710113645Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 29040,
@@ -259,8 +259,8 @@
       "agent": "support",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-23T23:12:35.847339807Z",
-      "last_seen": "2026-12-23T23:12:38.913635353Z",
+      "first_seen": "2026-12-24T00:52:31.429301108Z",
+      "last_seen": "2026-12-24T00:52:34.491722813Z",
       "status": "cancelled",
       "usage": {
         "input_tokens": 1611,
@@ -283,12 +283,12 @@
       "agent": "refunds",
       "turns": 2,
       "runs": 2,
-      "first_seen": "2026-12-23T23:12:32.877296742Z",
-      "last_seen": "2026-12-23T23:12:35.797248159Z",
+      "first_seen": "2026-12-24T00:52:28.481548352Z",
+      "last_seen": "2026-12-24T00:52:31.395663588Z",
       "status": "waiting",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T23:12:35.797248159Z"
+        "oldest": "2026-12-24T00:52:31.395663588Z"
       },
       "usage": {
         "input_tokens": 2075,
@@ -310,8 +310,8 @@
       "agent": "support",
       "turns": 3,
       "runs": 3,
-      "first_seen": "2026-12-23T23:12:22.265096871Z",
-      "last_seen": "2026-12-23T23:12:32.829471413Z",
+      "first_seen": "2026-12-24T00:52:17.927556365Z",
+      "last_seen": "2026-12-24T00:52:28.474961769Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 5111,

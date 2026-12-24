@@ -225,7 +225,7 @@ func TestHeldCalls(t *testing.T) {
 			}
 		}
 		var page struct{ Decided decisionDoc }
-		r.get("/v1/runs/"+conv.Turns[1].Runs[0].ID, &page)
+		r.get("/v1/runs/"+*conv.Turns[1].FirstRunID, &page)
 		if d := page.Decided; d.Source != "session" || callLines(d) != "d1=resolved d2=approved" || d.Calls[0].Result != "by hand" || d.Calls[1].Who != "ann" || d.Calls[1].EditedArgsSHA256 == "" {
 			t.Errorf("the run's decided = %+v", d)
 		}

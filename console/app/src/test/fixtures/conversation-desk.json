@@ -12,23 +12,17 @@
     {
       "key": "00000000000000000000000000000008",
       "turn": 1,
+      "position": 1,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000009",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:46.697018034Z",
-          "finished": "2026-12-23T23:14:47.399164552Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "00000000000000000000000000000009",
+      "last_run_id": "00000000000000000000000000000009",
       "steps": 1,
-      "started": "2026-12-23T23:14:46.697018034Z",
-      "finished": "2026-12-23T23:14:47.399164552Z",
-      "last_seen": "2026-12-23T23:14:47.399164552Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:41.870569005Z",
+      "finished": "2026-12-24T00:54:42.571821901Z",
+      "last_seen": "2026-12-24T00:54:42.571821901Z",
       "waits": [],
       "prompt_preview": "Hi, has order #1042 shipped yet?",
       "model": {
@@ -36,7 +30,7 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 702,
+      "duration_ms": 701,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 240,
@@ -52,8 +46,8 @@
       "tool_calls": 0,
       "marks": [
         {
-          "at": "2026-12-23T23:15:12.979088375Z",
-          "fact_at": "2026-12-23T23:15:12.978Z",
+          "at": "2026-12-24T00:55:08.118046424Z",
+          "fact_at": "2026-12-24T00:55:08.117Z",
           "record": "thread",
           "kind": "fork",
           "event": "weft.thread.fork",
@@ -71,32 +65,17 @@
     {
       "key": "0000000000000000000000000000000a",
       "turn": 2,
+      "position": 2,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "0000000000000000000000000000000b",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:14:47.400573394Z",
-          "finished": "2026-12-23T23:14:48.101144595Z"
-        },
-        {
-          "id": "0000000000000000000000000000000c",
-          "status": "succeeded",
-          "first_step": 1,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:51.504406928Z",
-          "finished": "2026-12-23T23:14:52.306130773Z"
-        }
-      ],
+      "run_count": 2,
+      "first_run_id": "0000000000000000000000000000000b",
+      "last_run_id": "0000000000000000000000000000000c",
       "steps": 2,
-      "started": "2026-12-23T23:14:47.400573394Z",
-      "finished": "2026-12-23T23:14:52.306130773Z",
-      "last_seen": "2026-12-23T23:14:52.306130773Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:42.572438971Z",
+      "finished": "2026-12-24T00:54:47.476287337Z",
+      "last_seen": "2026-12-24T00:54:47.476287337Z",
       "waits": [
         {
           "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaac",
@@ -105,9 +84,9 @@
           "run_id": "0000000000000000000000000000000b",
           "step": 0,
           "state": "approved",
-          "requested_at": "2026-12-23T23:14:48.101Z",
-          "expires_at": "2026-12-24T23:14:48.101Z",
-          "closed_at": "2026-12-23T23:14:51.103Z",
+          "requested_at": "2026-12-24T00:54:43.273Z",
+          "expires_at": "2026-12-25T00:54:43.273Z",
+          "closed_at": "2026-12-24T00:54:46.274Z",
           "args": {
             "order_id": "1042"
           },
@@ -120,7 +99,7 @@
               "via": "user",
               "applied": true,
               "who": "op_maria",
-              "at": "2026-12-23T23:14:51.103Z"
+              "at": "2026-12-24T00:54:46.274Z"
             }
           ],
           "not_recorded": [
@@ -135,8 +114,8 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 1903,
-      "waited_ms": 3002,
+      "duration_ms": 1902,
+      "waited_ms": 3001,
       "usage": {
         "input_tokens": 712,
         "output_tokens": 50
@@ -152,8 +131,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:14:48.101667947Z",
-          "fact_at": "2026-12-23T23:14:48.101Z",
+          "at": "2026-12-24T00:54:43.273622716Z",
+          "fact_at": "2026-12-24T00:54:43.273Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
@@ -166,14 +145,14 @@
           "fields": {
             "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
             "call_id": "call_add_gift_wrap_30",
-            "expiry": "2026-12-24T23:14:48.101Z",
+            "expiry": "2026-12-25T00:54:43.273Z",
             "tool": "add_gift_wrap",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaac"
           }
         },
         {
-          "at": "2026-12-23T23:14:51.103673876Z",
-          "fact_at": "2026-12-23T23:14:51.103Z",
+          "at": "2026-12-24T00:54:46.274560607Z",
+          "fact_at": "2026-12-24T00:54:46.274Z",
           "record": "thread",
           "kind": "approval.decision",
           "event": "weft.thread.approval.decision",
@@ -193,8 +172,8 @@
           }
         },
         {
-          "at": "2026-12-23T23:14:52.31490257Z",
-          "fact_at": "2026-12-23T23:14:52.312Z",
+          "at": "2026-12-24T00:54:47.477092113Z",
+          "fact_at": "2026-12-24T00:54:47.476Z",
           "record": "thread",
           "kind": "grant.mint",
           "event": "weft.thread.grant.mint",
@@ -221,32 +200,17 @@
     {
       "key": "0000000000000000000000000000000d",
       "turn": 3,
+      "position": 3,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "0000000000000000000000000000000e",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:14:52.313038845Z",
-          "finished": "2026-12-23T23:14:53.016653959Z"
-        },
-        {
-          "id": "0000000000000000000000000000000f",
-          "status": "succeeded",
-          "first_step": 1,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:53.41866202Z",
-          "finished": "2026-12-23T23:14:54.220052142Z"
-        }
-      ],
+      "run_count": 2,
+      "first_run_id": "0000000000000000000000000000000e",
+      "last_run_id": "0000000000000000000000000000000f",
       "steps": 2,
-      "started": "2026-12-23T23:14:52.313038845Z",
-      "finished": "2026-12-23T23:14:54.220052142Z",
-      "last_seen": "2026-12-23T23:14:54.220052142Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:47.477168728Z",
+      "finished": "2026-12-24T00:54:49.379722526Z",
+      "last_seen": "2026-12-24T00:54:49.379722526Z",
       "waits": [
         {
           "call_id": "call_add_gift_wrap_31",
@@ -254,7 +218,7 @@
           "run_id": "0000000000000000000000000000000e",
           "step": 0,
           "state": "approved",
-          "closed_at": "2026-12-23T23:14:53.017Z",
+          "closed_at": "2026-12-24T00:54:48.177Z",
           "args": {
             "order_id": "1077"
           },
@@ -267,7 +231,7 @@
               "who": "op_maria",
               "grant_id": "g00000000000000000000000000000001",
               "reason": "gift wrap is free this month",
-              "at": "2026-12-23T23:14:53.017Z"
+              "at": "2026-12-24T00:54:48.177Z"
             }
           ]
         }
@@ -278,7 +242,7 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 1907,
+      "duration_ms": 1902,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1028,
@@ -295,8 +259,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:14:53.017238398Z",
-          "fact_at": "2026-12-23T23:14:53.017Z",
+          "at": "2026-12-24T00:54:48.178110885Z",
+          "fact_at": "2026-12-24T00:54:48.177Z",
           "record": "thread",
           "kind": "grant.use",
           "event": "weft.thread.grant.use",
@@ -320,32 +284,17 @@
     {
       "key": "00000000000000000000000000000010",
       "turn": 4,
+      "position": 4,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000011",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:14:54.224541918Z",
-          "finished": "2026-12-23T23:14:54.926069642Z"
-        },
-        {
-          "id": "00000000000000000000000000000012",
-          "status": "succeeded",
-          "first_step": 1,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:55.528336771Z",
-          "finished": "2026-12-23T23:14:56.429918775Z"
-        }
-      ],
+      "run_count": 2,
+      "first_run_id": "00000000000000000000000000000011",
+      "last_run_id": "00000000000000000000000000000012",
       "steps": 2,
-      "started": "2026-12-23T23:14:54.224541918Z",
-      "finished": "2026-12-23T23:14:56.429918775Z",
-      "last_seen": "2026-12-23T23:14:56.429918775Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:49.38052591Z",
+      "finished": "2026-12-24T00:54:51.584902035Z",
+      "last_seen": "2026-12-24T00:54:51.584902035Z",
       "waits": [],
       "prompt_preview": "Summarise my last three orders.",
       "model": {
@@ -353,7 +302,7 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 2205,
+      "duration_ms": 2204,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1500,
@@ -369,8 +318,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:14:55.528772958Z",
-          "fact_at": "2026-12-23T23:14:55.527Z",
+          "at": "2026-12-24T00:54:50.683531853Z",
+          "fact_at": "2026-12-24T00:54:50.683Z",
           "record": "thread",
           "kind": "receipt",
           "event": "weft.thread.receipt",
@@ -389,8 +338,8 @@
           }
         },
         {
-          "at": "2026-12-23T23:14:55.528806271Z",
-          "fact_at": "2026-12-23T23:14:55.527Z",
+          "at": "2026-12-24T00:54:50.683571217Z",
+          "fact_at": "2026-12-24T00:54:50.683Z",
           "record": "thread",
           "kind": "receipt",
           "event": "weft.thread.receipt",
@@ -411,23 +360,17 @@
     {
       "key": "00000000000000000000000000000014",
       "turn": 5,
+      "position": 5,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000015",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:56.430817269Z",
-          "finished": "2026-12-23T23:14:56.932214399Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "00000000000000000000000000000015",
+      "last_run_id": "00000000000000000000000000000015",
       "steps": 1,
-      "started": "2026-12-23T23:14:56.430817269Z",
-      "finished": "2026-12-23T23:14:56.932214399Z",
-      "last_seen": "2026-12-23T23:14:56.932214399Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:51.585411321Z",
+      "finished": "2026-12-24T00:54:52.086223206Z",
+      "last_seen": "2026-12-24T00:54:52.086223206Z",
       "waits": [],
       "prompt_preview": "Thanks, that's all for now.",
       "model": {
@@ -436,7 +379,7 @@
       },
       "stopped_by": "final_answer",
       "session_compactions": 1,
-      "duration_ms": 501,
+      "duration_ms": 500,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 910,
@@ -452,7 +395,7 @@
       "tool_calls": 0,
       "marks": [
         {
-          "at": "2026-12-23T23:14:57.834389708Z",
+          "at": "2026-12-24T00:54:52.98804735Z",
           "record": "compaction",
           "kind": "compaction",
           "event": "weft.compaction",
@@ -486,23 +429,17 @@
     {
       "key": "00000000000000000000000000000016",
       "turn": 6,
+      "position": 6,
       "status": "ended",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000017",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:14:57.834024907Z",
-          "finished": "2026-12-23T23:14:58.535026593Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "00000000000000000000000000000017",
+      "last_run_id": "00000000000000000000000000000017",
       "steps": 1,
-      "started": "2026-12-23T23:14:57.834024907Z",
-      "finished": "2026-12-23T23:14:58.535026593Z",
-      "last_seen": "2026-12-23T23:14:58.535026593Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:52.988109939Z",
+      "finished": "2026-12-24T00:54:53.689061332Z",
+      "last_seen": "2026-12-24T00:54:53.689061332Z",
       "waits": [],
       "prompt_preview": "Is the red kettle back in stock?",
       "model": {
@@ -515,7 +452,7 @@
         "turn": 7,
         "policy": "interrupt"
       },
-      "duration_ms": 701,
+      "duration_ms": 700,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 300,
@@ -531,8 +468,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:14:59.137185296Z",
-          "fact_at": "2026-12-23T23:14:59.136Z",
+          "at": "2026-12-24T00:54:54.290100626Z",
+          "fact_at": "2026-12-24T00:54:54.289Z",
           "record": "thread",
           "kind": "interrupt",
           "event": "weft.thread.interrupt",
@@ -552,23 +489,17 @@
     {
       "key": "00000000000000000000000000000018",
       "turn": 7,
+      "position": 7,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "0000000000000000000000000000001a",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:59.137384154Z",
-          "finished": "2026-12-23T23:14:59.638015852Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "0000000000000000000000000000001a",
+      "last_run_id": "0000000000000000000000000000001a",
       "steps": 1,
-      "started": "2026-12-23T23:14:59.137384154Z",
-      "finished": "2026-12-23T23:14:59.638015852Z",
-      "last_seen": "2026-12-23T23:14:59.638015852Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:54.290122427Z",
+      "finished": "2026-12-24T00:54:54.79069599Z",
+      "last_seen": "2026-12-24T00:54:54.79069599Z",
       "waits": [],
       "prompt_preview": "Never mind the kettle, I found it.",
       "model": {
@@ -595,23 +526,17 @@
     {
       "key": "0000000000000000000000000000001b",
       "turn": 8,
+      "position": 8,
       "status": "ended",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "0000000000000000000000000000001c",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:14:59.639531126Z",
-          "finished": "2026-12-23T23:15:00.340054656Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "0000000000000000000000000000001c",
+      "last_run_id": "0000000000000000000000000000001c",
       "steps": 1,
-      "started": "2026-12-23T23:14:59.639531126Z",
-      "finished": "2026-12-23T23:15:00.340054656Z",
-      "last_seen": "2026-12-23T23:15:00.340054656Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:54.791585578Z",
+      "finished": "2026-12-24T00:54:55.492943423Z",
+      "last_seen": "2026-12-24T00:54:55.492943423Z",
       "waits": [],
       "prompt_preview": "Ship order #1042 to my office instead.",
       "model": {
@@ -624,7 +549,7 @@
         "turn": 9,
         "policy": "rollback"
       },
-      "duration_ms": 700,
+      "duration_ms": 701,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 350,
@@ -640,8 +565,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:15:00.941961502Z",
-          "fact_at": "2026-12-23T23:15:00.941Z",
+          "at": "2026-12-24T00:54:56.094823891Z",
+          "fact_at": "2026-12-24T00:54:56.094Z",
           "record": "thread",
           "kind": "rewind",
           "event": "weft.thread.rewind",
@@ -657,8 +582,8 @@
           }
         },
         {
-          "at": "2026-12-23T23:15:00.941983173Z",
-          "fact_at": "2026-12-23T23:15:00.941Z",
+          "at": "2026-12-24T00:54:56.094856603Z",
+          "fact_at": "2026-12-24T00:54:56.094Z",
           "record": "thread",
           "kind": "interrupt",
           "event": "weft.thread.interrupt",
@@ -678,23 +603,17 @@
     {
       "key": "0000000000000000000000000000001d",
       "turn": 9,
+      "position": 9,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "0000000000000000000000000000001f",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:15:00.94158116Z",
-          "finished": "2026-12-23T23:15:01.443138725Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "0000000000000000000000000000001f",
+      "last_run_id": "0000000000000000000000000000001f",
       "steps": 1,
-      "started": "2026-12-23T23:15:00.94158116Z",
-      "finished": "2026-12-23T23:15:01.443138725Z",
-      "last_seen": "2026-12-23T23:15:01.443138725Z",
+      "issues": 0,
+      "started": "2026-12-24T00:54:56.094876702Z",
+      "finished": "2026-12-24T00:54:56.595810298Z",
+      "last_seen": "2026-12-24T00:54:56.595810298Z",
       "waits": [],
       "prompt_preview": "Actually, keep the home address.",
       "model": {
@@ -702,7 +621,7 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 501,
+      "duration_ms": 500,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 360,
@@ -721,32 +640,17 @@
     {
       "key": "00000000000000000000000000000020",
       "turn": 10,
+      "position": 10,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000021",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:15:01.444167516Z",
-          "finished": "2026-12-23T23:15:02.344949032Z"
-        },
-        {
-          "id": "00000000000000000000000000000022",
-          "status": "succeeded",
-          "first_step": 1,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:15:05.848860495Z",
-          "finished": "2026-12-23T23:15:06.757078044Z"
-        }
-      ],
+      "run_count": 2,
+      "first_run_id": "00000000000000000000000000000021",
+      "last_run_id": "00000000000000000000000000000022",
       "steps": 2,
-      "started": "2026-12-23T23:15:01.444167516Z",
-      "finished": "2026-12-23T23:15:06.757078044Z",
-      "last_seen": "2026-12-23T23:15:06.757078044Z",
+      "issues": 1,
+      "started": "2026-12-24T00:54:56.596612469Z",
+      "finished": "2026-12-24T00:55:01.902425819Z",
+      "last_seen": "2026-12-24T00:55:01.902425819Z",
       "waits": [
         {
           "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaad",
@@ -755,9 +659,9 @@
           "run_id": "00000000000000000000000000000021",
           "step": 0,
           "state": "edited",
-          "requested_at": "2026-12-23T23:15:02.345Z",
-          "expires_at": "2026-12-24T23:15:02.345Z",
-          "closed_at": "2026-12-23T23:15:05.347Z",
+          "requested_at": "2026-12-24T00:54:57.498Z",
+          "expires_at": "2026-12-25T00:54:57.498Z",
+          "closed_at": "2026-12-24T00:55:00.5Z",
           "args": {
             "order_id": "1090",
             "amount_cents": 1400
@@ -772,7 +676,7 @@
               "applied": true,
               "who": "op_maria",
               "edited_args_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
-              "at": "2026-12-23T23:15:05.347Z"
+              "at": "2026-12-24T00:55:00.5Z"
             }
           ],
           "not_recorded": [
@@ -787,9 +691,9 @@
           "run_id": "00000000000000000000000000000021",
           "step": 0,
           "state": "denied",
-          "requested_at": "2026-12-23T23:15:02.345Z",
-          "expires_at": "2026-12-24T23:15:02.345Z",
-          "closed_at": "2026-12-23T23:15:05.848Z",
+          "requested_at": "2026-12-24T00:54:57.498Z",
+          "expires_at": "2026-12-25T00:54:57.498Z",
+          "closed_at": "2026-12-24T00:55:00.5Z",
           "args": {
             "order_id": "1090"
           },
@@ -803,7 +707,7 @@
               "applied": true,
               "who": "op_maria",
               "reason": "the order is already packed",
-              "at": "2026-12-23T23:15:05.848Z"
+              "at": "2026-12-24T00:55:00.5Z"
             }
           ],
           "not_recorded": [
@@ -818,9 +722,9 @@
           "run_id": "00000000000000000000000000000021",
           "step": 0,
           "state": "approved",
-          "requested_at": "2026-12-23T23:15:05.347Z",
-          "expires_at": "2026-12-24T23:15:05.347Z",
-          "closed_at": "2026-12-23T23:15:05.347Z",
+          "requested_at": "2026-12-24T00:55:00.5Z",
+          "expires_at": "2026-12-25T00:55:00.5Z",
+          "closed_at": "2026-12-24T00:55:00.5Z",
           "args_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
           "revision_of": "waaaaaaaaaaaaaaaaaaaaaaaaad",
           "approvers_needed": 1,
@@ -840,8 +744,8 @@
       },
       "stopped_by": "final_answer",
       "denied": 1,
-      "duration_ms": 1809,
-      "waited_ms": 3503,
+      "duration_ms": 2303,
+      "waited_ms": 3002,
       "usage": {
         "input_tokens": 930,
         "output_tokens": 94
@@ -857,8 +761,8 @@
       "tool_calls": 2,
       "marks": [
         {
-          "at": "2026-12-23T23:15:02.345501289Z",
-          "fact_at": "2026-12-23T23:15:02.345Z",
+          "at": "2026-12-24T00:54:57.498549036Z",
+          "fact_at": "2026-12-24T00:54:57.498Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
@@ -871,14 +775,14 @@
           "fields": {
             "args_sha256": "0000000000000000000000000000000000000000000000000000000000000013",
             "call_id": "call_refund_shipping_35",
-            "expiry": "2026-12-24T23:15:02.345Z",
+            "expiry": "2026-12-25T00:54:57.498Z",
             "tool": "refund_shipping",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaad"
           }
         },
         {
-          "at": "2026-12-23T23:15:02.345531076Z",
-          "fact_at": "2026-12-23T23:15:02.345Z",
+          "at": "2026-12-24T00:54:57.498582198Z",
+          "fact_at": "2026-12-24T00:54:57.498Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
@@ -891,14 +795,14 @@
           "fields": {
             "args_sha256": "0000000000000000000000000000000000000000000000000000000000000015",
             "call_id": "call_cancel_order_36",
-            "expiry": "2026-12-24T23:15:02.345Z",
+            "expiry": "2026-12-25T00:54:57.498Z",
             "tool": "cancel_order",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaae"
           }
         },
         {
-          "at": "2026-12-23T23:15:05.347559657Z",
-          "fact_at": "2026-12-23T23:15:05.347Z",
+          "at": "2026-12-24T00:55:00.500679328Z",
+          "fact_at": "2026-12-24T00:55:00.5Z",
           "record": "thread",
           "kind": "approval.decision",
           "event": "weft.thread.approval.decision",
@@ -919,8 +823,8 @@
           }
         },
         {
-          "at": "2026-12-23T23:15:05.347607368Z",
-          "fact_at": "2026-12-23T23:15:05.347Z",
+          "at": "2026-12-24T00:55:00.500729934Z",
+          "fact_at": "2026-12-24T00:55:00.5Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
@@ -933,15 +837,15 @@
           "fields": {
             "args_sha256": "0000000000000000000000000000000000000000000000000000000000000014",
             "call_id": "call_refund_shipping_35",
-            "expiry": "2026-12-24T23:15:05.347Z",
+            "expiry": "2026-12-25T00:55:00.5Z",
             "revision_of": "waaaaaaaaaaaaaaaaaaaaaaaaad",
             "tool": "refund_shipping",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaaf"
           }
         },
         {
-          "at": "2026-12-23T23:15:05.849097735Z",
-          "fact_at": "2026-12-23T23:15:05.848Z",
+          "at": "2026-12-24T00:55:00.500765231Z",
+          "fact_at": "2026-12-24T00:55:00.5Z",
           "record": "thread",
           "kind": "approval.decision",
           "event": "weft.thread.approval.decision",
@@ -966,32 +870,17 @@
     {
       "key": "00000000000000000000000000000023",
       "turn": 11,
+      "position": 11,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000024",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:15:06.758282709Z",
-          "finished": "2026-12-23T23:15:07.359118974Z"
-        },
-        {
-          "id": "00000000000000000000000000000025",
-          "status": "succeeded",
-          "first_step": 1,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:15:08.763436477Z",
-          "finished": "2026-12-23T23:15:09.364505814Z"
-        }
-      ],
+      "run_count": 2,
+      "first_run_id": "00000000000000000000000000000024",
+      "last_run_id": "00000000000000000000000000000025",
       "steps": 2,
-      "started": "2026-12-23T23:15:06.758282709Z",
-      "finished": "2026-12-23T23:15:09.364505814Z",
-      "last_seen": "2026-12-23T23:15:09.364505814Z",
+      "issues": 0,
+      "started": "2026-12-24T00:55:01.903279148Z",
+      "finished": "2026-12-24T00:55:04.508850989Z",
+      "last_seen": "2026-12-24T00:55:04.508850989Z",
       "waits": [],
       "prompt_preview": "How many loyalty points do I have?",
       "model": {
@@ -999,7 +888,7 @@
         "name": "claude-haiku-4-5"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 2606,
+      "duration_ms": 2605,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1430,
@@ -1018,32 +907,17 @@
     {
       "key": "00000000000000000000000000000026",
       "turn": 12,
+      "position": 12,
       "status": "succeeded",
       "agent": "desk",
-      "runs": [
-        {
-          "id": "00000000000000000000000000000027",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:15:09.365609086Z",
-          "finished": "2026-12-23T23:15:10.067071938Z"
-        },
-        {
-          "id": "00000000000000000000000000000028",
-          "status": "succeeded",
-          "first_step": 1,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:15:12.275779542Z",
-          "finished": "2026-12-23T23:15:12.976964707Z"
-        }
-      ],
+      "run_count": 2,
+      "first_run_id": "00000000000000000000000000000027",
+      "last_run_id": "00000000000000000000000000000028",
       "steps": 2,
-      "started": "2026-12-23T23:15:09.365609086Z",
-      "finished": "2026-12-23T23:15:12.976964707Z",
-      "last_seen": "2026-12-23T23:15:12.976964707Z",
+      "issues": 0,
+      "started": "2026-12-24T00:55:04.509710269Z",
+      "finished": "2026-12-24T00:55:08.115812968Z",
+      "last_seen": "2026-12-24T00:55:08.115812968Z",
       "waits": [],
       "prompt_preview": "I saw the red kettle cheaper elsewhere. Can you match it?",
       "model": {
@@ -1052,7 +926,7 @@
       },
       "stopped_by": "final_answer",
       "delegated_sessions": 1,
-      "duration_ms": 3611,
+      "duration_ms": 3606,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1320,
@@ -1078,8 +952,8 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:15:10.069579574Z",
-          "fact_at": "2026-12-23T23:15:10.067Z",
+          "at": "2026-12-24T00:55:05.210895056Z",
+          "fact_at": "2026-12-24T00:55:05.21Z",
           "record": "thread",
           "kind": "helper.call",
           "event": "weft.thread.helper.call",
@@ -1099,8 +973,8 @@
           }
         },
         {
-          "at": "2026-12-23T23:15:12.276164172Z",
-          "fact_at": "2026-12-23T23:15:12.275Z",
+          "at": "2026-12-24T00:55:07.415329562Z",
+          "fact_at": "2026-12-24T00:55:07.415Z",
           "record": "thread",
           "kind": "helper.result",
           "event": "weft.thread.helper.result",

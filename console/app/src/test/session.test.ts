@@ -165,7 +165,7 @@ describe("a turn of several runs", () => {
     const items = buildItems(view(refunds), NOW)
     expect(items.map((i) => i.type)).toEqual(["turn", "turn"])
     const [first] = turnsOf(items)
-    expect(first.turn.runs.length).toBe(2)
+    expect(first.turn.run_count).toBe(2)
     expect(first.markers.map((m) => m.text)).toEqual([
       "Waited 5.0s · issue_refund approved by API key …0001",
     ])
@@ -201,29 +201,30 @@ describe("a turn of several runs", () => {
 
   it("is one trace: its runs are one root, its wait is a row", () => {
     const t = refunds.turns[0]
+    const [head, last] = [t.first_run_id!, t.last_run_id!]
     const input = turnTraceInput({
       doc: {
         session_id: refunds.session_id,
         turn: t,
-        steps: [],
         nested: [],
         compactions: [],
       },
+      runs: [head, last],
       spans: [],
       pageOf: new Map(),
       events: {},
     })
-    expect(input.rootRunId).toBe(t.runs[0].id)
-    expect(input.chain).toEqual(t.runs.map((r) => r.id))
+    expect(input.rootRunId).toBe(head)
+    expect(input.chain).toEqual([head, last])
     expect(input.waits).toEqual([
       {
-        run: t.runs[0].id,
+        run: head,
         from: Date.parse(t.waits[0].requested_at!),
         to: Date.parse(t.waits[0].closed_at!),
         decided: "Waited 5.0s · issue_refund approved by API key …0001",
       },
     ])
-    expect(input.costs?.get(t.runs[0].id)?.cost_usd).toBe(t.cost_usd)
+    expect(input.costs?.get(head)?.cost_usd).toBe(t.cost_usd)
     expect(input.running).toBe(false)
   })
 })
@@ -395,7 +396,7 @@ describe("a turn without a reply says why", () => {
     expect(of({ status: "unknown" })?.text).toContain(
       "A limit or a stop condition may have ended it there"
     )
-    expect(of({ status: "dropped", runs: [] })?.text).toBe(
+    expect(of({ status: "dropped", run_count: 0 })?.text).toBe(
       "The message was dropped before the agent started on it."
     )
     expect(of({ status: "running" })?.text).toBe("The agent is working on it…")
@@ -435,7 +436,7 @@ describe("a turn with no run", () => {
     expect(items.map((t) => t.position)).toEqual([1, 2, 3])
     const last = items[2]
     expect(last.turn.status).toBe("queued")
-    expect(last.turn.runs).toEqual([])
+    expect(last.turn.run_count).toBe(0)
     expect(last.turn.input).not.toBe("")
     expect(last.note?.text).toBe("Queued: waiting for a worker.")
     // No step, no cost and no tokens are claimed for it.
@@ -540,7 +541,7 @@ describe("the desk conversation (a capture from the demo)", () => {
     expect(turns.map((t) => t.position)).toEqual(
       Array.from({ length: 12 }, (_, i) => i + 1)
     )
-    expect(desk.turns.reduce((n, t) => n + t.runs.length, 0)).toBe(
+    expect(desk.turns.reduce((n, t) => n + t.run_count, 0)).toBe(
       deskSession.runs
     )
     // Every turn has a key of its own: what it is linked by.

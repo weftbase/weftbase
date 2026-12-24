@@ -162,6 +162,7 @@
 <run>.run.children[].forked_from=string
 <run>.run.children[].id=string
 <run>.run.children[].instructions_hash=string
+<run>.run.children[].issues=float64
 <run>.run.children[].last_seen=string
 <run>.run.children[].manifest_hash=string
 <run>.run.children[].message_count=float64
@@ -211,6 +212,7 @@
 <run>.run.holes[]
 <run>.run.id=string
 <run>.run.instructions_hash=string
+<run>.run.issues=float64
 <run>.run.last_seen=string
 <run>.run.manifest_hash=string
 <run>.run.message_count=float64

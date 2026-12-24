@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -13,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/weftbase/weft/core"
 	"github.com/weftbase/weftbase/obsdb"
@@ -44,9 +47,6 @@ const (
 	stepWaiting = "waiting"
 	stepRunning = "running"
 )
-
-// stepEventsPage is the events page size the step walk reads with.
-const stepEventsPage = 1000
 
 // maxStepCountedCalls bounds the anonymous calls a content-off
 // max_tokens step lists from its chat span's weft.model.tool_calls (a
@@ -210,6 +210,9 @@ type stepToolCall struct {
 	// started a helper session, that session's open ones.
 	Approvals []heldCall `json:"approvals,omitempty"`
 	Badge     string     `json:"badge,omitempty"`
+
+	// The times of the call's own events, for a run with no spans.
+	started, finished *time.Time
 }
 
 // stepToolResult is a call's result as the model saw it. Bytes is the
@@ -340,7 +343,7 @@ type stepEvents struct {
 	finishBody   core.StepFinish
 	pendingCalls map[string]bool // the calls run_finish says wait for a person, when the walk reached it
 	ahead        int             // how many of events precede the step_start: a resume's, on the calls it decided
-	gaps         []int64
+	gap          bool            // positions inside it are missing
 }
 
 // eventHead is the fields of a stored event body the step reads.
@@ -362,18 +365,19 @@ type eventHead struct {
 	IsError bool               `json:"is_error"`
 }
 
-// stepRun is what assembling any step of one run reads once: the run
-// row, its spans and compactions, and — as a walk needs them — its
-// event pages and transcript batches. The step route assembles one
-// step from it; the diff route assembles every step of two runs.
+// stepRun is what assembling steps of one run reads once: the run row,
+// its compactions and the records of the steps asked for. The step route
+// loads one step, the diff route every step of two runs.
 type stepRun struct {
 	ctx     context.Context
 	db      obsdb.DB
 	id      string
 	det     obsdb.RunDetail
-	spans   []obsdb.Span
 	comps   []obsdb.Compaction
-	pages   []obsdb.EventPage
+	recs    obsdb.StepRecords
+	heads   []eventHead // recs.Events decoded
+	start   map[int]int // a step's step_start among them
+	traced  *bool       // hasSpans
 	batches []obsdb.TranscriptBatch
 	batched bool
 	// turn is the turn the run is one of the own runs of, nil for any
@@ -381,15 +385,7 @@ type stepRun struct {
 	turn   *obsdb.TurnDetail
 	turned bool
 	turnOf func() (*obsdb.TurnDetail, error)
-	// resume is where the last walk stopped: the first event that was
-	// not its step's. A walk for the next step starts there, never at
-	// page 0 — every event before it belongs to a step it has passed.
-	resume *walkPoint
 }
-
-// walkPoint is a position in the cached event pages: event i of page
-// pi, where a walk for step n begins.
-type walkPoint struct{ n, pi, i int }
 
 // stepReadError is a failed database read of the step assembly: noun
 // names it for dbError ("run", "events of run", …).
@@ -404,19 +400,33 @@ func (e *stepReadError) Unwrap() error { return e.err }
 // errNoStep is assembleStep's answer for a step nothing records.
 var errNoStep = errors.New("no such step")
 
-// loadStepRun reads the run's row, spans and compactions.
-func (s *Server) loadStepRun(ctx context.Context, id string) (*stepRun, error) {
+// allSteps is a range every step is in.
+const allSteps = math.MaxInt32
+
+// loadStepRun reads the run's row and compactions, and the records of its
+// steps [from, to), the run's own indices.
+func (s *Server) loadStepRun(ctx context.Context, id string, from, to int) (*stepRun, error) {
 	sr := &stepRun{ctx: ctx, db: s.db, id: id}
-	var err error
-	if sr.det, err = s.db.Run(ctx, id); err != nil {
-		return nil, &stepReadError{"run", err}
+	var recs map[string]obsdb.StepRecords
+	read := func(noun string, f func() error) func() error {
+		return func() error {
+			if err := f(); err != nil {
+				return &stepReadError{noun, err}
+			}
+			return nil
+		}
 	}
-	if sr.spans, err = s.db.RunSpans(ctx, id); err != nil {
-		return nil, &stepReadError{"spans of run", err}
+	var g errgroup.Group
+	g.Go(read("run", func() (err error) { sr.det, err = s.db.Run(ctx, id); return err }))
+	g.Go(read("compactions of run", func() (err error) { sr.comps, err = s.db.Compactions(ctx, id); return err }))
+	g.Go(read("steps of run", func() (err error) {
+		recs, err = s.db.StepRecords(ctx, []obsdb.RunSteps{{Run: id, From: from, To: to}})
+		return err
+	}))
+	if err := g.Wait(); err != nil {
+		return nil, err
 	}
-	if sr.comps, err = s.db.Compactions(ctx, id); err != nil {
-		return nil, &stepReadError{"compactions of run", err}
-	}
+	sr.hold(recs[id])
 	sr.turnOf = func() (*obsdb.TurnDetail, error) {
 		turn, err := s.turnOf(ctx, sr.det.RunRow)
 		if err != nil || turn == nil {
@@ -425,6 +435,35 @@ func (s *Server) loadStepRun(ctx context.Context, id string) (*stepRun, error) {
 		return turn, s.triedSteps(ctx, turn)
 	}
 	return sr, nil
+}
+
+// hold sets the records the run's steps are read from.
+func (sr *stepRun) hold(recs obsdb.StepRecords) {
+	sr.recs, sr.heads, sr.start = recs, make([]eventHead, len(recs.Events)), map[int]int{}
+	for i, pe := range recs.Events {
+		sr.heads[i] = headOf(pe)
+		if h := sr.heads[i]; h.Type == "step_start" {
+			if _, ok := sr.start[h.Index]; !ok {
+				sr.start[h.Index] = i
+			}
+		}
+	}
+}
+
+// hasSpans is whether any span of the run is stored.
+func (sr *stepRun) hasSpans() (bool, error) {
+	if sr.traced == nil {
+		has := len(sr.recs.Spans) > 0
+		if !has {
+			spans, err := sr.db.RunSpans(sr.ctx, sr.id)
+			if err != nil {
+				return false, &stepReadError{"spans of run", err}
+			}
+			has = len(spans) > 0
+		}
+		sr.traced = &has
+	}
+	return *sr.traced, nil
 }
 
 // place is the run in its turn: the turn, and the run's first step's
@@ -449,35 +488,11 @@ func (sr *stepRun) place() (*obsdb.TurnDetail, int, error) {
 	return nil, 0, nil
 }
 
-// first is the index the run gives its first step: a weft session's run
-// counts on from the one before it, any other from 0.
-func (sr *stepRun) first() int { return ownFirstStep(sr.det.RunRow) }
+func (sr *stepRun) first() int { return ownFirst(sr.det.RunRow) }
 
-func ownFirstStep(rec obsdb.RunRow) int {
-	if rec.SessionID == "" {
-		return 0
-	}
-	return max(rec.FirstStep, 0)
-}
-
-// eventPage is the run's i-th events page of stepEventsPage events,
-// read once.
-func (sr *stepRun) eventPage(i int) (obsdb.EventPage, error) {
-	for len(sr.pages) <= i {
-		after := int64(-1)
-		if k := len(sr.pages); k > 0 {
-			if sr.pages[k-1].NextAfter == nil {
-				return sr.pages[k-1], nil
-			}
-			after = *sr.pages[k-1].NextAfter
-		}
-		page, err := sr.db.Events(sr.ctx, sr.id, after, stepEventsPage)
-		if err != nil {
-			return obsdb.EventPage{}, &stepReadError{"events of run", err}
-		}
-		sr.pages = append(sr.pages, page)
-	}
-	return sr.pages[i], nil
+func headOf(pe obsdb.PosEvent) (h eventHead) {
+	_ = json.Unmarshal(pe.Event, &h) // a body that does not parse names nothing
+	return h
 }
 
 // transcript is the run's messages batches, read once.
@@ -548,37 +563,15 @@ func (sr *stepRun) answers(n int, calls map[string]*stepToolCall) (why string, e
 // (kids). why says why one has no result when none will come.
 func (sr *stepRun) decided(calls map[string]*stepToolCall, toolSpans map[string]obsdb.Span) (kids []stepChild, why string, err error) {
 	by := sr.det.ResumedBy
-	batches, err := sr.db.TranscriptBatches(sr.ctx, by)
+	recs, err := sr.db.StepRecords(sr.ctx, []obsdb.RunSteps{decidedIn(by)})
 	if err != nil {
-		return nil, "", &stepReadError{"transcript of run", err}
-	}
-	spans, err := sr.db.RunSpans(sr.ctx, by)
-	if err != nil {
-		return nil, "", &stepReadError{"spans of run", err}
+		return nil, "", &stepReadError{"steps of run", err}
 	}
 	resume, err := sr.db.Run(sr.ctx, by)
 	if err != nil {
 		return nil, "", &stepReadError{"run", err}
 	}
-	// The resume's first message holds every result; its own steps, whose
-	// calls may bear the same ids, come after it.
-	for _, b := range batches {
-		if !b.Input {
-			eachResult(b, func(r core.ToolResultPart) {
-				if c := calls[r.CallID]; c != nil && c.Result == nil {
-					c.Result = resultOf(r.Content, r.IsError)
-				}
-			})
-			break
-		}
-	}
-	for _, sp := range spans {
-		cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
-		if calls[cid] != nil && (obsdb.AttrTrue(sp.Attrs, "weft.tool.approved") && sp.Attrs["weft.tool.approved_by"] == nil ||
-			sp.Attrs["weft.tool.denied_by"] == "approval") {
-			toolSpans[cid] = sp
-		}
-	}
+	takeDecided(recs[by], calls, toolSpans)
 	kids = []stepChild{}
 	for _, kid := range resume.Children {
 		if c := calls[kid.ParentCallID]; c != nil && kid.ID == by+"/resume/"+kid.ParentCallID {
@@ -592,6 +585,36 @@ func (sr *stepRun) decided(calls map[string]*stepToolCall, toolSpans map[string]
 		}
 	}
 	return kids, why, nil
+}
+
+// decidedIn is where a resume's records hold the calls it decided: with
+// what it did before its first step, and in the first one.
+func decidedIn(resume string) obsdb.RunSteps { return obsdb.RunSteps{Run: resume, From: -1, To: 1} }
+
+// takeDecided gives the calls a run waited on their results and spans,
+// from the records of its resume (decidedIn).
+func takeDecided(recs obsdb.StepRecords, calls map[string]*stepToolCall, toolSpans map[string]obsdb.Span) {
+	// The resume's first message holds every result; its own steps, whose
+	// calls may bear the same ids, come after it.
+	if len(recs.Messages) > 0 {
+		eachResult(recs.Messages[0], func(r core.ToolResultPart) {
+			if c := calls[r.CallID]; c != nil && c.Result == nil {
+				c.Result = resultOf(r.Content, r.IsError)
+			}
+		})
+	}
+	for _, sp := range recs.Spans {
+		if cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string); calls[cid] != nil && decidedSpan(sp) {
+			toolSpans[cid] = sp
+		}
+	}
+}
+
+// decidedSpan is whether a call's span is of one the run before asked
+// for: the resume ran or refused it as a person said.
+func decidedSpan(sp obsdb.Span) bool {
+	return obsdb.AttrTrue(sp.Attrs, "weft.tool.approved") && sp.Attrs["weft.tool.approved_by"] == nil ||
+		sp.Attrs["weft.tool.denied_by"] == "approval"
 }
 
 // eachResult calls f with the tool results of a transcript batch.
@@ -627,107 +650,79 @@ func writeStepError(w http.ResponseWriter, r *http.Request, id string, n int, er
 	}
 }
 
-// readStepEvents walks the run's events from the start, a page at a
-// time, and keeps step n's: from its step_start to the first event that
-// is not step n's — one naming another step (step_start, step_finish
-// and steered carry the step, as does their record's weft.step.index),
-// anything but a steer of step n once step n's step_finish passed, or
-// run_finish. So a lost step_start never folds the next step's events
-// into this one; the lost position is the gap hole. Step 0 also keeps
-// what precedes its step_start after run_start — a resume's approved
-// calls, which the transcript files under step 0 too. obsdb pages
-// events by position only, so the walk reads every earlier step's
-// events too — but stops at step n's end, never reading the rest of
-// the run. The pages read are kept on sr, so a later step's walk (the
-// diff route's, step after step) re-reads none of them.
-func (sr *stepRun) readStepEvents(n int) (stepEvents, error) {
+// readStepEvents keeps step n's of the run's events: from its step_start
+// to the first event that is not step n's — one naming another step
+// (step_start, step_finish and steered carry the step, as does their
+// record's weft.step.index), anything but a steer of step n once step n's
+// step_finish passed, or run_finish. So a lost step_start never folds the
+// next step's events into this one; the lost position is the gap hole.
+// Step 0 also keeps what precedes its step_start after run_start — a
+// resume's approved calls, which the transcript files under step 0 too.
+func (sr *stepRun) readStepEvents(n int) stepEvents {
 	var out stepEvents
-	var startPos, endPos int64 = -1, -1
-	var allGaps []int64
-	var before []obsdb.PosEvent // step 0's events ahead of its step_start
-	startPi, startI := 0, 0
-	if r := sr.resume; r != nil && r.n == n && n > 0 {
-		startPi, startI = r.pi, r.i
+	from, ok := sr.start[n]
+	if !ok || n == 0 {
+		from = 0
 	}
-	stopPi, stopI := 0, 0
-	defer func() { sr.resume = &walkPoint{n: n + 1, pi: stopPi, i: stopI} }()
+	events, end := sr.recs.Events, -1
 walk:
-	for pi := startPi; ; pi++ {
-		page, err := sr.eventPage(pi)
-		if err != nil {
-			return out, err
-		}
-		allGaps = page.Gaps
-		first := 0
-		if pi == startPi {
-			first = startI
-		}
-		stopPi, stopI = pi, len(page.Events)
-		for i := first; i < len(page.Events); i++ {
-			stopI = i
-			pe := page.Events[i]
-			var h eventHead
-			_ = json.Unmarshal(pe.Event, &h)
-			switch h.Type {
-			case "step_start":
-				if h.Index == n && !out.found {
-					out.found, startPos = true, pe.Pos
-					out.start = &pe
-					out.events, out.ahead = append(out.events, before...), len(before)
-					before = nil
-				} else if out.found || h.Index > n {
-					endPos = pe.Pos
-					break walk
-				}
-			case "run_finish":
-				out.pendingCalls = map[string]bool{}
-				for _, a := range h.Approvals {
-					out.pendingCalls[a.Call.ID] = true
-				}
-				if out.found {
-					endPos = pe.Pos
-				}
-				break walk
-			case "run_start":
-				continue
-			}
-			if !out.found {
-				if h.Type == "step_finish" && h.Index > n {
-					break walk // past step n without its step_start
-				}
-				if n == 0 {
-					before = append(before, pe)
-				}
-				continue
-			}
-			otherStep := (h.Type == "step_finish" && h.Index != n) || (h.Type == "steered" && h.Step != n)
-			steerOfN := h.Type == "steered" && h.Step == n
-			if otherStep || (out.finish != nil && !steerOfN) {
-				endPos = pe.Pos
+	for i := from; i < len(events); i++ {
+		pe, h := events[i], sr.heads[i]
+		switch h.Type {
+		case "step_start":
+			if h.Index == n && !out.found {
+				out.found, out.start = true, &pe
+				out.ahead = len(out.events)
+			} else if out.found || h.Index > n {
+				end = i
 				break walk
 			}
-			out.events = append(out.events, pe)
-			if h.Type == "step_finish" && h.Index == n {
-				out.finish = &pe
-				_ = json.Unmarshal(pe.Event, &out.finishBody)
+		case "run_finish":
+			out.pendingCalls = map[string]bool{}
+			for _, a := range h.Approvals {
+				out.pendingCalls[a.Call.ID] = true
 			}
+			end = i
+			break walk
+		case "run_start":
+			continue
 		}
-		stopI = len(page.Events)
-		if page.NextAfter == nil {
+		if !out.found {
+			if h.Type == "step_finish" && h.Index > n {
+				break // past step n without its step_start
+			}
+			if n == 0 {
+				out.events = append(out.events, pe)
+			}
+			continue
+		}
+		otherStep := (h.Type == "step_finish" && h.Index != n) || (h.Type == "steered" && h.Step != n)
+		steerOfN := h.Type == "steered" && h.Step == n
+		if otherStep || (out.finish != nil && !steerOfN) {
+			end = i
 			break
 		}
-	}
-	if out.found {
-		if len(out.events) > 0 {
-			startPos = out.events[0].Pos
-		}
-		for _, g := range allGaps {
-			if g > startPos && (endPos < 0 || g < endPos) {
-				out.gaps = append(out.gaps, g)
-			}
+		out.events = append(out.events, pe)
+		if h.Type == "step_finish" && h.Index == n {
+			out.finish = &pe
+			_ = json.Unmarshal(pe.Event, &out.finishBody)
 		}
 	}
-	return out, nil
+	if !out.found {
+		out.events, out.ahead = nil, 0
+		return out
+	}
+	// The positions missing inside the step, up to the event that ended it.
+	last := out.events[0].Pos
+	inside := out.events[1:]
+	if end >= 0 {
+		inside = append(slices.Clone(inside), events[end])
+	}
+	for _, pe := range inside {
+		out.gap = out.gap || pe.Pos > last+1
+		last = max(last, pe.Pos)
+	}
+	return out
 }
 
 // serveRunStep answers /v1/runs/{id}/steps/{n}.
@@ -736,7 +731,7 @@ func (s *Server) serveRunStep(w http.ResponseWriter, r *http.Request, id, item s
 	if !ok {
 		return
 	}
-	sr, err := s.loadStepRun(r.Context(), id)
+	sr, err := s.loadStepRun(r.Context(), id, n-1, n+1) // the request's messages_ref may name the step before
 	if err != nil {
 		writeStepError(w, r, id, n, err)
 		return
@@ -776,27 +771,27 @@ func (s *Server) writeStep(w http.ResponseWriter, r *http.Request, sr *stepRun, 
 	writeJSON(w, r, http.StatusOK, doc)
 }
 
-// priceStep sets the step's cost: its own model call at the
-// model that answered it (gen_ai.response.model — a Fallback's backup,
-// a UseModel override), else the model it requested, else the run's;
-// and each child's own and delegated figures as its run row carries
-// them. A cross-provider Fallback step (the backup on another
-// provider) reads unpriced: the step's provider is the request's, so
-// the backup's model is looked up under the wrong provider.
+// stepCost prices a step's own model call at the model that answered it
+// (gen_ai.response.model — a Fallback's backup, a UseModel override),
+// else the model it requested, else the run's. A cross-provider Fallback
+// step (the backup on another provider) reads unpriced: the step's
+// provider is the request's, so the backup's model is looked up under
+// the wrong provider.
+func (s *Server) stepCost(m stepModel, u core.Usage, unreported bool, run obsdb.RunRow) costFields {
+	if unreported {
+		return cost{badge: costUnknown, reason: derivedUsageUnknown, cache: cacheOf(u)}.fields()
+	}
+	provider, model := m.Provider, cmp.Or(m.Answered, m.Requested)
+	if model == "" {
+		provider, model = run.Provider, run.Model
+	}
+	return price(s.pricing, cmp.Or(provider, run.Provider), model, u).fields()
+}
+
+// priceStep sets the step's cost (stepCost), and each child's own and
+// delegated figures as its run row carries them.
 func (s *Server) priceStep(ctx context.Context, doc *stepDoc, det obsdb.RunDetail) {
-	provider, model := doc.Model.Provider, doc.Model.Answered
-	if model == "" {
-		model = doc.Model.Requested
-	}
-	if model == "" {
-		provider, model = det.Provider, det.Model
-	} else if provider == "" {
-		provider = det.Provider
-	}
-	f := price(s.pricing, provider, model, doc.Usage).fields()
-	if doc.usageUnreported {
-		f = cost{badge: costUnknown, reason: derivedUsageUnknown, cache: cacheOf(doc.Usage)}.fields()
-	}
+	f := s.stepCost(doc.Model, doc.Usage, doc.usageUnreported, det.RunRow)
 	doc.costFields = &f
 	c := s.coster(ctx)
 	kids := make([]obsdb.RunRow, len(doc.Children))
@@ -826,16 +821,210 @@ func (sr *stepRun) stepTurn(n int) (*stepTurn, error) {
 	return out, nil
 }
 
+// stepSpans are a step's spans: its chat span, that span's attempts and
+// its tool spans by call id.
+type stepSpans struct {
+	chat     *obsdb.Span
+	attempts []obsdb.Span
+	tools    map[string]obsdb.Span
+}
+
+func (sr *stepRun) spansOf(n int) stepSpans {
+	out := stepSpans{tools: map[string]obsdb.Span{}}
+	for _, sp := range sr.recs.Spans {
+		if spanStep(sp) != n {
+			continue
+		}
+		switch sp.Attrs["gen_ai.operation.name"] {
+		case "chat":
+			if out.chat == nil {
+				out.chat = &sp
+			}
+		case "execute_tool":
+			if cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string); cid != "" {
+				out.tools[cid] = sp
+			} else if sr.det.Derived {
+				// gen_ai.tool.call.id is only recommended: a stock call
+				// without one is keyed by its span (derivedSpanKey) and
+				// served with call_id "".
+				out.tools[derivedSpanKey+sp.SpanID] = sp
+			}
+		}
+	}
+	if out.chat != nil {
+		for _, sp := range sr.recs.Spans {
+			if sp.ParentSpanID == out.chat.SpanID && sp.Attrs["weft.attempt.index"] != nil {
+				out.attempts = append(out.attempts, sp)
+			}
+		}
+	}
+	return out
+}
+
+// stepCalls are the calls a step's model asked for, in the order its
+// records name them.
+type stepCalls struct {
+	order []string
+	of    map[string]*stepToolCall
+	// stripped are the calls whose own events say that their content was
+	// dropped (weft.content stripped or none).
+	stripped map[string]bool
+	// handedBack: the run ended with the calls, which a weft session runs
+	// after it. The turn's next step was sent their results.
+	handedBack bool
+}
+
+// call is the call of an id, added when it is new.
+func (cs *stepCalls) call(id, name string) *stepToolCall {
+	if c, ok := cs.of[id]; ok {
+		return c
+	}
+	c := &stepToolCall{CallID: id, Name: name, Args: json.RawMessage("null")}
+	cs.of[id] = c
+	cs.order = append(cs.order, id)
+	return c
+}
+
+// callsOf are step n's calls with what the run's own records say of them.
+func (sr *stepRun) callsOf(n int, evs stepEvents, spans stepSpans, maxTokens bool) *stepCalls {
+	made := &stepCalls{of: map[string]*stepToolCall{}, stripped: map[string]bool{}}
+	callOf := made.call
+	decidedHere := map[string]bool{} // the calls of the run it resumes: that run's step has them
+	for i, pe := range evs.events {
+		h := headOf(pe)
+		if i < evs.ahead {
+			decidedHere[h.CallID] = true
+			continue
+		}
+		off := pe.Content == "stripped" || pe.Content == "none"
+		switch h.Type {
+		case "tool_start":
+			c := callOf(h.CallID, h.Name)
+			c.Seq, c.started = h.Seq, &pe.Time
+			if len(h.Args) > 0 {
+				c.Args = h.Args
+			}
+			made.stripped[h.CallID] = made.stripped[h.CallID] || off
+		case "tool_approval_requested":
+			if h.Call == nil {
+				continue
+			}
+			c := callOf(h.Call.ID, h.Call.Name)
+			c.Pending, c.Seq = true, h.Seq
+			if len(h.Call.Args) > 0 {
+				c.Args = h.Call.Args
+			}
+			made.stripped[h.Call.ID] = made.stripped[h.Call.ID] || off
+		case "tool_finish":
+			c := callOf(h.CallID, h.Name)
+			c.Pending, c.finished = false, &pe.Time
+			c.Result = resultOf(h.Content, h.IsError)
+			if pe.TruncatedBytes > 0 { // the destination's cap, on the record
+				c.Result.Bytes, c.Result.Truncated = c.Result.Bytes+pe.TruncatedBytes, true
+			}
+			made.stripped[h.CallID] = made.stripped[h.CallID] || off
+		}
+	}
+	made.handedBack = len(made.order) == 0 && sr.det.StoppedBy == stoppedCallsReturned
+	// A call a rule refused never ran: weft sends its span alone.
+	var refused []obsdb.Span
+	if !sr.det.Derived && !made.handedBack {
+		for cid, sp := range spans.tools {
+			if made.of[cid] == nil && !decidedHere[cid] {
+				refused = append(refused, sp)
+			}
+		}
+		slices.SortFunc(refused, func(a, b obsdb.Span) int {
+			return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.SpanID, b.SpanID))
+		})
+	}
+	// Neither those calls nor the ones a max_tokens step or a session's
+	// has tool events: the step's messages name them.
+	if maxTokens || made.handedBack || len(refused) > 0 {
+		for _, m := range sr.messagesOf(n) {
+			for _, part := range m.Content {
+				switch part := part.(type) {
+				case core.ToolCallPart:
+					if c := callOf(part.ID, part.Name); len(part.Args) > 0 {
+						c.Args = part.Args
+					}
+				case core.ToolResultPart:
+					if c, ok := made.of[part.CallID]; ok && c.Result == nil {
+						c.Result = resultOf(part.Content, part.IsError)
+					}
+				}
+			}
+		}
+	}
+	for _, sp := range refused {
+		// Content off: the messages did not name it, its span does.
+		cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
+		name, _ := sp.Attrs["gen_ai.tool.name"].(string)
+		callOf(cid, name)
+	}
+	if sr.det.Derived {
+		made.fromSpans(spans.tools)
+	}
+	return made
+}
+
+// messagesOf are the messages step n added to the transcript.
+func (sr *stepRun) messagesOf(n int) (out []core.Message) {
+	for _, b := range sr.recs.Messages {
+		var msgs []core.Message
+		if b.Step == n && json.Unmarshal(b.Messages, &msgs) == nil {
+			out = append(out, msgs...)
+		}
+	}
+	return out
+}
+
+// fromSpans adds the calls of a derived run, whose execute_tool spans
+// alone name them, in the reader's seq order (weft.tool.seq, stamped by
+// obsdb.StockRunSpans). Each is badged derived; its arguments and result
+// are the span's gen_ai.tool.call.arguments and gen_ai.tool.call.result
+// when the producer captured content (obsdb.StockToolContent, weft's
+// record contract §9), else unknown (args null, no result) — never an
+// empty value.
+func (cs *stepCalls) fromSpans(tools map[string]obsdb.Span) {
+	var spans []obsdb.Span
+	for _, sp := range tools {
+		spans = append(spans, sp)
+	}
+	slices.SortFunc(spans, func(a, b obsdb.Span) int {
+		x, _ := attrInt64(a.Attrs["weft.tool.seq"])
+		y, _ := attrInt64(b.Attrs["weft.tool.seq"])
+		return int(x - y)
+	})
+	for _, sp := range spans {
+		cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
+		key := cid
+		if key == "" {
+			key = derivedSpanKey + sp.SpanID
+		}
+		name, _ := sp.Attrs["gen_ai.tool.name"].(string)
+		c := cs.call(key, name)
+		c.CallID = cid
+		c.Seq, _ = attrInt64(sp.Attrs["weft.tool.seq"])
+		c.Badge = string(obsdb.HoleDerived)
+		args, result, hasArgs, hasResult := obsdb.StockToolContent(sp.Attrs)
+		if hasArgs {
+			c.Args = args
+		}
+		if hasResult {
+			c.Result = &stepToolResult{Content: result, IsError: sp.StatusCode == 2, Bytes: int64(len(result))}
+		}
+	}
+}
+
 // assembleStep is step n of sr's run as the step route serves it.
 // errNoStep for a step nothing records; a *stepReadError for a failed
 // read.
 func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
-	ctx, id, det, allSpans, comps := sr.ctx, sr.id, sr.det, sr.spans, sr.comps
+	ctx, id, det, comps := sr.ctx, sr.id, sr.det, sr.comps
 	item := strconv.Itoa(n)
-	evs, err := sr.readStepEvents(n)
-	if err != nil {
-		return stepDoc{}, err
-	}
+	evs := sr.readStepEvents(n)
+	var err error
 	reqHole, reqCause := det.RequestsHoleCause()
 	var reqs []obsdb.RequestRecord
 	if reqHole == "" {
@@ -848,7 +1037,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	// whose events were lost). A step past all of them is 404, a running
 	// run's next step included.
 	counted := n >= sr.first() && n < sr.first()+det.Steps
-	if !evs.found && len(reqs) == 0 && !counted && !slices.ContainsFunc(allSpans, func(sp obsdb.Span) bool { return spanStep(sp) == n }) {
+	if !evs.found && len(reqs) == 0 && !counted && !slices.ContainsFunc(sr.recs.Spans, func(sp obsdb.Span) bool { return spanStep(sp) == n }) {
 		return stepDoc{}, errNoStep
 	}
 
@@ -868,7 +1057,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		Children: []stepChild{},
 	}
 
-	doc.eventsLost = !evs.found || (len(evs.gaps) > 0 && det.Status != obsdb.StatusRunning)
+	doc.eventsLost = !evs.found || (evs.gap && det.Status != obsdb.StatusRunning)
 	// Events, status, timing, usage.
 	for _, pe := range evs.events {
 		doc.Events = append(doc.Events, posEventOf(pe))
@@ -886,47 +1075,15 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	}
 	// A running run's missing positions may still be in flight (runHoles'
 	// rule): a gap only once it stopped.
-	if len(evs.gaps) > 0 && det.Status != obsdb.StatusRunning {
+	if evs.gap && det.Status != obsdb.StatusRunning {
 		holes.add(obsdb.HoleGap, "positions are missing from this step's event stream: a destination dropped a batch", holeFix(obsdb.HoleGap))
 	}
 	if doc.Reason == string(core.StopMaxTokens) {
 		holes.note(obsdb.HoleMaxTokens)
 	}
 
-	// The step's spans: its chat span, that span's attempt children,
-	// and its execute_tool spans by call id. obsdb reads a run's spans
-	// whole; the step's are picked out here.
-	var chat *obsdb.Span
-	var attemptSpans []obsdb.Span
-	toolSpans := map[string]obsdb.Span{}
-	for i := range allSpans {
-		sp := allSpans[i]
-		if spanStep(sp) != n {
-			continue
-		}
-		switch sp.Attrs["gen_ai.operation.name"] {
-		case "chat":
-			if chat == nil {
-				chat = &sp
-			}
-		case "execute_tool":
-			if cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string); cid != "" {
-				toolSpans[cid] = sp
-			} else if derived {
-				// gen_ai.tool.call.id is only recommended: a stock call
-				// without one is keyed by its span (derivedSpanKey) and
-				// served with call_id "".
-				toolSpans[derivedSpanKey+sp.SpanID] = sp
-			}
-		}
-	}
-	if chat != nil {
-		for _, sp := range allSpans {
-			if sp.ParentSpanID == chat.SpanID && sp.Attrs["weft.attempt.index"] != nil {
-				attemptSpans = append(attemptSpans, sp)
-			}
-		}
-	}
+	spans := sr.spansOf(n)
+	chat, attemptSpans, toolSpans := spans.chat, spans.attempts, spans.tools
 	if doc.Started == nil && chat != nil {
 		t := chat.Start
 		doc.Started = &t
@@ -942,18 +1099,6 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		doc.usageUnreported = true // no chat span: no usage reported for the step
 	}
 
-	// Tool calls, in the order the step's events name them.
-	calls := map[string]*stepToolCall{}
-	var order []string
-	callOf := func(id, name string) *stepToolCall {
-		if c, ok := calls[id]; ok {
-			return c
-		}
-		c := &stepToolCall{CallID: id, Name: name, Args: json.RawMessage("null")}
-		calls[id] = c
-		order = append(order, id)
-		return c
-	}
 	stripped := false
 	for _, rec := range reqs {
 		stripped = stripped || rec.Content == obsdb.HoleStripped
@@ -961,117 +1106,10 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	if stripped {
 		holes.add(obsdb.HoleStripped, "this run's records were content-off: the step's system prompt, catalog, messages, tool arguments and results were dropped before they were stored", holeFix(obsdb.HoleStripped))
 	}
-	// A call's own events say whether its content was dropped
-	// (weft.content stripped or none) — a run written before the request
-	// record has no request records to say it for the step.
-	callStripped := map[string]bool{}
-	decidedHere := map[string]bool{} // the calls of the run it resumes: that run's step has them
-	for i, pe := range evs.events {
-		var h eventHead
-		_ = json.Unmarshal(pe.Event, &h)
-		if i < evs.ahead {
-			decidedHere[h.CallID] = true
-			continue
-		}
-		if (h.Type == "tool_start" || h.Type == "tool_finish") && (pe.Content == "stripped" || pe.Content == "none") {
-			callStripped[h.CallID] = true
-		}
-		switch h.Type {
-		case "tool_start":
-			c := callOf(h.CallID, h.Name)
-			c.Seq = h.Seq
-			if len(h.Args) > 0 {
-				c.Args = h.Args
-			}
-		case "tool_approval_requested":
-			if h.Call == nil {
-				continue
-			}
-			c := callOf(h.Call.ID, h.Call.Name)
-			c.Pending, c.Seq = true, h.Seq
-			if len(h.Call.Args) > 0 {
-				c.Args = h.Call.Args
-			}
-			if pe.Content == "stripped" || pe.Content == "none" {
-				callStripped[h.Call.ID] = true
-			}
-		case "tool_finish":
-			c := callOf(h.CallID, h.Name)
-			c.Pending = false
-			c.Result = resultOf(h.Content, h.IsError)
-			if pe.TruncatedBytes > 0 { // the destination's cap, on the record
-				c.Result.Bytes, c.Result.Truncated = c.Result.Bytes+pe.TruncatedBytes, true
-			}
-		}
-	}
-	// A max_tokens step's calls never ran: no tool events, no
-	// spans — the step's transcript batches hold the calls and their
-	// "not executed" results.
 	maxTokens := doc.Reason == string(core.StopMaxTokens)
-	// The run's messages batches, read once when a block needs them (a
-	// max_tokens step's calls, a messages_ref to check).
-	var batches []obsdb.TranscriptBatch
-	// A step that handed its calls back (a weft session runs them after
-	// the run) has no tool events either: its messages name the calls,
-	// the turn's next step was sent their results.
-	handedBack := len(order) == 0 && det.StoppedBy == stoppedCallsReturned
-	// A call a rule refused never ran: weft sends its span alone.
-	var refused []obsdb.Span
-	if !derived && !handedBack {
-		for cid, sp := range toolSpans {
-			if calls[cid] == nil && !decidedHere[cid] {
-				refused = append(refused, sp)
-			}
-		}
-		slices.SortFunc(refused, func(a, b obsdb.Span) int {
-			return cmp.Or(a.Start.Compare(b.Start), strings.Compare(a.SpanID, b.SpanID))
-		})
-	}
-	if maxTokens || handedBack || len(refused) > 0 {
-		if batches, err = sr.transcript(); err != nil {
-			return stepDoc{}, err
-		}
-		for _, b := range batches {
-			if b.Step != n || b.Input {
-				continue
-			}
-			var msgs []struct {
-				Role    string `json:"role"`
-				Content []struct {
-					Type    string          `json:"type"`
-					ID      string          `json:"id"`
-					CallID  string          `json:"call_id"`
-					Name    string          `json:"name"`
-					Args    json.RawMessage `json:"args"`
-					Content string          `json:"content"`
-					IsError bool            `json:"is_error"`
-				} `json:"content"`
-			}
-			_ = json.Unmarshal(b.Messages, &msgs)
-			for _, m := range msgs {
-				for _, part := range m.Content {
-					switch {
-					case m.Role == "assistant" && part.Type == "tool_call":
-						c := callOf(part.ID, part.Name)
-						if len(part.Args) > 0 {
-							c.Args = part.Args
-						}
-					case m.Role == "tool" && part.Type == "tool_result":
-						if c, ok := calls[part.CallID]; ok && c.Result == nil {
-							c.Result = resultOf(part.Content, part.IsError)
-						}
-					}
-				}
-			}
-		}
-	}
-	for _, sp := range refused {
-		// Content off: the messages did not name it, its span does.
-		cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
-		name, _ := sp.Attrs["gen_ai.tool.name"].(string)
-		callOf(cid, name)
-	}
-	if handedBack {
+	made := sr.callsOf(n, evs, spans, maxTokens)
+	calls := made.of
+	if made.handedBack {
 		why, err := sr.answers(n, calls)
 		if err != nil {
 			return stepDoc{}, err
@@ -1086,12 +1124,12 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		if turn != nil {
 			for _, a := range turn.Approvals {
 				if a.Run == id && a.Step == first+n-sr.first() {
-					callOf(cmp.Or(a.Helper, a.CallID), a.Tool).hold(heldOf(a))
+					made.call(cmp.Or(a.Helper, a.CallID), a.Tool).hold(heldOf(a))
 				}
 			}
 		}
 	}
-	resumed := det.ResumedBy != "" && slices.ContainsFunc(order, func(cid string) bool { return calls[cid].Pending || evs.pendingCalls[cid] })
+	resumed := det.ResumedBy != "" && slices.ContainsFunc(made.order, func(cid string) bool { return calls[cid].Pending || evs.pendingCalls[cid] })
 	if resumed {
 		kids, why, err := sr.decided(calls, toolSpans)
 		if err != nil {
@@ -1102,7 +1140,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		}
 		doc.Children = kids
 	}
-	if maxTokens && len(order) == 0 && chat != nil {
+	if maxTokens && len(made.order) == 0 && chat != nil {
 		// Content-off: no messages were stored, so the calls' ids,
 		// names and arguments are unknown; the chat span counts them.
 		// One entry per call, stripped, so the step never reads as one
@@ -1117,48 +1155,11 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		}
 		for i := range k {
 			key := "#" + strconv.FormatInt(i, 10)
-			c := callOf(key, "")
+			c := made.call(key, "")
 			c.CallID = ""
 		}
 	}
-	if derived {
-		// No tool event names the step's calls: its execute_tool spans
-		// do, in the reader's seq order (their weft.tool.seq, stamped by
-		// obsdb.StockRunSpans). Each call is badged derived; its
-		// arguments and result are the span's gen_ai.tool.call.arguments
-		// and gen_ai.tool.call.result when the producer captured content
-		// (obsdb.StockToolContent, weft's record contract §9), else unknown
-		// (args null, no result) — never an empty value.
-		var spans []obsdb.Span
-		for _, sp := range toolSpans {
-			spans = append(spans, sp)
-		}
-		slices.SortFunc(spans, func(a, b obsdb.Span) int {
-			x, _ := attrInt64(a.Attrs["weft.tool.seq"])
-			y, _ := attrInt64(b.Attrs["weft.tool.seq"])
-			return int(x - y)
-		})
-		for _, sp := range spans {
-			cid, _ := sp.Attrs["gen_ai.tool.call.id"].(string)
-			key := cid
-			if key == "" {
-				key = derivedSpanKey + sp.SpanID
-			}
-			name, _ := sp.Attrs["gen_ai.tool.name"].(string)
-			c := callOf(key, name)
-			c.CallID = cid
-			c.Seq, _ = attrInt64(sp.Attrs["weft.tool.seq"])
-			c.Badge = string(obsdb.HoleDerived)
-			args, result, hasArgs, hasResult := obsdb.StockToolContent(sp.Attrs)
-			if hasArgs {
-				c.Args = args
-			}
-			if hasResult {
-				c.Result = &stepToolResult{Content: result, IsError: sp.StatusCode == 2, Bytes: int64(len(result))}
-			}
-		}
-	}
-	for _, cid := range order {
+	for _, cid := range made.order {
 		c := calls[cid]
 		capped := c.Result != nil && truncatedMarker.MatchString(c.Result.Content) // by the agent's own cap, not a destination's
 		if sp, ok := toolSpans[cid]; ok {
@@ -1166,7 +1167,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 			if obsdb.AttrTrue(sp.Attrs, "weft.tool.pending") {
 				c.Pending = true
 			}
-			if c.Result != nil && (stripped || callStripped[cid]) {
+			if c.Result != nil && (stripped || made.stripped[cid]) {
 				if b, ok := attrInt64(sp.Attrs["weft.tool.result_bytes"]); ok {
 					c.Result.Bytes = b
 				}
@@ -1180,7 +1181,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		}
 		c.Pending = c.Pending && !resumed
 		switch {
-		case stripped || callStripped[cid]:
+		case stripped || made.stripped[cid]:
 			c.Badge = string(obsdb.HoleStripped)
 			holes.note(obsdb.HoleStripped)
 		case maxTokens && c.Span == nil:
@@ -1215,7 +1216,7 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		}
 		doc.Children = append(doc.Children, stepChildOf(kid))
 	}
-	for _, cid := range order {
+	for _, cid := range made.order {
 		doc.ToolCalls = append(doc.ToolCalls, *calls[cid])
 	}
 
@@ -1248,7 +1249,11 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 		// for a weft run whose spans arrived and none of its records
 		// did, not_recorded (cause no_logger: the app exported spans
 		// only, obsdb.LostRecordsHole), the run's own reading.
-		if h, cause := obsdb.LostRecordsHole(det.RunRow, len(allSpans) > 0); h != "" {
+		traced, err := sr.hasSpans()
+		if err != nil {
+			return stepDoc{}, err
+		}
+		if h, cause := obsdb.LostRecordsHole(det.RunRow, traced); h != "" {
 			b := badgeFor(h, cause)
 			holes.add(h, b.Reason, b.Fix)
 		} else if !det.Settling {
@@ -1500,12 +1505,18 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 	// exported until its call ends — nothing is missing yet.
 	var attBadge obsdb.Hole
 	var attReason, attFix string
+	traced := true
+	if chat == nil {
+		if traced, err = sr.hasSpans(); err != nil {
+			return stepDoc{}, err
+		}
+	}
 	switch {
 	case doc.Status == stepRunning:
 	case derived:
 		// Its attempts are its chat span: there is no attempt reporting
 		// to miss in a producer that is not weft.
-	case chat == nil && len(allSpans) == 0 && (evs.finish != nil || modelCalled || !evs.found):
+	case !traced && (evs.finish != nil || modelCalled || !evs.found):
 		attBadge = obsdb.HoleNotRecorded
 		attReason, attFix = obsdb.HoleNoteFor(obsdb.HoleNotRecorded, obsdb.CauseNoSpans)
 	case chat == nil && modelCalled:
@@ -1573,7 +1584,11 @@ func (sr *stepRun) assembleStep(n int) (stepDoc, error) {
 				known = known || (c.Scope == obsdb.CompactionRun && c.Index == *ref.Index)
 			}
 			if !known {
-				if batches, err = sr.transcript(); err != nil {
+				known = slices.ContainsFunc(sr.recs.Messages, func(b obsdb.TranscriptBatch) bool { return b.Index == *ref.Index })
+			}
+			if !known {
+				batches, err := sr.transcript()
+				if err != nil {
 					return stepDoc{}, err
 				}
 				for _, b := range batches {

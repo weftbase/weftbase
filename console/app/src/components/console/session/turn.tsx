@@ -119,7 +119,7 @@ export function TurnBlock({
       <Gutter line />
       <div className="flex min-w-0 flex-col gap-0.5">
         <SummaryLine turn={turn} n={n} open={open} onToggle={onToggle} />
-        {open && turn.runs.length > 0 && (
+        {open && turn.last_run_id && (
           <TurnTrace turn={turn} session={session} stream={stream} />
         )}
         {markers.map((m) => (
@@ -188,8 +188,7 @@ function SummaryLine({
   onToggle: () => void
 }) {
   const now = useNow()
-  const { status, runs } = turn
-  const last = runs.at(-1)
+  const { status, run_count: runs, last_run_id: last } = turn
   const said = (
     <>
       {status !== "succeeded" && (
@@ -245,10 +244,8 @@ function SummaryLine({
       {last && (
         <Link
           to="/runs/$runId"
-          params={{ runId: last.id }}
-          title={
-            runs.length > 1 ? `The last of its ${runs.length} runs` : undefined
-          }
+          params={{ runId: last }}
+          title={runs > 1 ? `The last of its ${runs} runs` : undefined}
           className="flex h-6 flex-none items-center gap-0.5 rounded-input px-1.5 text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           Open run
@@ -290,7 +287,6 @@ function TurnTrace({
       </div>
     )
   const { pageOf } = data.data
-  const last = turn.runs[turn.runs.length - 1].id
   return (
     <TraceWaterfall
       compact
@@ -305,10 +301,11 @@ function TurnTrace({
         </p>
       }
       onSelect={(span) => {
-        if (span)
+        const runId = span && (pageOf.get(span) ?? turn.last_run_id)
+        if (runId)
           void navigate({
             to: "/runs/$runId",
-            params: { runId: pageOf.get(span) ?? last },
+            params: { runId },
             search: { span },
           })
       }}

@@ -13,6 +13,7 @@ import (
 	"github.com/weftbase/weftbase/client/wire"
 	"github.com/weftbase/weftbase/events"
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 	"github.com/weftbase/weftbase/sessions"
 	"github.com/weftbase/weftbase/store"
@@ -67,6 +68,66 @@ func BenchmarkSessionPage(b *testing.B) {
 					}
 				}
 			})
+		})
+	}
+}
+
+// longShapes are three sessions of 10,000 steps.
+var longShapes = []obsdbtest.Steps{
+	{Session: "s_runs", Turns: 1, Runs: 10_000, Steps: 1, Inputs: 300},
+	{Session: "s_turns", Turns: 2000, Runs: 5, Steps: 1, Inputs: 300},
+	{Session: "s_run", Turns: 1, Runs: 1, Steps: 10_000},
+}
+
+// BenchmarkLongSteps: the reads a session's page makes, over 10,000
+// steps in one turn's runs, in 2,000 turns, and in one run, on both
+// stores.
+//
+//	WEFT_CLICKHOUSE_DSN=… go test ./api/http/v1 -run '^$' -bench LongSteps -benchtime 5x
+func BenchmarkLongSteps(b *testing.B) {
+	for _, name := range []string{"sqlite", "clickhouse"} {
+		b.Run(name, func(b *testing.B) {
+			var db obsdb.DB
+			if name == "sqlite" {
+				f, err := sqlite.Open(b.TempDir() + "/bench.db")
+				if err != nil {
+					b.Fatal(err)
+				}
+				b.Cleanup(func() { _ = f.Close() })
+				db = f
+			} else if os.Getenv("WEFT_CLICKHOUSE_DSN") == "" {
+				b.Skip("WEFT_CLICKHOUSE_DSN not set")
+			} else {
+				db = freshClickHouse(b)
+			}
+			h := New(DB(db)).Handler()
+			for _, s := range longShapes {
+				s.Write(b, db)
+				turn := "/v1/sessions/" + s.Session + "/turns/" + s.Key(s.Turns-1)
+				last := s.Runs*s.Steps - 2
+				for _, read := range []struct{ name, path string }{
+					{"session", "/v1/sessions/" + s.Session},
+					{"turns", "/v1/sessions/" + s.Session + "/turns?tail=1&limit=50"},
+					{"conversation", "/v1/sessions/" + s.Session + "/conversation?tail=1"},
+					{"turn", turn},
+					{"first steps", turn + "/steps?limit=100"},
+					{"last steps", turn + "/steps?tail=1&limit=100"},
+					{"steps and spans", turn + "/steps?tail=1&limit=100&include=spans"},
+					{"steps of a tool", turn + "/steps?tail=1&limit=100&tool=look"},
+					{"issues", "/v1/sessions/" + s.Session + "/issues"},
+					{"one step", fmt.Sprintf("%s/steps/%d", turn, last)},
+				} {
+					b.Run(s.Session+"/"+read.name, func(b *testing.B) {
+						for b.Loop() {
+							code, _, body := get(b, h, "/weftbase"+read.path)
+							if code != http.StatusOK {
+								b.Fatalf("%d %.200s", code, body)
+							}
+							b.ReportMetric(float64(len(body))/1024, "KB")
+						}
+					})
+				}
+			}
 		})
 	}
 }

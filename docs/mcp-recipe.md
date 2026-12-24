@@ -118,7 +118,7 @@ out. `full: true` on any of them answers the route's JSON as served.
 | It succeeded, but something went wrong inside | `explain_failure {"id": X}` | `first_error` names the run (a child's own) and the step; the `digest` has every step and child |
 | What did the model see at step N? | `request {"id": X, "step": N, "transcript": true}` | `step {"id": X, "n": N}` for the step whole |
 | Find the runs that called refund and failed | `search {"tool": "refund", "status": "failed"}` (or `"q": "<run error text>"`) | `explain_failure` on a hit |
-| What happened in a session, turn by turn? | `session {"id": S}`: the newest 50 turns, each with its status and the ids of its runs | `explain_failure` on a run of the turn |
+| What happened in a session, turn by turn? | `session {"id": S}`: the newest 50 turns, each with its status, its issues and the ids of its first and last run (`runs {"session": S}` lists every one) | `explain_failure` on a run of the turn |
 | Which failures keep happening? | `search {"status": "failed", "all": true}` — `facets.error_class`, the failures grouped by their normalised error text, the summary naming the commonest | `search {"error_class": "<class>"}` or `runs {"error_class": "<class>"}` for that class's runs |
 | How is agent X doing — failure rate, cost, latency? | `stats {"by": "agent", "since": "7d"}` (or `by` model, tool, error_type, step, total; `agent`, `tag`, `public_id` narrow it) | a group's `runs_query` is the `search` that lists its runs |
 | Where did the refund tool return an error? | `step {"id": X, "n": N}` (each call's `result.is_error`) or `events {"id": X}` (`tool_finish` with `is_error`) | — search does not filter on tool results |

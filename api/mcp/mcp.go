@@ -83,7 +83,7 @@ var mcpTools = []mcpTool{
 	{"diff", "GET /v1/diff", "two runs compared step by step (what changed, what is not comparable)"},
 	{"export", "GET /v1/runs/{id}/export", "the whole run as one document: json, jsonl or otlp"},
 	{"sessions", "GET /v1/sessions", "list sessions (agent, status, public_id, namespace, before cursor)"},
-	{"session", "GET /v1/sessions/{id}/turns", "one session's turns, each with its runs (limit, offset; the newest by default)"},
+	{"session", "GET /v1/sessions/{id}/turns", "one session's turns, each with its first and last run (limit, offset; the newest by default)"},
 	{"logs", "GET /v1/runs/{id}/logs", "the app's own log lines under a run's spans (severity, from, limit)"},
 	{"spans", "GET /v1/runs/{id}/spans", "a run's spans, compact (timing, status, model, tokens, tool); tree=true adds every descendant run's"},
 	{"trace", "GET /v1/traces/{id}", "one trace's spans by trace id, weft or stock OTel, compact"},
@@ -409,8 +409,8 @@ func newMCPServerLink(link *serverLink, log *slog.Logger) *sdk.Server {
 		`before_namespace page. Compact rows (full=true: as served).`,
 		m.sessions)
 	addTool(srv, "session", `One session's turns in order (GET /v1/sessions/{id}/turns), the newest 50 unless offset says where to `+
-		`start: each turn's number, status, steps, usage, cost and the ids of its runs, one per model step (explain_failure, run and `+
-		`step take them). Compact rows (a turn's agent omitted when the session's; its model, cost_badge and stopped_by omitted `+
+		`start: each turn's number, status, steps, issues, usage, cost and the ids of its first and last run, one per model step `+
+		`(explain_failure, run and step take them; runs session=<id> lists every one). Compact rows (a turn's agent omitted when the session's; its model, cost_badge and stopped_by omitted `+
 		`when equal to turn_defaults; prompt_preview 80 runes; cost reasons once with their turns' keys; full=true: as served).`,
 		m.session)
 	addTool(srv, "logs", `The app's own log lines under a run's spans (GET /v1/runs/{id}/logs): time order, severity at or above `+

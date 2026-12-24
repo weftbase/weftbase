@@ -98,7 +98,6 @@ func compactList(b []byte, list string, sameAs map[string]string) []byte {
 			}
 			c := compactRow(m, same, reasons)
 			if session {
-				c["runs"] = runRefs(m["runs"])
 				if p, ok := c["prompt_preview"].(string); ok {
 					c["prompt_preview"] = cutRunes(p, promptRunes)
 				}
@@ -228,22 +227,6 @@ func compactRow(m map[string]any, same map[string]any, reasons *costReasons) map
 		return map[string]any{}
 	}
 	return pruned
-}
-
-// runRefs is a turn's runs as their ids, with the status of one that did
-// not succeed.
-func runRefs(v any) []string {
-	runs, _ := v.([]any)
-	out := make([]string, 0, len(runs))
-	for _, r := range runs {
-		m, _ := r.(map[string]any)
-		ref, _ := m["id"].(string)
-		if st, _ := m["status"].(string); st != "succeeded" {
-			ref += " " + st
-		}
-		out = append(out, ref)
-	}
-	return out
 }
 
 // compactSessionFields cuts a session row's first_prompt and counts

@@ -44,16 +44,20 @@ type turnCursor struct {
 
 // turnRow is a turn wherever one is listed.
 type turnRow struct {
-	Key  string `json:"key"`
-	Turn int    `json:"turn"` // 0: the session numbers none
+	Key      string `json:"key"`
+	Turn     int    `json:"turn"`     // 0: the session numbers none
+	Position int    `json:"position"` // in the session, from 1
 	// Status is one of obsdb.TurnStatus.
 	Status string `json:"status"`
 	Agent  string `json:"agent,omitempty"`
-	// Runs are the turn's own runs in step order, attempts of a step
-	// that was started again included; none for a dropped message or for
-	// a turn nothing is stored of yet.
-	Runs  []turnRun `json:"runs"`
-	Steps int       `json:"steps"`
+	// RunCount counts the turn's own runs, attempts of a step that was
+	// started again included: 0, and no first and last, for a dropped
+	// message and for a turn nothing is stored of yet.
+	RunCount   int     `json:"run_count"`
+	FirstRunID *string `json:"first_run_id"`
+	LastRunID  *string `json:"last_run_id"`
+	Steps      int     `json:"steps"`
+	Issues     int     `json:"issues"` // rows of the issues list
 	// Started is when the turn began (a dropped message's: when it was
 	// dropped); Finished is null until it is over, and for a turn that
 	// never ran.
@@ -108,19 +112,6 @@ func (s *Server) apart(delegated, generated obsdb.Bill) apartFields {
 	}
 	return apartFields{DelegatedUsage: usage(delegated), DelegatedCost: s.billFields(delegated),
 		GeneratedUsage: usage(generated), GeneratedCost: s.billFields(generated)}
-}
-
-// turnRun is one of a turn's own runs. FirstStep is its first step's
-// place in the turn, absent for a run that named no step.
-type turnRun struct {
-	ID          string     `json:"id"`
-	Status      string     `json:"status"`
-	FirstStep   *int       `json:"first_step,omitempty"`
-	Steps       int        `json:"steps"`
-	StoppedBy   string     `json:"stopped_by,omitempty"`
-	ResumedFrom string     `json:"resumed_from,omitempty"`
-	Started     time.Time  `json:"started"`
-	Finished    *time.Time `json:"finished"`
 }
 
 // waitingDoc is the calls that wait for a person: how many, since when
@@ -188,7 +179,7 @@ type turnPage struct {
 	row    obsdb.SessionRow
 	turns  []obsdb.Turn
 	rows   []turnRow
-	runs   [][]runRow // each turn's own runs, decorated
+	ends   [][]runRow // each turn's first and last run (obsdb.Turn.Ends), decorated
 	marked bool       // the page's marks were all read
 	ctl    *control
 	cost   *coster
@@ -203,8 +194,8 @@ func (p *turnPage) keys() []string {
 	return out
 }
 
-// pageParams reads limit, offset and tail (the newest page, whatever
-// offset says).
+// pageParams reads limit and one of offset, tail (the newest page) and
+// at (the page that holds the turn of that key).
 func pageParams(w http.ResponseWriter, r *http.Request, def, most int) (q obsdb.TurnQuery, ok bool) {
 	v := r.URL.Query()
 	q.Limit = def
@@ -230,6 +221,10 @@ func pageParams(w http.ResponseWriter, r *http.Request, def, most int) (q obsdb.
 		}
 		q.Newest = b
 	}
+	if q.At = v.Get("at"); q.At != "" && (q.Newest || v.Has("offset")) {
+		badRequest(w, r, "at says which page: no offset and no tail beside it")
+		return q, false
+	}
 	return q, true
 }
 
@@ -246,7 +241,7 @@ func (s *Server) readTurns(w http.ResponseWriter, r *http.Request, id string, de
 		return nil, false
 	}
 	page, err := s.db.Turns(r.Context(), q)
-	if err != nil && !errors.Is(err, obsdb.ErrNotFound) { // not found: marks and no turn (sessionRow)
+	if err != nil && (q.At != "" || !errors.Is(err, obsdb.ErrNotFound)) { // else not found: marks and no turn (sessionRow)
 		dbError(w, r, "session", id, err)
 		return nil, false
 	}
@@ -305,7 +300,7 @@ func (s *Server) turnRows(p *turnPage) error {
 	var own []obsdb.RunRow
 	var held []string
 	for _, t := range p.turns {
-		own = append(own, t.Runs...)
+		own = append(own, t.Ends()...)
 		if t.LedgerRun != "" {
 			held = append(held, t.LedgerRun)
 		}
@@ -317,22 +312,22 @@ func (s *Server) turnRows(p *turnPage) error {
 		flat[i] = p.cost.row(rec)
 	}
 	p.ctl.decorate(flat)
-	p.rows, p.runs = make([]turnRow, len(p.turns)), make([][]runRow, len(p.turns))
+	p.rows, p.ends = make([]turnRow, len(p.turns)), make([][]runRow, len(p.turns))
 	var heads []runRow
 	for i, t := range p.turns {
-		n := len(t.Runs)
-		p.runs[i], flat = flat[:n:n], flat[n:]
+		n := len(t.Ends())
+		p.ends[i], flat = flat[:n:n], flat[n:]
 		if n > 0 {
-			heads = append(heads, p.runs[i][0])
+			heads = append(heads, p.ends[i][0])
 		}
 	}
 	p.ctl.chainsOf(p.cost, heads)
 	for i, t := range p.turns {
-		p.rows[i] = turnRowOf(p.ctl, t, p.runs[i])
+		p.rows[i] = turnRowOf(p.ctl, t, p.ends[i])
 		p.rows[i].costFields = s.billCost(t.Bill).fields()
 		p.rows[i].apartFields = s.apart(t.DelegatedBill, t.GeneratedBill)
 		var err error
-		if p.rows[i].Waits, err = s.turnWaits(p.ctl, p.cost, t, p.runs[i]); err != nil {
+		if p.rows[i].Waits, err = s.turnWaits(p.ctl, p.cost, t, p.ends[i]); err != nil {
 			return err
 		}
 	}
@@ -373,8 +368,9 @@ func eachEvent(ctx context.Context, er obsdb.SessionEventReader, q obsdb.Session
 	}
 }
 
+// turnRowOf is a turn's row; runs are its first and last (turnPage.ends).
 func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
-	row := turnRow{Key: t.Key, Turn: t.Number, Status: string(t.Status), Runs: make([]turnRun, len(runs)), Steps: t.Steps,
+	row := turnRow{Key: t.Key, Turn: t.Number, Position: t.Position, Status: string(t.Status), RunCount: len(t.Runs), Steps: t.Steps, Issues: turnIssues(t),
 		Started: t.Started, LastSeen: t.LastSeen, Waiting: waitingOf(t.Waiting), Usage: t.Usage, WaitedMS: t.Waited.Milliseconds()}
 	if t.Took != nil {
 		ms := t.Took.Milliseconds()
@@ -390,13 +386,8 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
 		return row
 	}
 	var sum obsdb.Problems
-	for i, r := range runs {
-		row.Runs[i] = turnRun{ID: r.ID, Status: r.Status, Steps: r.Steps, StoppedBy: r.StoppedBy, ResumedFrom: r.ResumedFrom,
-			Started: r.Started, Finished: r.Finished}
-		if n := t.Runs[i].FirstStep; n >= 0 {
-			row.Runs[i].FirstStep = &n
-		}
-		p := t.Runs[i].Problems
+	for _, r := range t.Runs {
+		p := r.Problems
 		sum.AttemptsRetried += p.AttemptsRetried
 		sum.Fallbacks += p.Fallbacks
 		sum.ToolErrors += p.ToolErrors
@@ -412,6 +403,7 @@ func turnRowOf(ctl *control, t obsdb.Turn, runs []runRow) turnRow {
 	}
 	row.problemFields = problemsOf(sum)
 	first, last := runs[0], runs[len(runs)-1]
+	row.FirstRunID, row.LastRunID = &first.ID, &last.ID
 	row.Agent, row.PromptPreview, row.AgentVersion = first.Agent, first.PromptPreview, first.AgentVersion
 	row.Model = last.Model
 	row.StoppedBy, row.ErrorType, row.CancelCause, row.Err = last.StoppedBy, last.ErrorType, last.CancelCause, last.Err
@@ -456,30 +448,18 @@ func (s *Server) serveSessionTurns(w http.ResponseWriter, r *http.Request, id st
 	writeJSON(w, r, http.StatusOK, turnsDoc{sessionHead: p.head, turnCursor: p.cursor, Turns: p.rows, MarksUnknown: !p.marked})
 }
 
-// turnDoc is GET /v1/sessions/{id}/turns/{turn}: the turn, its steps
-// and the runs its tools started.
+// turnDoc is GET /v1/sessions/{id}/turns/{turn}: the turn and the runs
+// its tools started. Its steps are GET …/turns/{turn}/steps.
 type turnDoc struct {
 	SessionID string  `json:"session_id"`
 	Namespace string  `json:"namespace,omitempty"`
 	Turn      turnRow `json:"turn"`
-	// Steps are the turn's model steps in order: those a model
-	// answered, and the one a run tried and got no answer to. An index
-	// that is not here is not stored.
-	Steps []turnStep `json:"steps"`
 	// Nested are the runs the turn's tools started, at any depth, by
 	// start: Subagent children and Generates inside a handler. Each
 	// names the step it ran under (parent_step), when the store can say.
 	Nested      []runRow        `json:"nested"`
 	NestedMore  bool            `json:"nested_more,omitempty"`
 	Compactions []runCompaction `json:"compactions"`
-}
-
-// turnStep is one step of a turn: RunID is its run, Attempts every run
-// that tried it, oldest first, RunID the last.
-type turnStep struct {
-	Step     int      `json:"step"`
-	RunID    string   `json:"run_id"`
-	Attempts []string `json:"attempts"`
 }
 
 // nestedCap bounds a turn document's nested runs.
@@ -489,9 +469,6 @@ const nestedCap = 200
 func (s *Server) serveSessionTurn(w http.ResponseWriter, r *http.Request) {
 	key, turnKey := sessionOf(r, r.PathValue("id")), r.PathValue("turn")
 	det, err := s.db.Turn(r.Context(), key, turnKey)
-	if err == nil {
-		err = s.triedSteps(r.Context(), &det)
-	}
 	if err != nil {
 		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
 		return
@@ -502,11 +479,8 @@ func (s *Server) serveSessionTurn(w http.ResponseWriter, r *http.Request) {
 		dbError(w, r, "turn", turnKey+" of session "+key.String(), err)
 		return
 	}
-	doc := turnDoc{SessionID: key.ID, Namespace: key.Namespace, Turn: p.rows[0], Steps: make([]turnStep, len(det.Steps)),
+	doc := turnDoc{SessionID: key.ID, Namespace: key.Namespace, Turn: p.rows[0],
 		Nested: []runRow{}, Compactions: runCompactions(det.Compactions)}
-	for i, st := range det.Steps {
-		doc.Steps[i] = turnStep{Step: st.Index, RunID: st.Runs[len(st.Runs)-1], Attempts: st.Runs}
-	}
 	nested := det.Nested
 	if len(nested) > nestedCap {
 		nested, doc.NestedMore = nested[:nestedCap], true
@@ -535,22 +509,22 @@ func (s *Server) serveSessionTurn(w http.ResponseWriter, r *http.Request) {
 // lists the index after the run's last answer, and only the run's own
 // records say whether anything was tried there.
 func (s *Server) triedSteps(ctx context.Context, det *obsdb.TurnDetail) error {
+	var after []obsdb.RunSteps
 	never := map[string]int{}
 	for _, r := range det.Runs {
-		if r.Status == obsdb.StatusSucceeded {
-			continue
+		if r.Status != obsdb.StatusSucceeded {
+			n := max(r.FirstStep, 0) + r.Steps
+			after = append(after, obsdb.RunSteps{Run: r.ID, From: ownStep(r, n), To: ownStep(r, n) + 1})
+			never[r.ID] = n
 		}
-		sr, err := s.loadStepRun(ctx, r.ID)
-		if errors.Is(err, obsdb.ErrNotFound) {
-			continue // deleted since
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := sr.assembleStep(sr.first() + r.Steps); errors.Is(err, errNoStep) {
-			never[r.ID] = max(r.FirstStep, 0) + r.Steps
-		} else if err != nil {
-			return err
+	}
+	recs, err := s.db.StepRecords(ctx, after)
+	if err != nil {
+		return err
+	}
+	for _, a := range after {
+		if triedStep(recs[a.Run], a.From) {
+			delete(never, a.Run)
 		}
 	}
 	steps := det.Steps[:0]
@@ -600,18 +574,45 @@ func (s *Server) serveTurnStep(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	id := attempts[k-1]
-	sr, err := s.loadStepRun(r.Context(), id)
+	own := n
+	for _, rec := range det.Runs {
+		if rec.ID == id {
+			own = ownStep(rec, n)
+		}
+	}
+	sr, err := s.loadStepRun(r.Context(), id, own-1, own+1)
 	if err != nil {
 		writeStepError(w, r, id, n, err)
 		return
 	}
 	sr.turn = &det
-	_, first, err := sr.place()
-	if err != nil {
-		writeStepError(w, r, id, n, err)
-		return
+	s.writeStep(w, r, sr, own)
+}
+
+// ownStep is step n of the turn as its run numbers it, rec a row of the
+// turn.
+func ownStep(rec obsdb.RunRow, n int) int { return n - max(rec.FirstStep, 0) + ownFirst(rec) }
+
+// ownFirst is the index a run gives its first step: a weft session's run
+// counts on from the one before it, any other from 0. A resume of a turn
+// has its place there in FirstStep.
+func ownFirst(rec obsdb.RunRow) int {
+	if rec.SessionID == "" || rec.ResumedFrom != "" {
+		return 0
 	}
-	s.writeStep(w, r, sr, n-first+sr.first())
+	return max(rec.FirstStep, 0)
+}
+
+// triedStep is whether anything was recorded of a run's step n.
+func triedStep(recs obsdb.StepRecords, n int) bool {
+	if slices.ContainsFunc(recs.Spans, func(sp obsdb.Span) bool { return spanStep(sp) == n }) ||
+		slices.ContainsFunc(recs.Messages, func(b obsdb.TranscriptBatch) bool { return b.Step == n }) {
+		return true
+	}
+	return slices.ContainsFunc(recs.Events, func(pe obsdb.PosEvent) bool {
+		h := headOf(pe)
+		return h.Type == "step_start" && h.Index == n
+	})
 }
 
 // turnOf is the turn a stored run is of, nested runs included; nil when

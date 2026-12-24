@@ -9,23 +9,17 @@
     {
       "key": "0000000000000000000000000000002e",
       "turn": 1,
+      "position": 1,
       "status": "succeeded",
       "agent": "refunds",
-      "runs": [
-        {
-          "id": "run_0000000000000000000000000S",
-          "status": "succeeded",
-          "first_step": 0,
-          "steps": 1,
-          "stopped_by": "final_answer",
-          "started": "2026-12-23T23:12:32.899848926Z",
-          "finished": "2026-12-23T23:12:33.40062007Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "run_0000000000000000000000000S",
+      "last_run_id": "run_0000000000000000000000000S",
       "steps": 1,
-      "started": "2026-12-23T23:12:32.899848926Z",
-      "finished": "2026-12-23T23:12:33.40062007Z",
-      "last_seen": "2026-12-23T23:12:33.400889581Z",
+      "issues": 0,
+      "started": "2026-12-24T00:52:28.492539578Z",
+      "finished": "2026-12-24T00:52:28.993726695Z",
+      "last_seen": "2026-12-24T00:52:28.993911536Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -33,7 +27,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 500,
+      "duration_ms": 501,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,
@@ -59,26 +53,20 @@
     {
       "key": "0000000000000000000000000000002f",
       "turn": 2,
+      "position": 2,
       "status": "waiting",
       "agent": "refunds",
-      "runs": [
-        {
-          "id": "run_00000000000000000000000007",
-          "status": "waiting",
-          "first_step": 0,
-          "steps": 2,
-          "stopped_by": "parked",
-          "started": "2026-12-23T23:12:33.444198684Z",
-          "finished": "2026-12-23T23:12:35.796918414Z"
-        }
-      ],
+      "run_count": 1,
+      "first_run_id": "run_00000000000000000000000007",
+      "last_run_id": "run_00000000000000000000000007",
       "steps": 2,
-      "started": "2026-12-23T23:12:33.444198684Z",
+      "issues": 0,
+      "started": "2026-12-24T00:52:29.042649896Z",
       "finished": null,
-      "last_seen": "2026-12-23T23:12:35.797248159Z",
+      "last_seen": "2026-12-24T00:52:31.395663588Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T23:12:35.797248159Z"
+        "oldest": "2026-12-24T00:52:31.395663588Z"
       },
       "waits": [
         {
@@ -88,7 +76,7 @@
           "run_id": "run_00000000000000000000000007",
           "step": 1,
           "state": "waiting",
-          "requested_at": "2026-12-23T23:12:35.797310067Z",
+          "requested_at": "2026-12-24T00:52:31.395735715Z",
           "args": {
             "order_id": "1077",
             "amount_usd": 129.00,

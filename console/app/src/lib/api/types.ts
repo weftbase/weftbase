@@ -134,6 +134,8 @@ export interface RunRow extends CostFields {
    * logical run). Read it through loadChain (chain.ts). */
   chain?: ChainDoc
   settling?: boolean
+  /** Rows of the run's own list of issues. */
+  issues: number
   err: string
   steps: number
   /** Tool calls it ended waiting for. */
@@ -949,18 +951,6 @@ export interface SessionMark {
 }
 
 /** turnRun: one of a turn's own runs. */
-export interface TurnRun {
-  id: string
-  status: RunStatus
-  /** Its first step's place in the turn; absent when it named no step. */
-  first_step?: number
-  steps: number
-  stopped_by?: string
-  resumed_from?: string
-  started: string
-  finished: string | null
-}
-
 /** turnRow (turns.go): a turn wherever one is listed. */
 export interface TurnRow extends CostFields {
   /** The turn's name: its number can repeat, and may be missing. */
@@ -969,10 +959,16 @@ export interface TurnRow extends CostFields {
   turn: number
   status: TurnStatus
   agent?: string
-  /** In step order; none for a dropped message, or while nothing is
-   * stored of it. */
-  runs: TurnRun[]
+  /** Its place in the session, from 1. */
+  position: number
+  /** 0 for a dropped message, or while nothing is stored of it: the run
+   * ids are null then. */
+  run_count: number
+  first_run_id: string | null
+  last_run_id: string | null
   steps: number
+  /** Rows of the session's list of issues that are of this turn. */
+  issues: number
   started: string
   /** null until it is over, and for a turn that never ran. */
   finished: string | null
@@ -1015,11 +1011,116 @@ export interface TurnRow extends CostFields {
 /** turnDoc: GET /v1/sessions/{id}/turns/{key}. */
 export interface TurnDoc extends SessionRef {
   turn: TurnRow
-  steps: { step: number; run_id: string; attempts: string[] }[]
   /** The runs its tools started, at any depth. */
   nested: RunRow[]
   nested_more?: boolean
   compactions: RunCompaction[]
+}
+
+/** callLine (steplines.go): a call of a step in one line. */
+export interface CallLine {
+  call_id: string
+  name: string
+  /** unknown: no record says whether the tool did its work. */
+  status: "ok" | "error" | "denied" | "waiting" | "running" | "unknown"
+  /** The first 2 KiB; null: not recorded. */
+  args: string | null
+  args_bytes: number
+  /** The first line of the recorded result; null: none is recorded. */
+  result_line: string | null
+  result_bytes: number | null
+  error_type?: string
+  /** null: no record says that it started. */
+  started: string | null
+  finished: string | null
+  /** The run or the helper session it started. */
+  child: {
+    run_id?: string
+    session_id?: string
+    namespace?: string
+    agent?: string
+  } | null
+  waits: HeldCall[]
+}
+
+/** stepLine (steplines.go): one model step. */
+export interface StepLine extends CostFields {
+  /** Its index in the turn, from 0; at a run's address, in the run. */
+  step: number
+  run_id: string
+  /** The other runs that tried it, oldest first. */
+  restarts: string[]
+  /** unknown: the records stop inside the step. */
+  status: "ok" | "error" | "waiting" | "running" | "unknown"
+  error?: string
+  error_type?: string
+  started: string | null
+  /** null: no end of it is recorded. */
+  finished: string | null
+  latency_ms: number | null
+  model: StepDoc["model"]
+  usage: Usage
+  tries: number
+  issues: number
+  /** What the agent wrote, the first 4 KiB; null: not recorded. */
+  text: string | null
+  text_bytes: number
+  manifest_hash?: string
+  instructions_hash?: string
+  agent_version?: VersionRef
+  calls: CallLine[]
+}
+
+/** stepLines: GET /v1/sessions/{id}/turns/{key}/steps and
+ * /v1/runs/{id}/steps, a page of steps. */
+export interface StepLines {
+  session_id?: string
+  namespace?: string
+  turn_key?: string
+  /** At a run's address only. */
+  run_id?: string
+  total: number
+  /** from of the page before and after; null: none. */
+  prev_from: number | null
+  next_from: number | null
+  steps: StepLine[]
+  /** With include=spans. */
+  spans?: Span[]
+  spans_more?: boolean
+}
+
+export type IssueKind =
+  | "run_failed"
+  | "tool_failed"
+  | "unknown"
+  | "denied"
+  | "retried"
+  | "fallback"
+  | "truncated"
+  | "repaired"
+  | "observer_failed"
+
+/** issue (issues.go): one thing that went wrong. */
+export interface Issue {
+  kind: IssueKind
+  turn_key?: string
+  position?: number
+  /** null for what no step did, or when the records do not say. */
+  step: number | null
+  run_id: string | null
+  call_id?: string
+  tool?: string
+  agent: string
+  at: string
+  /** The first line of the recorded error or reason. */
+  text: string | null
+}
+
+/** issuesDoc: GET /v1/sessions/{id}/issues and /v1/runs/{id}/issues. */
+export interface IssuesPage {
+  total: number
+  next_offset: number | null
+  issues: Issue[]
 }
 
 /** conversationTurn (conversation.go): one turn as a person reads it. */

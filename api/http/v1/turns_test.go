@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/weftbase/weftbase/obsdb"
+	"github.com/weftbase/weftbase/obsdb/obsdbtest"
 	"github.com/weftbase/weftbase/obsdb/sqlite"
 )
 
@@ -54,15 +55,12 @@ func want200(t *testing.T, h http.Handler, path string, doc any) string {
 }
 
 func (t turnRow) line() string {
-	var runs []string
-	for _, r := range t.Runs {
-		at := "?"
-		if r.FirstStep != nil {
-			at = fmt.Sprint(*r.FirstStep)
-		}
-		runs = append(runs, strings.TrimLeft(strings.TrimPrefix(r.ID, "a11"), "0")+"@"+at)
+	runs := ""
+	if t.RunCount > 0 {
+		short := func(id *string) string { return strings.TrimLeft(strings.TrimPrefix(*id, "a11"), "0") }
+		runs = fmt.Sprintf("%d: %s-%s", t.RunCount, short(t.FirstRunID), short(t.LastRunID))
 	}
-	s := fmt.Sprintf("%d %s %d [%s]", t.Turn, t.Status, t.Steps, strings.Join(runs, " "))
+	s := fmt.Sprintf("%d %s %d [%s]", t.Turn, t.Status, t.Steps, runs)
 	if t.EndedBy != nil {
 		s += fmt.Sprintf(" %s by %d", t.EndedBy.Policy, t.EndedBy.Turn)
 	}
@@ -71,21 +69,21 @@ func (t turnRow) line() string {
 
 // TestSessionTurns reads weft's contract fixtures as turns: each line is
 // what the fixture's own records say — the turn's number and status, how
-// many steps it had, its runs and the step each began at.
+// many steps it had, how many runs, and the first and the last.
 func TestSessionTurns(t *testing.T) {
 	for _, c := range []struct {
 		fixture, session string
 		want             []string
 	}{
 		// Turn 2 asked for a call: one run a step.
-		{"session_turns", "s_turns", []string{"1 succeeded 1 [1@0]", "2 succeeded 2 [2@0 3@1]"}},
+		{"session_turns", "s_turns", []string{"1 succeeded 1 [1: 1-1]", "2 succeeded 2 [2: 2-3]"}},
 		// The first run died in step 0; the second answered it.
-		{"step_retried", "s_retried", []string{"1 succeeded 1 [1@0 2@0]"}},
+		{"step_retried", "s_retried", []string{"1 succeeded 1 [2: 1-2]"}},
 		// Deleted and started again: two turns are number 1.
-		{"session_restarted", "s_again", []string{"1 succeeded 1 [1@0]", "1 succeeded 1 [2@0]"}},
+		{"session_restarted", "s_again", []string{"1 succeeded 1 [1: 1-1]", "1 succeeded 1 [1: 2-2]"}},
 		// Turn 3's message was dropped; 5 interrupted 4, 7 rolled 6 back.
-		{"thread_busy", "s_busy", []string{"1 succeeded 2 [1@0 2@1]", "2 succeeded 1 [3@0]", "3 dropped 0 []",
-			"4 ended 1 [4@0] interrupt by 5", "5 succeeded 1 [5@0]", "6 ended 1 [6@0] rollback by 7", "7 succeeded 1 [7@0]"}},
+		{"thread_busy", "s_busy", []string{"1 succeeded 2 [2: 1-2]", "2 succeeded 1 [1: 3-3]", "3 dropped 0 []",
+			"4 ended 1 [1: 4-4] interrupt by 5", "5 succeeded 1 [1: 5-5]", "6 ended 1 [1: 6-6] rollback by 7", "7 succeeded 1 [1: 7-7]"}},
 	} {
 		t.Run(c.fixture, func(t *testing.T) {
 			eachStore(t, func(t *testing.T, db obsdb.DB) {
@@ -120,7 +118,9 @@ func TestSessionTurns(t *testing.T) {
 					if one.Turn.line() != row.line() {
 						t.Errorf("turn %s = %s, the list's %s", row.Key, one.Turn.line(), row.line())
 					}
-					for _, st := range one.Steps {
+					var lines stepLines
+					want200(t, h, "/v1/sessions/"+key+"/turns/"+row.Key+"/steps", &lines)
+					for _, st := range lines.Steps {
 						var step stepDocT
 						want200(t, h, fmt.Sprintf("/v1/sessions/%s/turns/%s/steps/%d", key, row.Key, st.Step), &step)
 						if step.RunID != st.RunID {
@@ -216,10 +216,10 @@ func TestTurnSteps(t *testing.T) {
 		var turns turnsDoc
 		want200(t, h, "/v1/sessions/s_retried/turns", &turns)
 		at := "/v1/sessions/s_retried/turns/" + turns.Turns[0].Key
-		var doc turnDoc
-		want200(t, h, at, &doc)
-		if len(doc.Steps) != 1 || doc.Steps[0].RunID != run+"2" || !slices.Equal(doc.Steps[0].Attempts, []string{run + "1", run + "2"}) {
-			t.Fatalf("steps = %+v, want step 0 tried by runs 1 and 2", doc.Steps)
+		var doc stepLines
+		want200(t, h, at+"/steps", &doc)
+		if len(doc.Steps) != 1 || doc.Steps[0].RunID != run+"2" || !slices.Equal(doc.Steps[0].Restarts, []string{run + "1"}) {
+			t.Fatalf("steps = %+v, want step 0, run 2's, that run 1 tried first", doc.Steps)
 		}
 		for path, want := range map[string]string{"/steps/0": run + "2", "/steps/0?attempt=1": run + "1", "/steps/0?attempt=2": run + "2"} {
 			var step placedStep
@@ -242,7 +242,7 @@ func TestTurnNested(t *testing.T) {
 		sess := "/v1/sessions/" + list.Sessions[0].ID + "/turns"
 		var turns turnsDoc
 		want200(t, h, sess, &turns)
-		if len(turns.Turns) != 1 || turns.Turns[0].line() != "1 succeeded 3 [1@0 2@1 4@2]" {
+		if len(turns.Turns) != 1 || turns.Turns[0].line() != "1 succeeded 3 [3: 1-4]" {
 			t.Fatalf("turns = %+v, want one of runs 1, 2 and 4", turns.Turns)
 		}
 		var doc turnDoc
@@ -255,8 +255,8 @@ func TestTurnNested(t *testing.T) {
 			}
 			got = append(got, n.Agent+"@"+at)
 		}
-		if want := []string{"researcher@0", "translator@1"}; !slices.Equal(got, want) || len(doc.Steps) != 3 {
-			t.Errorf("nested = %v, %d steps; want %v, 3 steps", got, len(doc.Steps), want)
+		if want := []string{"researcher@0", "translator@1"}; !slices.Equal(got, want) {
+			t.Errorf("nested = %v, want %v", got, want)
 		}
 		// The run's own page says the same.
 		for _, n := range doc.Nested {
@@ -315,7 +315,7 @@ func TestConversationDroppedTurn(t *testing.T) {
 		if !slices.Equal(got, want) || len(doc.SkippedTurns) != 0 {
 			t.Errorf("conversation =\n%s\nskipped %+v, want\n%s\nand none", strings.Join(got, "\n"), doc.SkippedTurns, strings.Join(want, "\n"))
 		}
-		if d := doc.Turns[2]; d.InputKnown || len(d.Runs) != 0 || d.Finished != nil || len(d.Marks) != 1 || d.Marks[0].Fields["state"] != "dropped" {
+		if d := doc.Turns[2]; d.InputKnown || d.RunCount != 0 || d.Finished != nil || len(d.Marks) != 1 || d.Marks[0].Fields["state"] != "dropped" {
 			t.Errorf("the dropped turn = %+v, want no run, no known input and its receipt", d)
 		}
 	})
@@ -439,4 +439,28 @@ func TestSessionStatusWords(t *testing.T) {
 			t.Errorf("status=%s: %d %s, want 400", word, code, body)
 		}
 	}
+}
+
+// TestTurnsAt: at= answers the page that holds a turn, on both lists.
+func TestTurnsAt(t *testing.T) {
+	eachStore(t, func(t *testing.T, db obsdb.DB) {
+		h := New(DB(db)).Handler()
+		s := obsdbtest.Steps{Session: "s", Turns: 7, Runs: 2, Steps: 1}
+		s.Write(t, db)
+		for _, list := range []string{"turns", "conversation"} {
+			at := "/v1/sessions/s/" + list + "?limit=3&at="
+			for i, offset := range []int{0, 0, 0, 3, 3, 3, 6} {
+				var doc turnsDoc
+				want200(t, h, at+s.Key(i), &doc)
+				if doc.Offset != offset || !slices.ContainsFunc(doc.Turns, func(r turnRow) bool { return r.Key == s.Key(i) && r.Position == i+1 }) {
+					t.Errorf("%s at turn %d: offset %d, want %d; %d turns", list, i+1, doc.Offset, offset, len(doc.Turns))
+				}
+			}
+			for q, want := range map[string]int{"gone": http.StatusNotFound, s.Key(0) + "&offset=1": http.StatusBadRequest, s.Key(0) + "&tail=1": http.StatusBadRequest} {
+				if code, _, body := get(t, h, "/weftbase"+at+q); code != want {
+					t.Errorf("%s at=%s = %d %s, want %d", list, q, code, body, want)
+				}
+			}
+		}
+	})
 }

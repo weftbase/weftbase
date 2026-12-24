@@ -189,18 +189,17 @@ func TestMCPCompactRows(t *testing.T) {
 
 // TestMCPCompactSession: a session's turns omit what the
 // session says and what turn_defaults says once; a turn that differs
-// keeps it ("none" when it has none); a turn's runs are their ids, the
-// status of one that did not succeed beside it; a cost reason of every turn
-// names none.
+// keeps it ("none" when it has none); a cost reason of every turn names
+// none.
 func TestMCPCompactSession(t *testing.T) {
-	turn := func(key, stop, runs string) string {
-		return `{"key":"` + key + `","turn":1,"agent":"support","model":{"provider":"p","name":"m"},"runs":[` + runs + `],` +
+	turn := func(key, stop string) string {
+		return `{"key":"` + key + `","turn":1,"agent":"support","model":{"provider":"p","name":"m"},"run_count":2,"first_run_id":"r1","last_run_id":"r2",` +
 			`"status":"succeeded","stopped_by":"` + stop + `","cost_badge":"scripted","cost_reason":"nothing bills it","cost_known":true,` +
 			`"started":"2026-10-01T09:00:00Z","finished":"2026-10-01T09:00:02Z","prompt_preview":"` + strings.Repeat("p", 200) + `"}`
 	}
 	b := []byte(`{"session_id":"s1","agent":"support","public_id":"pub","status":"succeeded","total_turns":3,"offset":0,"next_offset":null,` +
-		`"turns":[` + turn("k1", "final", `{"id":"r1","status":"cancelled"},{"id":"r2","status":"succeeded"}`) + `,` +
-		turn("k2", "final", `{"id":"r3","status":"succeeded"}`) + `,` + turn("k3", "", "") + `]}`)
+		`"turns":[` + turn("k1", "final") + `,` +
+		turn("k2", "final") + `,` + turn("k3", "") + `]}`)
 	got := string(compactList(b, "turns", turnSameAs))
 	var doc struct {
 		Turns        []map[string]any `json:"turns"`
@@ -222,8 +221,8 @@ func TestMCPCompactSession(t *testing.T) {
 		if n := len([]rune(r["prompt_preview"].(string))); n != promptRunes+1 || r["duration_ms"] != float64(2000) {
 			t.Errorf("turn %d: prompt_preview %d runes, %v ms", i, n, r["duration_ms"])
 		}
-		if want := []string{"[r1 cancelled r2]", "[r3]", "[]"}[i]; fmt.Sprint(r["runs"]) != want {
-			t.Errorf("turn %d runs %v, want %s", i, r["runs"], want)
+		if r["run_count"] != float64(2) || r["first_run_id"] != "r1" || r["last_run_id"] != "r2" {
+			t.Errorf("turn %d names its runs %v, %v, %v", i, r["run_count"], r["first_run_id"], r["last_run_id"])
 		}
 	}
 	if _, ok := doc.Turns[1]["stopped_by"]; ok || doc.Turns[2]["stopped_by"] != "none" {

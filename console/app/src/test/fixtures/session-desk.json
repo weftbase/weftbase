@@ -5,8 +5,8 @@
   "agent": "desk",
   "turns": 12,
   "runs": 18,
-  "first_seen": "2026-12-23T23:14:46.697018034Z",
-  "last_seen": "2026-12-23T23:15:12.976964707Z",
+  "first_seen": "2026-12-24T00:54:41.870569005Z",
+  "last_seen": "2026-12-24T00:55:08.115812968Z",
   "status": "succeeded",
   "usage": {
     "input_tokens": 9410,
@@ -61,8 +61,8 @@
       "agent": "price-checker",
       "turns": 1,
       "runs": 2,
-      "first_seen": "2026-12-23T23:15:10.070485452Z",
-      "last_seen": "2026-12-23T23:15:12.274746403Z",
+      "first_seen": "2026-12-24T00:55:05.211459326Z",
+      "last_seen": "2026-12-24T00:55:07.414403245Z",
       "status": "succeeded",
       "usage": {
         "input_tokens": 370,

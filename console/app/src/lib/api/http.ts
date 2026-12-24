@@ -44,6 +44,7 @@ import type {
   StatsBy,
   StatsTotal,
   StepDoc,
+  StepLines,
   StoredManifest,
   ToolsDoc,
   TraceDetail,
@@ -303,9 +304,19 @@ export const api = {
       ...inNamespace(s),
       ...page,
     }),
-  /** One turn, by its key: its runs, its steps and what they started. */
+  /** One turn, by its key, and what its runs started. */
   turn: (s: SessionRef, key: string) =>
     get<TurnDoc>(`${session(s)}/turns/${seg(key)}`, inNamespace(s)),
+  /** A turn's steps, one line each (limit at most 200). */
+  turnSteps: (
+    s: SessionRef,
+    key: string,
+    page: { from?: number; limit?: number } = {}
+  ) =>
+    get<StepLines>(`${session(s)}/turns/${seg(key)}/steps`, {
+      ...inNamespace(s),
+      ...page,
+    }),
   sessionExportUrl: (s: SessionRef) =>
     buildUrl(`${session(s)}/export`, { ...inNamespace(s), format: "jsonl" }),
   /** Delete a session, its turns and what they recorded. Cannot be undone. */

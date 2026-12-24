@@ -160,7 +160,8 @@ func TestSessionBill(t *testing.T) {
 			Turns []struct {
 				billRow
 				Key, Status string
-				Runs        []struct{ ID, Status string }
+				RunCount    int    `json:"run_count"`
+				FirstRunID  string `json:"first_run_id"`
 				Started     time.Time
 				Finished    time.Time
 				Duration    int64 `json:"duration_ms"`
@@ -180,8 +181,8 @@ func TestSessionBill(t *testing.T) {
 		}{{10, 1, "0.20", "succeeded", 2}, {170, 14, "1.30", "succeeded", 4}, {10, 1, "0.20", "cancelled", 2}} {
 			tn := turns.Turns[i]
 			is(fmt.Sprintf("turn %d", i+1), tn.bill(), want.in, want.out, want.usd)
-			if tn.Status != want.status || len(tn.Runs) != want.runs {
-				t.Errorf("turn %d: %s in %d runs, want %s in %d", i+1, tn.Status, len(tn.Runs), want.status, want.runs)
+			if tn.Status != want.status || tn.RunCount != want.runs {
+				t.Errorf("turn %d: %s in %d runs, want %s in %d", i+1, tn.Status, tn.RunCount, want.status, want.runs)
 			}
 			all := tn.Finished.Sub(tn.Started).Milliseconds()
 			if d := all - tn.Duration - tn.Waited; d < 0 || d > 2 {
@@ -202,7 +203,7 @@ func TestSessionBill(t *testing.T) {
 				Agent string
 			}
 		}
-		ask("runs/"+two.Runs[0].ID, &run)
+		ask("runs/"+two.FirstRunID, &run)
 		is("step 0's run", run.bill(), 20, 1, "0.30")
 		if len(run.Children) != 1 || run.Children[0].Agent != "researcher" || fmt.Sprintf("%.2f", *run.Delegated) != "0.20" {
 			t.Fatalf("step 0's run delegated %+v", run)
@@ -261,7 +262,7 @@ func TestSessionBill(t *testing.T) {
 		}
 		// A Subagent is found by the run that asked for it.
 		var kids struct{ Groups []billGroup }
-		ask("stats?by=agent&parent="+two.Runs[0].ID+window, &kids)
+		ask("stats?by=agent&parent="+two.FirstRunID+window, &kids)
 		if len(kids.Groups) != 1 || kids.Groups[0].Key != "researcher" || kids.Groups[0].Turns != nil {
 			t.Errorf("the children of step 0's run = %+v", kids)
 		}
