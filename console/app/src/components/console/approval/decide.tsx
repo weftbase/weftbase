@@ -4,8 +4,16 @@ import * as React from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Textarea } from "@/components/ui/textarea"
-import { afterDecision, decide, decisionError } from "@/lib/api/approvals"
+import {
+  afterDecision,
+  cameLate,
+  decide,
+  refusedText,
+  wasRefused,
+} from "@/lib/api/approvals"
 import type { Decision, DecisionInput } from "@/lib/api/approvals"
+import { api } from "@/lib/api/http"
+import { q } from "@/lib/api/queries"
 import type { Approval, ApprovalContext } from "@/lib/api/types"
 import { argsSummary } from "@/lib/approval-view"
 
@@ -20,6 +28,10 @@ export type Drawn = Pick<Approval, "id" | "tool" | "args" | "args_sha256">
  * takes longer. */
 const READ_MS = 500
 
+/** Where the reading is that says what is recorded, after an answer whose
+ * fate only the record knows. */
+type Lookup = "reading" | "failed" | "read"
+
 /** useDecision: what is being asked of the person, and the sending of
  * the answer: to the approval as it was drawn, never to what it became. */
 export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
@@ -32,15 +44,39 @@ export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
   // may already have arrived.
   const sending = React.useRef(false)
   const askedAt = React.useRef(0)
+  const [lookup, setLookup] = React.useState<Lookup>()
+  const stale = () => {
+    for (const key of afterDecision)
+      void qc.invalidateQueries({ queryKey: key })
+  }
+  const look = async () => {
+    setLookup("reading")
+    try {
+      // A read of its own: one that is under way may have begun before.
+      const now = await api.approval(drawn.id)
+      qc.setQueryData(q.approval(drawn.id).queryKey, now)
+      // The question is there again, with the focus on its yes.
+      askedAt.current = performance.now()
+      setLookup("read")
+      if (now.status !== "pending") stale()
+    } catch {
+      setLookup("failed")
+    }
+  }
   const m = useMutation({
     mutationFn: (d: DecisionInput) => decide(drawn, d),
+    // Never kept for later: a yes is for now.
+    networkMode: "always",
     onSuccess: onDecided,
+    onError: (e) => {
+      if (!wasRefused(e) || cameLate(e)) void look()
+    },
     onSettled: () => {
       sending.current = false
-      for (const key of afterDecision)
-        void qc.invalidateQueries({ queryKey: key })
+      stale()
     },
   })
+  const unsure = lookup === "reading" || lookup === "failed"
   return {
     asking,
     from,
@@ -48,16 +84,21 @@ export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
     setText,
     error: m.error,
     busy: m.isPending,
+    lookup,
+    /** Whether the last answer counted is not known. */
+    unsure,
+    look: () => void look(),
     ask(d: Decision) {
-      if (sending.current) return
+      if (sending.current || unsure) return
       if (d !== from) setText("")
       askedAt.current = performance.now()
       setFrom(d)
       setAsking(d)
+      setLookup(undefined)
       m.reset()
     },
     back() {
-      if (!sending.current) setAsking(undefined)
+      if (!sending.current && !unsure) setAsking(undefined)
     },
     send() {
       if (!asking || sending.current) return
@@ -69,6 +110,7 @@ export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
       }
       if (asking === "resolve" && text.trim() === "") return
       sending.current = true
+      setLookup(undefined)
       m.mutate({
         decision: asking,
         reason: asking === "deny" ? text.trim() : undefined,
@@ -76,6 +118,27 @@ export function useDecision(drawn: Drawn, onDecided: (a: Approval) => void) {
       })
     },
   }
+}
+
+/** fateOf: what is known of an answer that was sent and got no yes.
+ * `waits`: the card still shows the call as one that waits. */
+export function fateOf(
+  { error, lookup }: Pick<ReturnType<typeof useDecision>, "error" | "lookup">,
+  waits: boolean
+): string | undefined {
+  if (!error) return undefined
+  if (cameLate(error))
+    return !waits
+      ? "Your answer did not count: it came after this one."
+      : `Your answer did not count: the call did not wait any more. ${lookup === "failed" ? "What was decided could not be read." : "Reading what was decided…"}`
+  if (wasRefused(error)) return refusedText(error)
+  if (lookup === "reading")
+    return "No reply came to your answer. Reading whether your answer counted…"
+  if (lookup === "failed")
+    return "It is not known whether your answer counted: no reply came to it, and the call could not be read. It may have counted."
+  return waits
+    ? "No reply came to your answer, and none is recorded so far. The call still waits: you can send it again."
+    : "No reply came to your answer. This is what is recorded:"
 }
 
 const Key = ({ children }: { children: string }) => (
@@ -105,11 +168,32 @@ export function DecideFoot({
   const off = of.busy
     ? { "aria-disabled": true, className: "opacity-50" }
     : undefined
-  const error = of.error && (
+  const fate = fateOf(of, true)
+  const error = fate && (
     <p role="alert" className="text-sm text-danger-foreground">
-      {decisionError(of.error)}
+      {fate}
     </p>
   )
+  if (of.unsure) {
+    const reading = of.lookup === "reading"
+    return (
+      <div role="group" aria-label="Your decision" className="grid gap-2">
+        {error}
+        <Row>
+          <Button
+            autoFocus
+            aria-disabled={reading}
+            className={reading ? "opacity-50" : undefined}
+            onClick={() => {
+              if (!reading) of.look()
+            }}
+          >
+            {reading ? "Looking…" : "Look again"}
+          </Button>
+        </Row>
+      </div>
+    )
+  }
   const back = (
     <Button variant="ghost" {...off} onClick={of.back}>
       Back <Key>Esc</Key>

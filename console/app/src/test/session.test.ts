@@ -196,11 +196,11 @@ describe("a turn of several runs", () => {
   it("never says that you decided, whoever is signed in", () => {
     const [w] = refunds.turns[0].waits
     const by = { ...w.decisions[0], via: "operator", who: "operator" }
-    const turn = {
+    const decided = {
       ...refunds.turns[0],
       waits: [{ ...w, decisions: [by] }],
     }
-    expect(turnMarkers(turn)[0].text).toBe(
+    expect(turnMarkers(decided)[0].text).toBe(
       "Waited 5.0s · issue_refund approved by someone signed in here"
     )
   })

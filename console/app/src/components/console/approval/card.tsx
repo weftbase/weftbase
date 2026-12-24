@@ -8,8 +8,8 @@ import { JsonView } from "@/components/console/json-view"
 import { RelativeTime } from "@/components/console/relative-time"
 import { Facts, Muted } from "@/components/console/run/fold"
 import { Button } from "@/components/ui/button"
-import { deciderOf, decisionError } from "@/lib/api/approvals"
-import { ApiError, isNotFound } from "@/lib/api/errors"
+import { deciderOf } from "@/lib/api/approvals"
+import { isNotFound } from "@/lib/api/errors"
 import { useDecidedLive } from "@/lib/api/live"
 import { q } from "@/lib/api/queries"
 import type { Approval, ApprovalContext, StepLine } from "@/lib/api/types"
@@ -26,7 +26,7 @@ import { CallIcon } from "../session/call-icon"
 import { LongText } from "../session/long-text"
 import { argsLine, firstLine, outcomeOf, stepTitle } from "../session/words"
 import { stepLabel } from "../session/workspace-context"
-import { DecideFoot, useDecision } from "./decide"
+import { DecideFoot, fateOf, useDecision } from "./decide"
 import type { Drawn } from "./decide"
 import { CardShell, Part, useCardKeys } from "./parts"
 import type { CardVariant } from "./parts"
@@ -90,13 +90,14 @@ export function DecisionCard({
     past &&
     read !== undefined &&
     readAt > Date.parse(newest?.expires_at ?? "") + STILL_MS
-  const over = past && !still
-  const settled = read !== undefined || one.error !== null
-  const open = settled && status === "pending" && !over && !gone
   const decision = useDecision(
     drawn ?? { id, tool: "", args: undefined, args_sha256: "" },
     setMine
   )
+  // Nothing is over while an answer from here may have counted.
+  const over = past && !still && !decision.busy && !decision.unsure
+  const settled = read !== undefined || one.error !== null
+  const open = settled && status === "pending" && !over && !gone
   useDecidedLive(
     id,
     status === "pending" ? undefined : (newest?.resumed_by ?? undefined)
@@ -172,10 +173,11 @@ export function DecisionCard({
             text: "No answer counts as no.",
           }
         : undefined
+  const fate = closed && !gone && fateOf(decision, false)
   const heard = !waited
     ? ""
     : closed
-      ? `${closed.verdict}. ${closed.text}`
+      ? `${fate ? `${fate} ` : ""}${closed.verdict}. ${closed.text}`
       : left !== undefined && left <= 60_000
         ? "Less than a minute is left to decide."
         : ""
@@ -284,12 +286,7 @@ export function DecisionCard({
         foot={
           closed ? (
             <div className="flex flex-col gap-1.5">
-              {decision.error instanceof ApiError &&
-                decision.error.code === "not_pending" && (
-                  <p className="text-sm text-danger-foreground">
-                    {decisionError(decision.error)}
-                  </p>
-                )}
+              {fate && <p className="text-sm text-danger-foreground">{fate}</p>}
               <p className="text-sm font-semibold">
                 {closed.verdict}
                 {newest.decided_at && !gone && (

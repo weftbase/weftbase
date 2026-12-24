@@ -230,7 +230,13 @@ function answer(url: URL, init?: RequestInit): Promise<Response> {
     if (broken.has(id)) return error(503, "unavailable")
     const doc = () => json({ ...a, context: context(contexts[id]) })
     if (!slow.has(id)) return doc()
-    return new Promise((r) => slow.set(id, () => r(doc())))
+    const earlier = slow.get(id)
+    return new Promise((r) =>
+      slow.set(id, () => {
+        earlier?.()
+        r(doc())
+      })
+    )
   }
   if (path === "agents/summary") return json({ agents: [] })
   if (path === "tools") return json({ tools: [] })
@@ -658,26 +664,166 @@ it("follows the run that goes on until the call has ended", async () => {
   await says(/It ran/)
 })
 
-it("does not say that nothing was sent when no answer came", async () => {
-  refusal = () => Promise.reject(new TypeError("Failed to fetch"))
+const html = (status: number) => () =>
+  Promise.resolve(new Response("<html>Bad gateway</html>", { status }))
+/** Ways an answer can fail to arrive, or say nothing of the decision. */
+const LOST: [string, () => Promise<Response>][] = [
+  ["the server's 503", () => error(503, "unavailable")],
+  ["the server's 500", () => error(500, "internal")],
+  ["a proxy's 502", html(502)],
+  ["a proxy's 504", html(504)],
+  ["a proxy's 408", html(408)],
+  ["a page of a proxy", html(200)],
+  ["another answer than the approval", () => json({ ok: true })],
+  ["a lost connection", () => Promise.reject(new TypeError("Failed to fetch"))],
+]
+const counted = (id: string, over: Partial<Approval> = {}) =>
+  operatorDecides(id, {
+    status: "approved",
+    actor: { kind: "operator", id: "operator" },
+    actor_name: undefined,
+    ...over,
+  })
+
+it.each(LOST)("reads what counted after %s", async (_, lost) => {
+  refusal = () => {
+    counted("1")
+    return lost()
+  }
   await open("/approvals?id=1")
   await ready()
   await press("a")
   await yes()
-  await says(/No answer came.*It may have been recorded/)
+  await says(/No reply came to your answer/)
+  await says(/Approved by someone signed in here/)
+  const said = text(card())
+  expect(said).not.toMatch(/not taken|nothing was changed|by you/i)
+  expect(within(card()).queryByRole("button", { name: /^Yes/ })).toBeNull()
+  expect(sent).toHaveLength(1)
+  expect(text(within(card()).getByRole("status"))).toMatch(/No reply came/)
 })
 
-it("says so when somebody else was first", async () => {
+it.each(LOST)(
+  "lets one send again after %s only when the call still waits",
+  async (_, lost) => {
+    refusal = () => {
+      slow.set("1", () => {})
+      return lost()
+    }
+    await open("/approvals?id=1")
+    await ready()
+    await press("d")
+    fireEvent.change(within(card()).getByRole("textbox"), {
+      target: { value: "already refunded" },
+    })
+    await pause()
+    await press("Enter", { ctrlKey: true })
+    await says(/Reading whether your answer counted/)
+    // Not read yet: there is nothing to press but wait.
+    expect(within(card()).queryByRole("textbox")).toBeNull()
+    await press("a")
+    await yes()
+    expect(sent).toHaveLength(1)
+    refusal = undefined
+    slow.get("1")!()
+    slow.clear()
+    await says(/The call still waits/)
+    const box = within(card()).getByRole<HTMLTextAreaElement>("textbox")
+    expect(box.value).toBe("already refunded")
+    await pause()
+    await press("Enter", { ctrlKey: true })
+    await says(/Refused by you/)
+    expect(sent).toHaveLength(2)
+    expect(text(card())).not.toMatch(/No reply came/)
+  }
+)
+
+it("says that it does not know when it cannot read it either", async () => {
   refusal = () => {
-    operatorDecides("1")
+    broken.add("1")
+    counted("1")
+    return html(502)()
+  }
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  await yes()
+  await says(/It is not known whether your answer counted/)
+  const again = within(card()).getByRole("button", { name: "Look again" })
+  await waitFor(() => expect(document.activeElement).toBe(again))
+  expect(
+    within(card()).queryByRole("button", { name: /Yes|Approve|Refuse|Give/ })
+  ).toBeNull()
+  await press("a")
+  await press("Escape")
+  await press("Enter")
+  await says(/It is not known whether your answer counted/)
+  expect(sent).toHaveLength(1)
+  broken.clear()
+  await press("Enter")
+  await says(/Approved by someone signed in here/)
+  expect(sent).toHaveLength(1)
+})
+
+it("does not say that no answer counts as no while its own may have counted", async () => {
+  all = [ask("1", { expires_at: new Date(Date.now() + 2500).toISOString() })]
+  refusal = () => {
+    broken.add("1")
+    return html(504)()
+  }
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  await yes()
+  await says(/It is not known whether your answer counted/)
+  await pause(3000)
+  expect(text(card())).toMatch(/It is not known whether your answer counted/)
+  expect(text(card())).not.toMatch(/No answer counts as no/)
+}, 10_000)
+
+it("says that an answer was not taken where the server refused it", async () => {
+  refusal = () => error(409, "args_changed")
+  await open("/approvals?id=1")
+  await ready()
+  await press("a")
+  await yes()
+  await says(/your answer was not taken/)
+})
+
+it("says whose answer counted, and that this one did not", async () => {
+  refusal = () => {
+    operatorDecides("1", { reason: "refunded by phone" })
+    return error(409, "not_pending")
+  }
+  await open("/approvals?id=1")
+  await ready()
+  await press("d")
+  fireEvent.change(within(card()).getByRole("textbox"), {
+    target: { value: "changed her mind" },
+  })
+  await pause()
+  await press("Enter", { ctrlKey: true })
+  await says(/Your answer did not count: it came after this one/)
+  await says(/Refused by Support desk/)
+  await says(/Reason: refunded by phone/)
+  expect(text(card())).not.toContain("changed her mind")
+})
+
+it("says that this answer did not count when it cannot read which one did", async () => {
+  refusal = () => {
+    broken.add("1")
+    counted("1")
     return error(409, "not_pending")
   }
   await open("/approvals?id=1")
   await ready()
   await press("a")
   await yes()
-  await says(/Refused by Support desk/)
-  expect(text(card())).toMatch(/Your answer was not taken/)
+  await says(/Your answer did not count.*What was decided could not be read/)
+  expect(within(card()).queryByRole("button", { name: /^Yes/ })).toBeNull()
+  broken.clear()
+  await press("Enter")
+  await says(/Approved by someone signed in here/)
 })
 
 // ── What the card says ──────────────────────────────────────────────

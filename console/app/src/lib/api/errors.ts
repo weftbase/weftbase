@@ -50,13 +50,14 @@ const CONFLICTS: Record<string, string> = {
 }
 
 /** actionError: a failed action in a sentence. A known 409 reads as what
- * it means; a 503 as a store that is down; anything else keeps the
+ * it means; a 503 as a store that is down, which does not say that
+ * nothing was done; anything else keeps the
  * server's own words. */
 export function actionError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.status === 409 && CONFLICTS[err.code]) return CONFLICTS[err.code]
     if (isUnavailable(err))
-      return "The store is unavailable: nothing was changed. Try again."
+      return "The store is unavailable. It may have been done all the same: look before you try again."
   }
   return err instanceof Error ? err.message : String(err)
 }

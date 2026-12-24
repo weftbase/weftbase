@@ -40,6 +40,9 @@ export async function decide(
     content: d.content,
     args_sha256: a.args_sha256,
   })
+  // A page a proxy put in its place says nothing of the decision.
+  if ((now as Partial<Approval> | undefined)?.id !== a.id)
+    throw new Error("The answer is not the approval.")
   // The server takes an answer that is the same as the one that counted:
   // a decision older than this one was somebody else's.
   if (now.decided_at && Date.parse(now.decided_at) > sent - CLOCK_MS)
@@ -56,15 +59,23 @@ export const deciderOf = (
     ? "you"
     : actorText(a.actor && { ...a.actor, name: a.actor_name })
 
-/** decisionError says why a decision was not taken, or that nobody can
- * say whether it was. */
-export function decisionError(e: unknown): string {
-  if (!(e instanceof ApiError) || e.code === "timeout" || e.status === 500)
-    return "No answer came from the server. It may have been recorded: this card is read again. If the call still waits, decide again."
+/** wasRefused: the server said no to a decision. After any other failure
+ * nobody can say whether it was taken: only the approval, read again. */
+export const wasRefused = (e: unknown): e is ApiError =>
+  e instanceof ApiError &&
+  e.status >= 400 &&
+  e.status < 500 &&
+  // A proxy that did not wait for the answer.
+  e.status !== 408
+
+/** cameLate: another answer, or the end of its time, was there first. */
+export const cameLate = (e: unknown): boolean =>
+  e instanceof ApiError && e.code === "not_pending"
+
+/** refusedText says why a decision was not taken. */
+export function refusedText(e: ApiError): string {
   if (e.code === "args_changed")
     return "The arguments of this call are no longer the ones shown, so your answer was not taken. Reload to see the current ones, then decide again."
-  if (e.code === "not_pending")
-    return "Your answer was not taken: this call was decided before it."
   return `Your answer was not taken. ${actionError(e)}`
 }
 
