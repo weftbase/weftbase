@@ -8,7 +8,7 @@ entry says so. It has its own version line, independent of weft's
 ## v0.2.0 (RELEASE DATE)
 
 The first release of the Weftbase server, with a new version of its client
-module. Both are built on weft v0.28.1.
+module. Both are built on weft v0.29.0.
 
 **Weftbase runs, stores and shows AI agents built with
 [weft](https://github.com/weftbase/weft), the Go agent framework.** It is
@@ -45,8 +45,10 @@ command line, the MCP server and the design.
   and each run records the one it ran on. Moving the label `prod` releases a
   version or goes back. A run that waited goes on with the version that
   asked.
-- **Approvals.** A call of a tool with `weft.RequireApproval()` waits until
-  somebody approves it, refuses it or gives the result by hand. The decision
+- **Approvals.** Every tool says whether it needs a person
+  (`weft.RequireApproval()`, `weft.NoApproval()` or a rule of yours); an
+  agent with a tool that does not say does not start. A call that needs one
+  waits until somebody approves it, refuses it or gives the result by hand. The decision
   counts for exactly the arguments that person saw, and who decided is
   recorded.
 - **Show the runs of your own apps.** A weft app reports its runs and
@@ -130,12 +132,23 @@ There was no release of the server before this one. Do not count on the data
 of a development build.
 
 1. With the old node, decide or cancel every run that waits, and export what
-   you want to keep (`weftbase export`).
-2. Build every agent again with weft v0.28.1 and `client` v0.2.0. A build
-   made with a weft older than v0.27.0 is refused.
+   you want to keep (`weftbase export`). A run that waits on an old build
+   cannot go on: when you decide it later it fails, and the call does not
+   run.
+2. Say on every tool whether it needs approval, then build every agent again
+   with weft v0.29.0 and `client` v0.2.0. A build made with a weft older than
+   v0.29.0 is refused. `weft.New` panics on a tool that does not say; choose
+   by what the tool does: reading needs nobody, paying, sending and deleting
+   need a person.
 3. Start the new node with a new data folder (`--data`), and on ClickHouse an
    empty database. The trace store of an older development build is refused
    when the node starts.
+4. Every agent has a new version: move its labels to it.
+
+One word changed in `/v1`: what was a "helper" is a "subagent", so
+`helper_call_id` is now `subagent_call_id` and the kinds `helper.call` and
+`helper.result` of a session's records are `subagent.call` and
+`subagent.result`.
 
 To keep your keys, versions and labels, keep `control.db` in the old data
 folder and move only `traces.db`, `traces.db-wal` and `traces.db-shm` out of
@@ -143,11 +156,16 @@ it. A `control.db` is refused if agents ran inside the server's own process,
 which is no longer possible: then move it away too, with its `-wal` and
 `-shm` files.
 
+If your own apps keep weft sessions (`weft/thread`), they change with weft,
+not with Weftbase. Let their waiting approvals finish first, stop every old
+Worker, start the new ones, and only then sign approvals with the new weft.
+weft's `CHANGELOG.md` says which waiting calls cannot go on.
+
 ### If you use client/v0.1.0
 
 `client/v0.1.0` is built on weft v0.24.2 and does not work with this server.
 Update it together with weft; weft's changes are in its
-[`CHANGELOG.md`](https://github.com/weftbase/weft/blob/v0.28.1/CHANGELOG.md).
+[`CHANGELOG.md`](https://github.com/weftbase/weft/blob/v0.29.0/CHANGELOG.md).
 What `worker.Serve` takes did not change. What did:
 
 - Removed: `wire.PlacementEmbedded`, `wire.BuildEmbedded`,

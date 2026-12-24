@@ -60,7 +60,7 @@ for have that of the run's model. A run made of other programs' spans has
 one total, so all of it has the price of its first model. Three things stand
 apart, each in fields of its own and in no other figure:
 
-- `delegated_*`: the helper sessions it started (their own rows hold the
+- `delegated_*`: the subagent sessions it started (their own rows hold the
   same calls);
 - `summarizer_*`: the summaries a model wrote to shorten the session;
 - `generated_*`: a `Generate` inside a tool handler.
@@ -114,7 +114,7 @@ seconds a read has.
 - The search by tool finds a call that never ran (denied or waiting) by
   the content of the transcript: with content off it does not. What was
   decided about a call is not in the search at all.
-- A call that starts a helper session has no tool name.
+- A call that starts a subagent session has no tool name.
 - Sessions started with `Session.Delegate` are shown on no turn of the
   session that started them. In its family their call is null.
 - What a remote caller started is a family of its own: weft does not say
@@ -369,7 +369,7 @@ store what was last heard of before that time and is over. A turn goes
 whole, with all of its steps and what their calls started; so does a run
 with its subagents' runs and the runs that resumed it. What waits for a
 person stays, however old: the run, or the whole session, and the sessions
-that wait for a helper that does. A run cancelled while it waited does not,
+that wait for a subagent that does. A run cancelled while it waited does not,
 which only the ledger knows: `weftbase vacuum`, which reads no ledger, keeps
 it. Spans and records of no run go by their
 own age. On ClickHouse the tables also have a time to live of their own
@@ -392,7 +392,7 @@ Each writes one audited event (`run.deleted`,
 with 409 `run_active`: cancel it first. A delete that failed half way can
 be sent again.
 
-A delete does not remove: other sessions, also its forks and the helper
+A delete does not remove: other sessions, also its forks and the subagent
 sessions it started; the agent configurations; the events; and the
 session in the app's own weft store. What the app sends after the delete
 is stored again.
@@ -498,7 +498,7 @@ ends `worker_lost` instead of continuing, and old children linger for up
 to 2 minutes. A clean stop (SIGTERM) drains children first, so deploys
 are not affected.
 
-weft v0.28.1 does not change this. It continues an interrupted turn after a crash only
+weft v0.29.0 does not change this. It continues an interrupted turn after a crash only
 in its sessions (`weft/thread`), which write each step to a store. The
 node runs plain runs, which keep nothing until they end or park, so a
 lost one cannot be continued.

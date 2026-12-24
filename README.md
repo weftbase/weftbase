@@ -10,7 +10,7 @@ ingest and the Console.
 **weft runs agents; weftbase stores, places and governs them.** weftbase
 imports weft; weft never imports weftbase.
 
-> **v0.2.0 is the first release.** It is built on weft v0.28.1. Before
+> **v0.2.0 is the first release.** It is built on weft v0.29.0. Before
 > 1.0 a minor release may change the API and the data folder. What it can
 > do and its known limits: [`CHANGELOG.md`](CHANGELOG.md). The words (run,
 > turn, session, status, cost) and the design:
@@ -71,7 +71,7 @@ go install github.com/weftbase/weftbase/cmd/weftbase@v0.2.0   # into $(go env GO
 ```sh
 mkdir support && cd support
 go mod init example.com/support
-go get github.com/weftbase/weft@v0.28.1
+go get github.com/weftbase/weft@v0.29.0
 go get github.com/weftbase/weftbase/client@v0.2.0
 ```
 
@@ -120,7 +120,7 @@ func main() {
 	flush := exporter.Install(otel.Service("support")) // traces and logs go to the node that runs this program
 	support := weft.New(model{}, weft.Name("support"),
 		weft.Instructions("You answer questions about orders."),
-		weft.Tool("lookup_order", "Look up an order by its number.", lookup))
+		weft.Tool("lookup_order", "Look up an order by its number.", lookup, weft.NoApproval())) // a lookup asks nobody
 	err := worker.Serve(worker.FromEnv(), worker.Agent(support))
 	flush()
 	if err != nil {
@@ -273,7 +273,7 @@ examples/     demo (the tour), approvals (signed decisions in a weft session, wi
 
 ## Development
 
-Both modules require weft at its published version (v0.28.1), which the
+Both modules require weft at its published version (v0.29.0), which the
 module proxy serves. The committed `go.work` joins `.` and `./client`
 only; to build against a weft checkout beside this repository, add it
 locally and do not commit it (`go work use ../weft ../weft/core`). In

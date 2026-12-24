@@ -2,7 +2,7 @@
 
 The short map. The words (run, turn, session, status, cost) and the design
 are in `docs/architecture.md`; the known limits are in `CHANGELOG.md`.
-Weftbase is built on weft v0.28.1.
+Weftbase is built on weft v0.29.0.
 weft's own `AGENTS.md` maps the framework.
 
 ## Modules
