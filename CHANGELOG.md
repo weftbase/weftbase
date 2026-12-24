@@ -125,16 +125,16 @@ builds a first agent;
 
 ### If you ran Weftbase from its source
 
-There was no release of the server before this one, and data of a
-development build is not carried over.
+There was no release of the server before this one. Do not count on the data
+of a development build.
 
 1. With the old node, decide or cancel every run that waits, and export what
    you want to keep (`weftbase export`).
 2. Build every agent again with weft v0.28.1 and `client` v0.2.0. A build
    made with a weft older than v0.27.0 is refused.
 3. Start the new node with a new data folder (`--data`), and on ClickHouse an
-   empty database. A trace store of a development build is refused when the
-   node starts.
+   empty database. The trace store of an older development build is refused
+   when the node starts.
 
 To keep your keys, versions and labels,
 [weftbase.ai](https://weftbase.ai/docs/weftbase/data-and-upgrades/) says
