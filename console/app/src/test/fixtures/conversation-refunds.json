@@ -7,51 +7,51 @@
   "next_offset": null,
   "turns": [
     {
-      "key": "0000000000000000000000000000002c",
+      "key": "0000000000000000000000000000002e",
       "turn": 1,
       "status": "succeeded",
       "agent": "refunds",
       "runs": [
         {
-          "id": "run_0000000000000000000000000C",
+          "id": "run_0000000000000000000000000K",
           "status": "succeeded",
           "first_step": 0,
           "steps": 2,
           "stopped_by": "parked",
-          "started": "2026-12-23T23:13:55.123611438Z",
-          "finished": "2026-12-23T23:13:57.475205533Z"
+          "started": "2026-12-24T00:56:39.920190722Z",
+          "finished": "2026-12-24T00:56:42.273740922Z"
         },
         {
-          "id": "run_0000000000000000000000000D",
+          "id": "run_0000000000000000000000000M",
           "status": "succeeded",
           "first_step": 2,
           "steps": 2,
           "stopped_by": "final_answer",
-          "resumed_from": "run_0000000000000000000000000C",
-          "started": "2026-12-23T23:14:02.504506654Z",
-          "finished": "2026-12-23T23:14:05.607665668Z"
+          "resumed_from": "run_0000000000000000000000000K",
+          "started": "2026-12-24T00:56:47.306280982Z",
+          "finished": "2026-12-24T00:56:50.410110064Z"
         }
       ],
       "steps": 4,
-      "started": "2026-12-23T23:13:55.123611438Z",
-      "finished": "2026-12-23T23:14:05.607665668Z",
-      "last_seen": "2026-12-23T23:14:05.60796186Z",
+      "started": "2026-12-24T00:56:39.920190722Z",
+      "finished": "2026-12-24T00:56:50.410110064Z",
+      "last_seen": "2026-12-24T00:56:50.410364496Z",
       "waits": [
         {
-          "approval_id": "appr_00000000000000000000000006",
+          "approval_id": "appr_0000000000000000000000000C",
           "call_id": "call_issue_refund_16",
           "tool": "issue_refund",
-          "run_id": "run_0000000000000000000000000C",
+          "run_id": "run_0000000000000000000000000K",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-23T23:13:57.475543283Z",
-          "closed_at": "2026-12-23T23:14:02.502926397Z",
+          "requested_at": "2026-12-24T00:56:42.274075867Z",
+          "closed_at": "2026-12-24T00:56:47.304905694Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
             "reason": "arrived damaged"
           },
-          "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
           "approvers_needed": 1,
           "approvers_counted": 1,
           "decisions": [
@@ -60,7 +60,7 @@
               "via": "key",
               "applied": true,
               "who": "key_00000000000000000000000001",
-              "at": "2026-12-23T23:14:02.502926397Z"
+              "at": "2026-12-24T00:56:47.304905694Z"
             }
           ],
           "not_recorded": [
@@ -74,8 +74,8 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 5454,
-      "waited_ms": 5029,
+      "duration_ms": 5457,
+      "waited_ms": 5032,
       "usage": {
         "input_tokens": 2730,
         "output_tokens": 192
@@ -85,7 +85,7 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -99,25 +99,25 @@
       "marks": []
     },
     {
-      "key": "0000000000000000000000000000002d",
+      "key": "0000000000000000000000000000002f",
       "turn": 2,
       "status": "succeeded",
       "agent": "refunds",
       "runs": [
         {
-          "id": "run_0000000000000000000000000R",
+          "id": "run_0000000000000000000000000Z",
           "status": "succeeded",
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T23:14:05.622373634Z",
-          "finished": "2026-12-23T23:14:06.124754Z"
+          "started": "2026-12-24T00:56:50.453697415Z",
+          "finished": "2026-12-24T00:56:50.954944395Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T23:14:05.622373634Z",
-      "finished": "2026-12-23T23:14:06.124754Z",
-      "last_seen": "2026-12-23T23:14:06.125599624Z",
+      "started": "2026-12-24T00:56:50.453697415Z",
+      "finished": "2026-12-24T00:56:50.954944395Z",
+      "last_seen": "2026-12-24T00:56:50.955206112Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -125,7 +125,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 502,
+      "duration_ms": 501,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,
@@ -136,7 +136,7 @@
       "cost_reason": "no cache split reported; a cached prompt may be overstated",
       "cache": "not_reported",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"

@@ -2,32 +2,32 @@
   "session_id": "s_aaaaaaaaaaaaaaaaaaaaaaaaab",
   "namespace": "storefront",
   "agent": "desk",
-  "title": "Gift wrap, this month's orders",
+  "title": "Returning the kettle: a copy of an earlier chat, waits in the store's app",
   "status": "waiting",
   "total_turns": 2,
   "offset": 0,
   "next_offset": null,
   "turns": [
     {
-      "key": "00000000000000000000000000000005",
+      "key": "00000000000000000000000000000007",
       "turn": 2,
       "status": "succeeded",
       "agent": "desk",
       "runs": [
         {
-          "id": "00000000000000000000000000000006",
+          "id": "00000000000000000000000000000008",
           "status": "succeeded",
           "first_step": 0,
           "steps": 1,
           "stopped_by": "final_answer",
-          "started": "2026-12-23T23:15:12.979268376Z",
-          "finished": "2026-12-23T23:15:13.780089319Z"
+          "started": "2026-12-24T00:58:37.042233437Z",
+          "finished": "2026-12-24T00:58:37.843196Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T23:15:12.979268376Z",
-      "finished": "2026-12-23T23:15:13.780089319Z",
-      "last_seen": "2026-12-23T23:15:13.780089319Z",
+      "started": "2026-12-24T00:58:37.042233437Z",
+      "finished": "2026-12-24T00:58:37.843196Z",
+      "last_seen": "2026-12-24T00:58:37.843196Z",
       "waits": [],
       "prompt_preview": "What if I return the kettle instead?",
       "model": {
@@ -52,7 +52,7 @@
       "marks": []
     },
     {
-      "key": "00000000000000000000000000000007",
+      "key": "00000000000000000000000000000009",
       "turn": 3,
       "status": "waiting",
       "agent": "desk",
@@ -63,33 +63,33 @@
           "first_step": 0,
           "steps": 1,
           "stopped_by": "calls_returned",
-          "started": "2026-12-23T23:15:13.780968095Z",
-          "finished": "2026-12-23T23:15:14.481354525Z"
+          "started": "2026-12-24T00:58:37.844157954Z",
+          "finished": "2026-12-24T00:58:38.544806644Z"
         }
       ],
       "steps": 1,
-      "started": "2026-12-23T23:15:13.780968095Z",
+      "started": "2026-12-24T00:58:37.844157954Z",
       "finished": null,
-      "last_seen": "2026-12-23T23:15:14.481354525Z",
+      "last_seen": "2026-12-24T00:58:38.544806644Z",
       "waiting": {
         "count": 1,
-        "oldest": "2026-12-23T23:15:14.481Z",
-        "expires": "2026-12-24T23:15:14.481Z"
+        "oldest": "2026-12-24T00:58:38.545Z",
+        "expires": "2026-12-25T00:58:38.545Z"
       },
       "waits": [
         {
           "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab",
-          "call_id": "call_start_return_39",
+          "call_id": "call_start_return_47",
           "tool": "start_return",
           "run_id": "00000000000000000000000000000001",
           "step": 0,
           "state": "waiting",
-          "requested_at": "2026-12-23T23:15:14.481Z",
-          "expires_at": "2026-12-24T23:15:14.481Z",
+          "requested_at": "2026-12-24T00:58:38.545Z",
+          "expires_at": "2026-12-25T00:58:38.545Z",
           "args": {
             "order_id": "1042"
           },
-          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
+          "args_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
           "approvers_needed": 1,
           "approvers_counted": 0,
           "decisions": [],
@@ -126,21 +126,21 @@
       "tool_calls": 1,
       "marks": [
         {
-          "at": "2026-12-23T23:15:14.481769462Z",
-          "fact_at": "2026-12-23T23:15:14.481Z",
+          "at": "2026-12-24T00:58:38.545246909Z",
+          "fact_at": "2026-12-24T00:58:38.545Z",
           "record": "thread",
           "kind": "approval.request",
           "event": "weft.thread.approval.request",
           "lane": "approvals",
-          "turn_key": "00000000000000000000000000000007",
+          "turn_key": "00000000000000000000000000000009",
           "turn": 3,
           "entry": "raaaaaaaaaaaaaaaaaaaaaaaaab",
           "content_mark": "none",
           "state": "waiting",
           "fields": {
-            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
-            "call_id": "call_start_return_39",
-            "expiry": "2026-12-24T23:15:14.481Z",
+            "args_sha256": "0000000000000000000000000000000000000000000000000000000000000016",
+            "call_id": "call_start_return_47",
+            "expiry": "2026-12-25T00:58:38.545Z",
             "tool": "start_return",
             "wait_id": "waaaaaaaaaaaaaaaaaaaaaaaaab"
           }

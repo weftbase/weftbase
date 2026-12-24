@@ -1,11 +1,372 @@
 {
-  "total": 7,
+  "total": 10,
   "total_exact": true,
   "runs": [
     {
       "status": "succeeded",
       "agent_version": {
-        "id": "agv_00000000000000000000000004",
+        "id": "agv_00000000000000000000000006",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "resolved_via": "label:prod",
+      "placement": "local",
+      "chain": {
+        "runs": [
+          {
+            "id": "run_0000000000000000000000000D",
+            "status": "succeeded",
+            "started": "2026-12-24T00:58:00.695819954Z",
+            "finished": "2026-12-24T00:58:01.796956277Z"
+          },
+          {
+            "id": "run_0000000000000000000000000E",
+            "status": "succeeded",
+            "started": "2026-12-24T00:58:06.819057919Z",
+            "finished": "2026-12-24T00:58:08.019650237Z"
+          }
+        ],
+        "status": "succeeded",
+        "approvals_outcome": "denied",
+        "approvals_expired": 0,
+        "approvals_denied": 3,
+        "approvals_approved": 0,
+        "approvals_pending": 0,
+        "stopped_by": "final_answer",
+        "started": "2026-12-24T00:58:00.695819954Z",
+        "finished": "2026-12-24T00:58:08.019650237Z",
+        "duration_ms": 7323,
+        "waiting_ms": 5022,
+        "steps": 2,
+        "usage": {
+          "input_tokens": 830,
+          "output_tokens": 174
+        },
+        "cost_usd": 0.0051,
+        "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "waits": [
+          {
+            "run": "run_0000000000000000000000000D",
+            "resumed_by": "run_0000000000000000000000000E",
+            "from": "2026-12-24T00:58:01.796956277Z",
+            "to": "2026-12-24T00:58:06.819057919Z",
+            "approvals": [
+              {
+                "id": "appr_00000000000000000000000008",
+                "object": "approval",
+                "tenant_id": "ten_project",
+                "run_id": "run_0000000000000000000000000D",
+                "call_id": "call_issue_refund_29",
+                "agent": "refunds",
+                "tool": "issue_refund",
+                "args": {
+                  "order_id": "1042",
+                  "amount_usd": 64.00,
+                  "reason": "customer request"
+                },
+                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000d",
+                "status": "denied",
+                "requested_at": "2026-12-24T00:58:01.797395089Z",
+                "outcome": "deny",
+                "reason": "outside the 30-day refund window",
+                "decided_at": "2026-12-24T00:58:06.81640147Z",
+                "actor": {
+                  "kind": "key",
+                  "id": "key_00000000000000000000000001"
+                },
+                "resumed_by": "run_0000000000000000000000000E",
+                "agent_version": {
+                  "id": "agv_00000000000000000000000006",
+                  "number": 1,
+                  "labels": [
+                    "prod"
+                  ]
+                }
+              },
+              {
+                "id": "appr_00000000000000000000000007",
+                "object": "approval",
+                "tenant_id": "ten_project",
+                "run_id": "run_0000000000000000000000000D",
+                "call_id": "call_issue_refund_30",
+                "agent": "refunds",
+                "tool": "issue_refund",
+                "args": {
+                  "order_id": "1077",
+                  "amount_usd": 129.00,
+                  "reason": "customer request"
+                },
+                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000c",
+                "status": "denied",
+                "requested_at": "2026-12-24T00:58:01.797395089Z",
+                "outcome": "deny",
+                "reason": "outside the 30-day refund window",
+                "decided_at": "2026-12-24T00:58:06.817087672Z",
+                "actor": {
+                  "kind": "key",
+                  "id": "key_00000000000000000000000001"
+                },
+                "resumed_by": "run_0000000000000000000000000E",
+                "agent_version": {
+                  "id": "agv_00000000000000000000000006",
+                  "number": 1,
+                  "labels": [
+                    "prod"
+                  ]
+                }
+              },
+              {
+                "id": "appr_00000000000000000000000006",
+                "object": "approval",
+                "tenant_id": "ten_project",
+                "run_id": "run_0000000000000000000000000D",
+                "call_id": "call_issue_refund_31",
+                "agent": "refunds",
+                "tool": "issue_refund",
+                "args": {
+                  "order_id": "1090",
+                  "amount_usd": 212.50,
+                  "reason": "customer request"
+                },
+                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
+                "status": "denied",
+                "requested_at": "2026-12-24T00:58:01.797395089Z",
+                "outcome": "deny",
+                "reason": "outside the 30-day refund window",
+                "decided_at": "2026-12-24T00:58:06.817660689Z",
+                "actor": {
+                  "kind": "key",
+                  "id": "key_00000000000000000000000001"
+                },
+                "resumed_by": "run_0000000000000000000000000E",
+                "agent_version": {
+                  "id": "agv_00000000000000000000000006",
+                  "number": 1,
+                  "labels": [
+                    "prod"
+                  ]
+                }
+              }
+            ],
+            "decided_by": [
+              {
+                "kind": "key",
+                "id": "key_00000000000000000000000001"
+              }
+            ]
+          }
+        ]
+      },
+      "approvals_outcome": "denied",
+      "id": "run_0000000000000000000000000D",
+      "parent_run_id": "",
+      "parent_call_id": "",
+      "trace_id": "00000000000000000000000000000047",
+      "agent": "refunds",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-sonnet-4-6"
+      },
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "weft_version": "v0.28.1",
+      "service": "refunds-build",
+      "session_id": "ses_aaaaaaaaaaaaaaaf",
+      "public_id": "",
+      "turn": 1,
+      "forked_from": "",
+      "resumed_by": "run_0000000000000000000000000E",
+      "meta": {
+        "weft.session.title": "Three refunds in one message, all refused",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
+        "weftbase.tenant_id": "ten_project"
+      },
+      "started": "2026-12-24T00:58:00.695819954Z",
+      "finished": "2026-12-24T00:58:01.796956277Z",
+      "last_seen": "2026-12-24T00:58:01.796956277Z",
+      "err": "",
+      "steps": 1,
+      "pending": 3,
+      "stop_reason": "tool_calls",
+      "stopped_by": "parked",
+      "events_emitted": 7,
+      "messages_emitted": 2,
+      "usage": {
+        "input_tokens": 410,
+        "output_tokens": 150
+      },
+      "cost_usd": 0.00348,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "delegated_cost_usd": 0,
+      "delegated_cost_known": true,
+      "event_count": 7,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
+      "request_count": 1,
+      "prompt_preview": "Refund my last three orders: #1042, #1077 and #1090."
+    },
+    {
+      "status": "waiting",
+      "agent_version": {
+        "id": "agv_00000000000000000000000006",
+        "number": 1,
+        "labels": [
+          "prod"
+        ]
+      },
+      "resolved_via": "label:prod",
+      "placement": "local",
+      "chain": {
+        "runs": [
+          {
+            "id": "run_0000000000000000000000000C",
+            "status": "waiting",
+            "started": "2026-12-24T00:57:58.302848906Z",
+            "finished": "2026-12-24T00:58:00.656084829Z"
+          }
+        ],
+        "status": "waiting",
+        "approvals_outcome": "pending",
+        "approvals_expired": 0,
+        "approvals_denied": 0,
+        "approvals_approved": 0,
+        "approvals_pending": 2,
+        "stopped_by": "parked",
+        "started": "2026-12-24T00:57:58.302848906Z",
+        "finished": null,
+        "duration_ms": 64371,
+        "waiting_ms": 62018,
+        "steps": 2,
+        "usage": {
+          "input_tokens": 1122,
+          "output_tokens": 156
+        },
+        "cost_usd": 0.005706,
+        "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "waits": [
+          {
+            "run": "run_0000000000000000000000000C",
+            "from": "2026-12-24T00:58:00.656084829Z",
+            "to": null,
+            "approvals": [
+              {
+                "id": "appr_00000000000000000000000004",
+                "object": "approval",
+                "tenant_id": "ten_project",
+                "run_id": "run_0000000000000000000000000C",
+                "call_id": "call_issue_refund_27",
+                "agent": "refunds",
+                "tool": "issue_refund",
+                "args": {
+                  "order_id": "1042",
+                  "amount_usd": 64.00,
+                  "reason": "arrived damaged"
+                },
+                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
+                "status": "pending",
+                "requested_at": "2026-12-24T00:58:00.656466833Z",
+                "agent_version": {
+                  "id": "agv_00000000000000000000000006",
+                  "number": 1,
+                  "labels": [
+                    "prod"
+                  ]
+                }
+              },
+              {
+                "id": "appr_00000000000000000000000005",
+                "object": "approval",
+                "tenant_id": "ten_project",
+                "run_id": "run_0000000000000000000000000C",
+                "call_id": "call_issue_refund_28",
+                "agent": "refunds",
+                "tool": "issue_refund",
+                "args": {
+                  "order_id": "1077",
+                  "amount_usd": 129.00,
+                  "reason": "arrived damaged"
+                },
+                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
+                "status": "pending",
+                "requested_at": "2026-12-24T00:58:00.656466833Z",
+                "agent_version": {
+                  "id": "agv_00000000000000000000000006",
+                  "number": 1,
+                  "labels": [
+                    "prod"
+                  ]
+                }
+              }
+            ],
+            "decided_by": []
+          }
+        ]
+      },
+      "approvals_outcome": "pending",
+      "id": "run_0000000000000000000000000C",
+      "parent_run_id": "",
+      "parent_call_id": "",
+      "trace_id": "00000000000000000000000000000048",
+      "agent": "refunds",
+      "model": {
+        "provider": "anthropic",
+        "name": "claude-sonnet-4-6"
+      },
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "weft_version": "v0.28.1",
+      "service": "refunds-build",
+      "session_id": "ses_aaaaaaaaaaaaaaag",
+      "public_id": "",
+      "turn": 1,
+      "forked_from": "",
+      "meta": {
+        "weft.session.title": "Two refunds in one message, both wait for a yes",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
+        "weftbase.tenant_id": "ten_project"
+      },
+      "started": "2026-12-24T00:57:58.302848906Z",
+      "finished": "2026-12-24T00:58:00.656084829Z",
+      "last_seen": "2026-12-24T00:58:00.656084829Z",
+      "err": "",
+      "steps": 2,
+      "pending": 2,
+      "stop_reason": "tool_calls",
+      "stopped_by": "parked",
+      "events_emitted": 12,
+      "messages_emitted": 4,
+      "usage": {
+        "input_tokens": 1122,
+        "output_tokens": 156
+      },
+      "cost_usd": 0.005706,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "delegated_cost_usd": 0,
+      "delegated_cost_known": true,
+      "event_count": 12,
+      "message_count": 4,
+      "delta_count": 0,
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
+      "request_count": 2,
+      "prompt_preview": "Orders #1042 and #1077 both arrived damaged. Please refund them."
+    },
+    {
+      "status": "waiting",
+      "agent_version": {
+        "id": "agv_0000000000000000000000000A",
         "number": 1,
         "labels": []
       },
@@ -14,16 +375,140 @@
       "chain": {
         "runs": [
           {
-            "id": "run_00000000000000000000000008",
+            "id": "run_00000000000000000000000007",
+            "status": "waiting",
+            "started": "2026-12-24T00:57:54.799488645Z",
+            "finished": "2026-12-24T00:57:55.70110258Z"
+          }
+        ],
+        "status": "waiting",
+        "approvals_outcome": "pending",
+        "approvals_expired": 0,
+        "approvals_denied": 0,
+        "approvals_approved": 0,
+        "approvals_pending": 1,
+        "stopped_by": "parked",
+        "started": "2026-12-24T00:57:54.799488645Z",
+        "finished": null,
+        "duration_ms": 67874,
+        "waiting_ms": 66973,
+        "steps": 1,
+        "usage": {
+          "input_tokens": 440,
+          "output_tokens": 40
+        },
+        "cost_usd": 0.0015,
+        "cost_known": true,
+        "cost_reason": "no cache split reported; a cached prompt may be overstated",
+        "cache": "not_reported",
+        "waits": [
+          {
+            "run": "run_00000000000000000000000007",
+            "from": "2026-12-24T00:57:55.70110258Z",
+            "to": null,
+            "approvals": [
+              {
+                "id": "appr_00000000000000000000000003",
+                "object": "approval",
+                "tenant_id": "ten_project",
+                "run_id": "run_00000000000000000000000007",
+                "call_id": "call_place_order_64",
+                "agent": "warehouse",
+                "tool": "place_order",
+                "args": {
+                  "supplier": "Kiln \u0026 Co.",
+                  "sku": "KET-RED-17",
+                  "quantity": 40,
+                  "total_usd": 1520.00
+                },
+                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
+                "status": "pending",
+                "requested_at": "2026-12-24T00:57:55.701436042Z",
+                "expires_at": "2026-12-24T01:12:55.701356391Z",
+                "agent_version": {
+                  "id": "agv_0000000000000000000000000A",
+                  "number": 1,
+                  "labels": []
+                }
+              }
+            ],
+            "decided_by": []
+          }
+        ]
+      },
+      "approvals_outcome": "pending",
+      "id": "run_00000000000000000000000007",
+      "parent_run_id": "",
+      "parent_call_id": "",
+      "trace_id": "0000000000000000000000000000004a",
+      "agent": "warehouse",
+      "model": {
+        "provider": "openai",
+        "name": "gpt-4o"
+      },
+      "manifest_hash": "0000000000000000000000000000000000000000000000000000000000000034",
+      "weft_version": "v0.28.1",
+      "service": "extras-build",
+      "session_id": "ses_aaaaaaaaaaaaaaai",
+      "public_id": "",
+      "turn": 1,
+      "forked_from": "",
+      "meta": {
+        "weft.session.title": "Kettle order: needs an answer within 15 minutes",
+        "weftbase.agent_version": "agv_0000000000000000000000000A",
+        "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
+        "weftbase.tenant_id": "ten_project"
+      },
+      "started": "2026-12-24T00:57:54.799488645Z",
+      "finished": "2026-12-24T00:57:55.70110258Z",
+      "last_seen": "2026-12-24T00:57:55.70110258Z",
+      "err": "",
+      "steps": 1,
+      "pending": 1,
+      "stop_reason": "tool_calls",
+      "stopped_by": "parked",
+      "events_emitted": 5,
+      "messages_emitted": 2,
+      "usage": {
+        "input_tokens": 440,
+        "output_tokens": 40
+      },
+      "cost_usd": 0.0015,
+      "cost_known": true,
+      "cost_reason": "no cache split reported; a cached prompt may be overstated",
+      "cache": "not_reported",
+      "delegated_cost_usd": 0,
+      "delegated_cost_known": true,
+      "event_count": 5,
+      "message_count": 2,
+      "delta_count": 0,
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000036",
+      "catalog_hash": "0000000000000000000000000000000000000000000000000000000000000037",
+      "request_count": 1,
+      "prompt_preview": "Order 40 red kettles from Kiln \u0026 Co."
+    },
+    {
+      "status": "succeeded",
+      "agent_version": {
+        "id": "agv_00000000000000000000000005",
+        "number": 1,
+        "labels": []
+      },
+      "resolved_via": "latest",
+      "placement": "local",
+      "chain": {
+        "runs": [
+          {
+            "id": "run_0000000000000000000000000F",
             "status": "succeeded",
-            "started": "2026-12-23T23:14:39.044351374Z",
-            "finished": "2026-12-23T23:14:39.745091435Z"
+            "started": "2026-12-24T00:57:25.604491693Z",
+            "finished": "2026-12-24T00:57:26.305758846Z"
           },
           {
-            "id": "run_00000000000000000000000003",
+            "id": "run_00000000000000000000000004",
             "status": "succeeded",
-            "started": "2026-12-23T23:14:45.847563629Z",
-            "finished": "2026-12-23T23:14:46.648296444Z"
+            "started": "2026-12-24T00:57:32.341700629Z",
+            "finished": "2026-12-24T00:57:33.142564945Z"
           }
         ],
         "status": "succeeded",
@@ -33,10 +518,10 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T23:14:39.044351374Z",
-        "finished": "2026-12-23T23:14:46.648296444Z",
-        "duration_ms": 7603,
-        "waiting_ms": 6102,
+        "started": "2026-12-24T00:57:25.604491693Z",
+        "finished": "2026-12-24T00:57:33.142564945Z",
+        "duration_ms": 7538,
+        "waiting_ms": 6035,
         "steps": 2,
         "usage": {
           "input_tokens": 730,
@@ -48,36 +533,36 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_00000000000000000000000008",
-            "resumed_by": "run_00000000000000000000000003",
-            "from": "2026-12-23T23:14:39.745091435Z",
-            "to": "2026-12-23T23:14:45.847563629Z",
+            "run": "run_0000000000000000000000000F",
+            "resumed_by": "run_00000000000000000000000004",
+            "from": "2026-12-24T00:57:26.305758846Z",
+            "to": "2026-12-24T00:57:32.341700629Z",
             "approvals": [
               {
-                "id": "appr_00000000000000000000000003",
+                "id": "appr_00000000000000000000000009",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_00000000000000000000000008",
-                "call_id": "call_send_payout_32",
+                "run_id": "run_0000000000000000000000000F",
+                "call_id": "call_send_payout_40",
                 "agent": "payouts",
                 "tool": "send_payout",
                 "args": {
                   "supplier": "Kiln \u0026 Co.",
                   "amount_usd": 1250.00
                 },
-                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000008",
+                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000e",
                 "status": "expired",
-                "requested_at": "2026-12-23T23:14:39.745501052Z",
-                "expires_at": "2026-12-23T23:14:45.745421731Z",
+                "requested_at": "2026-12-24T00:57:26.30617743Z",
+                "expires_at": "2026-12-24T00:57:32.306080195Z",
                 "outcome": "deny",
                 "reason": "approval expired",
-                "decided_at": "2026-12-23T23:14:45.843895462Z",
+                "decided_at": "2026-12-24T00:57:32.340332835Z",
                 "actor": {
                   "kind": "system"
                 },
-                "resumed_by": "run_00000000000000000000000003",
+                "resumed_by": "run_00000000000000000000000004",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000004",
+                  "id": "agv_00000000000000000000000005",
                   "number": 1,
                   "labels": []
                 }
@@ -92,31 +577,31 @@
         ]
       },
       "approvals_outcome": "expired",
-      "id": "run_00000000000000000000000008",
+      "id": "run_0000000000000000000000000F",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "00000000000000000000000000000034",
+      "trace_id": "00000000000000000000000000000050",
       "agent": "payouts",
       "model": {
         "provider": "anthropic",
         "name": "claude-haiku-4-5"
       },
-      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000001e",
+      "manifest_hash": "0000000000000000000000000000000000000000000000000000000000000038",
       "weft_version": "v0.28.1",
       "service": "extras-build",
       "session_id": "",
       "public_id": "",
       "turn": 0,
       "forked_from": "",
-      "resumed_by": "run_00000000000000000000000003",
+      "resumed_by": "run_00000000000000000000000004",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000004",
-        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000001f",
+        "weftbase.agent_version": "agv_00000000000000000000000005",
+        "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000035",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:14:39.044351374Z",
-      "finished": "2026-12-23T23:14:39.745091435Z",
-      "last_seen": "2026-12-23T23:14:39.745091435Z",
+      "started": "2026-12-24T00:57:25.604491693Z",
+      "finished": "2026-12-24T00:57:26.305758846Z",
+      "last_seen": "2026-12-24T00:57:26.305758846Z",
       "err": "",
       "steps": 1,
       "pending": 1,
@@ -137,15 +622,15 @@
       "event_count": 5,
       "message_count": 2,
       "delta_count": 0,
-      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000020",
-      "catalog_hash": "0000000000000000000000000000000000000000000000000000000000000021",
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000039",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000003a",
       "request_count": 1,
       "prompt_preview": "Pay out $1,250.00 to supplier Kiln \u0026 Co."
     },
     {
       "status": "waiting",
       "agent_version": {
-        "id": "agv_00000000000000000000000006",
+        "id": "agv_00000000000000000000000007",
         "number": 2,
         "labels": [
           "staging"
@@ -156,10 +641,10 @@
       "chain": {
         "runs": [
           {
-            "id": "run_00000000000000000000000004",
+            "id": "run_0000000000000000000000000B",
             "status": "waiting",
-            "started": "2026-12-23T23:14:21.927817515Z",
-            "finished": "2026-12-23T23:14:24.281595992Z"
+            "started": "2026-12-24T00:57:06.708496053Z",
+            "finished": "2026-12-24T00:57:09.062152675Z"
           }
         ],
         "status": "waiting",
@@ -169,10 +654,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-23T23:14:21.927817515Z",
+        "started": "2026-12-24T00:57:06.708496053Z",
         "finished": null,
-        "duration_ms": 62432,
-        "waiting_ms": 60078,
+        "duration_ms": 115965,
+        "waiting_ms": 113612,
         "steps": 2,
         "usage": {
           "input_tokens": 1035,
@@ -184,15 +669,15 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_00000000000000000000000004",
-            "from": "2026-12-23T23:14:24.281595992Z",
+            "run": "run_0000000000000000000000000B",
+            "from": "2026-12-24T00:57:09.062152675Z",
             "to": null,
             "approvals": [
               {
                 "id": "appr_00000000000000000000000002",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_00000000000000000000000004",
+                "run_id": "run_0000000000000000000000000B",
                 "call_id": "call_issue_refund_19",
                 "agent": "refunds",
                 "tool": "issue_refund",
@@ -203,9 +688,9 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
                 "status": "pending",
-                "requested_at": "2026-12-23T23:14:24.282002153Z",
+                "requested_at": "2026-12-24T00:57:09.062515363Z",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000006",
+                  "id": "agv_00000000000000000000000007",
                   "number": 2,
                   "labels": [
                     "staging"
@@ -218,16 +703,16 @@
         ]
       },
       "approvals_outcome": "pending",
-      "id": "run_00000000000000000000000004",
+      "id": "run_0000000000000000000000000B",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "00000000000000000000000000000038",
+      "trace_id": "00000000000000000000000000000054",
       "agent": "refunds",
       "model": {
         "provider": "anthropic",
         "name": "claude-sonnet-4-6"
       },
-      "manifest_hash": "0000000000000000000000000000000000000000000000000000000000000028",
+      "manifest_hash": "0000000000000000000000000000000000000000000000000000000000000029",
       "weft_version": "v0.28.1",
       "service": "refunds-build",
       "session_id": "",
@@ -235,13 +720,13 @@
       "turn": 0,
       "forked_from": "",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000006",
-        "weftbase.build_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000029",
+        "weftbase.agent_version": "agv_00000000000000000000000007",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002a",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:14:21.927817515Z",
-      "finished": "2026-12-23T23:14:24.281595992Z",
-      "last_seen": "2026-12-23T23:14:24.281595992Z",
+      "started": "2026-12-24T00:57:06.708496053Z",
+      "finished": "2026-12-24T00:57:09.062152675Z",
+      "last_seen": "2026-12-24T00:57:09.062152675Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -262,15 +747,15 @@
       "event_count": 9,
       "message_count": 4,
       "delta_count": 0,
-      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000000e",
-      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002a",
+      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000002b",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002c",
       "request_count": 2,
       "prompt_preview": "Refund the duplicate charge on order #1077."
     },
     {
       "status": "succeeded",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -281,22 +766,22 @@
       "chain": {
         "runs": [
           {
-            "id": "run_0000000000000000000000000B",
+            "id": "run_0000000000000000000000000J",
             "status": "succeeded",
-            "started": "2026-12-23T23:14:06.13916861Z",
-            "finished": "2026-12-23T23:14:08.391416396Z"
+            "started": "2026-12-24T00:56:50.96302436Z",
+            "finished": "2026-12-24T00:56:53.215454128Z"
           },
           {
-            "id": "run_00000000000000000000000009",
+            "id": "run_0000000000000000000000000G",
             "status": "succeeded",
-            "started": "2026-12-23T23:14:13.442466097Z",
-            "finished": "2026-12-23T23:14:15.144494994Z"
+            "started": "2026-12-24T00:56:58.259336471Z",
+            "finished": "2026-12-24T00:56:59.96107561Z"
           },
           {
-            "id": "run_0000000000000000000000000A",
+            "id": "run_0000000000000000000000000H",
             "status": "succeeded",
-            "started": "2026-12-23T23:14:20.1896635Z",
-            "finished": "2026-12-23T23:14:21.892489449Z"
+            "started": "2026-12-24T00:57:04.975908606Z",
+            "finished": "2026-12-24T00:57:06.677531163Z"
           }
         ],
         "status": "succeeded",
@@ -306,10 +791,10 @@
         "approvals_approved": 2,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T23:14:06.13916861Z",
-        "finished": "2026-12-23T23:14:21.892489449Z",
-        "duration_ms": 15753,
-        "waiting_ms": 10096,
+        "started": "2026-12-24T00:56:50.96302436Z",
+        "finished": "2026-12-24T00:57:06.677531163Z",
+        "duration_ms": 15714,
+        "waiting_ms": 10057,
         "steps": 4,
         "usage": {
           "input_tokens": 2804,
@@ -321,17 +806,17 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_0000000000000000000000000B",
-            "resumed_by": "run_00000000000000000000000009",
-            "from": "2026-12-23T23:14:08.391416396Z",
-            "to": "2026-12-23T23:14:13.442466097Z",
+            "run": "run_0000000000000000000000000J",
+            "resumed_by": "run_0000000000000000000000000G",
+            "from": "2026-12-24T00:56:53.215454128Z",
+            "to": "2026-12-24T00:56:58.259336471Z",
             "approvals": [
               {
-                "id": "appr_00000000000000000000000005",
+                "id": "appr_0000000000000000000000000B",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_0000000000000000000000000B",
-                "call_id": "call_issue_refund_26",
+                "run_id": "run_0000000000000000000000000J",
+                "call_id": "call_issue_refund_34",
                 "agent": "refunds",
                 "tool": "issue_refund",
                 "args": {
@@ -339,18 +824,18 @@
                   "amount_usd": 129.00,
                   "reason": "account closure"
                 },
-                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000a",
+                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000010",
                 "status": "approved",
-                "requested_at": "2026-12-23T23:14:08.391933146Z",
+                "requested_at": "2026-12-24T00:56:53.215803009Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T23:14:13.440402123Z",
+                "decided_at": "2026-12-24T00:56:58.251128573Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
                 },
-                "resumed_by": "run_00000000000000000000000009",
+                "resumed_by": "run_0000000000000000000000000G",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000005",
+                  "id": "agv_00000000000000000000000006",
                   "number": 1,
                   "labels": [
                     "prod"
@@ -366,35 +851,35 @@
             ]
           },
           {
-            "run": "run_00000000000000000000000009",
-            "resumed_by": "run_0000000000000000000000000A",
-            "from": "2026-12-23T23:14:15.144494994Z",
-            "to": "2026-12-23T23:14:20.1896635Z",
+            "run": "run_0000000000000000000000000G",
+            "resumed_by": "run_0000000000000000000000000H",
+            "from": "2026-12-24T00:56:59.96107561Z",
+            "to": "2026-12-24T00:57:04.975908606Z",
             "approvals": [
               {
-                "id": "appr_00000000000000000000000004",
+                "id": "appr_0000000000000000000000000A",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_00000000000000000000000009",
-                "call_id": "call_close_account_27",
+                "run_id": "run_0000000000000000000000000G",
+                "call_id": "call_close_account_35",
                 "agent": "refunds",
                 "tool": "close_account",
                 "args": {
                   "customer": "cus_8841",
                   "confirm": true
                 },
-                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
+                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000f",
                 "status": "approved",
-                "requested_at": "2026-12-23T23:14:15.147068415Z",
+                "requested_at": "2026-12-24T00:56:59.961854036Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T23:14:20.186432512Z",
+                "decided_at": "2026-12-24T00:57:04.974539198Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
                 },
-                "resumed_by": "run_0000000000000000000000000A",
+                "resumed_by": "run_0000000000000000000000000H",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000005",
+                  "id": "agv_00000000000000000000000006",
                   "number": 1,
                   "labels": [
                     "prod"
@@ -412,31 +897,31 @@
         ]
       },
       "approvals_outcome": "approved",
-      "id": "run_0000000000000000000000000B",
+      "id": "run_0000000000000000000000000J",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "00000000000000000000000000000039",
+      "trace_id": "00000000000000000000000000000055",
       "agent": "refunds",
       "model": {
         "provider": "anthropic",
         "name": "claude-sonnet-4-6"
       },
-      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002b",
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
       "weft_version": "v0.28.1",
       "service": "refunds-build",
       "session_id": "",
       "public_id": "",
       "turn": 0,
       "forked_from": "",
-      "resumed_by": "run_00000000000000000000000009",
+      "resumed_by": "run_0000000000000000000000000G",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000005",
-        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:14:06.13916861Z",
-      "finished": "2026-12-23T23:14:08.391416396Z",
-      "last_seen": "2026-12-23T23:14:08.391416396Z",
+      "started": "2026-12-24T00:56:50.96302436Z",
+      "finished": "2026-12-24T00:56:53.215454128Z",
+      "last_seen": "2026-12-24T00:56:53.215454128Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -457,15 +942,15 @@
       "event_count": 9,
       "message_count": 4,
       "delta_count": 0,
-      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000000e",
-      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
       "request_count": 2,
       "prompt_preview": "Refund order #1077 and close my account."
     },
     {
       "status": "succeeded",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -476,16 +961,16 @@
       "chain": {
         "runs": [
           {
-            "id": "run_0000000000000000000000000C",
+            "id": "run_0000000000000000000000000K",
             "status": "succeeded",
-            "started": "2026-12-23T23:13:55.123611438Z",
-            "finished": "2026-12-23T23:13:57.475205533Z"
+            "started": "2026-12-24T00:56:39.920190722Z",
+            "finished": "2026-12-24T00:56:42.273740922Z"
           },
           {
-            "id": "run_0000000000000000000000000D",
+            "id": "run_0000000000000000000000000M",
             "status": "succeeded",
-            "started": "2026-12-23T23:14:02.504506654Z",
-            "finished": "2026-12-23T23:14:05.607665668Z"
+            "started": "2026-12-24T00:56:47.306280982Z",
+            "finished": "2026-12-24T00:56:50.410110064Z"
           }
         ],
         "status": "succeeded",
@@ -495,10 +980,10 @@
         "approvals_approved": 1,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T23:13:55.123611438Z",
-        "finished": "2026-12-23T23:14:05.607665668Z",
-        "duration_ms": 10484,
-        "waiting_ms": 5029,
+        "started": "2026-12-24T00:56:39.920190722Z",
+        "finished": "2026-12-24T00:56:50.410110064Z",
+        "duration_ms": 10489,
+        "waiting_ms": 5032,
         "steps": 4,
         "usage": {
           "input_tokens": 2730,
@@ -510,16 +995,16 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_0000000000000000000000000C",
-            "resumed_by": "run_0000000000000000000000000D",
-            "from": "2026-12-23T23:13:57.475205533Z",
-            "to": "2026-12-23T23:14:02.504506654Z",
+            "run": "run_0000000000000000000000000K",
+            "resumed_by": "run_0000000000000000000000000M",
+            "from": "2026-12-24T00:56:42.273740922Z",
+            "to": "2026-12-24T00:56:47.306280982Z",
             "approvals": [
               {
-                "id": "appr_00000000000000000000000006",
+                "id": "appr_0000000000000000000000000C",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_0000000000000000000000000C",
+                "run_id": "run_0000000000000000000000000K",
                 "call_id": "call_issue_refund_16",
                 "agent": "refunds",
                 "tool": "issue_refund",
@@ -528,18 +1013,18 @@
                   "amount_usd": 64.00,
                   "reason": "arrived damaged"
                 },
-                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
+                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
                 "status": "approved",
-                "requested_at": "2026-12-23T23:13:57.475543283Z",
+                "requested_at": "2026-12-24T00:56:42.274075867Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T23:14:02.502926397Z",
+                "decided_at": "2026-12-24T00:56:47.304905694Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
                 },
-                "resumed_by": "run_0000000000000000000000000D",
+                "resumed_by": "run_0000000000000000000000000M",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000005",
+                  "id": "agv_00000000000000000000000006",
                   "number": 1,
                   "labels": [
                     "prod"
@@ -557,31 +1042,31 @@
         ]
       },
       "approvals_outcome": "approved",
-      "id": "run_0000000000000000000000000C",
+      "id": "run_0000000000000000000000000K",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "0000000000000000000000000000002c",
+      "trace_id": "0000000000000000000000000000002e",
       "agent": "refunds",
       "model": {
         "provider": "anthropic",
         "name": "claude-sonnet-4-6"
       },
-      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002b",
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
       "weft_version": "v0.28.1",
       "service": "refunds-build",
       "session_id": "ses_aaaaaaaaaaaaaaac",
       "public_id": "",
       "turn": 1,
       "forked_from": "",
-      "resumed_by": "run_0000000000000000000000000D",
+      "resumed_by": "run_0000000000000000000000000M",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000005",
-        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:13:55.123611438Z",
-      "finished": "2026-12-23T23:13:57.475205533Z",
-      "last_seen": "2026-12-23T23:13:57.475205533Z",
+      "started": "2026-12-24T00:56:39.920190722Z",
+      "finished": "2026-12-24T00:56:42.273740922Z",
+      "last_seen": "2026-12-24T00:56:42.273740922Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -602,15 +1087,15 @@
       "event_count": 9,
       "message_count": 4,
       "delta_count": 0,
-      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000000e",
-      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
       "request_count": 2,
       "prompt_preview": "Refund order #1042, the kettle arrived cracked."
     },
     {
       "status": "succeeded",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -621,16 +1106,16 @@
       "chain": {
         "runs": [
           {
-            "id": "run_0000000000000000000000000E",
+            "id": "run_0000000000000000000000000N",
             "status": "succeeded",
-            "started": "2026-12-23T23:13:46.879340774Z",
-            "finished": "2026-12-23T23:13:49.231226391Z"
+            "started": "2026-12-24T00:56:31.720652419Z",
+            "finished": "2026-12-24T00:56:34.072689489Z"
           },
           {
-            "id": "run_0000000000000000000000000F",
+            "id": "run_0000000000000000000000000P",
             "status": "succeeded",
-            "started": "2026-12-23T23:13:54.292983302Z",
-            "finished": "2026-12-23T23:13:55.093679227Z"
+            "started": "2026-12-24T00:56:39.107699294Z",
+            "finished": "2026-12-24T00:56:39.908572937Z"
           }
         ],
         "status": "succeeded",
@@ -640,10 +1125,10 @@
         "approvals_approved": 0,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T23:13:46.879340774Z",
-        "finished": "2026-12-23T23:13:55.093679227Z",
-        "duration_ms": 8214,
-        "waiting_ms": 5061,
+        "started": "2026-12-24T00:56:31.720652419Z",
+        "finished": "2026-12-24T00:56:39.908572937Z",
+        "duration_ms": 8187,
+        "waiting_ms": 5035,
         "steps": 3,
         "usage": {
           "input_tokens": 1455,
@@ -655,16 +1140,16 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_0000000000000000000000000E",
-            "resumed_by": "run_0000000000000000000000000F",
-            "from": "2026-12-23T23:13:49.231226391Z",
-            "to": "2026-12-23T23:13:54.292983302Z",
+            "run": "run_0000000000000000000000000N",
+            "resumed_by": "run_0000000000000000000000000P",
+            "from": "2026-12-24T00:56:34.072689489Z",
+            "to": "2026-12-24T00:56:39.107699294Z",
             "approvals": [
               {
-                "id": "appr_00000000000000000000000007",
+                "id": "appr_0000000000000000000000000D",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_0000000000000000000000000E",
+                "run_id": "run_0000000000000000000000000N",
                 "call_id": "call_issue_refund_22",
                 "agent": "refunds",
                 "tool": "issue_refund",
@@ -673,19 +1158,19 @@
                   "amount_usd": 212.50,
                   "reason": "changed mind"
                 },
-                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000c",
+                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000011",
                 "status": "denied",
-                "requested_at": "2026-12-23T23:13:49.231559965Z",
+                "requested_at": "2026-12-24T00:56:34.072985891Z",
                 "outcome": "deny",
                 "reason": "outside the 30-day refund window",
-                "decided_at": "2026-12-23T23:13:54.287495022Z",
+                "decided_at": "2026-12-24T00:56:39.106271896Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
                 },
-                "resumed_by": "run_0000000000000000000000000F",
+                "resumed_by": "run_0000000000000000000000000P",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000005",
+                  "id": "agv_00000000000000000000000006",
                   "number": 1,
                   "labels": [
                     "prod"
@@ -703,31 +1188,31 @@
         ]
       },
       "approvals_outcome": "denied",
-      "id": "run_0000000000000000000000000E",
+      "id": "run_0000000000000000000000000N",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "0000000000000000000000000000003a",
+      "trace_id": "00000000000000000000000000000056",
       "agent": "refunds",
       "model": {
         "provider": "anthropic",
         "name": "claude-sonnet-4-6"
       },
-      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002b",
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
       "weft_version": "v0.28.1",
       "service": "refunds-build",
       "session_id": "",
       "public_id": "",
       "turn": 0,
       "forked_from": "",
-      "resumed_by": "run_0000000000000000000000000F",
+      "resumed_by": "run_0000000000000000000000000P",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000005",
-        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:13:46.879340774Z",
-      "finished": "2026-12-23T23:13:49.231226391Z",
-      "last_seen": "2026-12-23T23:13:49.231226391Z",
+      "started": "2026-12-24T00:56:31.720652419Z",
+      "finished": "2026-12-24T00:56:34.072689489Z",
+      "last_seen": "2026-12-24T00:56:34.072689489Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -748,15 +1233,15 @@
       "event_count": 9,
       "message_count": 4,
       "delta_count": 0,
-      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000000e",
-      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
       "request_count": 2,
       "prompt_preview": "Refund order #1090 in full, I changed my mind."
     },
     {
       "status": "succeeded",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -767,16 +1252,16 @@
       "chain": {
         "runs": [
           {
-            "id": "run_0000000000000000000000000G",
+            "id": "run_0000000000000000000000000Q",
             "status": "succeeded",
-            "started": "2026-12-23T23:13:36.341764962Z",
-            "finished": "2026-12-23T23:13:38.693661109Z"
+            "started": "2026-12-24T00:56:21.191496919Z",
+            "finished": "2026-12-24T00:56:23.544886524Z"
           },
           {
-            "id": "run_0000000000000000000000000H",
+            "id": "run_0000000000000000000000000R",
             "status": "succeeded",
-            "started": "2026-12-23T23:13:43.747898146Z",
-            "finished": "2026-12-23T23:13:46.850236433Z"
+            "started": "2026-12-24T00:56:28.578639676Z",
+            "finished": "2026-12-24T00:56:31.681821179Z"
           }
         ],
         "status": "succeeded",
@@ -786,10 +1271,10 @@
         "approvals_approved": 1,
         "approvals_pending": 0,
         "stopped_by": "final_answer",
-        "started": "2026-12-23T23:13:36.341764962Z",
-        "finished": "2026-12-23T23:13:46.850236433Z",
-        "duration_ms": 10508,
-        "waiting_ms": 5054,
+        "started": "2026-12-24T00:56:21.191496919Z",
+        "finished": "2026-12-24T00:56:31.681821179Z",
+        "duration_ms": 10490,
+        "waiting_ms": 5033,
         "steps": 4,
         "usage": {
           "input_tokens": 2730,
@@ -801,16 +1286,16 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_0000000000000000000000000G",
-            "resumed_by": "run_0000000000000000000000000H",
-            "from": "2026-12-23T23:13:38.693661109Z",
-            "to": "2026-12-23T23:13:43.747898146Z",
+            "run": "run_0000000000000000000000000Q",
+            "resumed_by": "run_0000000000000000000000000R",
+            "from": "2026-12-24T00:56:23.544886524Z",
+            "to": "2026-12-24T00:56:28.578639676Z",
             "approvals": [
               {
-                "id": "appr_00000000000000000000000008",
+                "id": "appr_0000000000000000000000000E",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_0000000000000000000000000G",
+                "run_id": "run_0000000000000000000000000Q",
                 "call_id": "call_issue_refund_16",
                 "agent": "refunds",
                 "tool": "issue_refund",
@@ -819,18 +1304,18 @@
                   "amount_usd": 64.00,
                   "reason": "arrived damaged"
                 },
-                "args_sha256": "000000000000000000000000000000000000000000000000000000000000000b",
+                "args_sha256": "0000000000000000000000000000000000000000000000000000000000000009",
                 "status": "approved",
-                "requested_at": "2026-12-23T23:13:38.694048153Z",
+                "requested_at": "2026-12-24T00:56:23.545178879Z",
                 "outcome": "approve",
-                "decided_at": "2026-12-23T23:13:43.74540676Z",
+                "decided_at": "2026-12-24T00:56:28.57721281Z",
                 "actor": {
                   "kind": "key",
                   "id": "key_00000000000000000000000001"
                 },
-                "resumed_by": "run_0000000000000000000000000H",
+                "resumed_by": "run_0000000000000000000000000R",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000005",
+                  "id": "agv_00000000000000000000000006",
                   "number": 1,
                   "labels": [
                     "prod"
@@ -848,31 +1333,31 @@
         ]
       },
       "approvals_outcome": "approved",
-      "id": "run_0000000000000000000000000G",
+      "id": "run_0000000000000000000000000Q",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "0000000000000000000000000000003b",
+      "trace_id": "00000000000000000000000000000057",
       "agent": "refunds",
       "model": {
         "provider": "anthropic",
         "name": "claude-sonnet-4-6"
       },
-      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002b",
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
       "weft_version": "v0.28.1",
       "service": "refunds-build",
       "session_id": "",
       "public_id": "",
       "turn": 0,
       "forked_from": "",
-      "resumed_by": "run_0000000000000000000000000H",
+      "resumed_by": "run_0000000000000000000000000R",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000005",
-        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:13:36.341764962Z",
-      "finished": "2026-12-23T23:13:38.693661109Z",
-      "last_seen": "2026-12-23T23:13:38.693661109Z",
+      "started": "2026-12-24T00:56:21.191496919Z",
+      "finished": "2026-12-24T00:56:23.544886524Z",
+      "last_seen": "2026-12-24T00:56:23.544886524Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -893,15 +1378,15 @@
       "event_count": 9,
       "message_count": 4,
       "delta_count": 0,
-      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000000e",
-      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
       "request_count": 2,
       "prompt_preview": "Refund order #1042, the kettle arrived cracked."
     },
     {
       "status": "waiting",
       "agent_version": {
-        "id": "agv_00000000000000000000000005",
+        "id": "agv_00000000000000000000000006",
         "number": 1,
         "labels": [
           "prod"
@@ -912,10 +1397,10 @@
       "chain": {
         "runs": [
           {
-            "id": "run_00000000000000000000000007",
+            "id": "run_0000000000000000000000000A",
             "status": "waiting",
-            "started": "2026-12-23T23:12:33.444198684Z",
-            "finished": "2026-12-23T23:12:35.796918414Z"
+            "started": "2026-12-24T00:55:18.550844395Z",
+            "finished": "2026-12-24T00:55:20.903679298Z"
           }
         ],
         "status": "waiting",
@@ -925,10 +1410,10 @@
         "approvals_approved": 0,
         "approvals_pending": 1,
         "stopped_by": "parked",
-        "started": "2026-12-23T23:12:33.444198684Z",
+        "started": "2026-12-24T00:55:18.550844395Z",
         "finished": null,
-        "duration_ms": 170915,
-        "waiting_ms": 168563,
+        "duration_ms": 224123,
+        "waiting_ms": 221770,
         "steps": 2,
         "usage": {
           "input_tokens": 1035,
@@ -940,15 +1425,15 @@
         "cache": "not_reported",
         "waits": [
           {
-            "run": "run_00000000000000000000000007",
-            "from": "2026-12-23T23:12:35.796918414Z",
+            "run": "run_0000000000000000000000000A",
+            "from": "2026-12-24T00:55:20.903679298Z",
             "to": null,
             "approvals": [
               {
                 "id": "appr_00000000000000000000000001",
                 "object": "approval",
                 "tenant_id": "ten_project",
-                "run_id": "run_00000000000000000000000007",
+                "run_id": "run_0000000000000000000000000A",
                 "call_id": "call_issue_refund_19",
                 "agent": "refunds",
                 "tool": "issue_refund",
@@ -959,9 +1444,9 @@
                 },
                 "args_sha256": "0000000000000000000000000000000000000000000000000000000000000007",
                 "status": "pending",
-                "requested_at": "2026-12-23T23:12:35.797310067Z",
+                "requested_at": "2026-12-24T00:55:20.904116888Z",
                 "agent_version": {
-                  "id": "agv_00000000000000000000000005",
+                  "id": "agv_00000000000000000000000006",
                   "number": 1,
                   "labels": [
                     "prod"
@@ -974,16 +1459,16 @@
         ]
       },
       "approvals_outcome": "pending",
-      "id": "run_00000000000000000000000007",
+      "id": "run_0000000000000000000000000A",
       "parent_run_id": "",
       "parent_call_id": "",
-      "trace_id": "0000000000000000000000000000002f",
+      "trace_id": "00000000000000000000000000000031",
       "agent": "refunds",
       "model": {
         "provider": "anthropic",
         "name": "claude-sonnet-4-6"
       },
-      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002b",
+      "manifest_hash": "000000000000000000000000000000000000000000000000000000000000002d",
       "weft_version": "v0.28.1",
       "service": "refunds-build",
       "session_id": "ses_aaaaaaaaaaaaaaad",
@@ -991,13 +1476,13 @@
       "turn": 2,
       "forked_from": "",
       "meta": {
-        "weftbase.agent_version": "agv_00000000000000000000000005",
-        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002c",
+        "weftbase.agent_version": "agv_00000000000000000000000006",
+        "weftbase.build_digest": "sha256:000000000000000000000000000000000000000000000000000000000000002e",
         "weftbase.tenant_id": "ten_project"
       },
-      "started": "2026-12-23T23:12:33.444198684Z",
-      "finished": "2026-12-23T23:12:35.796918414Z",
-      "last_seen": "2026-12-23T23:12:35.796918414Z",
+      "started": "2026-12-24T00:55:18.550844395Z",
+      "finished": "2026-12-24T00:55:20.903679298Z",
+      "last_seen": "2026-12-24T00:55:20.903679298Z",
       "err": "",
       "steps": 2,
       "pending": 1,
@@ -1018,8 +1503,8 @@
       "event_count": 9,
       "message_count": 4,
       "delta_count": 0,
-      "instructions_hash": "000000000000000000000000000000000000000000000000000000000000000e",
-      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002d",
+      "instructions_hash": "0000000000000000000000000000000000000000000000000000000000000013",
+      "catalog_hash": "000000000000000000000000000000000000000000000000000000000000002f",
       "request_count": 2,
       "prompt_preview": "Refund the duplicate charge on order #1077."
     }

@@ -1,11 +1,11 @@
 {
   "a": {
-    "run_id": "run_0000000000000000000000000G",
+    "run_id": "run_0000000000000000000000000Q",
     "steps": 2,
     "status": "succeeded"
   },
   "b": {
-    "run_id": "run_0000000000000000000000000E",
+    "run_id": "run_0000000000000000000000000N",
     "steps": 2,
     "status": "succeeded"
   },
@@ -19,7 +19,7 @@
       "changed": true,
       "a": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [
           {
@@ -47,7 +47,7 @@
       },
       "b": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [
           {
@@ -88,7 +88,7 @@
       "changed": true,
       "a": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [
           {
@@ -118,7 +118,7 @@
       },
       "b": {
         "status": "ok",
-        "system_hash": "000000000000000000000000000000000000000000000000000000000000000e",
+        "system_hash": "0000000000000000000000000000000000000000000000000000000000000013",
         "system": "You process refund requests for an online kitchenware store. Amounts are in USD.",
         "tool_calls": [
           {

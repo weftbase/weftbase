@@ -1,6 +1,36 @@
 {
-  "since": "2026-12-22T23:15:24.418497328Z",
+  "since": "2026-12-23T00:59:02.762601253Z",
   "tools": [
+    {
+      "name": "ask_supplier",
+      "description": "Ask one supplier for a price.",
+      "needs_approval": false,
+      "subagent": "supplier-quotes",
+      "agents": [
+        {
+          "agent": "warehouse",
+          "versions": [
+            {
+              "id": "agv_0000000000000000000000000A",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 9,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 2202.11671,
+          "p95": 3502.862076,
+          "n": 9
+        }
+      }
+    },
     {
       "name": "billing",
       "description": "Ask the billing specialist about charges on an order.",
@@ -35,9 +65,38 @@
         "failure_rate": 0.333333,
         "denied": 0,
         "duration_ms": {
-          "p50": 2101.538299,
-          "p95": 2102.534007,
+          "p50": 2101.468924,
+          "p95": 2103.606208,
           "n": 3
+        }
+      }
+    },
+    {
+      "name": "book_dock",
+      "description": "Book the loading dock for a day.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "warehouse",
+          "versions": [
+            {
+              "id": "agv_0000000000000000000000000A",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 2,
+        "failed_calls": 1,
+        "failure_rate": 0.5,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 600.169033,
+          "p95": 600.943402,
+          "n": 2
         }
       }
     },
@@ -50,7 +109,7 @@
           "agent": "reports",
           "versions": [
             {
-              "id": "agv_00000000000000000000000007",
+              "id": "agv_00000000000000000000000008",
               "number": 1,
               "labels": [],
               "needs_approval": false
@@ -64,8 +123,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 3000.675916,
-          "p95": 3000.922544,
+          "p50": 3000.15203,
+          "p95": 3000.951917,
           "n": 4
         }
       }
@@ -103,8 +162,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 300.893039,
-          "p95": 301.554834,
+          "p50": 300.759892,
+          "p95": 301.028652,
           "n": 3
         }
       }
@@ -118,7 +177,7 @@
           "agent": "refunds",
           "versions": [
             {
-              "id": "agv_00000000000000000000000006",
+              "id": "agv_00000000000000000000000007",
               "number": 2,
               "labels": [
                 "staging"
@@ -126,7 +185,7 @@
               "needs_approval": true
             },
             {
-              "id": "agv_00000000000000000000000005",
+              "id": "agv_00000000000000000000000006",
               "number": 1,
               "labels": [
                 "prod"
@@ -142,11 +201,30 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 500.794207,
-          "p95": 500.794207,
+          "p50": 500.297259,
+          "p95": 500.297259,
           "n": 1
         }
       }
+    },
+    {
+      "name": "count_shelf",
+      "description": "Count the pieces on a shelf.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "stocktake",
+          "versions": [
+            {
+              "id": "agv_00000000000000000000000009",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": null
     },
     {
       "name": "export_orders",
@@ -181,8 +259,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 1947.832548,
-          "p95": 1957.686297,
+          "p50": 1950.820774,
+          "p95": 1951.881967,
           "n": 2
         }
       }
@@ -231,8 +309,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 651.371945,
-          "p95": 651.371945,
+          "p50": 650.660519,
+          "p95": 650.660519,
           "n": 1
         }
       }
@@ -246,7 +324,7 @@
           "agent": "refunds",
           "versions": [
             {
-              "id": "agv_00000000000000000000000006",
+              "id": "agv_00000000000000000000000007",
               "number": 2,
               "labels": [
                 "staging"
@@ -254,7 +332,7 @@
               "needs_approval": true
             },
             {
-              "id": "agv_00000000000000000000000005",
+              "id": "agv_00000000000000000000000006",
               "number": 1,
               "labels": [
                 "prod"
@@ -270,8 +348,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 800.436132,
-          "p95": 800.615373,
+          "p50": 800.646573,
+          "p95": 800.683623,
           "n": 3
         }
       }
@@ -285,7 +363,7 @@
           "agent": "refunds",
           "versions": [
             {
-              "id": "agv_00000000000000000000000006",
+              "id": "agv_00000000000000000000000007",
               "number": 2,
               "labels": [
                 "staging"
@@ -293,7 +371,7 @@
               "needs_approval": false
             },
             {
-              "id": "agv_00000000000000000000000005",
+              "id": "agv_00000000000000000000000006",
               "number": 1,
               "labels": [
                 "prod"
@@ -325,14 +403,14 @@
         }
       ],
       "stats": {
-        "calls": 13,
+        "calls": 15,
         "failed_calls": 0,
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 450.716436,
-          "p95": 451.215452,
-          "n": 13
+          "p50": 450.745105,
+          "p95": 451.183116,
+          "n": 15
         }
       }
     },
@@ -345,7 +423,7 @@
           "agent": "refunds",
           "versions": [
             {
-              "id": "agv_00000000000000000000000006",
+              "id": "agv_00000000000000000000000007",
               "number": 2,
               "labels": [
                 "staging"
@@ -353,7 +431,7 @@
               "needs_approval": false
             },
             {
-              "id": "agv_00000000000000000000000005",
+              "id": "agv_00000000000000000000000006",
               "number": 1,
               "labels": [
                 "prod"
@@ -369,8 +447,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 300.334409,
-          "p95": 300.58859,
+          "p50": 300.477767,
+          "p95": 300.592185,
           "n": 2
         }
       }
@@ -384,11 +462,127 @@
           "agent": "refunds",
           "versions": [
             {
-              "id": "agv_00000000000000000000000006",
+              "id": "agv_00000000000000000000000007",
               "number": 2,
               "labels": [
                 "staging"
               ],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 1,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 300.70566,
+          "p95": 300.70566,
+          "n": 1
+        }
+      }
+    },
+    {
+      "name": "orders_to_ship",
+      "description": "The orders to ship on a day.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "labels",
+          "versions": [
+            {
+              "id": "agv_00000000000000000000000004",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 1,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 400.848588,
+          "p95": 400.848588,
+          "n": 1
+        }
+      }
+    },
+    {
+      "name": "pay_invoice",
+      "description": "Pay an invoice from the store's account.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "warehouse",
+          "versions": [
+            {
+              "id": "agv_0000000000000000000000000A",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 1,
+        "failed_calls": 1,
+        "failure_rate": 1,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 2001.130937,
+          "p95": 2001.130937,
+          "n": 1
+        }
+      }
+    },
+    {
+      "name": "place_order",
+      "description": "Order goods from a supplier.",
+      "needs_approval": true,
+      "agents": [
+        {
+          "agent": "warehouse",
+          "versions": [
+            {
+              "id": "agv_0000000000000000000000000A",
+              "number": 1,
+              "labels": [],
+              "needs_approval": true
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 3,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 500.447895,
+          "p95": 500.676509,
+          "n": 3
+        }
+      }
+    },
+    {
+      "name": "print_labels",
+      "description": "Print the labels of some orders.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "labels",
+          "versions": [
+            {
+              "id": "agv_00000000000000000000000004",
+              "number": 1,
+              "labels": [],
               "needs_approval": false
             }
           ]
@@ -419,9 +613,38 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 501.054971,
-          "p95": 501.054971,
+          "p50": 500.584574,
+          "p95": 500.584574,
           "n": 1
+        }
+      }
+    },
+    {
+      "name": "read_stock",
+      "description": "Stock of a product by SKU.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "warehouse",
+          "versions": [
+            {
+              "id": "agv_0000000000000000000000000A",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 2,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 300.603045,
+          "p95": 300.942979,
+          "n": 2
         }
       }
     },
@@ -458,8 +681,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 600.669339,
-          "p95": 601.11296,
+          "p50": 600.839575,
+          "p95": 600.945396,
           "n": 3
         }
       }
@@ -473,7 +696,7 @@
           "agent": "payouts",
           "versions": [
             {
-              "id": "agv_00000000000000000000000004",
+              "id": "agv_00000000000000000000000005",
               "number": 1,
               "labels": [],
               "needs_approval": true
@@ -516,8 +739,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 350.9501,
-          "p95": 350.970309,
+          "p50": 350.620893,
+          "p95": 350.921011,
           "n": 3
         }
       }
@@ -545,9 +768,38 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 0.079821,
-          "p95": 0.079821,
+          "p50": 0.082426,
+          "p95": 0.082426,
           "n": 1
+        }
+      }
+    },
+    {
+      "name": "supplier_price",
+      "description": "The usual supplier's price for a product.",
+      "needs_approval": false,
+      "agents": [
+        {
+          "agent": "warehouse",
+          "versions": [
+            {
+              "id": "agv_0000000000000000000000000A",
+              "number": 1,
+              "labels": [],
+              "needs_approval": false
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "calls": 2,
+        "failed_calls": 0,
+        "failure_rate": 0,
+        "denied": 0,
+        "duration_ms": {
+          "p50": 500.284314,
+          "p95": 501.032724,
+          "n": 2
         }
       }
     },
@@ -584,8 +836,8 @@
         "failure_rate": 0,
         "denied": 0,
         "duration_ms": {
-          "p50": 1200.445412,
-          "p95": 1201.12985,
+          "p50": 1200.422276,
+          "p95": 1201.164373,
           "n": 4
         }
       }
@@ -623,12 +875,12 @@
         "failure_rate": 1,
         "denied": 0,
         "duration_ms": {
-          "p50": 900.95255,
-          "p95": 901.156727,
+          "p50": 900.616844,
+          "p95": 901.128053,
           "n": 8
         }
       }
     }
   ],
-  "until": "2026-12-23T23:15:24.418497328Z"
+  "until": "2026-12-24T00:59:02.762601253Z"
 }
