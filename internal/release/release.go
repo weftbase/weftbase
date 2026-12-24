@@ -8,4 +8,4 @@ package release
 
 // Version is the weftbase module's release tag. The release process
 // bumps it with the tag; `weftbase version` prints it beside weft's.
-const Version = "v0.1.0"
+const Version = "v0.2.0"
