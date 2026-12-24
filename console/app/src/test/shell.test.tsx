@@ -58,7 +58,6 @@ beforeEach(() => {
     addEventListener() {},
     removeEventListener() {},
   }))
-  HTMLElement.prototype.scrollIntoView = () => {}
   serve(answer)
 })
 afterEach(() => {

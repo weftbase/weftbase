@@ -45,7 +45,6 @@ export const Route = createFileRoute("/sessions/")({
 
 const STATE_LABEL: Record<(typeof SESSION_STATES)[number], string> = {
   ...SESSION_LABEL,
-  waiting: "Waiting on a person",
   failed: "Has a failed turn",
 }
 

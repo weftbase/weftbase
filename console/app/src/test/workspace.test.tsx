@@ -727,6 +727,12 @@ it("lists the sessions with where they run and what they are of", async () => {
   expect(rows[0][1]).toMatch(/Returning the kettle.*My kettle leaks\./)
   expect(rows[2][1].match(/Same/g)).toHaveLength(1)
   expect(rows[3][1]).toMatch(/fork of ses_a/)
+  const pick = screen.getByRole("combobox", { name: /status/i })
+  fireEvent.keyDown(pick, { key: "Enter" })
+  const words = (await screen.findAllByRole("option")).map((o) => text(o))
+  expect(words).toEqual(
+    expect.arrayContaining(["Answered", "Working", "Waiting"])
+  )
 })
 
 it("says of a session what its head says, and of a run what a run does", async () => {
