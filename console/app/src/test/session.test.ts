@@ -168,7 +168,7 @@ describe("a turn of several runs", () => {
     const [first] = turnsOf(items)
     expect(first.turn.run_count).toBe(2)
     expect(first.markers.map((m) => m.text)).toEqual([
-      "Waited 5.0s · issue_refund approved by API key …0001",
+      "Waited 5.0s · issue_refund approved by bootstrap (API key)",
     ])
     expect(first.open).toEqual([])
     expect(first.note).toBeNull()
@@ -179,7 +179,7 @@ describe("a turn of several runs", () => {
     const fact = (label: string) =>
       m.facts.find((f) => f.label === label)?.value
     expect(fact("Tool")).toBe("issue_refund")
-    expect(fact("Decision")).toBe("approved by API key …0001")
+    expect(fact("Decision")).toBe("approved by bootstrap (API key)")
     expect(fact("Asked")).toBeDefined()
     expect(fact("Decided")).toBeDefined()
     // The server says it does not know why the call needed a decision.
@@ -223,7 +223,7 @@ describe("a turn of several runs", () => {
         run: head,
         from: Date.parse(t.waits[0].requested_at!),
         to: Date.parse(t.waits[0].closed_at!),
-        decided: "Waited 5.0s · issue_refund approved by API key …0001",
+        decided: "Waited 5.0s · issue_refund approved by bootstrap (API key)",
       },
     ])
     expect(input.costs?.get(head)?.cost_usd).toBe(t.cost_usd)
@@ -368,7 +368,7 @@ describe("what came of a held call", () => {
         ...approved.decisions,
       ],
     })
-    expect(m.text).toBe("issue_refund approved by API key …0001")
+    expect(m.text).toBe("issue_refund approved by bootstrap (API key)")
     expect(m.facts.find((f) => f.label === "Decision")?.value).toBe(
       "approved by op_2 (it changed nothing: not allowed)"
     )

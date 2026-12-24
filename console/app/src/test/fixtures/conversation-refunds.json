@@ -17,9 +17,9 @@
       "last_run_id": "run_0000000000000000000000000M",
       "steps": 4,
       "issues": 0,
-      "started": "2026-12-24T04:25:19.802755794Z",
-      "finished": "2026-12-24T04:25:30.292951554Z",
-      "last_seen": "2026-12-24T04:25:30.293116737Z",
+      "started": "2026-12-24T05:13:34.073307871Z",
+      "finished": "2026-12-24T05:13:44.563782588Z",
+      "last_seen": "2026-12-24T05:13:44.563964082Z",
       "waits": [
         {
           "approval_id": "appr_0000000000000000000000000C",
@@ -28,8 +28,8 @@
           "run_id": "run_0000000000000000000000000K",
           "step": 1,
           "state": "approved",
-          "requested_at": "2026-12-24T04:25:22.155438514Z",
-          "closed_at": "2026-12-24T04:25:27.18747903Z",
+          "requested_at": "2026-12-24T05:13:36.426227464Z",
+          "closed_at": "2026-12-24T05:13:41.458216911Z",
           "args": {
             "order_id": "1042",
             "amount_usd": 64.00,
@@ -44,7 +44,8 @@
               "via": "key",
               "applied": true,
               "who": "key_00000000000000000000000001",
-              "at": "2026-12-24T04:25:27.18747903Z"
+              "actor_name": "bootstrap",
+              "at": "2026-12-24T05:13:41.458216911Z"
             }
           ],
           "not_recorded": [
@@ -93,9 +94,9 @@
       "last_run_id": "run_0000000000000000000000000Z",
       "steps": 1,
       "issues": 0,
-      "started": "2026-12-24T04:25:30.33085068Z",
-      "finished": "2026-12-24T04:25:30.831669876Z",
-      "last_seen": "2026-12-24T04:25:30.831883741Z",
+      "started": "2026-12-24T05:13:44.603517103Z",
+      "finished": "2026-12-24T05:13:45.104880509Z",
+      "last_seen": "2026-12-24T05:13:45.10507086Z",
       "waits": [],
       "prompt_preview": "Great, thanks!",
       "model": {
@@ -103,7 +104,7 @@
         "name": "claude-sonnet-4-6"
       },
       "stopped_by": "final_answer",
-      "duration_ms": 500,
+      "duration_ms": 501,
       "waited_ms": 0,
       "usage": {
         "input_tokens": 1040,

@@ -317,7 +317,7 @@ const toolText = (w: HeldCall) => w.tool ?? "a call (its tool is not recorded)"
  * undefined when the record names nobody. */
 function whoDecided(d: HeldDecision, me?: ActorLike): string | undefined {
   if (d.via === "operator" || d.via === "key" || d.via === "system")
-    return actorText({ kind: d.via, id: d.who }, me)
+    return actorText({ kind: d.via, id: d.who, name: d.actor_name }, me)
   return actorText(d.who, me)
 }
 
