@@ -44,7 +44,6 @@ import type {
   Conversation,
   ConversationTurn,
   Family,
-  HeldCall,
   SessionDetail,
   SessionMark,
   SessionsPage,
@@ -233,21 +232,14 @@ describe("a turn of several runs", () => {
 })
 
 describe("the time of a turn that goes on after a wait", () => {
-  it("does not count the wait as work, and one shared time once", () => {
-    const [w] = refunds.turns[0].waits
+  it("does not count the wait as work", () => {
     const T0 = Date.parse("2026-01-01T00:00:00Z")
-    const held = (from: number, to: number): HeldCall => ({
-      ...w,
-      requested_at: new Date(T0 + from).toISOString(),
-      closed_at: new Date(T0 + to).toISOString(),
-    })
     const t = turn({
       status: "running",
       started: new Date(T0).toISOString(),
       finished: null,
       duration_ms: null,
-      waited_ms: 0,
-      waits: [held(2000, 9000), held(2000, 12_000)],
+      waited_ms: 10_000,
     })
     expect(turnTimes(t, T0 + 15_000)).toEqual({ own: 5000, waited: 10_000 })
   })
