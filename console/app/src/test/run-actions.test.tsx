@@ -70,7 +70,30 @@ describe("Send message", () => {
   })
 })
 
+const cancels = async () => {
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel run" }))
+}
+
 describe("Cancel", () => {
+  it("asks first, and a no changes nothing", async () => {
+    mount("waiting")
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog.textContent).toMatch(/does not run\. This cannot be undone/)
+    // Enter that is pressed once more keeps the run.
+    expect(document.activeElement?.textContent).toBe("Keep it")
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(cancel).not.toHaveBeenCalled()
+  })
+  it("cancels once it was said twice", async () => {
+    cancel.mockResolvedValueOnce({})
+    mount("running")
+    await cancels()
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(cancel).toHaveBeenCalledTimes(1)
+  })
   it.each(["queued", "running", "waiting"] as const)(
     "is offered while the run is %s",
     (status) => {
@@ -94,7 +117,7 @@ describe("Cancel", () => {
       new ApiError(409, "already_finished", "The run has already finished.")
     )
     mount("waiting")
-    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }))
+    await cancels()
     const alert = await screen.findByRole("alert")
     expect(alert.textContent).toMatch(/already finished/)
   })
@@ -104,7 +127,7 @@ describe("a proxy's no", () => {
   it("is not said to be the server's", async () => {
     cancel.mockRejectedValueOnce(new ApiError(403, NO_CODE, "HTTP 403"))
     mount("running")
-    fireEvent.click(screen.getByRole("button", { name: /^Cancel$/ }))
+    await cancels()
     const alert = await screen.findByRole("alert")
     expect(alert.textContent).toMatch(/^It is not known whether it was done/)
     expect(alert.textContent).not.toMatch(/Not cancelled/)

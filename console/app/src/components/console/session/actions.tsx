@@ -20,9 +20,10 @@ import type { TurnStatus } from "@/lib/api/types"
 
 /** The states a run can be cancelled in, with what that does. */
 const CANCEL: Partial<Record<TurnStatus, string>> = {
-  queued: "Take it off the queue",
-  running: "Stop it",
-  waiting: "Stop it instead of waiting for a decision",
+  queued: "It has not begun, and it will not.",
+  running:
+    "It stops where it is. A tool that is at work now may still finish what it does.",
+  waiting: "It ends without a decision: the call it asks about does not run.",
 }
 
 /** RunActions: Cancel while the newest turn is queued, runs or waits;
@@ -40,38 +41,75 @@ export function RunActions({
     for (const key of afterRunWrite(runId))
       void qc.invalidateQueries({ queryKey: key })
   }
-  const cancel = useMutation({
-    mutationFn: () => api.cancel(runId, "cancelled from the Console"),
-    onSettled: refresh,
-  })
-  const why = CANCEL[status]
-  const failed =
-    cancel.error &&
-    `${wasRefused(cancel.error) ? "Not cancelled: " : ""}${actionError(cancel.error)}`
+  const does = CANCEL[status]
   return (
     <>
-      {why && failed && (
-        <span
-          role="alert"
-          className="max-w-64 truncate text-xs text-danger-foreground"
-          title={failed}
-        >
-          {failed}
-        </span>
-      )}
       {status === "running" && <SendMessage runId={runId} onSent={refresh} />}
-      {why && (
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={cancel.isPending}
-          onClick={() => cancel.mutate()}
-          title={why}
+      {does && <CancelRun runId={runId} does={does} onSettled={refresh} />}
+    </>
+  )
+}
+
+/** CancelRun asks first: a cancelled run cannot go on. */
+function CancelRun({
+  runId,
+  does,
+  onSettled,
+}: {
+  runId: string
+  does: string
+  onSettled: () => void
+}) {
+  const [open, setOpen] = React.useState(false)
+  const trigger = useReturnFocus()
+  const cancel = useMutation({
+    mutationFn: () => api.cancel(runId, "cancelled from the Console"),
+    onSettled,
+    onSuccess: () => setOpen(false),
+  })
+  return (
+    <>
+      <Button
+        ref={trigger.ref}
+        size="sm"
+        variant="secondary"
+        onClick={() => {
+          cancel.reset()
+          setOpen(true)
+        }}
+      >
+        <SquareIcon />
+        Cancel
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent
+          className="sm:max-w-md"
+          onCloseAutoFocus={trigger.onCloseAutoFocus}
         >
-          <SquareIcon />
-          {cancel.isPending ? "Cancelling…" : "Cancel"}
-        </Button>
-      )}
+          <DialogHeader>
+            <DialogTitle>Cancel this run?</DialogTitle>
+            <DialogDescription>{does} This cannot be undone.</DialogDescription>
+          </DialogHeader>
+          {cancel.error && (
+            <p role="alert" className="text-xs text-danger-foreground">
+              {wasRefused(cancel.error) && "Not cancelled: "}
+              {actionError(cancel.error)}
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setOpen(false)}>
+              Keep it
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={cancel.isPending}
+              onClick={() => cancel.mutate()}
+            >
+              {cancel.isPending ? "Cancelling…" : "Cancel run"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }
