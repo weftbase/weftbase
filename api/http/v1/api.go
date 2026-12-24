@@ -81,6 +81,7 @@ func dbError(w http.ResponseWriter, r *http.Request, noun, id string, err error)
 // derived status, usage and the counts.
 type runRow struct {
 	controlFields
+	untold       bool           // a worker had it and it left no trace: what it spent is not known
 	bill         runCost        // what costFields and delegatedFields say, for a chain's sum
 	ID           string         `json:"id"`
 	ParentRunID  string         `json:"parent_run_id"`

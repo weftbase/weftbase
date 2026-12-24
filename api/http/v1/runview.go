@@ -514,7 +514,8 @@ func (c *control) ledgerRow(lr sessions.Run) runRow {
 	}
 	r.LedgerOnly = true
 	r.bill = runCost{own: cost{known: true, cache: cacheExact}, delegated: cost{known: true}}
-	if lr.Status != sessions.StatusQueued { // else it has spent nothing
+	r.untold = lr.StartedAt != nil || lr.Status == sessions.StatusRunning
+	if r.untold { // else no worker had it: it has spent nothing
 		r.bill = runCost{own: cost{badge: costUnknown, reason: untraced, cache: cacheNotReported},
 			delegated: cost{badge: costUnknown, reason: untraced, why: lr.ID + ": " + untraced}}
 	}

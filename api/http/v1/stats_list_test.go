@@ -194,6 +194,30 @@ func TestStatisticsAgreeWithTheList(t *testing.T) {
 				t.Errorf("%q: by=error_type %v, their series %v, the list %v", filter, got, series, byKind)
 			}
 		}
+		// Nobody knows what a run without a trace has spent; a queued one
+		// has spent nothing.
+		costs := func(b map[string]any) string {
+			return fmt.Sprintf("%v %v", b["cost_known"], b["cost_reason"])
+		}
+		since := time.Now().Add(-time.Minute).UTC()
+		recent := url.Values{"since": {since.Format(time.RFC3339Nano)}, "until": {until.Format(time.RFC3339Nano)}}.Encode()
+		total := f.ok(t, "/v1/stats?by=total&buckets=1&"+recent+"&agent=alone")
+		const untold = "false the usage of 1 run is not known (the run's end never arrived, its spans report no usage, or its records are not stored)"
+		if got := costs(total["total"].(map[string]any)); got != untold {
+			t.Errorf("by=total: %s", got)
+		}
+		if got := costs(total["series"].([]any)[0].(map[string]any)); got != untold {
+			t.Errorf("by=total, its series: %s", got)
+		}
+		for _, g := range f.ok(t, "/v1/stats?by=agent&"+recent+"&agent=alone")["groups"].([]any) {
+			g := g.(map[string]any)
+			if got := costs(g); got != untold {
+				t.Errorf("by=agent: %s", got)
+			}
+			if got := costs(g["outcomes"].(map[string]any)); got != untold {
+				t.Errorf("by=agent, its outcomes: %s", got)
+			}
+		}
 		// What the retention took does not come back from the ledger.
 		f.srv.retain, f.srv.now = time.Hour, func() time.Time { return time.Now().Add(2 * time.Hour) }
 		if got := list("/v1/runs?limit=100"); got[first] != "" || got[queued.ID] == "" {

@@ -374,6 +374,9 @@ func (s *Server) serveStats(w http.ResponseWriter, r *http.Request) {
 		if page.By == obsdb.StatsByErrorType {
 			failedAs(&g, runs[g.Key])
 		}
+		if page.By == obsdb.StatsByAgent {
+			tell(&g, runs[g.Key])
+		}
 		sg := s.statsGroupOf(page.By, g)
 		sg.RunsQuery = runsQueryOf(q, query, page.By, g.Key)
 		if page.By == obsdb.StatsByAgent && query.CountsTurns() {
@@ -399,6 +402,22 @@ func failedAs(g *obsdb.StatsGroup, o *outcomeSeries) {
 	g.Runs, g.Failed = o.total.Runs, o.total.Failed
 	for i := range g.Series {
 		g.Series[i].Runs, g.Series[i].Failed = o.series[i].Runs, o.series[i].Failed
+	}
+}
+
+// tell adds to a group the runs the trace store knows nothing of, whose
+// usage is then not known.
+func tell(g *obsdb.StatsGroup, o *outcomeSeries) {
+	if o == nil {
+		return
+	}
+	add := func(u *obsdb.UnknownRuns, more obsdb.UnknownRuns) {
+		u.Open, u.Unreported = u.Open+more.Open, u.Unreported+more.Unreported
+	}
+	add(&g.Unknown, o.total.untold)
+	g.Series = append(g.Series, make([]obsdb.StatsBucket, max(len(o.series)-len(g.Series), 0))...)
+	for i := range o.series {
+		add(&g.Series[i].Unknown, o.series[i].untold)
 	}
 }
 
@@ -637,6 +656,7 @@ type statsTotalBucket struct {
 	DurationMS *statsPercentiles `json:"duration_ms"`
 
 	durations []float64
+	untold    obsdb.UnknownRuns // the runs without a trace that a worker had
 }
 
 // add counts r under the status of its chain's end.
@@ -750,6 +770,7 @@ func (s *Server) serveStatsTotal(w http.ResponseWriter, r *http.Request, buckets
 	if len(page.Groups) > 0 {
 		all = page.Groups[0]
 	}
+	tell(&all, &pass.total)
 	s.spend(&pass.total, all, calls)
 	out := statsTotal{By: "total", Since: since, Until: until, Buckets: buckets, BucketMS: width.Milliseconds(),
 		BucketStarts: bucketStarts(since, width, buckets), Total: pass.total.total, Series: pass.total.series, Capped: pass.capped, TurnsCapped: page.TurnsCapped}
@@ -829,13 +850,21 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 	cost := s.coster(ctx)
 	count := func(r runRow) {
 		end, here := ctl.endOf(cost, r)
-		if !here || word != "" && end.Status != word {
+		if !here && !end.untold || word != "" && (!here || end.Status != word) {
 			return
 		}
 		i := min(int(r.Started.Sub(since)/width), buckets-1)
 		add := func(o *outcomeSeries) {
-			o.series[i].add(r, end)
-			o.total.add(r, end)
+			for _, b := range []*statsTotalBucket{&o.series[i], &o.total} {
+				if here {
+					b.add(r, end)
+				}
+				if end.untold && end.Status == statusRunning {
+					b.untold.Open++
+				} else if end.untold {
+					b.untold.Unreported++
+				}
+			}
 		}
 		of := func(by map[string]*outcomeSeries, key string) *outcomeSeries {
 			if by[key] == nil {
@@ -845,7 +874,7 @@ func (s *Server) outcomes(ctx context.Context, ctl *control, query obsdb.RunQuer
 		}
 		add(&pass.total)
 		add(of(pass.byAgent, r.Agent))
-		if end.Status == statusFailed {
+		if here && end.Status == statusFailed {
 			add(of(pass.byError, end.ErrorType))
 		}
 	}

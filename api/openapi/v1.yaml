@@ -1373,7 +1373,8 @@ paths:
         where the last of them that left a trace started; by=error_type,
         the failed ones by the kind of error the row has (worker_lost
         where the ledger lost the worker). A run without a trace counts
-        when it was admitted, and has no calls, tokens or cost. Tokens and cost count each model
+        when it was admitted, and has no calls or tokens; its cost is
+        not known if a worker had it. Tokens and cost count each model
         call once, at the model that was asked, and the summaries of the
         sessions' compactions; a model with no price makes the cost null.
         A denied tool call that never ran counts in denials and in no
