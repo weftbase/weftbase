@@ -175,7 +175,7 @@ func TestDemo(t *testing.T) {
 		all = list(getAny(t, c, "/v1/runs?parent=*&chains=0&limit=300"), "runs")
 		var unsettled []any
 		for _, r := range all {
-			if s := at(r, "status"); s == "running" || s == "queued" || at(r, "settling") == true ||
+			if s := at(r, "status"); s == "running" || s == "queued" || at(r, "settling") == true || at(r, "ledger_only") == true ||
 				len(list(getAny(t, c, "/v1/runs/"+url.PathEscape(str(r, "id"))+"/spans"), "spans")) == 0 {
 				unsettled = append(unsettled, at(r, "agent"))
 			}
