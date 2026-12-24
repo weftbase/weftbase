@@ -1,6 +1,7 @@
 package obsdb
 
 import (
+	"cmp"
 	"context"
 	"time"
 )
@@ -49,9 +50,29 @@ type LedgerRun struct {
 	Meta    map[string]string
 	Status  TurnStatus
 	Waiting *Waiting // set with TurnWaiting
+	// Err and ErrorType are a failed run's, as a RunRow has them.
+	Err, ErrorType string
 	// Started is when the ledger took the run in, LastSeen when it last
 	// changed it.
 	Started, LastSeen time.Time
+}
+
+// Settle gives r, the stored row of the run or as much as the ledger
+// alone can say, the failure or the cancel that its trace stops short of.
+// Its usage stays what its steps recorded.
+func (l LedgerRun) Settle(r *RunRow) {
+	if r.Status == StatusSucceeded || r.Status == StatusFailed {
+		return
+	}
+	switch l.Status {
+	case TurnFailed:
+		r.Status, r.ErrorType = StatusFailed, cmp.Or(r.ErrorType, l.ErrorType)
+	case TurnCancelled:
+		r.Status, r.ErrorType = StatusFailed, ErrorTypeCancelled
+	default:
+		return
+	}
+	r.Err = cmp.Or(r.Err, l.Err)
 }
 
 type ledgerKey struct{}

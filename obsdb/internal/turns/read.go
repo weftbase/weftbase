@@ -532,7 +532,7 @@ func fillTurns(ctx context.Context, src Source, ts []*turn, rows bool) error {
 
 // fill adds to the rows of all what went wrong in their calls, and reads
 // those of whole, some of them, whole; their place in the turn, their
-// links and what they spent stay as folded. One deleted since keeps what it has.
+// links, what they spent and how they stand stay as folded. One deleted since keeps what it has.
 func fill(ctx context.Context, src Source, whole, all []*obsdb.RunRow) error {
 	var stored []obsdb.RunRow
 	var g errgroup.Group
@@ -555,6 +555,7 @@ func fill(ctx context.Context, src Source, whole, all []*obsdb.RunRow) error {
 		if w, ok := byID[r.ID]; ok {
 			w.FirstStep, w.ParentRunID, w.CallerRunID, w.Problems = r.FirstStep, r.ParentRunID, r.CallerRunID, r.Problems
 			w.Usage, w.Answered, w.LostUsage = r.Usage, r.Answered, r.LostUsage
+			w.Status, w.ErrorType, w.Err = r.Status, r.ErrorType, cmp.Or(w.Err, r.Err)
 			*r = w
 		}
 	}

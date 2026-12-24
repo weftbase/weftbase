@@ -504,6 +504,13 @@ func (b *lineBuilder) read(steps []lineAt) error {
 		return err
 	}
 	b.ctl.lookup(ids)
+	for _, id := range ids {
+		if lr, ok := b.ctl.ledger[id]; ok {
+			rec := b.of.runs[id]
+			heldRun(lr).Settle(&rec)
+			b.of.runs[id] = rec
+		}
+	}
 	if err = b.readWaits(); err != nil {
 		return err
 	}
@@ -850,7 +857,7 @@ func (b *lineBuilder) status(m *madeStep, line stepLine) string {
 		return stepWaiting
 	case m.evs.finish != nil:
 		return stepOK
-	case lost && rec.Status != obsdb.StatusFailed:
+	case lost && rec.Finished == nil:
 		return stepUnknown
 	case chat != nil && chat.StatusCode == 2:
 		return stepError

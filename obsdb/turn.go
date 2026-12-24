@@ -61,6 +61,9 @@ type Turn struct {
 	// their identity and links, times, status, steps, what stopped them,
 	// model, usage, metadata and problems.
 	Runs []RunRow
+	// Unseen are the turn's runs that the ledger holds and nothing is
+	// stored of, oldest first: who they are and how they failed.
+	Unseen []RunRow
 	// LedgerRun is the turn's newest run in the ledger, "" when it holds
 	// none: Status and Waiting are then that run's.
 	LedgerRun string

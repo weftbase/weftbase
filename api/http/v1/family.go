@@ -105,9 +105,10 @@ func (s *Server) serveFamily(w http.ResponseWriter, r *http.Request, q obsdb.Fam
 			if f.Status != statusWaiting && f.Status != statusRunning {
 				f.Finished = newest[i].Finished
 			}
-			for _, run := range n.Runs {
+			for _, run := range n.Runs[:len(n.Runs)-1] {
 				f.Issues += runIssues(run)
 			}
+			f.Issues += newest[i].Issues
 		}
 		if n.Prompt != "" {
 			asked := cutRunes(n.Prompt, askedMax)

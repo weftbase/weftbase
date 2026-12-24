@@ -75,7 +75,7 @@ func runFailed(rec obsdb.RunRow) bool {
 // its session denied, which no run counts.
 func turnIssues(t obsdb.Turn) int {
 	n := 0
-	for _, r := range t.Runs {
+	for _, r := range slices.Concat(t.Runs, t.Unseen) {
 		n += runIssues(r)
 	}
 	for _, a := range t.Approvals {
@@ -261,11 +261,23 @@ func (s *Server) serveSessionIssues(w http.ResponseWriter, r *http.Request, id s
 // that its session denied is an issue of its turn.
 func (s *Server) serveRunIssues(w http.ResponseWriter, r *http.Request, id string) {
 	det, err := s.db.Run(r.Context(), id)
-	if err != nil {
+	ctl := s.control(r)
+	if ctl.lookup([]string{id}); ctl.unavailable(w, r) {
+		return
+	}
+	lr, held := ctl.ledger[id]
+	if err != nil && !(held && errors.Is(err, obsdb.ErrNotFound)) {
 		dbError(w, r, "run", id, err)
 		return
 	}
-	s.serveIssues(w, r, []issuesAt{{run: det.RunRow}})
+	rec := det.RunRow
+	if err != nil { // the ledger's alone
+		rec = obsdb.RunRow{ID: id, Agent: lr.Agent, FirstStep: -1, LastSeen: lr.UpdatedAt}
+	}
+	if held {
+		heldRun(lr).Settle(&rec)
+	}
+	s.serveIssues(w, r, []issuesAt{{run: rec}})
 }
 
 // issuesAt is a run whose issues are listed, in turn, a row of which run
@@ -288,7 +300,7 @@ func issuesOfTurn(t *obsdb.Turn) []issuesAt {
 		}
 	}
 	var out []issuesAt
-	for _, r := range t.Runs {
+	for _, r := range slices.Concat(t.Runs, t.Unseen) {
 		if at := (issuesAt{t, r, denied[r.ID]}); at.count() > 0 {
 			out = append(out, at)
 		}
@@ -309,7 +321,7 @@ func issuesOfTurn(t *obsdb.Turn) []issuesAt {
 // rows are the run's issues; whole is its row, recs its records.
 func (a issuesAt) rows(whole obsdb.RunRow, recs obsdb.StepRecords) []issue {
 	rec := a.run
-	rec.Err = whole.Err
+	rec.Err = cmp.Or(whole.Err, rec.Err)
 	var out []issue
 	for _, i := range issuesOfRun(rec, recs) {
 		step := i.step

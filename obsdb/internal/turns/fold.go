@@ -165,6 +165,11 @@ func foldTurns(key obsdb.SessionKey, rows []obsdb.RunRow, events []obsdb.Session
 	for i, r := range rows {
 		at[r.ID] = i
 	}
+	for _, l := range ledger {
+		if i, ok := at[l.ID]; ok {
+			l.Settle(&rows[i])
+		}
+	}
 
 	// The turn's own runs. A resume is of the turn it goes on with.
 	type id struct {
@@ -305,6 +310,9 @@ func hold(key obsdb.SessionKey, ledger []obsdb.LedgerRun, turnOf map[string]*tur
 		}
 		if turnOf[r.ID] == nil {
 			t.Bill = obsdb.SumBill(append(t.Bill, unseenPart(r)...))
+			row := asRun(r)
+			r.Settle(&row)
+			t.Unseen = append(t.Unseen, row)
 		}
 		t.ledger = append(t.ledger, r)
 		t.LedgerRun, t.LastSeen = r.ID, latest(t.LastSeen, r.LastSeen)
@@ -600,7 +608,7 @@ func (t *turn) in(sc scope) bool {
 // asRun is r as the row it would be stored as, as far as the ledger can
 // say.
 func asRun(r obsdb.LedgerRun) obsdb.RunRow {
-	return obsdb.RunRow{ID: r.ID, SessionID: r.Session, Agent: r.Agent, PublicID: r.Meta[metaPublicID], Meta: r.Meta}
+	return obsdb.RunRow{ID: r.ID, SessionID: r.Session, Agent: r.Agent, PublicID: r.Meta[metaPublicID], Meta: r.Meta, FirstStep: -1, Started: r.Started, LastSeen: r.LastSeen}
 }
 
 func (s scope) holds(r obsdb.LedgerRun) bool { return s.keeps(asRun(r)) }

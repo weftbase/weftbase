@@ -289,6 +289,8 @@ agents; weftbase stores, places and governs them.**
 - **Issues**: `/v1/sessions/{id}/issues` and `/v1/runs/{id}/issues` list
   what went wrong, one row each; `issues` on a run, a turn and a step is
   the number of its rows.
+  The failure of a run lost with its worker is one of them, also when
+  nothing of the run was stored.
 - **Sessions**: the list, a session's turns (`at=` answers the page that
   holds one), a session as a conversation (one entry per turn, with its waits and the session's own
   marks: approvals, grants, steered and queued messages, compaction,
