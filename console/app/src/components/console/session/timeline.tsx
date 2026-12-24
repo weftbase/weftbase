@@ -152,7 +152,7 @@ export function TurnTimeline({
         <div
           role="group"
           aria-labelledby="bars-show"
-          className="inline-flex h-7 flex-none items-center gap-0.5 rounded-input border bg-muted p-0.5"
+          className="inline-flex h-7 flex-none items-center gap-0.5 rounded-input border bg-muted p-px"
         >
           {MEASURES.map((m) => (
             <button

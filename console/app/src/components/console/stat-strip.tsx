@@ -26,10 +26,10 @@ export function StatStrip({
   return (
     <dl
       className={cn(
-        "grid flex-none overflow-hidden rounded-alert border bg-card max-sm:grid-cols-2",
+        "grid flex-none grid-cols-[repeat(var(--cols),minmax(0,1fr))] overflow-hidden rounded-alert border bg-card max-sm:grid-cols-2",
         className
       )}
-      style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}
+      style={{ "--cols": stats.length } as React.CSSProperties}
     >
       {stats.map((s, i) => (
         <div
@@ -42,7 +42,7 @@ export function StatStrip({
           )}
         >
           <dt className="truncate text-xs text-muted-foreground">{s.label}</dt>
-          <dd className="flex min-w-0 items-baseline gap-2">
+          <dd className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <span
               className={cn(
                 "flex-none stat",
@@ -53,7 +53,7 @@ export function StatStrip({
               {s.value}
             </span>
             {s.hint && (
-              <span className="truncate text-xs text-subtle-foreground">
+              <span className="max-w-full text-xs text-subtle-foreground">
                 {s.hint}
               </span>
             )}

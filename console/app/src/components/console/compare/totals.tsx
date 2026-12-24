@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils"
 // one bordered container; no cards.
 
 const COLS =
-  "grid grid-cols-[6.5rem_minmax(0,1.4fr)_repeat(5,minmax(0,1fr))] items-center"
+  "grid grid-cols-[6.5rem_minmax(0,1.4fr)_repeat(5,minmax(0,1fr))] items-center max-sm:grid-cols-[1.4fr_1fr_1fr] max-sm:gap-y-1 max-sm:py-1 max-sm:[&>:nth-child(2)]:col-span-2"
 
 export function SideTag({ side }: { side: "a" | "b" }) {
   return (
@@ -44,7 +44,7 @@ export function RunLink({
       params={{ runId: chain.run.id }}
       title={`Open run ${chain.run.id}`}
       className={cn(
-        "inline-flex min-w-0 items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring",
+        "inline-flex min-h-6 min-w-0 items-center gap-1.5 rounded-sm outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring",
         className
       )}
     >
@@ -64,7 +64,7 @@ export function CompareTotals({ a, b }: { a: ChainView; b: ChainView }) {
       aria-label="Totals of the two runs"
       className="flex-none overflow-hidden rounded-alert border bg-card"
     >
-      <div role="row" className={cn(COLS, "h-7 border-b")}>
+      <div role="row" className={cn(COLS, "min-h-7 border-b")}>
         {["", "Run", "Status", "Duration", "Tokens", "Cost", "Steps"].map(
           (h, i) => (
             <div
@@ -72,7 +72,7 @@ export function CompareTotals({ a, b }: { a: ChainView; b: ChainView }) {
               role="columnheader"
               className={cn("truncate px-3 table-head", i === 1 && "px-0")}
             >
-              {h}
+              {h || <span className="sr-only">Side</span>}
             </div>
           )
         )}
@@ -91,7 +91,7 @@ export function CompareTotals({ a, b }: { a: ChainView; b: ChainView }) {
           <div
             key={side}
             role="row"
-            className={cn(COLS, "h-8 border-b last:border-b-0")}
+            className={cn(COLS, "min-h-8 border-b last:border-b-0")}
           >
             <div role="rowheader" className="flex items-center gap-1.5 px-3">
               <SideTag side={side} />

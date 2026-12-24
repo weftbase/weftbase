@@ -343,7 +343,8 @@ what a yes and a no do, and afterwards what came of it; also the calls
 that wait in an app's own session, which are answered there), Agents
 (the inventory, tools, versions, moving a label), Settings, "New run",
 and a command menu. It shows what the server returns; there is no mock
-data in it.
+data in it. It works with the keyboard alone, and in a window 390 pixels
+wide.
 
 ### The command line
 

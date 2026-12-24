@@ -172,7 +172,7 @@ export function SessionLink({
   return (
     <Link
       {...sessionLink(session, at)}
-      className="inline-flex max-w-full items-center gap-1 font-mono text-xs underline-offset-2 hover:underline"
+      className="inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm font-mono text-xs underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring"
     >
       <span className="truncate">{session.session_id}</span>
       <ArrowRightIcon aria-hidden className="size-3 flex-none" />

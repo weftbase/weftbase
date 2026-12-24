@@ -176,7 +176,7 @@ export const Row = React.memo(function WaterfallRow(props: RowProps) {
               e.stopPropagation()
               onToggle(n.id)
             }}
-            className="relative z-10 flex size-4 flex-none items-center justify-center rounded-sm bg-inherit text-subtle-foreground hover:text-foreground"
+            className="relative z-10 flex size-4 flex-none items-center justify-center rounded-sm bg-inherit text-subtle-foreground after:absolute after:-inset-1 hover:text-foreground"
           >
             <ChevronRightIcon
               className={cn(

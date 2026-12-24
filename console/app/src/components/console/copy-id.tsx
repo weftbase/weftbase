@@ -34,22 +34,24 @@ export function CopyId({
   className?: string
 }) {
   const [copied, copy] = useCopy()
+  const shown = full ? id : shortId(id)
   return (
     <button
       type="button"
       title={copied ? "Copied" : `Copy ${label}: ${id}`}
-      aria-label={`Copy ${label} ${id}`}
+      // What is seen is what it is called: a voice asks for that.
+      aria-label={`Copy ${label} ${shown}`}
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
         copy(id)
       }}
       className={cn(
-        "group/copy inline-flex h-5 max-w-full flex-none items-center gap-1 rounded-sm px-1 font-mono text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+        "group/copy inline-flex h-6 max-w-full flex-none items-center gap-1 rounded-sm px-1 font-mono text-xs text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
         className
       )}
     >
-      <span className="truncate">{full ? id : shortId(id)}</span>
+      <span className="truncate">{shown}</span>
       {copied ? (
         <CheckIcon className="size-3 flex-none text-success-foreground" />
       ) : (

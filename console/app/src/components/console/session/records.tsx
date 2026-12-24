@@ -16,7 +16,7 @@ import type { Selection } from "@/lib/search"
 import { cn } from "@/lib/utils"
 
 import { recordText } from "./model"
-import { useRoving } from "./roving"
+import { useRoving } from "@/components/console/roving"
 import type { TurnItem } from "./turn"
 import {
   placeId,
@@ -199,7 +199,7 @@ const RecordRow = React.memo(function OneRecord({
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return
         e.preventDefault()
-        if (!e.repeat) pick()
+        pick()
       }}
       className={cn(
         COLUMNS,

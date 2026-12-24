@@ -37,7 +37,7 @@ function columns(range: Window): Column<AgentSummary>[] {
     {
       key: "name",
       header: "Agent",
-      width: "minmax(140px, 1fr)",
+      width: "minmax(110px, 1fr)",
       cell: (a) => (
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate font-medium">{a.name}</span>
@@ -62,6 +62,7 @@ function columns(range: Window): Column<AgentSummary>[] {
     },
     {
       key: "labels",
+      hideBelow: 620,
       header: "Labels",
       width: "minmax(150px, 220px)",
       cell: (a) => {

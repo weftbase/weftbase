@@ -207,14 +207,6 @@ const Question = (p: { label: string; children: React.ReactNode }) => (
   </div>
 )
 
-/** A key held down presses a button once: the yes comes up under it. */
 const Row = ({ children }: { children: React.ReactNode }) => (
-  <div
-    className="flex flex-wrap items-center gap-2"
-    onKeyDown={(e) => {
-      if (e.repeat && e.key === "Enter") e.preventDefault()
-    }}
-  >
-    {children}
-  </div>
+  <div className="flex flex-wrap items-center gap-2">{children}</div>
 )

@@ -37,7 +37,7 @@ function Facts({
           key={label}
           className="flex min-h-8 items-center gap-4 border-b px-3 py-1.5 last:border-b-0"
         >
-          <dt className="w-36 flex-none text-xs text-muted-foreground">
+          <dt className="w-36 flex-none text-xs text-muted-foreground max-sm:w-24">
             {label}
           </dt>
           <dd
@@ -45,8 +45,8 @@ function Facts({
               kind === "text"
                 ? "min-w-0 text-xs"
                 : kind === "danger"
-                  ? "min-w-0 font-mono text-xs break-all text-danger-foreground"
-                  : "min-w-0 font-mono text-xs break-all"
+                  ? "min-w-0 font-mono text-xs wrap-anywhere text-danger-foreground"
+                  : "min-w-0 font-mono text-xs wrap-anywhere"
             }
           >
             {value}
@@ -81,7 +81,7 @@ function Snippet({ text }: { text: string }) {
   const [copied, copy] = useCopy()
   return (
     <div className="group/snippet relative overflow-hidden rounded-alert border bg-surface">
-      <pre className="overflow-x-auto p-3 font-mono text-xs leading-[18px]">
+      <pre className="p-3 pr-10 font-mono text-xs leading-[18px] break-words whitespace-pre-wrap">
         {text}
       </pre>
       <button

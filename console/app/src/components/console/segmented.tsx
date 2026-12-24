@@ -30,7 +30,7 @@ export function Segmented({
     <nav
       aria-label={label}
       className={cn(
-        "inline-flex h-7 flex-none items-center gap-0.5 rounded-input border bg-muted p-0.5",
+        "inline-flex h-7 flex-none items-center gap-0.5 rounded-input border bg-muted p-px",
         className
       )}
     >
@@ -43,7 +43,7 @@ export function Segmented({
           // The router says "page" too, over ours: only for this very link.
           activeOptions={{ exact: true, includeSearch: true }}
           aria-current={o.active ? "page" : undefined}
-          className="inline-flex h-full items-center gap-1.5 rounded-[4px] border border-transparent px-2 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:border-neutral aria-[current=page]:bg-background aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+          className="inline-flex h-full items-center gap-1.5 rounded-[4px] border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:border-neutral aria-[current=page]:bg-background aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
         >
           {o.label}
           {o.count !== undefined && (

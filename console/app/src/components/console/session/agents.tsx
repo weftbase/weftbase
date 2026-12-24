@@ -8,7 +8,7 @@ import type { CostLike } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 import { belowOf, pathTo } from "./family"
-import { useRoving } from "./roving"
+import { useRoving } from "@/components/console/roving"
 import { placeId, useWorkspace } from "./workspace-context"
 
 /** The deepest indent: a family can go down further than a phone is
@@ -164,7 +164,7 @@ function Row({
       onKeyDown={(e) => {
         if (e.key !== "Enter" && e.key !== " ") return
         e.preventDefault()
-        if (!e.repeat) pick()
+        pick()
       }}
       className={cn(
         "cursor-default border-t py-2 pr-4 outline-none [contain-intrinsic-size:auto_84px] [content-visibility:auto] hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",

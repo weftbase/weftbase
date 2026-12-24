@@ -665,8 +665,8 @@ it("lists the sessions with where they run and what they are of", async () => {
     row("c", { title: "Same", first_prompt: "Same", status: "waiting" }),
     row("d", { title: "The other way", forked_from_session: "ses_a#12" }),
   ] as Partial<SessionRow>[]
-  await open("/sessions", "table")
-  const table = await screen.findByRole("table", { name: "Sessions" })
+  await open("/sessions", "grid")
+  const table = await screen.findByRole("grid", { name: "Sessions" })
   await within(table).findByText("Hello")
   const [head, ...rows] = within(table)
     .getAllByRole("row")
@@ -676,7 +676,7 @@ it("lists the sessions with where they run and what they are of", async () => {
         .map((c) => text(c as HTMLElement))
     )
   expect(head).toEqual([
-    "State",
+    "Status",
     "Session",
     "Agent",
     "Runs in",

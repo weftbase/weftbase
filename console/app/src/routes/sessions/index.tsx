@@ -52,7 +52,7 @@ const STATE_LABEL: Record<(typeof SESSION_STATES)[number], string> = {
 const COLUMNS: Column<SessionRow>[] = [
   {
     key: "state",
-    header: "State",
+    header: "Status",
     width: "clamp(104px, 20vw, 192px)",
     cell: (s) => (
       <span className="flex min-w-0 items-center gap-1.5">
@@ -70,7 +70,7 @@ const COLUMNS: Column<SessionRow>[] = [
   {
     key: "title",
     header: "Session",
-    width: "minmax(140px, 1fr)",
+    width: "minmax(110px, 1fr)",
     cell: (s) => <Title session={s} />,
   },
   {
@@ -135,7 +135,7 @@ function Title({ session: s }: { session: SessionRow }) {
       </span>
       {origin && (
         <span
-          className="max-w-40 flex-none truncate text-xs text-muted-foreground"
+          className="max-w-40 min-w-[52px] shrink-[9999] truncate text-xs text-muted-foreground"
           title={origin.session}
         >
           fork of {origin.session}

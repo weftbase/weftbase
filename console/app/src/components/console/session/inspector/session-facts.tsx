@@ -183,7 +183,7 @@ export function SessionFacts({
             <Link
               to="/agents/$name"
               params={{ name: s.agent }}
-              className="truncate font-medium underline-offset-2 hover:underline"
+              className="truncate rounded-sm py-1 font-medium underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               {s.agent}
             </Link>

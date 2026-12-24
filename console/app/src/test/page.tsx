@@ -115,6 +115,7 @@ export function serve(answer: (url: URL) => object | undefined): string[] {
     "ResizeObserver",
     class {
       observe() {}
+      unobserve() {}
       disconnect() {}
     }
   )

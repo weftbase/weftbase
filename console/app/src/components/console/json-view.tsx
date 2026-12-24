@@ -71,8 +71,7 @@ function Node({
         {key}
         <span
           className={cn(
-            typeof value === "string" ? "text-foreground" : "text-lane-1",
-            value === null && "text-subtle-foreground"
+            value === null ? "text-subtle-foreground" : "text-foreground"
           )}
         >
           {value === undefined ? "undefined" : JSON.stringify(value)}
@@ -119,7 +118,7 @@ function Branch({
         type="button"
         aria-expanded={expanded}
         onClick={() => setExpanded((e) => !e)}
-        className="flex w-full items-center rounded-sm text-left outline-none hover:bg-muted focus-visible:bg-muted"
+        className="flex min-h-6 w-full items-center rounded-sm text-left outline-none hover:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <ChevronRightIcon
           aria-hidden

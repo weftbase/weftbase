@@ -22,12 +22,12 @@ reference implementations of everything below.
 | Use | Component | Notes |
 |---|---|---|
 | A screen's frame | `Page` (`page-header.tsx`) | `header`, `bar`, children scroll. `flush` for a full-page table (the table is the page). |
-| The one-line header | `PageHeader` | `title`, `status` (a `StatusBadge`), `id` (a `CopyId`), `meta` (muted facts, `LivePill`), `actions` (right). 40px. No description. |
-| Views of one page | `LinkTabs` | Tabs whose selection is a URL. `tabs: {label, link, active, count?}[]`. `active` is the page's answer and the only thing that marks a tab (the router's own loose match of a link is not used). |
+| The one-line header | `PageHeader` | `title`, `status` (a `StatusBadge`), `id` (a `CopyId`), `meta` (muted facts, `LivePill`), `actions` (right). 40px; it wraps where there is no room. No description. |
+| Views of one page | `LinkTabs` | Tabs whose selection is a URL. `tabs: {label, link, active, count?}[]`. `active` is the page's answer and the only thing that marks a tab (the router's own loose match of a link is not used). They wrap, and never scroll sideways. |
 | A titled block on a padded page | `Section` | 11px uppercase label + `action`, then one bordered container. |
-| Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list. `SearchInput` debounces 250 ms and owns `/` (`slash={false}` inside a detail). `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
-| Any list | `DataTable` (`data-table.tsx`) | `columns: Column<T>[]` (`width` is a grid track), `rows`, `rowKey`, `rowLink` (a row is a real link), `bordered` inside a section, `footer`. ↑/↓, j/k, Home/End, Enter. |
-| Figures in a row | `StatStrip` (`stat-strip.tsx`) | `stats: {label, value, hint?, title?, tone?}[]`. One bordered container, equal cells, hairlines. Never cards. |
+| Filters of a list | `FilterBar`, `SearchInput`, `FilterSelect` (`filter-bar.tsx`) | One bar per list; it wraps where there is no room. `SearchInput` debounces 250 ms and owns `/` (`slash={false}` inside a detail). `FilterSelect` reports `undefined` for "any"; `any={false}` for a select that always has a value. |
+| Any list | `DataTable` (`data-table.tsx`) | `columns: Column<T>[]` (`width` is a grid track), `rows`, `rowKey`, `rowLink` (a row is a real link), `bordered` inside a section, `footer`. With `rowLink` the list is one stop of the Tab key (`useRoving`): ↑/↓, j/k, Home/End, Enter; without it a row is no stop. Nothing scrolls sideways at 390px: give `hideBelow` to the columns a narrow list can do without. A table whose rows open nothing names the columns it left out. |
+| Figures in a row | `StatStrip` (`stat-strip.tsx`) | `stats: {label, value, hint?, title?, tone?}[]`. One bordered container, equal cells, hairlines; two to a line on a phone. Never cards. |
 | A run or session status | `Status` (table rows: dot and word), `StatusBadge` (headers), `StatusDot` (the dot alone, only where a word cannot fit), `LivePill` (`status.tsx`) | Take a `TurnStatus`, the server's own word: `rowStatus(run)` for a row of a runs list (its chain's status, `lib/runs.ts`), `status` as it came otherwise. `cause` (optional, on `Status` and `StatusDot`) puts the cause in the tooltip: `rowCause(run)`. Words and tooltips: `STATUS_LABEL`, `STATUS_HINT` (`lib/api/status.ts`). |
 | Nothing to show / failed / loading | `EmptyState`, `ErrorState`, `LoadingRows` (`empty-state.tsx`) | `ErrorState error={query.error} what="The run"` reads 404 and 501 as what they are. |
 | An id | `CopyId` (`copy-id.tsx`) | Click copies. Shows the id's end; `full` for all of it. `useCopy()` for other copy buttons. |
@@ -169,8 +169,14 @@ hasNextPage)` ("50+ runs" until every page is loaded; "· more results
 not shown" when the server marked a page `partial`) and read rows
 with `runsRows(pages)` (each run once: offset pages can overlap).
 
-Actions: a dialog opened from a "…" menu gives the focus back to the
-menu's trigger (`useReturnFocus`). After a delete, `forget(qc, …)`
+Keys and focus: Enter and Space held down press once, on every page
+(`lib/held-key.ts`); a component does not guard against it itself. A
+dialog gives the focus back to what had it; one opened from a "…" menu,
+whose item is gone by then, to the menu's trigger (`useReturnFocus`).
+After a link to another page the focus is on `<main>`. A target is at
+least 24px high, and every one shows the focus as an outline.
+
+Actions: after a delete, `forget(qc, …)`
 (`queries.ts`) drops the run's or session's caches and refreshes every
 view that counted it. A detail that throws stays in its own container
 (`DetailBoundary`). A step's `request` is a record or a badge: read it

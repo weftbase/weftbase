@@ -17,7 +17,7 @@ import { FindStep } from "./find-step"
 import { InSession, childSession, useHelperTurns } from "./helper"
 import { IssueList } from "./issue-list"
 import type { FamilyRead, Issues } from "./issue-list"
-import { useRoving } from "./roving"
+import { useRoving } from "@/components/console/roving"
 import type { TurnItem } from "./turn"
 import type { Problem } from "./walk"
 import { CALL_STATE, stepTitle, tookOf } from "./words"
@@ -397,7 +397,7 @@ const FoldArrow = ({
       onToggle()
     }}
     className={cn(
-      "flex size-5 flex-none items-center justify-center rounded-sm text-subtle-foreground hover:text-foreground",
+      "relative flex size-5 flex-none items-center justify-center rounded-sm text-subtle-foreground after:absolute after:-inset-0.5 hover:text-foreground",
       hidden && "invisible"
     )}
   >

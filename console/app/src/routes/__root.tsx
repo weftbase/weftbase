@@ -7,11 +7,13 @@ import {
 } from "@tanstack/react-router"
 import type { ErrorComponentProps } from "@tanstack/react-router"
 import { FileQuestionIcon, LucideProvider } from "lucide-react"
+import * as React from "react"
 
 import { AuthGate } from "@/components/console/auth-gate"
 import { EmptyState, ErrorState } from "@/components/console/empty-state"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { pressOnce } from "@/lib/held-key"
 import { themeBootstrap } from "@/lib/theme"
 import type { RouterContext } from "@/router"
 import appCss from "../styles.css?url"
@@ -34,6 +36,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext()
+  // Before the page's own keys, and those of its dialogs and menus.
+  React.useEffect(() => {
+    window.addEventListener("keydown", pressOnce, true)
+    return () => window.removeEventListener("keydown", pressOnce, true)
+  }, [])
   return (
     <QueryClientProvider client={queryClient}>
       <LucideProvider strokeWidth={1.75}>

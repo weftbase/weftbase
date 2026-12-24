@@ -418,7 +418,7 @@ function Body({
                 <PanelLeftIcon />
               </Button>
               <LinkTabs
-                className="min-w-0 flex-initial [scrollbar-width:none] overflow-x-auto overflow-y-hidden px-2 max-md:gap-2 max-md:px-1"
+                className="min-w-0 flex-initial px-2 max-md:gap-x-2 max-md:px-1"
                 tabs={[
                   {
                     label: "Conversation",

@@ -12,8 +12,9 @@ import {
 import { cn } from "@/lib/utils"
 
 // One filter bar per list: a search box, then selects, then anything on
-// the right (a count, a Live pill). 40px high; every value lives in the
-// URL (lib/search.ts), the bar only reports changes.
+// the right (a count, a Live pill). 40px high, more where it has to wrap;
+// every value lives in the URL (lib/search.ts), the bar only reports
+// changes.
 //
 //   <FilterBar right={<span>{total} runs</span>}>
 //     <SearchInput value={search.q} onChange={(q) => set({ q })} placeholder="Search runs" />
@@ -32,7 +33,7 @@ export function FilterBar({
     <div
       role="search"
       className={cn(
-        "flex h-10 flex-none items-center gap-2 overflow-x-auto px-4",
+        "flex min-h-10 flex-none flex-wrap items-center gap-2 px-4 py-1.5",
         className
       )}
     >
@@ -107,7 +108,7 @@ export function SearchInput({
   return (
     <div
       className={cn(
-        "flex h-7 w-64 flex-none items-center gap-1.5 rounded-input border border-input bg-input-background px-2 shadow-input focus-within:border-ring focus-within:shadow-focus",
+        "flex h-7 w-64 max-w-full flex-none items-center gap-1.5 rounded-input border border-input bg-input-background px-2 shadow-input focus-within:border-ring focus-within:shadow-focus",
         className
       )}
     >
@@ -126,7 +127,7 @@ export function SearchInput({
             else ref.current?.blur()
           }
         }}
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-subtle-foreground [&::-webkit-search-cancel-button]:hidden"
       />
       {text ? (
         <button
@@ -136,7 +137,7 @@ export function SearchInput({
             setText("")
             ref.current?.focus()
           }}
-          className="flex-none rounded-sm text-subtle-foreground hover:text-foreground"
+          className="-mr-1.5 flex size-6 flex-none items-center justify-center rounded-sm text-subtle-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           <XIcon className="size-3.5" />
         </button>
