@@ -95,6 +95,7 @@ type Server struct {
 	// statsLimit is how long a read of statistics may take: a store has
 	// few connections, SQLite four, and it holds one of them.
 	statsLimit time.Duration
+	statsReads chan struct{} // holds one for each such read: the other connections stay free
 
 	// ingestHealth is what the exporting apps reported losing
 	// (weft.records.dropped on their heartbeats and run brackets;
@@ -115,7 +116,7 @@ func New(opts ...Option) *Server {
 		panic("weftbase/api/http/v1: New needs a non-nil DB")
 	}
 	resolvePricing(&c)
-	s := &Server{config: c, now: time.Now, statsLimit: 10 * time.Second}
+	s := &Server{config: c, now: time.Now, statsLimit: 10 * time.Second, statsReads: make(chan struct{}, 2)}
 	if s.live == nil {
 		if h, ok := s.db.(interface{ Hub() obsdb.Hub }); ok {
 			s.live = h.Hub()

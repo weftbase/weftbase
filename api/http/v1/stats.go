@@ -240,12 +240,20 @@ func windowSince(v string, until time.Time) (time.Time, error) {
 	return time.Time{}, errors.New("since must be RFC 3339 or a positive duration (90m, 24h, 7d)")
 }
 
-// timed gives a route that reads statistics statsLimit.
+// timed gives a route that reads statistics statsLimit, its wait for a
+// place among the two that may read at once included.
 func (s *Server) timed(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), s.statsLimit)
 		defer cancel()
-		h(w, r.WithContext(ctx))
+		r = r.WithContext(ctx)
+		select {
+		case s.statsReads <- struct{}{}:
+			defer func() { <-s.statsReads }()
+			h(w, r)
+		case <-ctx.Done():
+			outOfTime(w, r) // or the client left: nobody reads an answer
+		}
 	}
 }
 
