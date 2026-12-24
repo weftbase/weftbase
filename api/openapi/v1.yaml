@@ -1859,7 +1859,114 @@ components:
         actor:
           $ref: "#/components/schemas/Actor"
           description: Who decided.
+        actor_name: { type: string, description: "The deciding key's name, a revoked key's too. Absent when no key decided, or one the caller's own does not cover." }
         resumed_by: { type: string, description: The run that continued the parked one. }
+    ApprovalDetail:
+      allOf:
+        - $ref: "#/components/schemas/Approval"
+        - type: object
+          required: [context]
+          properties:
+            context: { $ref: "#/components/schemas/ApprovalContext" }
+    ApprovalContext:
+      type: object
+      description: >-
+        What a person reads to decide the call, read under the approval's own
+        tenant. Null is not recorded, or not stored yet.
+      required: [step, input, input_bytes, text, text_bytes, before, before_more, tool_description, others, after]
+      properties:
+        session_id: { type: string, description: "Absent for a run of no session, and while nothing of the run is stored." }
+        namespace: { type: string }
+        turn_key: { type: string }
+        position: { type: integer, description: "The turn's place in the session, from 1. Absent for a tenant's key too: the count may hold other tenants' turns." }
+        step: { type: [integer, "null"], description: "The step that asked: its index in the turn, or in its run when there is no turn." }
+        input: { type: [string, "null"], description: "The user's message, the first 4 KiB." }
+        input_bytes: { type: integer }
+        text: { type: [string, "null"], description: "What the agent wrote with the call, the first 4 KiB." }
+        text_bytes: { type: integer }
+        before: { type: array, items: { $ref: "#/components/schemas/StepLine" }, description: "The steps before it, oldest first, the newest 20." }
+        before_more: { type: integer, description: How many are older than those. }
+        tool_description: { type: [string, "null"], description: "The tool's, as the model was given it at that step." }
+        others:
+          type: array
+          description: The other calls the same run waits, or waited, on.
+          items:
+            type: object
+            required: [id, tool, status]
+            properties:
+              id: { type: string }
+              tool: { type: string }
+              status: { type: string, enum: [pending, approved, denied, resolved, expired, cancelled] }
+        after:
+          type: [object, "null"]
+          description: "Null: the run has not gone on."
+          required: [run_id, call]
+          properties:
+            run_id: { type: string, description: The run that continued it. }
+            call:
+              description: "The asked call as it is now; null: its step is not stored."
+              oneOf:
+                - $ref: "#/components/schemas/CallLine"
+                - type: "null"
+    AppWait:
+      type: object
+      description: A call that waits in an app's own session. Only that app can answer it.
+      required: [session_id, turn_key, position, agent, wait]
+      properties:
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        turn_key: { type: string }
+        position: { type: integer, description: "The turn's place in the session, from 1." }
+        agent: { type: string }
+        service: { type: string, description: "The app's service name." }
+        wait: { $ref: "#/components/schemas/HeldCall" }
+    Family:
+      type: object
+      description: The agents that worked together, depth first, each level by start.
+      required: [nodes]
+      properties:
+        nodes: { type: array, items: { $ref: "#/components/schemas/FamilyNode" } }
+        more: { type: boolean, description: "There are more than the 200 listed. The way from the first node to the one asked for is always listed." }
+    FamilyNode:
+      type: object
+      description: >-
+        A session, or a run that is no turn of one (a parked run and the
+        runs that continued it are one node). usage and the cost fields are
+        its own, without the nodes under it, so the nodes add up.
+      required: [id, parent, kind, agent, status, asked, answered, from, started, finished, usage, cost_usd, cost_known, cache, issues]
+      properties:
+        id: { type: string }
+        parent: { type: [string, "null"], description: "The id of the node whose call started it; null for the first node." }
+        kind: { type: string, enum: [session, run] }
+        run_id: { type: string, description: "Of a run: the newest of those it went on in." }
+        session_id: { type: string }
+        namespace: { type: string, description: Absent for the empty one. }
+        agent: { type: string }
+        status: { $ref: "#/components/schemas/TurnStatus" }
+        asked: { type: [string, "null"], description: "What it was asked, the first 500 characters; null: not recorded." }
+        answered: { type: [string, "null"], description: "The first line of what it handed back to the call that started it; null: nothing recorded." }
+        from:
+          type: [object, "null"]
+          description: The call that started it; null for the first node.
+          required: [run_id, step, call_id]
+          properties:
+            session_id: { type: string }
+            namespace: { type: string }
+            turn_key: { type: string }
+            run_id: { type: [string, "null"], description: "Null: the records do not say." }
+            step: { type: [integer, "null"], description: "In the turn when there is one, else in the run. Null: the records do not say." }
+            call_id: { type: string }
+        started: { type: string, format: date-time }
+        finished: { type: [string, "null"], format: date-time }
+        usage: { $ref: "#/components/schemas/Usage" }
+        cost_usd: { type: [number, "null"] }
+        cost_known: { type: boolean }
+        cost_badge: { type: string }
+        cost_reason: { type: string }
+        cache: { type: string }
+        unpriced_models: { type: array, items: { type: string } }
+        cost_partial: { $ref: "#/components/schemas/CostPartial" }
+        issues: { type: integer }
     VersionDiff:
       type: object
       required: [from, to, same_manifest, build_changed, model_changed, instructions_changed, tools_added, tools_removed, tools_changed, limits_changed]

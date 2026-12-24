@@ -240,8 +240,57 @@ export interface Approval {
   reason?: string
   decided_at?: string
   actor?: Actor
+  /** The deciding key's name; absent when it is not a key, or not one the
+   * reader's own key covers. */
+  actor_name?: string
   resumed_by?: string
   content?: string
+}
+
+/** approvalDetail: GET /v1/approvals/{id}: the approval, and what a person
+ * reads to decide it. */
+export interface ApprovalDetail extends Approval {
+  context: ApprovalContext
+}
+
+/** approvalContext (approvalcontext.go). null is not recorded, or not
+ * stored yet. */
+export interface ApprovalContext {
+  /** Absent for a run of no session, and while nothing of it is stored. */
+  session_id?: string
+  namespace?: string
+  turn_key?: string
+  /** Absent for a tenant's key too: the count may hold other tenants'. */
+  position?: number
+  /** The step that asked: its index in the turn, or in its run when there
+   * is no turn. */
+  step: number | null
+  /** The user's message, the first 4 KiB. */
+  input: string | null
+  input_bytes: number
+  /** What the agent wrote with the call, the first 4 KiB. */
+  text: string | null
+  text_bytes: number
+  /** The steps before it, oldest first, the newest 20. */
+  before: StepLine[]
+  /** How many are older than those. */
+  before_more: number
+  /** The tool's, as the model was given it. */
+  tool_description: string | null
+  /** The other calls the same run waits, or waited, on. */
+  others: { id: string; tool: string; status: Approval["status"] }[]
+  /** null: the run has not gone on. call: the asked call as it is now. */
+  after: { run_id: string; call: CallLine | null } | null
+}
+
+/** appWait (approvals.go): a call only the app that asked can answer. */
+export interface AppWait extends SessionRef {
+  turn_key: string
+  /** The turn's place in the session, from 1. */
+  position: number
+  agent: string
+  service?: string
+  wait: HeldCall
 }
 
 /** approvalsPage: GET /v1/approvals. */
@@ -250,6 +299,10 @@ export interface ApprovalsPage {
   total: number
   pending: number
   next_offset: number | null
+  /** With include=app, on the first page: at most 100, the first to
+   * expire first. */
+  app_waits?: AppWait[]
+  app_waits_more?: boolean
 }
 
 /** waitDoc (runview.go): one wait on a person, from the park until the
@@ -773,6 +826,10 @@ export interface Waiting {
 export interface SessionRow extends SessionRef, CostFields {
   public_id: string
   agent: string
+  /** The app it first ran in, by its service name. */
+  service?: string
+  /** Weftbase ran it: the ledger holds a run of it. */
+  here: boolean
   /** Turns as a person counts them, a dropped message included. */
   turns: number
   /** The turns' own runs: a weft session has one per model step. */
@@ -859,6 +916,48 @@ export interface SessionDetail extends SessionRow {
   delegated_sessions_cost_known: boolean
   delegated_sessions_cost_reason?: string
   delegated_sessions_cache?: string
+}
+
+/** familyNode (family.go): a session, or a run that is no turn of one. */
+export interface FamilyNode extends CostFields {
+  id: string
+  /** The id of the node whose call started it; null for the first node. */
+  parent: string | null
+  kind: "session" | "run"
+  /** Of a run: its newest one when it was parked and went on. */
+  run_id?: string
+  session_id?: string
+  namespace?: string
+  agent: string
+  status: TurnStatus
+  /** The first 500 characters of what it was asked; null: not recorded. */
+  asked: string | null
+  /** The first line of what it handed back; null: nothing recorded. */
+  answered: string | null
+  /** The call that started it; null for the first node. In a session, step
+   * is the turn's; run_id and step are null when the records do not say. */
+  from: {
+    session_id?: string
+    namespace?: string
+    turn_key?: string
+    run_id: string | null
+    step: number | null
+    call_id: string
+  } | null
+  started: string
+  finished: string | null
+  /** Its own, without the nodes under it: the nodes add up. */
+  usage: Usage
+  /** Its own issues. */
+  issues: number
+}
+
+/** familyDoc: GET /v1/sessions/{id}/family and /v1/runs/{id}/family: the
+ * agents that worked together, depth first, each level by start. */
+export interface Family {
+  nodes: FamilyNode[]
+  /** There are more than the 200 listed. */
+  more?: boolean
 }
 
 /** heldCall (heldcalls.go): one call a decision was asked for, and what

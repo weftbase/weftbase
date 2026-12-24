@@ -20,6 +20,7 @@
 //   ["approvals", "pages", query]  infinite, pages of ApprovalsPage
 //   ["session", namespace, id, "conversation"]  the windowed conversation
 //   ["session", namespace, id, "turn", key]     one turn's timeline
+//   ["session", namespace, id, "family"]  ["run", id, "family"]
 
 import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query"
 import type { QueryClient } from "@tanstack/react-query"
@@ -134,6 +135,16 @@ export const q = {
     }),
   session: (s: SessionRef) =>
     queryOptions({ queryKey: sessionKey(s), queryFn: () => api.session(s) }),
+  family: (s: SessionRef) =>
+    queryOptions({
+      queryKey: [...sessionKey(s), "family"],
+      queryFn: () => api.sessionFamily(s),
+    }),
+  runFamily: (id: string) =>
+    queryOptions({
+      queryKey: ["run", id, "family"],
+      queryFn: () => api.runFamily(id),
+    }),
   traces: (query: { notRun?: boolean; limit?: number } = {}) =>
     queryOptions({
       queryKey: ["traces", "list", query],
@@ -182,6 +193,7 @@ export const q = {
       tool?: string
       run?: string
       limit?: number
+      include?: "app"
     } = {}
   ) =>
     queryOptions({
@@ -228,7 +240,13 @@ export const q = {
    * Under ["approvals"], so the outbox stream keeps every loaded page
    * current. */
   approvalsList: (
-    query: { status?: string; agent?: string; tool?: string; run?: string } = {}
+    query: {
+      status?: string
+      agent?: string
+      tool?: string
+      run?: string
+      include?: "app"
+    } = {}
   ) =>
     infiniteQueryOptions({
       queryKey: ["approvals", "pages", query],

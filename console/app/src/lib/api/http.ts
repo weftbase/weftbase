@@ -19,10 +19,12 @@ import type {
   AgentVersion,
   AgentsSummary,
   Approval,
+  ApprovalDetail,
   ApprovalsPage,
   Conversation,
   DiffDoc,
   EventsPage,
+  Family,
   LedgerRun,
   LogsPage,
   Meta,
@@ -269,9 +271,11 @@ export const api = {
       tool?: string
       limit?: number
       offset?: number
+      /** app: with the calls that wait in the apps' own sessions. */
+      include?: "app"
     } = {}
   ) => get<ApprovalsPage>("/v1/approvals", { ...q }),
-  approval: (id: string) => get<Approval>(`/v1/approvals/${seg(id)}`),
+  approval: (id: string) => get<ApprovalDetail>(`/v1/approvals/${seg(id)}`),
   /** Decide one approval. args_sha256 is the approval's own value, sent
    * back: 409 args_changed when the arguments are no longer those. */
   decideApproval: (
@@ -317,6 +321,10 @@ export const api = {
       ...inNamespace(s),
       ...page,
     }),
+  /** The agents that worked together, the session or the run among them. */
+  sessionFamily: (s: SessionRef) =>
+    get<Family>(`${session(s)}/family`, inNamespace(s)),
+  runFamily: (id: string) => get<Family>(`${run(id)}/family`),
   sessionExportUrl: (s: SessionRef) =>
     buildUrl(`${session(s)}/export`, { ...inNamespace(s), format: "jsonl" }),
   /** Delete a session, its turns and what they recorded. Cannot be undone. */
