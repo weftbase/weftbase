@@ -80,7 +80,7 @@ export function WorkspaceHeader({
         <h1 className="flex max-w-full min-w-0 items-center gap-1.5 text-sm">
           <Link
             to={session ? "/sessions" : "/runs"}
-            className="flex-none rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex-none rounded-sm py-1 text-muted-foreground outline-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
             {session ? "Sessions" : "Runs"}
           </Link>
@@ -157,6 +157,20 @@ const plural = (n: number, one: string) =>
 export const runsIn = (s: Pick<SessionDetail, "here" | "service">) =>
   s.here ? "Weftbase" : s.service
 
+/** withoutHelpers: that the sessions under this one spent more, which its
+ * own figures leave out. */
+const withoutHelpers = (s: SessionDetail) => {
+  const { input_tokens, output_tokens } = s.delegated_sessions_usage
+  if (input_tokens + output_tokens === 0) return ""
+  const theirs = cost({
+    cost_usd: s.delegated_sessions_cost_usd,
+    cost_known: s.delegated_sessions_cost_known,
+  })
+  return theirs === "unknown"
+    ? " without its helpers"
+    : ` without its helpers' ${theirs}`
+}
+
 /** Figures: the page's totals in one line that wraps. A figure nobody
  * recorded is left out, but for the cost: that it is unknown is said. */
 function Figures({
@@ -184,6 +198,7 @@ function Figures({
   const used = usage.input_tokens + usage.output_tokens
   const bill: CostLike = facts ?? turn
   const price = cost(bill)
+  const helpers = facts ? withoutHelpers(facts) : ""
   const version = turn.agent_version
   const issues = turns?.reduce((n, t) => n + t.issues, 0)
   const figures: { text: string; title?: string }[] = [
@@ -209,7 +224,7 @@ function Figures({
         title: `${tokens(usage.input_tokens)} in, ${tokens(usage.output_tokens)} out`,
       },
       {
-        text: price === "unknown" ? "cost unknown" : price,
+        text: `${price === "unknown" ? "cost unknown" : price}${helpers}`,
         title: costNote(bill),
       }
     )

@@ -147,10 +147,11 @@ export interface TurnNote {
   detail?: string
 }
 
-/** reasonOf: a recorded error, without the code of a lost worker: the
- * page says that in words. */
+/** reasonOf: a recorded error, without what the page says itself: that
+ * the worker was lost, and the step, which the runtime counts from 0. */
 export const reasonOf = (err: string | null | undefined) =>
-  err?.replace(LOST, "") || undefined
+  err?.replace(LOST, "").replace(/^weft: run failed at step \d+: /, "") ||
+  undefined
 export const LOST = /^worker_lost: /
 
 const ERROR_KIND: Record<string, string> = {

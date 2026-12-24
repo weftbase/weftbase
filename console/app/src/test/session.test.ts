@@ -383,9 +383,8 @@ describe("a turn without a reply says why", () => {
     expect(turnNote(t)).toEqual({
       tone: "danger",
       text: "No reply: the turn failed because it reached its step limit.",
-      detail: t.err,
+      detail: "weft: run exceeded the maximum number of steps",
     })
-    expect(t.err).toContain("exceeded the maximum number of steps")
     expect(turnNote(failed.turns[0])).toBeNull()
   })
 

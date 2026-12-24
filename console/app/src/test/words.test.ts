@@ -284,6 +284,19 @@ describe("what went wrong", () => {
     })
   })
 
+  it("leaves out the step an error names: the runtime counts from 0", () => {
+    const err = "weft: run failed at step 2: model stream: 500"
+    const [p] = problemsOf(
+      [],
+      [issue({ kind: "run_failed", text: err })],
+      true,
+      {
+        step: 2,
+      }
+    )
+    expect(p.text).toBe("model stream: 500")
+  })
+
   it("names a kind of a newer server by its name", () => {
     expect(issueTitle(issue({ kind: "over_budget" as never }))).toBe(
       "over budget"

@@ -1,5 +1,5 @@
 // What every page shares: a key held down, where the focus goes when a
-// dialog closes, and the lists by keyboard.
+// dialog closes, the lists by keyboard, and what the overview says waits.
 import {
   act,
   cleanup,
@@ -13,7 +13,7 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest"
 import meta from "./fixtures/meta.json"
 import runs from "./fixtures/runs.json"
 import total from "./fixtures/stats-total.json"
-import { browser, key, open, serve } from "./page"
+import { browser, key, open, serve, text } from "./page"
 
 vi.mock("@/components/ui/sonner", () => ({ Toaster: () => null }))
 
@@ -141,6 +141,22 @@ it("goes to the page's content when a link that opened it is gone", async () => 
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("main"))
   )
+})
+
+it("says on the overview what waits in the apps too", async () => {
+  appWaits = 2
+  await open("/", "main")
+  const link = await screen.findByRole("link", { name: "2 wait in their apps" })
+  expect(link.getAttribute("href")).toBe("/approvals")
+  expect(text(document.body)).not.toContain("Nothing needs attention")
+})
+
+it("does not ask for the waits of the apps without the project's key", async () => {
+  projectKey = false
+  const read = serve(answer)
+  await open("/", "main")
+  await screen.findByText("Nothing needs attention")
+  expect(read.filter((p) => p.includes("include=app"))).toEqual([])
 })
 
 it("gives the focus to the first new row when the last rows are read", async () => {

@@ -127,7 +127,11 @@ export function InspectStep({ of, line, label, agent, revision }: StepProps) {
       <Fold
         id="inspect.saw"
         title="What the model saw"
-        hint={d ? `${count(d.messages_in.count)} messages` : undefined}
+        hint={
+          d
+            ? `${count(d.messages_in.count)} ${d.messages_in.count === 1 ? "message" : "messages"}`
+            : undefined
+        }
         open={false}
       >
         {d ? <Seen of={of} line={line} doc={d} /> : <Muted>Loading…</Muted>}
