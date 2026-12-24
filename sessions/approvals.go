@@ -264,7 +264,9 @@ func (l *Ledger) cancelApprovals(tx store.Tx, s tenant.Scope, actor events.Actor
 // pending one, resumes the run with every record's decision. argsSHA256 must be the record's
 // (ErrArgsChanged). The same answer from the same actor again (decision,
 // reason and content) is a no-op that returns the record; any other one
-// on a decided record is ErrNotPending, which says what counted.
+// on a decided record is ErrNotPending, which says what counted. So is
+// every decision from the expiry on: the record is then settled as the
+// expiry's timer settles it, because the timer may be late.
 func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor, id, decision, reason, content, argsSHA256 string) (Approval, error) {
 	if s.IsZero() {
 		return Approval{}, tenant.ErrZeroScope
@@ -281,6 +283,7 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 		return Approval{}, fmt.Errorf("%w: a decision names the args_sha256 of the approval it answers", ErrInvalid)
 	}
 	var a Approval
+	var refused error // beside an expiry that is to be committed
 	err := l.db.InTx(ctx, func(tx store.Tx) error {
 		var err error
 		if a, s, err = l.approvalFor(tx, s, id); err != nil {
@@ -294,11 +297,15 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 				a.Actor != nil && a.Actor.Kind == actor.Kind && a.Actor.ID == actor.ID {
 				return nil
 			}
-			why := ""
-			if a.Reason != "" {
-				why = fmt.Sprintf(", with the reason %q", a.Reason)
+			return notPending(a)
+		}
+		if a.ExpiresAt != nil && !l.now().Before(*a.ExpiresAt) {
+			if err := l.approvalExpiry(tx, s, a.RunID); err != nil {
+				return err
 			}
-			return fmt.Errorf("%w: approval %s is %s%s; this answer changed nothing", ErrNotPending, id, a.Status, why)
+			a, _, err = l.approvalFor(tx, s, id)
+			refused = notPending(a)
+			return err
 		}
 		var calls int
 		if err := store.QueryRow(tx, `SELECT COUNT(*) FROM approvals WHERE run_id = ?`, a.RunID).Scan(&calls); err != nil {
@@ -327,7 +334,19 @@ func (l *Ledger) Decide(ctx context.Context, s tenant.Scope, actor events.Actor,
 		a.ResumedBy = run.ID
 		return nil
 	})
+	if err == nil {
+		err = refused
+	}
 	return a, err
+}
+
+// notPending is ErrNotPending with what counted.
+func notPending(a Approval) error {
+	why := ""
+	if a.Reason != "" {
+		why = fmt.Sprintf(", with the reason %q", a.Reason)
+	}
+	return fmt.Errorf("%w: approval %s is %s%s; this answer changed nothing", ErrNotPending, a.ID, a.Status, why)
 }
 
 // approvalFor reads one record s can decide — its own tenant's, or

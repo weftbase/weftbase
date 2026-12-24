@@ -1654,7 +1654,8 @@ paths:
         events are the tenant's, the actor the caller); a tenant's key
         gets 404 on another tenant's. 409 args_changed when args_sha256 is not the approval's;
         409 not_pending when it was decided, expired or was cancelled; the
-        message says what counted. Only the same answer (decision, reason
+        message says what counted. From expires_at on every decision is
+        refused so: no answer in time counts as no, and the run goes on. Only the same answer (decision, reason
         and content) from the same caller again is a no-op (200). The decider
         (the Console operator, or the API key's id) is recorded as actor.
       x-weftbase-action: approvals.decide

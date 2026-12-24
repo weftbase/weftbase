@@ -22,14 +22,18 @@ func (f *fixture) parkOn(t *testing.T, calls ...wire.PendingCall) sessions.Run {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok := f.claim(t); !ok {
+	lease, _, ok := f.claim(t)
+	if !ok {
 		t.Fatal("nothing to dispatch")
 	}
 	f.tx(t, func(tx store.Tx) error {
 		if err := f.l.Started(tx, f.s, run.ID); err != nil {
 			return err
 		}
-		return f.l.Finished(tx, f.s, run.ID, wire.Ack{Status: wire.StatusParked, Pending: calls, Checkpoint: json.RawMessage(`{}`)})
+		if err := f.l.Finished(tx, f.s, run.ID, wire.Ack{Status: wire.StatusParked, Pending: calls, Checkpoint: json.RawMessage(`{}`)}); err != nil {
+			return err
+		}
+		return f.q.Done(tx, lease)
 	})
 	return run
 }

@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -288,5 +291,108 @@ func TestQueueTTLOfARunThatComesBack(t *testing.T) {
 	}
 	if _, err := f.q.Claim(ctx, queue.ClaimFilter{Owner: "x"}); !errors.Is(err, queue.ErrEmpty) {
 		t.Errorf("its queue item is still claimable: %v", err)
+	}
+}
+
+// A decision at or after the expiry counts for nothing, whether or not the
+// timer came first: the record is settled as the timer settles it.
+func TestDecideAfterTheExpiry(t *testing.T) {
+	ctx := context.Background()
+	for name, late := range map[string]time.Duration{"at the expiry": time.Hour, "after it": 3 * time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			type outcome struct {
+				approvals, runs string
+				decisions       []wire.Decision
+			}
+			settled := func(byDecision bool) outcome {
+				c := &clock{t: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}
+				f := setupClock(t, c.now, sessions.WithPolicy(sessions.Policy{ApprovalExpiry: time.Hour, MaxPinAge: -1, QueueTTL: -1}))
+				run := f.parkOn(t, refund, email)
+				as, _ := f.l.RunApprovals(ctx, f.s, run.ID)
+				first, second := as[run.ID][0], as[run.ID][1]
+				c.add(time.Hour - 1)
+				if _, err := f.l.Decide(ctx, f.s, alice, first.ID, "approve", "", "", first.ArgsSHA256); err != nil {
+					t.Fatalf("a decision before the expiry: %v", err)
+				}
+				c.add(late - time.Hour + 1)
+				if byDecision {
+					for range 2 { // the second finds it settled
+						_, err := f.l.Decide(ctx, f.s, alice, second.ID, "approve", "", "", second.ArgsSHA256)
+						if !errors.Is(err, sessions.ErrNotPending) || !strings.Contains(err.Error(), "expired") {
+							t.Fatalf("a decision after the expiry: %v, want ErrNotPending that says expired", err)
+						}
+					}
+					c.add(-2 * time.Hour) // a clock set back opens nothing again
+					if _, err := f.l.Decide(ctx, f.s, alice, second.ID, "approve", "", "", second.ArgsSHA256); !errors.Is(err, sessions.ErrNotPending) {
+						t.Fatalf("with the clock set back: %v", err)
+					}
+					c.add(2 * time.Hour)
+				}
+				f.fire(t)
+				got, err := f.l.Approval(ctx, f.s, second.ID)
+				if err != nil || got.Status != sessions.ApprovalExpired || got.Actor == nil || got.Actor.Kind != events.System.Kind || got.ResumedBy == "" {
+					t.Fatalf("the approval = %+v, %v", got, err)
+				}
+				_, cmd, ok := f.claim(t)
+				if !ok || cmd.Kind != wire.KindResume {
+					t.Fatalf("resume = %+v, %v", cmd, ok)
+				}
+				if _, err := f.q.Claim(ctx, queue.ClaimFilter{Owner: "x"}); !errors.Is(err, queue.ErrEmpty) {
+					t.Errorf("a second resume: %v", err)
+				}
+				return outcome{strings.Join(f.typesOf(t, "approval"), ","), strings.Join(f.typesOf(t, "run"), ","), cmd.Resume.Decisions}
+			}
+			timer, decision := settled(false), settled(true)
+			if !reflect.DeepEqual(timer, decision) {
+				t.Errorf("settled by a late decision: %+v\nby the timer: %+v", decision, timer)
+			}
+			if want := []wire.Decision{{CallID: "c1", Decision: "approve"}, {CallID: "c2", Decision: "deny", Reason: "approval expired"}}; !slices.Equal(decision.decisions, want) {
+				t.Errorf("the resume's decisions = %+v, want %+v", decision.decisions, want)
+			}
+		})
+	}
+}
+
+// A late decision and the timer at the same instant settle the approval once.
+func TestLateDecisionRacingTheTimer(t *testing.T) {
+	ctx := context.Background()
+	for i := range 6 {
+		c := &clock{t: time.Date(2026, 11, 3, 12, 0, 0, 0, time.UTC)}
+		f := setupAt(t, filepath.Join(t.TempDir(), "control.db"), c.now,
+			sessions.WithPolicy(sessions.Policy{ApprovalExpiry: time.Hour, MaxPinAge: -1, QueueTTL: -1}))
+		run := f.parkOn(t, refund)
+		as, _ := f.l.RunApprovals(ctx, f.s, run.ID)
+		a := as[run.ID][0]
+		c.add(time.Hour)
+		due, err := f.q.Due(ctx, 10)
+		if err != nil || len(due) != 1 {
+			t.Fatalf("due = %+v, %v", due, err)
+		}
+		var wg sync.WaitGroup
+		var decideErr, fireErr error
+		decide := func() { _, decideErr = f.l.Decide(ctx, f.s, alice, a.ID, "approve", "", "", a.ArgsSHA256) }
+		timer := func() {
+			fireErr = f.db.InTx(ctx, func(tx store.Tx) error {
+				if ok, err := f.q.Fire(tx, due[0].ID); err != nil || !ok {
+					return err
+				}
+				return f.l.OnTimer(tx, due[0])
+			})
+		}
+		if i%2 == 0 { // either may come first
+			decide, timer = timer, decide
+		}
+		wg.Go(decide)
+		wg.Go(timer)
+		wg.Wait()
+		if !errors.Is(decideErr, sessions.ErrNotPending) || fireErr != nil {
+			t.Fatalf("decide: %v, timer: %v", decideErr, fireErr)
+		}
+		if ts := strings.Join(f.typesOf(t, "approval"), ","); ts != "approval.requested,approval.expired" {
+			t.Errorf("approval events = %s", ts)
+		}
+		if resumes, _, err := f.l.Unstarted(ctx, f.s, sessions.UnstartedQuery{Resumes: true}); err != nil || len(resumes) != 1 {
+			t.Errorf("resumes = %+v, %v, want one", resumes, err)
+		}
 	}
 }
