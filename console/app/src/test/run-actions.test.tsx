@@ -62,10 +62,8 @@ describe("Send message", () => {
     await act(async () => {
       fireEvent.keyDown(box, { key: "Enter", ctrlKey: true }) // or key repeat
     })
-    expect(
-      screen.getByRole<HTMLButtonElement>("button", { name: /Sending/ })
-        .disabled
-    ).toBe(true)
+    const button = await screen.findByRole("button", { name: /Sending/ })
+    expect((button as HTMLButtonElement).disabled).toBe(true)
     expect(steer).toHaveBeenCalledTimes(1)
   })
 })
