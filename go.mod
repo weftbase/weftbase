@@ -10,7 +10,7 @@ require (
 	github.com/openai/openai-go v1.12.0
 	github.com/weftbase/weft v0.29.0
 	github.com/weftbase/weft/core v0.29.0
-	github.com/weftbase/weftbase/client v0.1.0
+	github.com/weftbase/weftbase/client v0.2.0
 	go.opentelemetry.io/otel v1.47.0
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp v1.47.0
 	go.opentelemetry.io/otel/log v1.47.0
