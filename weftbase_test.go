@@ -271,6 +271,7 @@ func TestKernelSweeper(t *testing.T) {
 		t.Errorf("Shutdown closed a caller's trace store: %v", err)
 	}
 
+	db.swept = make(chan time.Time, 1) // the scheduler may have swept once more
 	api, err := New(DataDir(t.TempDir()), Traces(db), Retain(2*time.Hour), sweepEvery(10*time.Millisecond), Roles(RoleAPI))
 	if err != nil {
 		t.Fatal(err)
