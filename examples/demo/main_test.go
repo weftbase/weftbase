@@ -191,7 +191,7 @@ func TestDemo(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the batch's traces did not settle: %d rows, want %d, unsettled %v: %v", len(all), allRuns, unsettled, tally(all, "agent"))
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(250 * time.Millisecond) // a round is a request a run: leave the node time to store
 	}
 	if len(all) != allRuns {
 		t.Errorf("%d runs, want %d: %v", len(all), allRuns, tally(all, "agent"))

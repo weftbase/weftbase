@@ -18,8 +18,11 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         go-version: ["1.26.x", "stable"]
+        # Together these are make test; one machine is too slow for all.
+        part: [test-api, test-obsdb, test-rest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,12 +40,13 @@ jobs:
       - name: vet (both modules)
         working-directory: weftbase
         run: make vet
-      - name: test (both modules)
+      - name: ${{ matrix.part }}
         working-directory: weftbase
-        run: make test
+        run: make ${{ matrix.part }}
       # Already part of make test; this fails when a cross-tenant test
       # is renamed or removed.
       - name: cross-tenant tests
+        if: matrix.part == 'test-rest'
         working-directory: weftbase
         run: make tenancy
 

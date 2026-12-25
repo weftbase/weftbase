@@ -14,7 +14,7 @@ MUST_RUN := GO="$(GO)" ./scripts/must-run.sh
 # this directory; the client module's targets run inside client/.
 MODULES := . client
 
-.PHONY: build vet test fmt lint licenses licenses-check tidy offline stress vacuum check layering client-deps vocab \
+.PHONY: build vet test test-api test-obsdb test-rest fmt lint licenses licenses-check tidy offline stress vacuum check layering client-deps vocab \
 	mcp-check console-build console-check console-fixtures api-gen api-check tenancy demo gowork-off clickhouse
 
 build:
@@ -30,6 +30,18 @@ TEST_TIMEOUT ?= 20m
 
 test:
 	$(GO) test -race -timeout $(TEST_TIMEOUT) ./...
+	cd client && $(GO) test -race -timeout $(TEST_TIMEOUT) ./...
+
+# The same tests in three parts, which CI runs on a machine each: together
+# they are every package of both modules.
+test-api:
+	$(GO) test -race -timeout $(TEST_TIMEOUT) ./api/http/v1
+
+test-obsdb:
+	$(GO) test -race -timeout $(TEST_TIMEOUT) ./obsdb/...
+
+test-rest:
+	$(GO) test -race -timeout $(TEST_TIMEOUT) $$($(GO) list ./... | grep -vE '/api/http/v1$$|/obsdb(/|$$)')
 	cd client && $(GO) test -race -timeout $(TEST_TIMEOUT) ./...
 
 # The gate every commit passes: build, vet and race tests in both

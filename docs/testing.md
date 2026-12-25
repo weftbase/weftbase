@@ -22,7 +22,7 @@ and every push to `main`.
 | Gate | Command | CI | Time |
 |---|---|---|---|
 | Build, vet, race tests, layering, client dependencies, vocabulary | `make check` | the parts, in `test` and `layering` | 6 min |
-| Race tests of both modules | `make test` | `test` (Go 1.26.x and stable) | most of `make check` |
+| Race tests of both modules | `make test` | `test` (Go 1.26.x and stable), in three parts: `make test-api`, `test-obsdb`, `test-rest` | most of `make check` |
 | Cross-tenant tests | `make tenancy` | `test` | ~ 3 min |
 | Tests with model calls refused (`WEFT_MODEL_REQUESTS=deny`) | `make offline` | `offline` | |
 | The `/v1` contract against the routes | `make api-check` | in `make test` | seconds |
