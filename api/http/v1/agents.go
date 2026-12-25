@@ -97,6 +97,9 @@ var stateConflicts = []struct {
 
 // controlError maps a domain error onto the API's error codes.
 func controlError(w http.ResponseWriter, r *http.Request, err error) {
+	if outOfTime(w, r) {
+		return
+	}
 	for _, c := range stateConflicts {
 		if errors.Is(err, c.err) {
 			writeError(w, r, http.StatusConflict, c.code, c.msg)

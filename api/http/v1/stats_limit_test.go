@@ -45,6 +45,26 @@ func TestStatsLimit(t *testing.T) {
 	}
 }
 
+// TestStatsLimitBeforeTheStatistics: a request whose time is up while the
+// agents are read, before any statistics, is told the same.
+func TestStatsLimitBeforeTheStatistics(t *testing.T) {
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	f := ledgerOver(t, slowStats{db})
+	ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer cancel()
+	for _, serve := range []http.HandlerFunc{f.srv.serveTools, func(w http.ResponseWriter, r *http.Request) { f.srv.serveAgent(w, r, "refunds") }} {
+		w := httptest.NewRecorder()
+		serve(w, httptest.NewRequestWithContext(ctx, http.MethodGet, "/v1/tools", nil))
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(w.Body.String(), `"code":"stats_too_slow"`) {
+			t.Errorf("%d %s, want 503 stats_too_slow", w.Code, w.Body)
+		}
+	}
+}
+
 // heldStats is a store whose statistics each go on until freed.
 type heldStats struct {
 	slowStats
